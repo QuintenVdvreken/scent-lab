@@ -1,0 +1,17 @@
+import { notFound } from 'next/navigation';
+import { getT } from '@/lib/i18n';
+import { dict, AXES_NAMES } from '@/lib/i18n/dict';
+import { createClient } from '@/lib/supabase/server';
+import { COLORS, PERFUME_COLS, type PerfumeRow } from '@/lib/types';
+import PerfumeForm from '@/components/PerfumeForm';
+export default async function EditPerfume({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params; const { t, l } = await getT(); const s = await createClient();
+  let initial: PerfumeRow | null = null;
+  if (id !== 'new') {
+    if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
+    const { data } = await s.from('perfumes').select(PERFUME_COLS).eq('id', id).single();
+    if (!data) notFound(); initial = data as unknown as PerfumeRow;
+  }
+  const { count } = await s.from('perfumes').select('id', { count: 'exact', head: true });
+  return (<><div className="head"><h1>{initial ? t('editPerfume') : t('newPerfume')}</h1></div><PerfumeForm L={dict[l]} axes={AXES_NAMES[l]} initial={initial} defaultColor={COLORS[(count ?? 0) % COLORS.length]} /></>);
+}

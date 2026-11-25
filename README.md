@@ -1,6 +1,8 @@
-# Geurlab / Scent Lab (fase 1)
+# Geurlab / Scent Lab (fase 1 en 2)
 
 Next.js 15 op Vercel, Supabase voor inloggen en database (Postgres met rij-beveiliging per gebruiker). Nederlands en Engels. Alles werkt op gratis lagen.
+
+**Fase 2 (nieuw):** collectie in de cloud (toevoegen, aanpassen, verwijderen met ongedaan maken, zoeken in de 10ML-databank), het mixlab (flesjesrek met slepen, beaker, werkblad, noten per laag met herkomst, sterkte, mixen bewaren), het logboek en JARVIS (de AI past mixen en parfumgegevens aan, alles terug te draaien). Het ontwerp is opnieuw gedaan: zie `DESIGN.md`.
 
 **Fase 1 bevat:** startpagina met interactieve demo, inloggen, registreren, wachtwoord vergeten, instellingen (taal, thema, wegen, IFRA-categorie, batchformaat, AI), import van je oude data, export, account verwijderen, een publieke batchpagina voor QR-codes (`/b/<token>`, toont nooit de formule) en het volledige databaseschema voor alle volgende fases. De rekenlogica (mixen, formules, schalen, IFRA, allergenen, batchnummers) is al klaar en getest: `npm test`.
 
@@ -33,13 +35,17 @@ Zonder Supabase-sleutels werkt de startpagina met demo al; inloggen vraagt de sl
 - Een gratis Supabase-project pauzeert na een week zonder activiteit. `vercel.json` plant daarom elke dag een ping naar `/api/keepalive`.
 - Zet je Supabase service_role sleutel en de Gemini-sleutel nooit in de browsercode of in een chat.
 
+## JARVIS aanzetten
+
+Maak een **nieuwe** sleutel op https://aistudio.google.com/apikey en zet die als `GEMINI_API_KEY` in Vercel (Settings > Environment Variables), daarna opnieuw deployen. De sleutel blijft op de server. JARVIS valt zelf terug op een ander Gemini-model als het gratis model overbelast is, en is begrensd tot 10 vragen per minuut per gebruiker.
+
 ## 4. Je oude data overzetten
 
 Open de oude Geurlab, druk F12, ga naar Console en typ `copy(localStorage.getItem("geurlab.v2"))`. Plak het resultaat bij **Instellingen > Importeer uit de oude versie**. Doe dit eenmalig, op een lege collectie.
 
 ## 5. Wat nog komt
 
-2. Mixlab in de cloud (collectie, flesjesrek, beaker, noten en sterkte, JARVIS, aanpasbaar paneel)
+2. Nog te doen uit fase 2: aanpasbaar paneel met widgets
 3. Atelier (grondstoffen, formules met versies, live IFRA-controle, allergenenlijst). De tabellen `ifra_standards` en `eu_allergens` zijn bewust leeg: laad daar alleen gecontroleerde data in uit de officiële bronnen.
 4. Productie (batches, wegmodus, rijpingskalender als `.ics`-feed, etiketten met QR, voorraad, kosten)
 5. Geurdagboek, export als PDF, PWA

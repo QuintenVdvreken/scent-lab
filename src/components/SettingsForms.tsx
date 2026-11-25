@@ -1,49 +1,53 @@
 'use client';
-import { useActionState } from 'react';
+import { useActionState, useEffect, useState } from 'react';
 import { saveSettings, updatePassword, importLegacy, deleteAccount } from '@/app/actions/prefs';
 import type { FormState } from '@/app/actions/auth';
 type L = Record<string, string>;
 export interface ProfileData { display_name: string | null; locale: string; theme: string; weigh_mode: string; currency: string; ifra_category: string; solvent: string; drops_per_ml: number; ml_per_spray: number; batch_format: string; ai_enabled: boolean; ai_voice: boolean }
 const CATS = ['1', '2', '3', '4', '5A', '5B', '5C', '5D', '6', '7A', '7B', '8', '9', '10A', '10B', '11A', '11B', '12'];
-function Note({ s }: { s: FormState }) { return <>{s.error && <div className="msg err" role="alert">{s.error}</div>}{s.info && <div className="msg ok" role="status">{s.info}</div>}</>; }
+function Note({ s }: { s: FormState }) { return <>{s.error && <div className="note-bad" role="alert">{s.error}</div>}{s.info && <div className="note-ok" role="status">{s.info}</div>}</>; }
 export function SettingsForm({ L, p, preview, calendarUrl }: { L: L; p: ProfileData; preview: string; calendarUrl: string }) {
   const [s, action, pending] = useActionState<FormState, FormData>(saveSettings, {});
+  const [dirty, setDirty] = useState(false); const [fmt, setFmt] = useState(p.batch_format); const [fmtErr, setFmtErr] = useState('');
+  useEffect(() => { if (s.info) setDirty(false); }, [s]);
+  useEffect(() => { if (!dirty) return; const h = (e: BeforeUnloadEvent) => e.preventDefault(); window.addEventListener('beforeunload', h); return () => window.removeEventListener('beforeunload', h); }, [dirty]);
+  const submit = (e: React.FormEvent<HTMLFormElement>) => { if (!/\{(NN|NNN)\}/.test(fmt)) { e.preventDefault(); setFmtErr(L.errBatch); document.getElementById('batch_format')?.focus(); } };
   return (
-    <form action={action}>
+    <form action={action} onChange={() => setDirty(true)} onSubmit={submit} noValidate>
       <Note s={s} />
-      <div className="card section"><h2>{L.sProfile}</h2><div className="form2">
+      <div className="section"><h2>{L.sProfile}</h2><div className="two">
         <div className="field"><label htmlFor="display_name">{L.sName}</label><input id="display_name" name="display_name" type="text" defaultValue={p.display_name ?? ''} maxLength={80} /></div>
         <div className="field"><label htmlFor="locale">{L.sLang}</label><select id="locale" name="locale" defaultValue={p.locale}><option value="nl">Nederlands</option><option value="en">English</option></select></div>
         <div className="field"><label htmlFor="theme">{L.sTheme}</label><select id="theme" name="theme" defaultValue={p.theme}><option value="system">{L.themeSystem}</option><option value="light">{L.themeLight}</option><option value="dark">{L.themeDark}</option></select></div>
       </div></div>
-      <div className="card section"><h2>{L.sWeigh}</h2><div className="form2">
+      <div className="section"><h2>{L.sWeigh}</h2><div className="two">
         <div className="field"><label htmlFor="weigh_mode">{L.sWeigh}</label><select id="weigh_mode" name="weigh_mode" defaultValue={p.weigh_mode}><option value="g3">{L.weighG3}</option><option value="g2">{L.weighG2}</option><option value="drops">{L.weighDrops}</option></select></div>
         <div className="field"><label htmlFor="drops_per_ml">{L.sDrops}</label><input id="drops_per_ml" name="drops_per_ml" type="number" step="0.5" defaultValue={p.drops_per_ml} /></div>
         <div className="field"><label htmlFor="ml_per_spray">{L.sSpray}</label><input id="ml_per_spray" name="ml_per_spray" type="number" step="0.01" defaultValue={p.ml_per_spray} /></div>
-        <div className="field"><label htmlFor="ifra_category">{L.sIfra}</label><select id="ifra_category" name="ifra_category" defaultValue={p.ifra_category}>{CATS.map((c) => <option key={c}>{c}</option>)}</select><small className="muted">{L.sIfraHelp}</small></div>
+        <div className="field"><label htmlFor="ifra_category">{L.sIfra}</label><select id="ifra_category" name="ifra_category" defaultValue={p.ifra_category}>{CATS.map((c) => <option key={c}>{c}</option>)}</select><small className="slate">{L.sIfraHelp}</small></div>
         <div className="field"><label htmlFor="solvent">{L.sSolvent}</label><input id="solvent" name="solvent" type="text" defaultValue={p.solvent} /></div>
         <div className="field"><label htmlFor="currency">{L.sCurrency}</label><input id="currency" name="currency" type="text" maxLength={3} defaultValue={p.currency} /></div>
       </div></div>
-      <div className="card section"><h2>{L.sBatchFmt}</h2>
-        <div className="field"><input name="batch_format" type="text" aria-label={L.sBatchFmt} defaultValue={p.batch_format} /><small className="muted">{L.sBatchHelp}</small></div>
+      <div className="section"><h2>{L.sBatchFmt}</h2>
+        <div className="field"><label htmlFor="batch_format" className="sr">{L.sBatchFmt}</label><input id="batch_format" name="batch_format" type="text" value={fmt} aria-invalid={!!fmtErr} aria-describedby="bf-h bf-e" onChange={(e) => { setFmt(e.target.value); if (fmtErr && /\{(NN|NNN)\}/.test(e.target.value)) setFmtErr(''); }} onBlur={() => setFmtErr(/\{(NN|NNN)\}/.test(fmt) ? '' : L.errBatch)} /><p className="help" id="bf-h">{L.sBatchHelp}</p><p className="err" id="bf-e">{fmtErr}</p></div>
         <p>{L.sBatchPreview}: <span className="mono">{preview}</span></p></div>
-      <div className="card section"><h2>{L.sAi}</h2>
+      <div className="section"><h2>{L.sAi}</h2>
         <div className="check"><input id="ai_enabled" name="ai_enabled" type="checkbox" defaultChecked={p.ai_enabled} /><label htmlFor="ai_enabled">{L.sAiOn}</label></div>
         <div className="check"><input id="ai_voice" name="ai_voice" type="checkbox" defaultChecked={p.ai_voice} /><label htmlFor="ai_voice">{L.sAiVoice}</label></div></div>
-      <div className="card section"><h2>{L.sCalendar}</h2><p className="muted">{L.sCalendarHelp}</p><p className="mono">{calendarUrl}</p></div>
-      <button className="btn primary" disabled={pending}>{L.save}</button>
+      <div className="section"><h2>{L.sCalendar}</h2><p className="slate">{L.sCalendarHelp}</p><p className="mono">{calendarUrl}</p></div>
+      {dirty && <p className="help" role="status">{L.unsaved}</p>}<button className="btn primary" aria-busy={pending}>{pending ? L.loading : L.save}</button>
     </form>
   );
 }
 export function PasswordForm({ L }: { L: L }) {
   const [s, action, pending] = useActionState<FormState, FormData>(updatePassword, {});
-  return <form action={action} className="card section"><h2>{L.sPassword}</h2><Note s={s} /><div className="field"><label htmlFor="pw">{L.sNewPassword}</label><input id="pw" name="password" type="password" minLength={8} autoComplete="new-password" required /></div><button className="btn" disabled={pending}>{L.save}</button></form>;
+  return <form action={action} className="section"><h2>{L.sPassword}</h2><Note s={s} /><div className="field"><label htmlFor="pw">{L.sNewPassword}</label><input id="pw" name="password" type="password" minLength={8} autoComplete="new-password" required /></div><button className="btn" disabled={pending}>{L.save}</button></form>;
 }
 export function ImportForm({ L }: { L: L }) {
   const [s, action, pending] = useActionState<FormState, FormData>(importLegacy, {});
-  return <form action={action} className="card section"><h2>{L.sImport}</h2><p className="muted">{L.sImportHelp}</p><Note s={s} /><div className="field"><label htmlFor="json" className="sr">{L.sImport}</label><textarea id="json" name="json" spellCheck={false} /></div><button className="btn" disabled={pending}>{L.importBtn}</button></form>;
+  return <form action={action} className="section"><h2>{L.sImport}</h2><p className="slate">{L.sImportHelp}</p><Note s={s} /><div className="field"><label htmlFor="json" className="sr">{L.sImport}</label><textarea id="json" name="json" spellCheck={false} /></div><button className="btn" disabled={pending}>{L.importBtn}</button></form>;
 }
 export function DeleteForm({ L }: { L: L }) {
   const [s, action, pending] = useActionState<FormState, FormData>(deleteAccount, {});
-  return <form action={action} className="card section"><h2>{L.sExport}</h2><p><a className="btn sm" href="/api/export">{L.exportBtn}</a></p><h2 style={{ marginTop: 28 }}>{L.sDelete}</h2><p className="muted">{L.sDeleteHelp}</p><Note s={s} /><div className="field"><label htmlFor="confirm" className="sr">{L.sDelete}</label><input id="confirm" name="confirm" type="text" autoComplete="off" /></div><button className="btn danger" disabled={pending}>{L.deleteBtn}</button></form>;
+  return <form action={action} className="section"><h2>{L.sExport}</h2><p><a className="btn sm" href="/api/export">{L.exportBtn}</a></p><h2 style={{ marginTop: 28 }}>{L.sDelete}</h2><p className="slate">{L.sDeleteHelp}</p><Note s={s} /><div className="field"><label htmlFor="confirm" className="sr">{L.sDelete}</label><input id="confirm" name="confirm" type="text" autoComplete="off" /></div><button className="btn bad" disabled={pending}>{L.deleteBtn}</button></form>;
 }

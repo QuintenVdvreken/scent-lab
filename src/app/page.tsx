@@ -10,21 +10,19 @@ export default async function Landing() {
       <SiteHeader />
       <main>
         <section className="hero"><div className="wrap">
-          <h1>{t('heroTitle')}</h1><p>{t('heroSub')}</p>
-          <div className="cta"><Link className="btn primary" href="/signup">{t('ctaStart')}</Link><a className="btn" href="#demo">{t('ctaDemo')}</a></div>
-        </div></section>
-        <section className="block" id="demo"><div className="wrap">
-          <h2>{t('demoTitle')}</h2><p className="muted" style={{ margin: '8px 0 20px' }}>{t('demoSub')}</p>
+          <div className="hero-copy">
+            <h1>{t('heroTitle')}</h1>
+            <div><p className="lead">{t('heroSub')}</p><div className="cta"><Link className="btn primary" href="/signup">{t('ctaStart')}</Link><a className="btn" href="#features">{t('navFeatures')}</a></div></div>
+          </div>
           <DemoLab L={dict[l]} axes={AXES_NAMES[l]} />
+          <p className="slate" style={{ marginTop: 12 }}>{t('demoSub')}</p>
         </div></section>
         <section className="block" id="features"><div className="wrap">
-          <div className="grid3">
-            {([['f1t', 'f1d'], ['f2t', 'f2d'], ['f3t', 'f3d']] as const).map(([a, b]) => <div key={a} className="card"><h3>{t(a)}</h3><p>{t(b)}</p></div>)}
-          </div>
+          <div className="cols">{([['f1t', 'f1d'], ['f2t', 'f2d'], ['f3t', 'f3d']] as const).map(([a, b]) => <div key={a}><h3>{t(a)}</h3><p>{t(b)}</p></div>)}</div>
         </div></section>
         <section className="block"><div className="wrap">
           <h2>{t('makersTitle')}</h2>
-          <ul className="tick">{(['m1', 'm2', 'm3', 'm4', 'm5'] as const).map((k) => <li key={k}>{t(k)}</li>)}</ul>
+          <ul className="plain">{(['m1', 'm2', 'm3', 'm4', 'm5'] as const).map((k) => <li key={k}>{t(k)}</li>)}</ul>
         </div></section>
       </main>
       <footer className="foot"><div className="wrap">{t('disclaimer')}</div></footer>

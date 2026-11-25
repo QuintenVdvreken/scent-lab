@@ -47,6 +47,42 @@ type RouteHandlerConfig<Route extends AppRouteHandlerRoutes = AppRouteHandlerRou
 }
 
 
+// Validate ../../src/app/app/collection/edit/[id]/page.tsx
+{
+  type __IsExpected<Specific extends AppPageConfig<"/app/collection/edit/[id]">> = Specific
+  const handler = {} as typeof import("../../src/app/app/collection/edit/[id]/page.js")
+  type __Check = __IsExpected<typeof handler>
+  // @ts-ignore
+  type __Unused = __Check
+}
+
+// Validate ../../src/app/app/collection/page.tsx
+{
+  type __IsExpected<Specific extends AppPageConfig<"/app/collection">> = Specific
+  const handler = {} as typeof import("../../src/app/app/collection/page.js")
+  type __Check = __IsExpected<typeof handler>
+  // @ts-ignore
+  type __Unused = __Check
+}
+
+// Validate ../../src/app/app/log/page.tsx
+{
+  type __IsExpected<Specific extends AppPageConfig<"/app/log">> = Specific
+  const handler = {} as typeof import("../../src/app/app/log/page.js")
+  type __Check = __IsExpected<typeof handler>
+  // @ts-ignore
+  type __Unused = __Check
+}
+
+// Validate ../../src/app/app/mixlab/page.tsx
+{
+  type __IsExpected<Specific extends AppPageConfig<"/app/mixlab">> = Specific
+  const handler = {} as typeof import("../../src/app/app/mixlab/page.js")
+  type __Check = __IsExpected<typeof handler>
+  // @ts-ignore
+  type __Unused = __Check
+}
+
 // Validate ../../src/app/app/page.tsx
 {
   type __IsExpected<Specific extends AppPageConfig<"/app">> = Specific
@@ -114,6 +150,15 @@ type RouteHandlerConfig<Route extends AppRouteHandlerRoutes = AppRouteHandlerRou
 {
   type __IsExpected<Specific extends RouteHandlerConfig<"/api/export">> = Specific
   const handler = {} as typeof import("../../src/app/api/export/route.js")
+  type __Check = __IsExpected<typeof handler>
+  // @ts-ignore
+  type __Unused = __Check
+}
+
+// Validate ../../src/app/api/jarvis/route.ts
+{
+  type __IsExpected<Specific extends RouteHandlerConfig<"/api/jarvis">> = Specific
+  const handler = {} as typeof import("../../src/app/api/jarvis/route.js")
   type __Check = __IsExpected<typeof handler>
   // @ts-ignore
   type __Unused = __Check

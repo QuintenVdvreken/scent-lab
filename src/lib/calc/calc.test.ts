@@ -49,3 +49,18 @@ test('batchnummer: formaat en volgnummer', () => {
   assert.equal(nextBatchNumber('GL-{YY}{MM}{DD}-{CODE}-{NN}', d, 'ORCH', ['GL-261120-ORCH-01', 'GL-261120-ORCH-02']), 'GL-261120-ORCH-03');
   assert.equal(formatBatchNumber('{YYYY}/{CODE}/{NNN}', { date: d, code: 'a-b!', seq: 7 }), '2026/AB/007');
 });
+import { sanitizeActions } from '../jarvis';
+import { profileFromDb } from './profile';
+test('jarvis: acties worden gecontroleerd', () => {
+  const ids = new Set(['a', 'b']);
+  assert.deepEqual(sanitizeActions([{ t: 'mix', mix: { a: 3, zzz: 5, b: 0 } }], ids), [{ t: 'mix', mix: { a: 3 } }]);
+  assert.deepEqual(sanitizeActions([{ t: 'mix', mix: { a: 20 } }], ids), []);
+  assert.deepEqual(sanitizeActions([{ t: 'edit', id: 'nope', patch: { name: 'x' } }], ids), []);
+  const e = sanitizeActions([{ t: 'edit', id: 'a', patch: { profile: [9, -2, 1, 1, 1, 1], projection: 0, name: ' Nieuw ' } }, { t: 'drop table' }, null], ids);
+  assert.deepEqual(e, [{ t: 'edit', id: 'a', patch: { name: 'Nieuw', profile: [5, 0, 1, 1, 1, 1], projection: 1 } }]);
+  assert.deepEqual(sanitizeActions('x', ids), []);
+});
+test('profiel uit databank', () => {
+  const p = profileFromDb({ accords: ['woody', 'fresh'], key_notes: ['cedar', 'bergamot'] });
+  assert.equal(p.length, 6); assert.ok(p[3] >= 2 && p[0] >= 2 && p[2] === 0);
+});

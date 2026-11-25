@@ -1,7 +1,7 @@
-export const nl = {
+const nlBase = {
   brand: 'Geurlab', title: 'Geurlab: het parfumlab voor verzamelaars en makers',
   navFeatures: 'Functies', navDemo: 'Demo', navLogin: 'Inloggen', navSignup: 'Gratis starten', navApp: 'Open de app', logout: 'Uitloggen',
-  heroTitle: 'Van collectie naar eigen parfum.', heroSub: 'Meng je flesjes, zie wat er domineert en bouw daarna je eigen formules met grondstoffen, veiligheidscontrole en batchnummers. Alles in de cloud, gekoppeld aan je account.',
+  heroTitle: 'Meng wat je hebt. Maak wat je wilt.', heroSub: 'Meng je flesjes, zie wat er domineert en bouw daarna je eigen formules met grondstoffen, veiligheidscontrole en batchnummers. Alles in de cloud, gekoppeld aan je account.',
   ctaStart: 'Maak een gratis account', ctaDemo: 'Probeer de demo',
   demoTitle: 'Probeer het meteen', demoSub: 'Tik op een flesje om een spray in de beaker te doen. Er wordt niets bewaard.',
   demoEmpty: 'Lege beaker. Kies een flesje.', sprays: 'sprays', reset: 'Leegmaken', dominant: 'domineert met', mainly: 'Overwegend', withA: 'met een', side: 'kant',
@@ -32,11 +32,10 @@ export const nl = {
   sExport: 'Gegevens exporteren', exportBtn: 'Download alles als JSON', sDelete: 'Account verwijderen', sDeleteHelp: 'Dit verwijdert je account en al je gegevens definitief. Typ VERWIJDER om te bevestigen.', deleteBtn: 'Verwijder mijn account', deleteWord: 'VERWIJDER', errDelete: 'Typ VERWIJDER om te bevestigen.',
   batchPage: 'Batch', volume: 'Volume', bottles: 'flesjes', released: 'Vrijgegeven', ifraCat: 'IFRA-categorie', ingredients: 'Ingrediënten', allergens: 'Allergenen', noLabel: 'Nog geen etiketgegevens.',
 } as const;
-type Dict = Record<keyof typeof nl, string>;
-export const en: Dict = {
+const enBase: Record<keyof typeof nlBase, string> = {
   brand: 'Scent Lab', title: 'Scent Lab: the perfume lab for collectors and makers',
   navFeatures: 'Features', navDemo: 'Demo', navLogin: 'Log in', navSignup: 'Start free', navApp: 'Open the app', logout: 'Log out',
-  heroTitle: 'From collection to your own perfume.', heroSub: 'Blend your bottles, see what dominates, then build your own formulas from raw materials with safety checks and batch numbers. All in the cloud, tied to your account.',
+  heroTitle: 'Blend what you own. Make what you want.', heroSub: 'Blend your bottles, see what dominates, then build your own formulas from raw materials with safety checks and batch numbers. All in the cloud, tied to your account.',
   ctaStart: 'Create a free account', ctaDemo: 'Try the demo',
   demoTitle: 'Try it right now', demoSub: 'Tap a bottle to add a spray to the beaker. Nothing is saved.',
   demoEmpty: 'Empty beaker. Pick a bottle.', sprays: 'sprays', reset: 'Empty', dominant: 'dominates with', mainly: 'Mostly', withA: 'with a', side: 'side',
@@ -67,7 +66,42 @@ export const en: Dict = {
   sExport: 'Export your data', exportBtn: 'Download everything as JSON', sDelete: 'Delete account', sDeleteHelp: 'This permanently deletes your account and all your data. Type DELETE to confirm.', deleteBtn: 'Delete my account', deleteWord: 'DELETE', errDelete: 'Type DELETE to confirm.',
   batchPage: 'Batch', volume: 'Volume', bottles: 'bottles', released: 'Released', ifraCat: 'IFRA category', ingredients: 'Ingredients', allergens: 'Allergens', noLabel: 'No label data yet.',
 };
-export const dict = { nl: nl as Dict, en };
 export type Locale = 'nl' | 'en';
 export type Key = keyof typeof nl;
 export const AXES_NAMES: Record<Locale, string[]> = { nl: ['fris', 'fruitig', 'zoet', 'houtig', 'kruidig', 'muskusachtig'], en: ['fresh', 'fruity', 'sweet', 'woody', 'spicy', 'musky'] };
+
+const nlMore = {
+  loading: 'Bezig...', summaryTitle: 'Dit moet nog aangepast:', errEmail: 'Vul een geldig e-mailadres in, bijvoorbeeld naam@voorbeeld.be.', errPassword: 'Gebruik minstens 8 tekens.',
+  tabCollection: 'Collectie', tabTesters: 'Testers', searchPerfume: 'Zoek parfum', sheetTitle: 'Werkblad', colIngredient: 'Ingrediënt', colSprays: 'Sprays', colShare: 'Aandeel', total: 'Totaal', conclusion: 'Conclusie',
+  saveMix: 'Mix bewaren', mixName: 'Naam van de mix', clearMix: 'Beaker leegmaken', undo: 'Terug', redo: 'Opnieuw', beakerFull: 'De beaker is vol, maximaal 12 sprays.', emptyShelf: 'Je rek is leeg. Voeg je eerste parfum toe om te mengen.', addPerfume: 'Parfum toevoegen', noResults: 'Geen parfums gevonden. Pas je zoekopdracht aan.',
+  notesTitle: 'Noten van de mix', strengthTitle: 'Sterkte', focusHint: 'Kleur toont uit welk parfum een noot komt, grotere noten wegen zwaarder. Tik op een parfum of noot om alleen die te zien.', mixSaved: 'Mix “{name}” bewaard in het logboek.', saveFailed: 'Bewaren mislukt. Je mix staat er nog, probeer het opnieuw.', emptySheet: 'Tik op een flesje of sleep het naar de beaker.', noNotes: 'Geen noten bekend', estimateNote: 'Sterkte is een schatting uit je eigen profielen. Test altijd op een teststrip.',
+  jarvis: 'JARVIS', jarvisPlaceholder: 'Zeg wat je wilt maken of veranderen', send: 'Versturen', chip1: 'Iets fris voor de zomer', chip2: 'Verras me', chip3: 'Maak het zoeter', chip4: 'Meer projectie', chip5: 'Wat domineert hier?', revert: 'Terugdraaien', reverted: 'teruggedraaid',
+  jarvisError: 'JARVIS kon niet antwoorden. Probeer het zo opnieuw.', jarvisOff: 'JARVIS staat uit. Zet hem aan bij Instellingen.', jarvisIntro: 'Zeg wat je wilt ruiken. Ik zet een mix in de beaker en pas aan wat je vraagt. Alles is terug te draaien.', jarvisBusy: 'JARVIS denkt na', jarvisLimit: 'Te veel vragen na elkaar. Wacht even.',
+  collTitle: 'Collectie', newPerfume: 'Parfum toevoegen', editPerfume: 'Parfum aanpassen', fName: 'Naam', fHouse: 'Huis', fHouseHelp: 'Weet je het huis niet? Schrijf Onbekend.', fTester: 'Dit is een tester', fProfile: 'Geurprofiel', fProfileHelp: '0 is afwezig, 5 is sterk.', fProjection: 'Projectie', fLongevity: 'Houdbaarheid',
+  fNotes: 'Noten (optioneel)', fNotesHelp: 'Gescheiden door komma’s.', fTop: 'Top', fHeart: 'Hart', fBase: 'Basis', fColor: 'Kleur in het rek', dbSearch: 'Zoek in de databank', dbBtn: 'Zoeken', dbFilled: 'Ingevuld uit de 10ML Fragrance Index. Het profiel is afgeleid van accords en noten, pas het gerust aan.', dbNone: 'Niets gevonden. Vul zelf in.', dbError: 'Databank niet bereikbaar. Vul zelf in.',
+  savePerfume: 'Parfum bewaren', cancel: 'Annuleren', discard: 'Wijzigingen weggooien', keepEditing: 'Verder bewerken', unsaved: 'Je hebt niet-bewaarde wijzigingen.', errName: 'Geef een naam, bijvoorbeeld “Bois Impérial”.', errHouse: 'Vul het huis in, of schrijf Onbekend.', errSave: 'Bewaren mislukt. Je invoer staat er nog, probeer het opnieuw.',
+  del: 'Verwijderen', edit: 'Aanpassen', deleted: '{name} verwijderd.', undoAction: 'Ongedaan maken', perfumeSaved: '{name} bewaard.', estimate: 'schatting', tester: 'tester', checkName: 'controleer naam', toLab: 'Naar het lab',
+  actMix: 'Mix gezet', actClear: 'Beaker leeg', actSave: 'Mix bewaard', actEdit: 'Profiel van {name} aangepast', obWelcome: 'Welkom bij je lab', obSub: 'Voeg je eerste parfum toe of importeer je collectie uit de oude versie. Daarna kun je mengen.', obImport: 'Collectie importeren',
+  errBatch: 'Gebruik minstens een volgnummer: {NN} of {NNN}.',
+  logTitle: 'Logboek', logEmpty: 'Nog geen mixen bewaard. Maak een mix in het lab en bewaar hem.', openInLab: 'Open in het lab', mixDeleted: '{name} verwijderd.',
+} as const;
+
+const enMore: Record<keyof typeof nlMore, string> = {
+  loading: 'Working...', summaryTitle: 'Fix these first:', errEmail: 'Enter a valid email address, for example name@example.com.', errPassword: 'Use at least 8 characters.',
+  tabCollection: 'Collection', tabTesters: 'Testers', searchPerfume: 'Search perfumes', sheetTitle: 'Worksheet', colIngredient: 'Ingredient', colSprays: 'Sprays', colShare: 'Share', total: 'Total', conclusion: 'Conclusion',
+  saveMix: 'Save blend', mixName: 'Blend name', clearMix: 'Empty beaker', undo: 'Undo', redo: 'Redo', beakerFull: 'The beaker is full, 12 sprays maximum.', emptyShelf: 'Your shelf is empty. Add your first perfume to start blending.', addPerfume: 'Add perfume', noResults: 'No perfumes found. Change your search.',
+  notesTitle: 'Notes of the blend', strengthTitle: 'Strength', focusHint: 'Colour shows which perfume a note comes from, larger notes weigh more. Tap a perfume or note to show only those.', mixSaved: 'Blend “{name}” saved to the log.', saveFailed: 'Saving failed. Your blend is still here, try again.', emptySheet: 'Tap a bottle or drag it to the beaker.', noNotes: 'No notes known', estimateNote: 'Strength is an estimate from your own profiles. Always test on a blotter.',
+  jarvis: 'JARVIS', jarvisPlaceholder: 'Say what you want to make or change', send: 'Send', chip1: 'Something fresh for summer', chip2: 'Surprise me', chip3: 'Make it sweeter', chip4: 'More projection', chip5: 'What dominates here?', revert: 'Undo this', reverted: 'undone',
+  jarvisError: 'JARVIS could not answer. Try again shortly.', jarvisOff: 'JARVIS is off. Turn him on in Settings.', jarvisIntro: 'Say what you want to smell. I put a blend in the beaker and change what you ask. Everything can be undone.', jarvisBusy: 'JARVIS is thinking', jarvisLimit: 'Too many requests in a row. Wait a moment.',
+  collTitle: 'Collection', newPerfume: 'Add perfume', editPerfume: 'Edit perfume', fName: 'Name', fHouse: 'House', fHouseHelp: 'Do not know the house? Write Unknown.', fTester: 'This is a tester', fProfile: 'Scent profile', fProfileHelp: '0 is absent, 5 is strong.', fProjection: 'Projection', fLongevity: 'Longevity',
+  fNotes: 'Notes (optional)', fNotesHelp: 'Separated by commas.', fTop: 'Top', fHeart: 'Heart', fBase: 'Base', fColor: 'Colour on the shelf', dbSearch: 'Search the database', dbBtn: 'Search', dbFilled: 'Filled from the 10ML Fragrance Index. The profile is derived from accords and notes, feel free to adjust it.', dbNone: 'Nothing found. Fill it in yourself.', dbError: 'Database unreachable. Fill it in yourself.',
+  savePerfume: 'Save perfume', cancel: 'Cancel', discard: 'Discard changes', keepEditing: 'Keep editing', unsaved: 'You have unsaved changes.', errName: 'Enter a name, for example “Bois Impérial”.', errHouse: 'Enter the house, or write Unknown.', errSave: 'Saving failed. Your input is still here, try again.',
+  del: 'Delete', edit: 'Edit', deleted: '{name} deleted.', undoAction: 'Undo', perfumeSaved: '{name} saved.', estimate: 'estimate', tester: 'tester', checkName: 'check name', toLab: 'To the lab',
+  actMix: 'Blend set', actClear: 'Beaker emptied', actSave: 'Blend saved', actEdit: 'Profile of {name} changed', obWelcome: 'Welcome to your lab', obSub: 'Add your first perfume or import your collection from the old version. Then you can start blending.', obImport: 'Import collection',
+  errBatch: 'Use at least one sequence token: {NN} or {NNN}.',
+  logTitle: 'Log', logEmpty: 'No blends saved yet. Make a blend in the lab and save it.', openInLab: 'Open in the lab', mixDeleted: '{name} deleted.',
+};
+export const nl = { ...nlBase, ...nlMore } as const;
+type Dict = Record<keyof typeof nl, string>;
+export const en: Dict = { ...enBase, ...enMore };
+export const dict = { nl: nl as Dict, en };

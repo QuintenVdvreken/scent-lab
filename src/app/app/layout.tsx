@@ -9,15 +9,15 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const user = await getUser();
   if (!user) redirect('/login');
   const { t } = await getT();
-  const soon = ['mixlab', 'collection', 'atelier', 'materials', 'stock', 'batches', 'journal'] as const;
+  const soon = ['atelier', 'materials', 'stock', 'batches', 'journal'] as const;
   return (
     <div className="shell">
       <aside className="side">
-        <Link href="/" className="brand">{t('brand')}</Link>
-        <NavLink href="/app" label={t('dashboard')} exact />
+        <Link href="/app" className="brand">{t('brand')}</Link>
+        <NavLink href="/app/mixlab" label={t('mixlab')} /><NavLink href="/app/collection" label={t('collection')} /><NavLink href="/app/log" label={t('logTitle')} />
         {soon.map((k) => <span key={k} className="off" aria-disabled="true">{t(k)}<small>{t('soon')}</small></span>)}
         <NavLink href="/app/settings" label={t('settings')} />
-        <div className="foot2"><LangSwitch /><span className="muted" style={{ fontSize: '.8rem', wordBreak: 'break-all' }}>{user.email}</span>
+        <div className="bottom"><LangSwitch /><span className="muted" style={{ fontSize: '.8rem', wordBreak: 'break-all' }}>{user.email}</span>
           <form action={logout}><button className="btn sm" style={{ width: '100%' }}>{t('logout')}</button></form></div>
       </aside>
       <div className="main">{children}</div>

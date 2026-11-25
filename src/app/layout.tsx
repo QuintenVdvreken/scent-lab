@@ -10,7 +10,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     <html lang={l} data-theme={theme === 'light' || theme === 'dark' ? theme : 'system'}>
       <head>
         <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-        <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sora:wght@400;600&family=Hanken+Grotesk:wght@400;500;700&display=swap" />
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Instrument+Sans:wght@400;500;600&display=swap" />
       </head>
       <body>{children}</body>
     </html>
