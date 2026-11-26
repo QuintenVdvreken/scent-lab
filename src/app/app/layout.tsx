@@ -5,18 +5,20 @@ import { getUser } from '@/lib/supabase/server';
 import { logout } from '@/app/actions/auth';
 import { LangSwitch } from '@/components/LangSwitch';
 import { NavLink } from '@/components/NavLink';
+import { Tile, NAV_TINTS } from '@/components/Tile';
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const user = await getUser();
   if (!user) redirect('/login');
   const { t } = await getT();
-  const soon = ['atelier', 'materials', 'stock', 'batches', 'journal'] as const;
+  const soon = [['atelier', 'beaker'], ['materials', 'flask'], ['stock', 'box'], ['batches', 'scale'], ['journal', 'book']] as const;
+  const tile = (k: string, icon: string) => <Tile icon={icon} from={NAV_TINTS[k][0]} to={NAV_TINTS[k][1]} />;
   return (
     <div className="shell">
       <aside className="side">
         <Link href="/app" className="brand">{t('brand')}</Link>
-        <NavLink href="/app/mixlab" label={t('mixlab')} /><NavLink href="/app/collection" label={t('collection')} /><NavLink href="/app/log" label={t('logTitle')} />
-        {soon.map((k) => <span key={k} className="off" aria-disabled="true">{t(k)}<small>{t('soon')}</small></span>)}
-        <NavLink href="/app/settings" label={t('settings')} />
+        <NavLink href="/app/mixlab" label={t('mixlab')} icon={tile('mixlab', 'flask')} /><NavLink href="/app/collection" label={t('collection')} icon={tile('collection', 'bottle')} /><NavLink href="/app/log" label={t('logTitle')} icon={tile('log', 'list')} />
+        {soon.map(([k, ic]) => <span key={k} className="off" aria-disabled="true"><Tile icon={ic} from="#ccc" to="#aaa" />{t(k)}<span className="sr"> ({t('soon')})</span></span>)}
+        <NavLink href="/app/settings" label={t('settings')} icon={tile('settings', 'sliders')} />
         <div className="bottom"><LangSwitch /><span className="muted" style={{ fontSize: '.8rem', wordBreak: 'break-all' }}>{user.email}</span>
           <form action={logout}><button className="btn sm" style={{ width: '100%' }}>{t('logout')}</button></form></div>
       </aside>

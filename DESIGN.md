@@ -1,27 +1,24 @@
 # Ontwerpsysteem
 
-Richting: een lichte, koele laboratoriumwerkbank. De vloeistoffen zijn de enige verzadigde kleuren, amber is het accent omdat het de kleur van parfum is. Eén opvallend element: de beaker met vloeistof die soepel groeit. De rest blijft rustig.
+Richting: Apple-achtig. Systeemlettertype (SF Pro op Apple-apparaten, Inter als terugval), compacte maten, matglas (blur) over een zachte kleurachtergrond, afgeronde vlakken en een blauw accent. Meer kleur komt uit de achtergrond, de gekleurde menu-icoontjes en de flesjes en vloeistoffen. Eén opvallend element: de beaker met vloeistof die soepel groeit.
 
 ## Tokens (`src/app/globals.css`)
 | Rol | Licht | Donker |
 |---|---|---|
-| Werkbank (pagina) | #E8EDEF | #0E181E |
-| Papier (vlak) | #FAFBFB | #15252D |
-| Inkt | #16232B | #E7EEF1 |
-| Leisteen (secundaire tekst) | #566972 | #9BB0B9 |
-| Lijn | #CBD6DB | #2B404B |
-| Amber (vulling) / amber-inkt (tekst) | #E3993A / #8A5110 | #F0B25C |
-| Fout / goed | #B3261E / #1E7B4B | #FF9A8D / #6FD79A |
+| Achtergrond | #F5F5F7 met kleurige gloed (blauw, paars, oranje) | #0A0A0C met gloed |
+| Vlak (glas) | wit 72% met blur | #2C2C2E 66% met blur |
+| Inkt / secundair | #1D1D1F / #6E6E73 | #F5F5F7 / #A1A1A6 |
+| Accent | #0071E3 (tekst #0066CC) | #0A84FF (tekst #4DA3FF) |
+| Invulling (velden, segment) | grijs 12% | grijs 24% |
+| Fout / goed | #D70015 / #248A3D | #FF6961 / #30D158 |
 
-Lettertypen: Bricolage Grotesque (koppen) en Instrument Sans (tekst). Ruimte: 4, 8, 12, 16, 24, 32, 48, 72 px. Radius: 6 (bediening), 12 (vlakken), 24 (werkbank). Beweging: 120 ms (reactie), 240 ms (verandering), 700 ms (vloeistof). Alles valt weg bij `prefers-reduced-motion`.
+Basisgrootte 14 px. Radius 8 (bediening), 12 (lijsten en vlakken), 18 (werkbank). Beweging: 140 ms (reactie), 300 ms (verandering), 700 ms (vloeistof), veercurve `cubic-bezier(.32,.72,0,1)`. Alles valt weg bij `prefers-reduced-motion`. Op aanraakschermen worden knoppen 44 px hoog.
 
 ## Componenten en toestanden
-- **Knop** (`.btn`): primair, standaard, stil, klein, gevaar. Toestanden: hover, ingedrukt, focus, uitgeschakeld, bezig (`aria-busy`). Verzenden blijft actief; fouten verschijnen bij het veld.
-- **Veld**: label boven, hulptekst, foutmelding met `aria-describedby`, `aria-invalid`. Controle bij verlaten van het veld en bij verzenden. Foutsamenvatting met links bovenaan.
-- **Segment** (`.seg`): wissel tussen twee weergaven, `aria-pressed`.
-- **Fles** (`.bt`), **Beaker**, **Werkblad**, **Nootpiramide**, **Meter**: lab-specifiek, zie `src/components/`.
-- **Melding** (`.toast`): bevestigt wat er gebeurde, met "Ongedaan maken" waar dat kan. Verwijderen vraagt geen bevestiging maar is terug te draaien.
-- **Leeg** (`.empty`), **laden** (`.skel`): elke lijst heeft een lege en een laadtoestand.
+- **Knop**: primair (blauw), standaard (blauw getint), stil, klein, gevaar (rood getint). Toestanden: hover, ingedrukt (schaalt licht), focus, uitgeschakeld, bezig.
+- **Veld**: label boven, grijze invulling, blauwe focusring, rode ring bij een fout, foutmelding en hulptekst gekoppeld met `aria-describedby`. Controle bij verlaten van het veld. Foutsamenvatting met links.
+- **Segment**, **Lijst met rijen**, **Menu met gekleurde icoontjes**, **Melding met ongedaan maken**, **Laadskelet**, **Lege toestand**.
+- Lab-specifiek: **Fles**, **Beaker**, **Werkblad**, **Nootpiramide**, **Meter**, **JARVIS-balk** (zie `src/components/`).
 
 ## Toegankelijkheid
-Zichtbare focus, contrast minstens 4,5 op tekst, vaste hoogte 44 px op bediening, werkt tot 200% zoom en vanaf 375 px breed. Kleur is nooit het enige signaal (noten tonen ook de naam van het parfum).
+Zichtbare focus, contrast minstens 4,5 op tekst, kleur is nooit het enige signaal, werkt vanaf 375 px breed.

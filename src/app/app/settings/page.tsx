@@ -15,9 +15,9 @@ export default async function Settings() {
   const preview = formatBatchNumber(p.batch_format, { date: new Date(), code: 'ORCH', seq: 1 });
   return (
     <>
-      <h1>{t('sTitle')}</h1><div style={{ height: 16 }} />
+      <div style={{ maxWidth: 720 }}><h1>{t('sTitle')}</h1><div style={{ height: 16 }} />
       <SettingsForm L={dict[l]} p={p} preview={preview} calendarUrl={`https://${host}/api/calendar/${p.calendar_token}.ics`} />
-      <div style={{ height: 24 }} /><PasswordForm L={dict[l]} /><ImportForm L={dict[l]} /><DeleteForm L={dict[l]} />
+      <div style={{ height: 24 }} /><PasswordForm L={dict[l]} /><ImportForm L={dict[l]} /><DeleteForm L={dict[l]} /></div>
     </>
   );
 }

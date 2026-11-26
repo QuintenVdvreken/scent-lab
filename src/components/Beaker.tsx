@@ -26,19 +26,27 @@ export function Beaker({ layers, max = 12, label, pulse }: { layers: Layer[]; ma
     </div>
   );
 }
-export function bottleVariant(seed: string) { return [...seed].reduce((a, c) => a + c.charCodeAt(0), 0) % 3; }
+export function bottleVariant(seed: string) { return [...seed].reduce((a, ch) => a + ch.charCodeAt(0), 0) % 3; }
+/** Parfumflesje met glas, vloeistof, etiket en dop. Drie vormen, gekozen op basis van de id. */
 export function BottleSvg({ color, seed }: { color: string; seed: string }) {
   const k = bottleVariant(seed);
-  const body = [<rect key="b" x="8" y="40" width="44" height="64" rx="7" />, <rect key="b" x="14" y="34" width="32" height="70" rx="5" />, <path key="b" d="M30 40C12 40 6 60 6 76c0 16 10 28 24 28s24-12 24-28C54 60 48 40 30 40Z" />][k];
-  const cap = [<rect key="c" x="21" y="12" width="18" height="26" rx="3" />, <rect key="c" x="19" y="8" width="22" height="26" rx="2" />, <rect key="c" x="22" y="14" width="16" height="24" rx="8" />][k];
   const id = `bt${seed.replace(/[^a-z0-9]/gi, '')}`;
+  const body = [<rect key="b" x="7" y="34" width="46" height="72" rx="10" />, <rect key="b" x="13" y="28" width="34" height="78" rx="7" />, <path key="b" d="M30 38C11 38 4 58 4 76c0 18 11 30 26 30s26-12 26-30C56 58 49 38 30 38Z" />][k];
+  const neck = [<rect key="n" x="23" y="26" width="14" height="10" />, <rect key="n" x="24" y="22" width="12" height="8" />, <rect key="n" x="24" y="28" width="12" height="12" />][k];
+  const cap = [<rect key="c" x="19" y="6" width="22" height="22" rx="5" />, <rect key="c" x="20" y="4" width="20" height="20" rx="3" />, <rect key="c" x="21" y="8" width="18" height="22" rx="9" />][k];
   return (
     <svg viewBox="0 0 60 112" aria-hidden="true">
-      <defs><clipPath id={id}>{body}</clipPath></defs>
-      <g clipPath={`url(#${id})`}><rect x="0" y="40" width="60" height="70" fill="#fff" opacity=".35" /><rect x="0" y="54" width="60" height="60" fill={color} /></g>
-      <g fill="none" stroke="#fff" strokeOpacity=".7" strokeWidth="1.2">{body}</g>
-      <rect x="13" y="48" width="3" height="46" rx="1.5" fill="#fff" opacity=".5" /><rect x="17" y="68" width="26" height="16" rx="2" fill="#fff" opacity=".9" /><rect x="21" y="73" width="18" height="2" fill="#16232B" opacity=".5" />
-      <g fill="#1d2a31" stroke="#fff" strokeOpacity=".25">{cap}</g>
+      <defs>
+        <clipPath id={id}>{body}</clipPath>
+        <linearGradient id={`${id}g`} x1="0" x2="1"><stop offset="0" stopColor="#fff" stopOpacity=".55" /><stop offset=".45" stopColor="#fff" stopOpacity="0" /><stop offset="1" stopColor="#000" stopOpacity=".16" /></linearGradient>
+        <linearGradient id={`${id}c`} x1="0" x2="1"><stop offset="0" stopColor="#4a5560" /><stop offset=".5" stopColor="#222a31" /><stop offset="1" stopColor="#12171b" /></linearGradient>
+      </defs>
+      <g clipPath={`url(#${id})`}><rect x="0" y="30" width="60" height="80" fill="#fff" opacity=".28" /><rect x="0" y="52" width="60" height="60" fill={color} /><rect x="0" y="52" width="60" height="4" fill="#fff" opacity=".35" /><rect x="0" y="30" width="60" height="80" fill={`url(#${id}g)`} /></g>
+      <g fill="none" stroke="#fff" strokeOpacity=".75" strokeWidth="1.1">{body}</g>
+      <g fill="#cfd6db" opacity=".9">{neck}</g>
+      <rect x="15" y="44" width="2.5" height="48" rx="1.2" fill="#fff" opacity=".6" />
+      <rect x="19" y="66" width="22" height="15" rx="2" fill="#fff" opacity=".92" /><rect x="22" y="70" width="16" height="1.6" fill="#16232B" opacity=".5" /><rect x="22" y="74" width="10" height="1.6" fill="#16232B" opacity=".3" />
+      <g fill={`url(#${id}c)`}>{cap}</g>
     </svg>
   );
 }

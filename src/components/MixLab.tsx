@@ -115,7 +115,7 @@ export default function MixLab({ perfumes, initialMix, initialMsgs, aiEnabled, L
             <tfoot><tr><td>{L.total}</td><td>{total} / {MAX}</td><td /></tr></tfoot></table>
           {blend && lead && <p style={{ marginTop: 16 }}><strong>{L.conclusion}.</strong> {L.mainly} {axes[blend.topAxes[0]]}, {L.withA} {axes[blend.topAxes[1]]} {L.side}.{blend.lines.length > 1 && ` ${lead.perfume.name} ${L.dominant} ${Math.round(lead.dominance * 100)}%.`}</p>}
           <div className="field" style={{ marginTop: 16, marginBottom: 12 }}><label htmlFor="mn">{L.mixName}</label><input id="mn" type="text" value={mixName} placeholder={nameFor(mix)} onChange={(e) => setMixName(e.target.value)} /></div>
-          <div style={{ display: 'flex', gap: 8 }}><button className="btn primary" onClick={onSave} disabled={!total} aria-busy={saving}>{L.saveMix}</button><button className="btn" onClick={() => commit('clear', {})} disabled={!total}>{L.clearMix}</button></div>
+          <div style={{ display: 'flex', gap: 8 }}><button className="btn primary sm" onClick={onSave} disabled={!total} aria-busy={saving}>{L.saveMix}</button><button className="btn sm" onClick={() => commit('clear', {})} disabled={!total}>{L.clearMix}</button></div>
         </section>
         <div ref={beakerRef} style={{ position: 'relative' }}>
           <Beaker layers={perfumes.map((p) => ({ id: p.id, color: p.color, n: mix[p.id] ?? 0 }))} label={`${total} / ${MAX} ${L.sprays}`} pulse={pulse} />
@@ -148,7 +148,7 @@ export default function MixLab({ perfumes, initialMix, initialMsgs, aiEnabled, L
               ))}
               {busy && <p className="slate msg" role="status">{L.jarvisBusy}...</p>}
             </div>
-            <div className="chips">{chips.map((c) => <button key={c} className="btn sm" onClick={() => ask(c)} disabled={busy}>{c}</button>)}</div>
+            {open && <div className="chips">{chips.map((c) => <button key={c} className="btn sm" onClick={() => ask(c)} disabled={busy}>{c}</button>)}</div>}
             <form className="say" onSubmit={(e) => { e.preventDefault(); void ask(input); }}>
               <label className="sr" htmlFor="jin">{L.jarvis}</label>
               <input id="jin" type="text" value={input} placeholder={L.jarvisPlaceholder} onChange={(e) => setInput(e.target.value)} onFocus={() => setOpen(true)} autoComplete="off" />
