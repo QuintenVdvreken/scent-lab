@@ -6,10 +6,18 @@ Next.js 15 op Vercel, Supabase voor inloggen en database (Postgres met rij-bevei
 
 **Fase 1 bevat:** startpagina met interactieve demo, inloggen, registreren, wachtwoord vergeten, instellingen (taal, thema, wegen, IFRA-categorie, batchformaat, AI), import van je oude data, export, account verwijderen, een publieke batchpagina voor QR-codes (`/b/<token>`, toont nooit de formule) en het volledige databaseschema voor alle volgende fases. De rekenlogica (mixen, formules, schalen, IFRA, allergenen, batchnummers) is al klaar en getest: `npm test`.
 
+## Fase 3 (nieuw): het atelier
+
+Voer na `0001_init.sql` ook `supabase/migrations/0002_atelier.sql` uit. Daarmee komen er een eigen allergenenlijst per gebruiker en twee functies die formules atomair opslaan en kopiëren.
+
+- **Grondstoffen:** lijst met zoeken, filteren, sorteren en verwijderen met ongedaan maken. Toevoegen en aanpassen met CAS, INCI, leverancier, prijs, dichtheid, positie in de piramide, geursterkte, houdbaarheid, IFRA-limieten per categorie en allergeengehalte. Verdunningen erven eigenschappen van het moedermateriaal. CSV-import en -export.
+- **Atelier:** formules met versies en een status. De editor rekent mee: totaal, concentraat, echte percentages (verdunning meegerekend), kosten, schalen op factor, totaalgewicht of doelconcentratie, de nootpiramide, de invloed per grondstof, een live IFRA-controle en de allergenenlijst voor het etiket.
+- **Belangrijk:** de IFRA-controle en de allergenenlijst gebruiken de gegevens die jij invult. Ontbrekende gegevens worden als "onbekend" getoond en nooit als "goed". De allergenen-startset bevat de klassieke 26; de uitbreiding van Verordening (EU) 2023/1545 laad je zelf via CSV. Controleer altijd de actuele IFRA-normen.
+
 ## 1. Supabase instellen (gratis)
 
 1. Maak een project op https://supabase.com.
-2. Open **SQL Editor**, plak de inhoud van `supabase/migrations/0001_init.sql` en voer uit.
+2. Open **SQL Editor**, plak de inhoud van `supabase/migrations/0001_init.sql` en voer uit, daarna `0002_atelier.sql`.
 3. **Authentication > URL Configuration:** zet *Site URL* op je Vercel-adres en voeg onder *Redirect URLs* toe: `https://<jouw-app>.vercel.app/auth/callback` en `http://localhost:3000/auth/callback`.
 4. **Project Settings > API:** kopieer de URL en de anon (of publishable) sleutel, en de service_role sleutel.
 
@@ -46,7 +54,7 @@ Open de oude Geurlab, druk F12, ga naar Console en typ `copy(localStorage.getIte
 ## 5. Wat nog komt
 
 2. Nog te doen uit fase 2: aanpasbaar paneel met widgets
-3. Atelier (grondstoffen, formules met versies, live IFRA-controle, allergenenlijst). De tabellen `ifra_standards` en `eu_allergens` zijn bewust leeg: laad daar alleen gecontroleerde data in uit de officiële bronnen.
+3. Af: het atelier (zie hierboven).
 4. Productie (batches, wegmodus, rijpingskalender als `.ics`-feed, etiketten met QR, voorraad, kosten)
 5. Geurdagboek, export als PDF, PWA
 

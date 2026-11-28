@@ -1,0 +1,20 @@
+import Link from 'next/link';
+import { getT } from '@/lib/i18n';
+import { dict } from '@/lib/i18n/dict';
+import { createClient } from '@/lib/supabase/server';
+import { MATERIAL_COLS, type MaterialRow } from '@/lib/calc/atelier';
+import MaterialsTable from '@/components/MaterialsTable';
+import CsvImport from '@/components/CsvImport';
+export default async function MaterialsPage({ searchParams }: { searchParams: Promise<{ saved?: string; q?: string; pos?: string; sort?: string; dir?: string }> }) {
+  const { t, l } = await getT(); const sp = await searchParams; const s = await createClient();
+  const [{ data, error }, { data: prof }] = await Promise.all([s.from('materials').select(MATERIAL_COLS).order('name'), s.from('profiles').select('ifra_category').single()]);
+  const sort = sp.sort === 'strength' || sp.sort === 'price' ? sp.sort : 'name';
+  return (
+    <>
+      <div className="head"><h1>{t('matTitle')}</h1><div style={{ display: 'flex', gap: 8 }}><a className="btn" href="/api/materials/export">{t('csvExport')}</a><Link className="btn primary" href="/app/materials/edit/new">{t('matNew')}</Link></div></div>
+      {sp.saved && <div className="note-ok" role="status">{t('perfumeSaved').replace('{name}', sp.saved)}</div>}
+      <MaterialsTable rows={(data ?? []) as unknown as MaterialRow[]} L={dict[l]} category={prof?.ifra_category ?? '4'} loadError={!!error} initial={{ q: sp.q ?? '', pos: ['top', 'heart', 'base'].includes(sp.pos ?? '') ? sp.pos! : '', sort, dir: sp.dir === 'desc' ? 'desc' : 'asc' }} />
+      <div style={{ height: 24 }} /><CsvImport L={dict[l]} kind="materials" help={t('csvHelp')} />
+    </>
+  );
+}

@@ -64,3 +64,35 @@ test('profiel uit databank', () => {
   const p = profileFromDb({ accords: ['woody', 'fresh'], key_notes: ['cedar', 'bergamot'] });
   assert.equal(p.length, 6); assert.ok(p[3] >= 2 && p[0] >= 2 && p[2] === 0);
 });
+import { resolveMaterials, analyse, type MaterialRow } from './atelier';
+import { parseCsv, parseIfra, parseAllergens, materialFromRow, num } from '../materials';
+const row = (o: Partial<MaterialRow>): MaterialRow => ({ id: 'x', name: 'x', inci: null, cas: null, supplier_name: null, parent_id: null, dilution_pct: 100, solvent: null, is_solvent: false, price: null, pack_g: null, density: null, odor_desc: null, family: null, note_position: null, tenacity_hours: null, strength: null, ifra: null, allergens: null, ...o });
+test('atelier: verdunning erft eigenschappen van het moedermateriaal', () => {
+  const m = resolveMaterials([row({ id: 'p', name: 'Citral', price: 10, pack_g: 100, note_position: 'top', strength: 3, ifra: { '4': 0.6 } }), row({ id: 'c', name: 'Citral 10%', parent_id: 'p', dilution_pct: 10 })]);
+  assert.equal(m[1].notePosition, 'top'); assert.deepEqual(m[1].ifra, { '4': 0.6 }); assert.ok(Math.abs((m[1].pricePerG ?? 0) - 0.01) < 1e-9);
+});
+test('atelier: analyse van een formule', () => {
+  const ms = resolveMaterials([
+    row({ id: 'a', name: 'Aroma A', price: 20, pack_g: 100, note_position: 'top', strength: 4, tenacity_hours: 2, ifra: { '4': 1 }, allergens: [{ cas: '78-70-6', name: 'Linalool', pct: 50 }] }),
+    row({ id: 'b', name: 'Aroma B', price: 10, pack_g: 100, note_position: 'base', strength: 1, tenacity_hours: 20, ifra: { '4': 5 } }),
+    row({ id: 's', name: 'Ethanol', is_solvent: true, price: 0.01, pack_g: 1 }),
+  ]);
+  const by = Object.fromEntries(ms.map((m) => [m.id, m]));
+  const a = analyse([{ key: '1', material: by.a, grams: 2 }, { key: '2', material: by.b, grams: 2 }, { key: '3', material: by.s, grams: 96 }], '4', [{ cas: '78-70-6', inci: 'Linalool', thresholdLeaveOn: 0.001, thresholdRinseOff: 0.01 }]);
+  assert.equal(a.totals.concentratePct, 4); assert.equal(a.pyramid.top[0].name, 'Aroma A'); assert.equal(a.pyramid.base[0].name, 'Aroma B');
+  assert.equal(Math.round(a.influence[0].share * 100), 89);                       // 2*8 tegenover 2*1
+  assert.ok(a.projection! > 2 && a.projection! < 5); assert.equal(Math.round(a.longevityHours!), 11);
+  assert.equal(a.ifra.worst, 'over');                                              // Aroma A: 2% tegenover limiet 1%
+  assert.equal(a.allergens.declared[0].inci, 'Linalool'); assert.equal(a.allergens.missing[0], 'Aroma B');
+  assert.equal(Math.round(a.cost.total * 100) / 100, 1.56); assert.deepEqual(a.cost.missingPrice, []);
+});
+test('csv: scheidingsteken, aanhalingstekens en kolommen', () => {
+  const rows = parseCsv('name;cas;price;pack_g;note_position;strength;ifra_4;is_solvent\n"Bergamot; oil";8007-75-8;12,5;50;Top;3;0,5;nee\nEthanol;64-17-5;;;;;;ja\n');
+  assert.equal(rows.length, 2); assert.equal(rows[0].name, 'Bergamot; oil');
+  const m = materialFromRow(rows[0])!; assert.equal(m.price, 12.5); assert.equal(m.note_position, 'top'); assert.deepEqual(m.ifra, { '4': 0.5 }); assert.equal(m.is_solvent, false);
+  assert.equal(materialFromRow(rows[1])!.is_solvent, true); assert.equal(materialFromRow({ name: '' }), null); assert.equal(num('x'), null);
+});
+test('formulier: IFRA en allergenen tekst', () => {
+  assert.deepEqual(parseIfra('4=0.5, 1=0.1, 99=2, x=3'), { '4': 0.5, '1': 0.1 }); assert.equal(parseIfra(''), null);
+  assert.deepEqual(parseAllergens('Linalool|78-70-6|12.5\nkapot'), [{ name: 'Linalool', cas: '78-70-6', pct: 12.5 }]);
+});
