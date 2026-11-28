@@ -12,4 +12,4 @@ const ICONS: Record<string, string> = {
 export function Tile({ icon, from, to }: { icon: string; from: string; to: string }) {
   return <span className="tile" style={{ background: `linear-gradient(160deg,${from},${to})` }} aria-hidden="true"><svg viewBox="0 0 24 24"><path d={ICONS[icon]} /></svg></span>;
 }
-export const NAV_TINTS: Record<string, [string, string]> = { mixlab: ['#5AC8FA', '#0A84FF'], collection: ['#FFB340', '#FF9F0A'], log: ['#BF5AF2', '#8E44D6'], settings: ['#8E8E93', '#636366'], atelier: ['#30D158', '#1FA64A'], materials: ['#FF6B6B', '#FF375F'] };
+export const NAV_TINTS: Record<string, [string, string]> = { mixlab: ['#5AC8FA', '#0A84FF'], collection: ['#FFB340', '#FF9F0A'], log: ['#BF5AF2', '#8E44D6'], settings: ['#8E8E93', '#636366'], atelier: ['#30D158', '#1FA64A'], materials: ['#FF6B6B', '#FF375F'], batches: ['#64D2FF', '#5E5CE6'] };

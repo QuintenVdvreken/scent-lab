@@ -96,3 +96,35 @@ test('formulier: IFRA en allergenen tekst', () => {
   assert.deepEqual(parseIfra('4=0.5, 1=0.1, 99=2, x=3'), { '4': 0.5, '1': 0.1 }); assert.equal(parseIfra(''), null);
   assert.deepEqual(parseAllergens('Linalool|78-70-6|12.5\nkapot'), [{ name: 'Linalool', cas: '78-70-6', pct: 12.5 }]);
 });
+import { STARTER, EXAMPLE, EXAMPLE_SOLVENT, isValidCas, starterRows } from '../starter';
+import { STARTER_ALLERGENS } from '../materials';
+test('startbibliotheek: CAS-controlecijfers kloppen en zijn uniek', () => {
+  const bad = STARTER.filter((s) => !isValidCas(s.cas)).map((s) => `${s.name} ${s.cas}`);
+  assert.deepEqual(bad, []);
+  assert.deepEqual(STARTER_ALLERGENS.filter(([, c]) => !isValidCas(c)), []);
+  assert.equal(new Set(STARTER.map((s) => s.cas)).size, STARTER.length);
+  assert.equal(isValidCas('64-17-5'), true); assert.equal(isValidCas('64-17-6'), false);
+});
+test('startbibliotheek: allergenen horen in de allergenenlijst en het voorbeeld verwijst naar bestaande stoffen', () => {
+  const list = new Set(STARTER_ALLERGENS.map(([, c]) => c));
+  for (const r of starterRows()) if (r.allergens) assert.ok(list.has(r.allergens[0].cas), r.name);
+  const cas = new Set(STARTER.map((s) => s.cas));
+  for (const e of EXAMPLE) assert.ok(cas.has(e.cas), e.cas); assert.ok(cas.has(EXAMPLE_SOLVENT));
+  assert.ok(starterRows().every((r) => r.ifra === null && r.price === null));
+});
+import { canMove, deviationPct, devLevel, suggestLabel } from '../batchcalc';
+import { buildIcs } from '../ics';
+test('batch: statusstappen en afwijking', () => {
+  assert.equal(canMove('weighed', 'maturing'), true); assert.equal(canMove('planned', 'released'), false); assert.equal(canMove('released', 'rejected'), false);
+  assert.equal(deviationPct(10, 10.1)! > 0.99 && deviationPct(10, 10.1)! < 1.01, true); assert.equal(deviationPct(10, null), null);
+  assert.deepEqual([0.5, 2, 5].map((p) => devLevel(p)), ['ok', 'warn', 'over']);
+});
+test('batch: etiketvoorstel', () => {
+  const refs = [{ cas: '78-70-6', inci: 'LINALOOL', thresholdLeaveOn: 0.001, thresholdRinseOff: 0.01 }];
+  const l = suggestLabel([{ name: 'Ethanol', inci: 'ALCOHOL DENAT.', dilutionPct: 100, isSolvent: true, grams: 90, composition: null }, { name: 'Linalool', inci: null, dilutionPct: 100, isSolvent: false, grams: 10, composition: [{ cas: '78-70-6', pct: 100 }] }, { name: 'Onbekend', inci: null, dilutionPct: 100, isSolvent: false, grams: 1, composition: null }], refs);
+  assert.deepEqual(l.ingredients, ['ALCOHOL DENAT.', 'PARFUM', 'LINALOOL']); assert.deepEqual(l.missing, ['Onbekend']);
+});
+test('ics: hele-dag-afspraak met tekst-escapes', () => {
+  const s = buildIcs([{ uid: 'a1', date: '2026-12-31', summary: 'Rijping klaar, GL-1; test', description: 'regel1\nregel2' }], 'Geurlab', new Date('2026-11-28T10:00:00Z'));
+  assert.ok(s.includes('DTSTART;VALUE=DATE:20261231') && s.includes('DTEND;VALUE=DATE:20270101')); assert.ok(s.includes('SUMMARY:Rijping klaar\\, GL-1\\; test')); assert.ok(s.includes('DTSTAMP:20261128T100000Z')); assert.ok(s.endsWith('END:VCALENDAR\r\n'));
+});

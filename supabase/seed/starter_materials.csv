@@ -1,0 +1,54 @@
+name,cas,inci,family,note_position,strength,odor_desc,is_solvent,allergens
+Ethanol (parfumalcohol),64-17-5,,oplosmiddel,,,drager,ja,
+Dipropyleenglycol (DPG),25265-71-8,,oplosmiddel,,,geurloze drager,ja,
+Isopropylmyristaat,110-27-0,,oplosmiddel,,,geurloze drager,ja,
+Triethylcitraat,77-93-0,,oplosmiddel,,,geurloze drager en fixeerder,ja,
+Water,7732-18-5,,oplosmiddel,,,drager,ja,
+Limoneen,138-86-3,LIMONENE,citrus,top,2,"citrus, sinaasappelschil",,LIMONENE|138-86-3|100
+Linalool,78-70-6,LINALOOL,bloemig,top,2,"bloemig, lavendel, hout",,LINALOOL|78-70-6|100
+Linalylacetaat,115-95-7,,bloemig,top,2,"bergamot, lavendel",,
+Citral,5392-40-5,CITRAL,citrus,top,3,sterke citroen,,CITRAL|5392-40-5|100
+Dihydromyrcenol,18479-58-8,,fris,top,2,"fris, citrus, limoen",,
+cis-3-Hexenol,928-96-1,,groen,top,3,"groen, versgemaaid gras",,
+Benzylacetaat,140-11-4,,bloemig,top,2,"jasmijn, fruitig",,
+Benzylalcohol,100-51-6,BENZYL ALCOHOL,bloemig,top,1,zwak bloemig,,BENZYL ALCOHOL|100-51-6|100
+Calone,28940-11-6,,marien,top,4,"zeewind, watermeloen",,
+Citronellol,106-22-9,CITRONELLOL,bloemig,heart,2,"roos, citrus",,CITRONELLOL|106-22-9|100
+Geraniol,106-24-1,GERANIOL,bloemig,heart,2,"roos, geranium",,GERANIOL|106-24-1|100
+Hydroxycitronellal,107-75-5,HYDROXYCITRONELLAL,bloemig,heart,2,lelietje-van-dalen,,HYDROXYCITRONELLAL|107-75-5|100
+Fenylethylalcohol,60-12-8,,bloemig,heart,1,"roos, honing",,
+Hedione (methyldihydrojasmonaat),24851-98-7,,bloemig,heart,1,transparante jasmijn,,
+Hexylcinnamal,101-86-0,HEXYL CINNAMAL,bloemig,heart,2,"jasmijn, kamille",,HEXYL CINNAMAL|101-86-0|100
+Amylcinnamal,122-40-7,AMYL CINNAMAL,bloemig,heart,2,jasmijn,,AMYL CINNAMAL|122-40-7|100
+alfa-Isomethylionon,127-51-5,ALPHA-ISOMETHYL IONONE,poederig,heart,2,"viooltje, poederig",,ALPHA-ISOMETHYL IONONE|127-51-5|100
+Eugenol,97-53-0,EUGENOL,kruidig,heart,3,kruidnagel,,EUGENOL|97-53-0|100
+Isoeugenol,97-54-1,ISOEUGENOL,kruidig,heart,3,"kruidnagel, anjer",,ISOEUGENOL|97-54-1|100
+Kaneelalcohol,104-54-1,CINNAMYL ALCOHOL,balsamico,heart,2,"balsamico, hyacint",,CINNAMYL ALCOHOL|104-54-1|100
+Farnesol,4602-84-0,FARNESOL,bloemig,heart,1,"linde, lelie",,FARNESOL|4602-84-0|100
+Methylanthranilaat,134-20-3,,bloemig,heart,3,"oranjebloesem, druif",,
+gamma-Undecalacton,104-67-6,,fruitig,heart,2,"perzik, romig",,
+Amylsalicylaat,2050-08-0,,bloemig,heart,2,"orchidee, klaver",,
+Hexylsalicylaat,6259-76-3,,bloemig,base,2,"bloemig, groen",,
+Benzylsalicylaat,118-58-1,BENZYL SALICYLATE,bloemig,base,1,zacht bloemig,,BENZYL SALICYLATE|118-58-1|100
+Benzylbenzoaat,120-51-4,BENZYL BENZOATE,balsamico,base,1,zacht balsamico,,BENZYL BENZOATE|120-51-4|100
+Coumarine,91-64-5,COUMARIN,zoet,base,3,"hooi, tonka",,COUMARIN|91-64-5|100
+Vanilline,121-33-5,,zoet,base,3,vanille,,
+Ethylvanilline,121-32-4,,zoet,base,4,sterke vanille,,
+Maltol,118-71-8,,zoet,base,3,"karamel, suikerspin",,
+Ethylmaltol,4940-11-8,,zoet,base,4,"suikerspin, fruitig",,
+Iso E Super (OTNE),54464-57-2,,houtig,base,2,"cederhout, fluweelzacht",,
+Cashmeran,33704-61-9,,houtig,base,3,"kruidig hout, muskus",,
+Cedrol,77-53-2,,houtig,base,2,droog cederhout,,
+Vetiverylacetaat,117-98-6,,houtig,base,2,"vetiver, droog hout",,
+Ambroxan,6790-58-5,,amber,base,3,"amber, huidachtig",,
+Ethyleenbrassylaat,105-95-3,,muskus,base,2,"zoete, poederige muskus",,
+Bergamotolie,8007-75-8,,citrus,top,3,bergamot,,
+Citroenolie,8008-56-8,,citrus,top,3,citroen,,
+Zoete sinaasappelolie,8008-57-9,,citrus,top,3,sinaasappel,,
+Lavendelolie,8000-28-0,,aromatisch,heart,3,lavendel,,
+Geraniumolie,8000-46-2,,bloemig,heart,3,"geranium, roos, groen",,
+Ylang-ylangolie,8006-81-3,,bloemig,heart,3,"romige, zoete bloem",,
+Jasmijnabsolue,8022-96-6,,bloemig,heart,4,rijke jasmijn,,
+Cederhoutolie (Virginia),8000-27-9,,houtig,base,2,"potlood, cederhout",,
+Vetiverolie,8016-96-4,,houtig,base,3,"aards, rokerig hout",,
+Patchouliolie,8014-09-3,,houtig,base,4,"aards, donker hout",,

@@ -1,0 +1,11 @@
+import { writeFileSync } from 'node:fs';
+import { STARTER } from '../src/lib/starter';
+import { parseCsv, materialFromRow } from '../src/lib/materials';
+const q = (v: unknown) => { const s = v == null ? '' : String(v); return /[",;\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+const head = ['name', 'cas', 'inci', 'family', 'note_position', 'strength', 'odor_desc', 'is_solvent', 'allergens'];
+const lines = STARTER.map((s) => [s.name, s.cas, s.inci, s.family, s.pos, s.strength, s.odor, s.solvent ? 'ja' : '', s.allergen ? `${s.inci ?? s.name}|${s.cas}|100` : ''].map(q).join(','));
+const csv = [head.join(','), ...lines].join('\n') + '\n';
+writeFileSync('supabase/seed/starter_materials.csv', csv);
+const back = parseCsv(csv).map(materialFromRow);
+if (back.length !== STARTER.length || back.some((r) => !r)) throw new Error('CSV roundtrip mislukt');
+console.log(`${back.length} grondstoffen geschreven naar supabase/seed/starter_materials.csv`);

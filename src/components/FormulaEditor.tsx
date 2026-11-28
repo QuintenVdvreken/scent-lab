@@ -8,6 +8,7 @@ import type { AllergenRef } from '@/lib/calc/allergens';
 import { IFRA_CATS, num } from '@/lib/materials';
 import { COLORS } from '@/lib/types';
 import { saveVersion, newVersion, setFormulaStatus } from '@/app/actions/atelier';
+import { createBatch } from '@/app/actions/batches';
 import { useToast } from './useToast';
 interface Row { key: string; material_id: string; grams: string; flag: 'strong' | 'weak' | null }
 export interface EditorProps {
@@ -26,6 +27,8 @@ export default function FormulaEditor({ formula, versions, version, items, mater
   const money = (n: number, d = 2) => { try { return new Intl.NumberFormat(loc, { style: 'currency', currency, minimumFractionDigits: d, maximumFractionDigits: d }).format(n); } catch { return fmt(n, d); } };
   useEffect(() => { if (!dirty) return; const h = (e: BeforeUnloadEvent) => e.preventDefault(); window.addEventListener('beforeunload', h); return () => window.removeEventListener('beforeunload', h); }, [dirty]);
   const touch = () => setDirty(true);
+  const [bTarget, setBTarget] = useState(''); const [bErr, setBErr] = useState(''); const [bBusy, setBBusy] = useState(false);
+  async function makeBatch() { const g = num(bTarget); if (g == null || g <= 0) return setBErr(L.errBatchTarget); setBErr(''); setBBusy(true); const r = await createBatch(version.id, g); setBBusy(false); if (!r.ok || !r.id) return setBErr(L.batchCreateFail); router.push(`/app/batches/${r.id}`); }
   const lines: Line[] = rows.flatMap((r) => { const m = by.get(r.material_id); const g = num(r.grams); return m ? [{ key: r.key, material: m, grams: g != null && g >= 0 ? g : 0, flag: r.flag }] : []; });
   const a = useMemo(() => analyse(lines, cat, refs), [rows, cat, refs, by]); // eslint-disable-line react-hooks/exhaustive-deps
   const color = (key: string) => COLORS[Math.max(0, rows.findIndex((r) => r.key === key)) % COLORS.length];
@@ -81,6 +84,10 @@ export default function FormulaEditor({ formula, versions, version, items, mater
         <details className="section" style={{ padding: 16 }}><summary>{L.scaleTitle}</summary>
           <div className="seg" role="group" style={{ margin: '12px 0' }}>{(['factor', 'total', 'conc'] as const).map((m) => <button key={m} type="button" aria-pressed={sMode === m} onClick={() => setSMode(m)}>{m === 'factor' ? L.scaleFactor : m === 'total' ? L.scaleTotal : L.scaleConc}</button>)}</div>
           <div style={{ display: 'flex', gap: 8 }}><label className="sr" htmlFor="sv">{L.scaleTitle}</label><input id="sv" type="text" inputMode="decimal" value={sVal} onChange={(e) => setSVal(e.target.value)} aria-invalid={!!sErr} style={{ width: 140 }} /><button className="btn" onClick={applyScale}>{L.scaleApply}</button></div>{sErr && <p className="err" role="alert">{sErr}</p>}</details>
+        <details className="section" style={{ padding: 16 }}><summary>{L.batchNew}</summary>
+          {dirty ? <p className="help">{L.batchSaveFirst}</p> : <><p className="help">{L.batchTargetHelp}</p>
+            <div style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}><div><label className="sr" htmlFor="bt">{L.batchTarget}</label><input id="bt" type="text" inputMode="decimal" placeholder={`${L.batchTarget} (${fmt(t.totalGrams, decimals)})`} value={bTarget} aria-invalid={!!bErr} onChange={(e) => { setBTarget(e.target.value); setBErr(''); }} style={{ width: 240 }} /><p className="err" role="alert">{bErr}</p></div>
+              <button className="btn primary" onClick={makeBatch} aria-busy={bBusy} disabled={!rows.length}>{L.batchCreate}</button></div></>}</details>
         <div className="savebar"><span className="slate" role="status">{dirty ? L.unsavedFormula : ''}</span><button className="btn primary" onClick={save} aria-busy={saving} disabled={!dirty && !saving}>{saving ? L.loading : L.saveFormula}</button></div>
       </div>
       <aside className="fe-side" aria-label={L.notesTitle}>

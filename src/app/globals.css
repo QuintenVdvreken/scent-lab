@@ -89,3 +89,11 @@ html[data-theme="dark"] .hero .bench::before{opacity:.34}
 
 .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:var(--s5);margin:var(--s4) 0}.stats b{display:block;font:700 1.6rem var(--font);letter-spacing:-.02em}.stats span{font-size:.9rem}
 .seg button{white-space:nowrap}.fe .tbl .seg button{padding:0 var(--s2);font-size:.86rem}
+.batch-grid{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:var(--s5);align-items:start}.weigh{min-width:0}
+.bsteps{list-style:none;display:flex;flex-wrap:wrap;gap:var(--s1);padding:0;margin:0 0 var(--s4)}.bsteps li{padding:2px var(--s3);border-radius:999px;background:var(--fill);color:var(--slate);font-size:.86rem}.bsteps li.done{background:var(--tint);color:var(--blue-ink)}.bsteps li.now{background:var(--blue);color:#fff;font-weight:600}
+.dev{display:inline-block;padding:1px var(--s2);border-radius:999px;font-weight:500;white-space:nowrap}.dev-ok{background:color-mix(in srgb,var(--green) 14%,transparent);color:var(--green)}.dev-warn{background:rgba(255,159,10,.18);color:#B25E00}.dev-over{background:color-mix(in srgb,var(--red) 14%,transparent);color:var(--red)}
+.weigh .planned{font-variant-numeric:tabular-nums;font-weight:600}.weigh input[type=text]{font-variant-numeric:tabular-nums}.weigh td input{max-width:150px}
+.weigh-big .tbl td,.weigh-big .tbl th{padding:var(--s4)}.weigh-big .planned{font-size:1.6rem}.weigh-big td input{height:56px;font-size:1.5rem;max-width:190px}.weigh-big .dev{font-size:1.2rem}.weigh-big strong{font-size:1.2rem}
+.label{display:flex;gap:var(--s5);align-items:center;justify-content:space-between;background:#fff;color:#111;border:1px solid var(--line);border-radius:var(--r-m);padding:var(--s5);max-width:520px}.label h2{color:#111;font-size:1.3rem}.label .mono{background:none;padding:0}.label p{margin:var(--s1) 0}.label .ingr{font-size:.78rem;line-height:1.35}.label-qr{width:130px;flex:none}.label-qr svg{width:100%;height:auto}
+@media(max-width:1100px){.batch-grid{grid-template-columns:minmax(0,1fr)}}
+@media print{.side,.site,.noprint,.toast{display:none!important}.shell{display:block}.main{padding:0;max-width:none}body{background:#fff!important}html{background:#fff!important}.label{border:1px solid #000;box-shadow:none}}
