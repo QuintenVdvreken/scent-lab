@@ -160,6 +160,13 @@ html[data-theme="dark"] .hero .bench::before{opacity:.34}
 .bcol .bcard{cursor:grab}.bcol .bcard:active{cursor:grabbing}
 .bcol .move{height:28px;margin-top:2px;font-size:.8rem;background:var(--fill);border-color:transparent;color:var(--slate)}
 .drop-hint{text-align:center;margin:18px 0;font-size:.9rem}
+.check-inline{display:inline-flex;align-items:center;gap:6px}
+.tbl .check-inline input{width:18px;height:18px;accent-color:var(--blue)}
+.board-setup{display:flex;flex-direction:column;gap:8px;margin:var(--s3) 0}
+.board-setup-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:10px;align-items:end;background:var(--fill);border-radius:var(--r-m);padding:8px 10px}
+.board-setup-row .field{min-width:0}
+.board-setup-actions{display:flex;gap:4px}
+@media(max-width:640px){.board-setup-row{grid-template-columns:minmax(0,1fr) auto}.board-setup-actions{grid-column:1/-1;justify-content:flex-end}}
 /* Idee-overzicht */
 .idea-grid{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:var(--s5);align-items:start}
 .idea-text{width:100%;min-height:132px;font-family:inherit;font-size:1rem;line-height:1.7;padding:var(--s4);border-radius:var(--r-m);background:var(--fill);border:1px solid transparent;resize:vertical}

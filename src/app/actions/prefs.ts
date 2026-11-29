@@ -6,6 +6,7 @@ import { createClient as createAdmin } from '@supabase/supabase-js';
 import { z } from 'zod';
 import { createClient } from '@/lib/supabase/server';
 import { getT } from '@/lib/i18n';
+import { parseBoard } from '@/lib/batchcalc';
 import type { FormState } from './auth';
 
 const CATS = ['1', '2', '3', '4', '5A', '5B', '5C', '5D', '6', '7A', '7B', '8', '9', '10A', '10B', '11A', '11B', '12'] as const;
@@ -31,7 +32,17 @@ export async function saveSettings(_: FormState, fd: FormData): Promise<FormStat
   if (!p.success) return { error: t('errSettings') };
   /* Modules leven in profiles.layout, zodat een nieuwe module geen migratie kost. */
   const { data: cur } = await s.from('profiles').select('layout').eq('id', user.id).single();
-  const layout = { ...((cur?.layout as Record<string, unknown> | null) ?? {}), mixlab: fd.get('mixlab') === 'on' };
+  const board: { key: string; label: string; hidden: boolean }[] = [];
+  for (let i = 0; i < 12; i++) {
+    const key = fd.get(`board_${i}_key`);
+    if (typeof key !== 'string') continue;
+    board.push({ key, label: String(fd.get(`board_${i}_label`) ?? ''), hidden: fd.get(`board_${i}_show`) !== 'on' });
+  }
+  const layout = {
+    ...((cur?.layout as Record<string, unknown> | null) ?? {}),
+    mixlab: fd.get('mixlab') === 'on',
+    ...(board.length ? { board: parseBoard({ board }) } : {}),
+  };
   const { error } = await s.from('profiles').update({ ...p.data, currency: p.data.currency.toUpperCase(), ai_enabled: fd.get('ai_enabled') === 'on', ai_voice: fd.get('ai_voice') === 'on', layout }).eq('id', user.id);
   if (error) return { error: t('errSettings') };
   const c = await cookies();

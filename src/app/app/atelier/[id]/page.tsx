@@ -7,6 +7,7 @@ import { MATERIAL_COLS, analyse, resolveMaterials, type Line, type MaterialRow }
 import { COLORS } from '@/lib/types';
 import IdeaBrief from '@/components/IdeaBrief';
 import BatchBoard, { type BoardItem } from '@/components/BatchBoard';
+import { parseBoard } from '@/lib/batchcalc';
 
 export default async function IdeaPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ v?: string }> }) {
   const { id } = await params; const sp = await searchParams; const { t, l } = await getT();
@@ -24,7 +25,7 @@ export default async function IdeaPage({ params, searchParams }: { params: Promi
     s.from('allergen_refs').select('cas,inci,threshold_leave_on,threshold_rinse_off'),
     s.from('batches').select('id,number,status,target_g,created_at,snapshot').in('formula_version_id', versionIds).order('created_at', { ascending: false }).limit(40),
     s.from('evaluations').select('timepoint_min,intensity,notes,created_at').in('formula_version_id', versionIds).order('created_at', { ascending: false }).limit(3),
-    s.from('profiles').select('currency').single(),
+    s.from('profiles').select('currency,layout').single(),
   ]);
   const by = new Map(resolveMaterials((mats ?? []) as unknown as MaterialRow[]).map((m) => [m.id, m]));
   const lines: Line[] = (items ?? []).flatMap((i) => {
@@ -115,7 +116,7 @@ export default async function IdeaPage({ params, searchParams }: { params: Promi
       <section className="section" style={{ marginTop: 'var(--s5)' }} aria-labelledby="bf">
         <div className="rail-head"><h2 id="bf">{t('iterations')}</h2><Link className="btn sm" href="/app/batches">{t('batchesTitle')}</Link></div>
         <p className="help" style={{ marginTop: 0 }}>{t('iterationsHelp')}</p>
-        {boardItems.length ? <BatchBoard items={boardItems} L={dict[l]} loc={loc} variant="idea" /> : <p className="slate">{t('noBatchesFormula')}</p>}
+        {boardItems.length ? <BatchBoard items={boardItems} L={dict[l]} loc={loc} variant="idea" board={parseBoard(prof?.layout)} /> : <p className="slate">{t('noBatchesFormula')}</p>}
       </section>
     </>
   );

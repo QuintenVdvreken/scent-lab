@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { createClient } from '@/lib/supabase/server';
 import { nextBatchNumber } from '@/lib/calc/batch';
-import { FLOW, canMove } from '@/lib/batchcalc';
+import { DB_STATUS, isStage, stageIndex } from '@/lib/batchcalc';
 import { batchSchema } from '@/lib/batchSchema';
 async function auth() { const s = await createClient(); const { data: { user } } = await s.auth.getUser(); if (!user) redirect('/login'); return s; }
 const refresh = () => revalidatePath('/app', 'layout');
@@ -121,48 +121,71 @@ export async function saveWeights(batchId: string, payload: z.input<typeof Weigh
   const short = await adjustStock(s, (before ?? []) as unknown as { id: string; material_id: string; actual_g: number | null }[], p.data.items);
   refresh(); return { ok: true, status: st, short };
 }
-/** Zet de batch een stap verder. Vrijgeven gaat apart, want dat vergrendelt de batch. */
-export async function setBatchStatus(batchId: string, to: string, maturationDays?: number): Promise<{ ok: boolean }> {
-  const s = await auth(); if (!uuid.safeParse(batchId).success || to === 'released') return { ok: false };
-  const { data: b } = await s.from('batches').select('status,locked').eq('id', batchId).single();
-  if (!b || b.locked || !canMove(String(b.status), to)) return { ok: false };
-  const patch: Record<string, unknown> = { status: to };
-  if (to === 'maturing') {
-    const days = Math.round(Number(maturationDays)); if (!(days >= 1 && days <= 365)) return { ok: false };
-    const d = new Date(); d.setDate(d.getDate() + days);
-    if ((await batchSchema(s)).maturationDays) patch.maturation_days = days;
-    patch.maturation_until = d.toISOString().slice(0, 10);
-  }
-  const { error } = await s.from('batches').update(patch).eq('id', batchId); refresh(); return { ok: !error };
-}
-export type MoveResult = { ok: true } | { ok: false; reason: 'locked' | 'weigh' | 'release' | 'db' };
+
+export type MoveResult = { ok: true; filled?: number; short?: number } | { ok: false; reason: 'locked' | 'db' };
 /**
- * Verplaatsen op het bord. Verder dan één stap mag, maar nooit zonder weging:
- * anders zou een batch als gewogen gelden zonder cijfers en klopt de voorraad niet meer.
+ * Verplaatsen op het bord. Wie een batch van "gepland" naar "gewogen" sleept,
+ * heeft de metingen gevolgd: lege regels vullen we met het plan en boeken we
+ * van de voorraad af. Zo blijven etiket en voorraad kloppen zonder extra werk.
  */
-export async function moveBatch(batchId: string, to: string): Promise<MoveResult> {
+export async function moveBatch(batchId: string, to: string, maturationDays?: number): Promise<MoveResult> {
   const s = await auth();
-  if (!uuid.safeParse(batchId).success || !(FLOW as readonly string[]).includes(to)) return { ok: false, reason: 'db' };
-  const { data: b } = await s.from('batches').select('status,locked').eq('id', batchId).single();
-  if (!b || b.locked || b.status === 'released' || b.status === 'rejected') return { ok: false, reason: 'locked' };
-  if (to === 'released') return { ok: false, reason: 'release' };
-  if (to === b.status) return { ok: true };
-  if (['weighed', 'maturing', 'filtered', 'bottled'].includes(to)) {
-    const { data: items } = await s.from('batch_items').select('actual_g').eq('batch_id', batchId);
-    const list = (items ?? []) as { actual_g: number | null }[];
-    if (!list.length || list.some((i) => i.actual_g == null)) return { ok: false, reason: 'weigh' };
+  if (!uuid.safeParse(batchId).success || !isStage(to)) return { ok: false, reason: 'db' };
+  const { data: b } = await s.from('batches').select('status,locked,maturation_until,released_at').eq('id', batchId).single();
+  if (!b || b.locked || b.status === 'rejected') return { ok: false, reason: 'locked' };
+  let filled = 0; let short = 0;
+  if (stageIndex(to) >= 1) {
+    const { data: rows } = await s.from('batch_items').select('id,material_id,planned_g,actual_g').eq('batch_id', batchId);
+    const list = (rows ?? []) as unknown as { id: string; material_id: string; planned_g: number; actual_g: number | null }[];
+    const missing = list.filter((r) => r.actual_g == null);
+    if (missing.length) {
+      for (const r of missing) {
+        const { error } = await s.from('batch_items').update({ actual_g: r.planned_g }).eq('id', r.id).eq('batch_id', batchId);
+        if (error) return { ok: false, reason: 'db' };
+      }
+      const before = list.map((r) => ({ id: r.id, material_id: r.material_id, actual_g: r.actual_g }));
+      const after = list.map((r) => ({ id: r.id, actual_g: r.actual_g ?? r.planned_g }));
+      short = await adjustStock(s, before, after);
+      filled = missing.length;
+    }
   }
-  const patch: Record<string, unknown> = { status: to };
-  if (to === 'maturing') { const d = new Date(); d.setDate(d.getDate() + 28); patch.maturation_until = d.toISOString().slice(0, 10); }
-  if (FLOW.indexOf(to as (typeof FLOW)[number]) < FLOW.indexOf('maturing')) patch.maturation_until = null;
+  const patch: Record<string, unknown> = { status: DB_STATUS[to] };
+  if (to === 'macerating') {
+    const days = Math.round(Number(maturationDays));
+    const d = new Date(); d.setDate(d.getDate() + (days >= 1 && days <= 365 ? days : 28));
+    patch.maturation_until = d.toISOString().slice(0, 10);
+  } else if (stageIndex(to) < 2) patch.maturation_until = null;
+  if (to === 'review' && !b.released_at) patch.released_at = new Date().toISOString();
   const { error } = await s.from('batches').update(patch).eq('id', batchId); refresh();
-  return error ? { ok: false, reason: 'db' } : { ok: true };
+  return error ? { ok: false, reason: 'db' } : { ok: true, filled, short };
 }
-const Release = z.object({ bottles: z.number().int().min(1).max(100000), bottle_ml: z.number().min(1).max(10000), ingredients: z.array(z.string().trim().min(1).max(120)).min(1).max(120), allergens: z.array(z.string().trim().min(1).max(120)).max(120) });
-export async function releaseBatch(batchId: string, payload: z.input<typeof Release>): Promise<{ ok: boolean }> {
-  const s = await auth(); const p = Release.safeParse(payload); if (!p.success || !uuid.safeParse(batchId).success) return { ok: false };
+
+export async function rejectBatch(batchId: string): Promise<{ ok: boolean }> {
+  const s = await auth();
+  if (!uuid.safeParse(batchId).success) return { ok: false };
   const { data: b } = await s.from('batches').select('status,locked').eq('id', batchId).single();
-  if (!b || b.locked || b.status !== 'bottled') return { ok: false };
-  const { error } = await s.from('batches').update({ status: 'released', locked: true, released_at: new Date().toISOString(), bottles: p.data.bottles, bottle_ml: p.data.bottle_ml, label: { ingredients: p.data.ingredients, allergens: p.data.allergens } }).eq('id', batchId);
+  if (!b || b.locked || b.status === 'rejected') return { ok: false };
+  const { error } = await s.from('batches').update({ status: 'rejected' }).eq('id', batchId);
+  refresh(); return { ok: !error };
+}
+
+const Label = z.object({
+  bottles: z.number().int().min(1).max(100000),
+  bottle_ml: z.number().min(1).max(10000),
+  ingredients: z.array(z.string().trim().min(1).max(120)).min(1).max(120),
+  allergens: z.array(z.string().trim().min(1).max(120)).max(120),
+});
+/** Etiketgegevens horen vanaf het bottelen bij de batch, niet pas bij het vrijgeven. */
+export async function saveLabel(batchId: string, payload: z.input<typeof Label>): Promise<{ ok: boolean }> {
+  const s = await auth(); const p = Label.safeParse(payload);
+  if (!p.success || !uuid.safeParse(batchId).success) return { ok: false };
+  const { data: b } = await s.from('batches').select('status,locked,released_at').eq('id', batchId).single();
+  if (!b || b.locked || stageIndex(String(b.status)) < 2) return { ok: false };
+  const patch: Record<string, unknown> = {
+    bottles: p.data.bottles, bottle_ml: p.data.bottle_ml,
+    label: { ingredients: p.data.ingredients, allergens: p.data.allergens },
+  };
+  if (!b.released_at) patch.released_at = new Date().toISOString();
+  const { error } = await s.from('batches').update(patch).eq('id', batchId);
   refresh(); return { ok: !error };
 }

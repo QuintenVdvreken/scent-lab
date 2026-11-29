@@ -43,6 +43,12 @@ export default function BatchWeigh({ batchId, items, notes, locked, L, decimals,
   const next = (i: number) => (e: React.KeyboardEvent) => { if (e.key === 'Enter') { e.preventDefault(); document.getElementById(`a-${rows[i + 1]?.id}`)?.focus(); } };
   /* Bij een exacte weging is dit één klik in plaats van elke regel overtypen. */
   const fillPlanned = () => { setRows((rs) => rs.map((r, i) => (num(r.actual) == null ? { ...r, actual: String(items[i].planned) } : r))); setErrs({}); setDirty(true); };
+  /* Afvinken = toegevoegd. Het plan wordt ingevuld en blijft aanpasbaar. */
+  const toggleAdded = (i: number, on: boolean) => {
+    setRows((rs) => rs.map((r, j) => (j === i ? { ...r, actual: on ? (num(r.actual) != null ? r.actual : String(items[i].planned)) : '' } : r)));
+    setErrs((e) => { const n = { ...e }; delete n[items[i].id]; return n; });
+    setDirty(true);
+  };
   const devTotal = plannedTotal > 0 ? ((actualTotal - plannedTotal) / plannedTotal) * 100 : null;
   const lvTotal = devTotal == null ? null : devLevel(devTotal, tolerance);
   return (
@@ -50,16 +56,16 @@ export default function BatchWeigh({ batchId, items, notes, locked, L, decimals,
       <div className="head" style={{ marginBottom: 8 }}><h2 id="wh">{L.bWeighTitle}</h2>
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}><span className="slate">{L.bTolerance.replace('{n}', String(tolerance))}</span><button className="btn sm" onClick={fillPlanned} disabled={locked}>{L.bFillPlanned}</button><button className="btn sm" aria-pressed={big} onClick={() => setBig(!big)}>{big ? L.weighModeOff : L.weighMode}</button></div></div>
       <div className="list tbl"><table>
-        <thead><tr><th scope="col">{L.colMaterial}</th><th scope="col">{L.bPlanned}</th><th scope="col">{L.bActual}</th><th scope="col">{L.bDeviation}</th><th scope="col" className="hide-md">{L.bLot}</th></tr></thead>
+        <thead><tr><th scope="col">{L.colMaterial}</th><th scope="col">{L.bPlanned}</th><th scope="col">{L.bActual}</th><th scope="col">{L.bDeviation}</th><th scope="col">{L.bAdded}</th></tr></thead>
         <tbody>{items.map((it, i) => { const r = rows[i]; const a = num(r.actual); const d = deviationPct(it.planned, a); const lv = d == null ? null : devLevel(d, tolerance); return (
           <tr key={it.id}>
             <td><strong>{it.name}</strong>{it.dilution < 100 && <small>{it.dilution}%</small>}</td>
             <td className="planned">{fmt(it.planned)}</td>
             <td><label className="sr" htmlFor={`a-${it.id}`}>{L.bActual}: {it.name}</label><input id={`a-${it.id}`} type="text" inputMode="decimal" value={r.actual} disabled={locked} aria-invalid={!!errs[it.id]} aria-describedby={`e-${it.id}`} onChange={(e) => { set(it.id, { actual: e.target.value }); if (errs[it.id]) check(it.id, e.target.value); }} onBlur={(e) => check(it.id, e.target.value)} onKeyDown={next(i)} /><p className="err" id={`e-${it.id}`}>{errs[it.id]}</p></td>
             <td>{d != null && lv ? <span className={`dev dev-${lv}`}><span aria-hidden="true">{symbol[lv]}</span> {d > 0 ? '+' : ''}{d.toFixed(1)}% <span className="sr">{label[lv]}</span></span> : <span className="slate">-</span>}</td>
-            <td className="hide-md"><label className="sr" htmlFor={`l-${it.id}`}>{L.bLot}: {it.name}</label><input id={`l-${it.id}`} type="text" value={r.lot} disabled={locked} autoComplete="off" onChange={(e) => set(it.id, { lot: e.target.value })} /></td></tr>); })}</tbody>
-        <tfoot><tr><td>{L.bTotal}</td><td>{fmt(plannedTotal)}</td><td>{fmt(actualTotal)}</td><td>{devTotal != null && actualTotal > 0 && lvTotal ? <span className={`dev dev-${lvTotal}`}>{devTotal > 0 ? '+' : ''}{devTotal.toFixed(1)}%</span> : <span className="slate">-</span>}</td><td className="hide-md">{filled} / {items.length}</td></tr></tfoot></table></div>
-      {filled < items.length && !locked && <p className="help">{L.bFillAll}</p>}
+            <td><label className="check check-inline"><input type="checkbox" checked={a != null} disabled={locked} onChange={(e) => toggleAdded(i, e.target.checked)} /><span className="sr">{L.bAdded}: {it.name}</span></label></td></tr>); })}</tbody>
+        <tfoot><tr><td>{L.bTotal}</td><td>{fmt(plannedTotal)}</td><td>{fmt(actualTotal)}</td><td>{devTotal != null && actualTotal > 0 && lvTotal ? <span className={`dev dev-${lvTotal}`}>{devTotal > 0 ? '+' : ''}{devTotal.toFixed(1)}%</span> : <span className="slate">-</span>}</td><td>{filled} / {items.length}</td></tr></tfoot></table></div>
+      <p className="help">{L.bAddedHelp}</p>
       <div className="field" style={{ marginTop: 16 }}><label htmlFor="bn">{L.bNotes}</label><textarea id="bn" value={note} disabled={locked} rows={3} style={{ fontFamily: 'inherit', fontSize: 'inherit' }} onChange={(e) => { setNote(e.target.value); setDirty(true); }} /></div>
       {restored && dirty && <p className="help" role="status">{L.draftRestored}</p>}
       {locked ? <div className="note-ok">{L.bLocked}</div> : <div className="savebar"><span className="slate" role="status">{dirty ? L.unsavedFormula : ''}</span><button className="btn primary" onClick={save} aria-busy={saving} disabled={!dirty && !saving}>{saving ? L.loading : L.bSaveWeights}</button></div>}

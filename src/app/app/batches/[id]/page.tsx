@@ -3,7 +3,7 @@ import { notFound } from 'next/navigation';
 import { getT } from '@/lib/i18n';
 import { dict } from '@/lib/i18n/dict';
 import { createClient } from '@/lib/supabase/server';
-import { suggestLabel, type LabelItem } from '@/lib/batchcalc';
+import { suggestLabel, stageIndex, type LabelItem } from '@/lib/batchcalc';
 import BatchWeigh, { type WeighItem } from '@/components/BatchWeigh';
 import BatchActions from '@/components/BatchActions';
 import BatchEvaluations from '@/components/BatchEvaluations';
@@ -11,13 +11,13 @@ import PrintButton from '@/components/PrintButton';
 import { batchSchema } from '@/lib/batchSchema';
 import BatchStepper from '@/components/BatchStepper';
 interface Item { id: string; planned_g: number; actual_g: number | null; lot_code?: string | null; materials: { name: string; inci: string | null; dilution_pct: number; is_solvent: boolean; allergens: { cas: string; name: string; pct: number }[] | null } }
-interface BatchRow { id: string; number: string; product_name: string | null; status: string; locked: boolean; target_g: number | null; notes?: string | null; maturation_until: string | null; bottles: number | null; bottle_ml: number | null; ifra_category: string; snapshot: unknown; public_token: string; created_at: string; formula_version_id: string | null }
+interface BatchRow { id: string; number: string; product_name: string | null; status: string; locked: boolean; target_g: number | null; notes?: string | null; maturation_until: string | null; bottles: number | null; bottle_ml: number | null; label: { ingredients?: string[]; allergens?: string[] } | null; ifra_category: string; snapshot: unknown; public_token: string; created_at: string; formula_version_id: string | null }
 export default async function BatchPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params; const { t, l } = await getT();
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const s = await createClient();
   const schema = await batchSchema(s);
-  const batchCols = `id,number,product_name,status,locked,target_g,${schema.notes ? 'notes,' : ''}maturation_until,bottles,bottle_ml,ifra_category,snapshot,public_token,created_at,formula_version_id`;
+  const batchCols = `id,number,product_name,status,locked,target_g,${schema.notes ? 'notes,' : ''}maturation_until,bottles,bottle_ml,label,ifra_category,snapshot,public_token,created_at,formula_version_id`;
   const { data: bRaw } = await s.from('batches').select(batchCols).eq('id', id).single();
   const b = bRaw as unknown as BatchRow | null;
   if (!b) notFound();
@@ -32,7 +32,7 @@ export default async function BatchPage({ params }: { params: Promise<{ id: stri
   const items = (it ?? []) as unknown as Item[];
   const weigh: WeighItem[] = items.map((i) => ({ id: i.id, name: i.materials.name, dilution: i.materials.dilution_pct, isSolvent: i.materials.is_solvent, planned: Number(i.planned_g), actual: i.actual_g == null ? null : Number(i.actual_g), lot: i.lot_code ?? null }));
   const label: LabelItem[] = items.map((i) => ({ name: i.materials.name, inci: i.materials.inci, dilutionPct: i.materials.dilution_pct, isSolvent: i.materials.is_solvent, grams: Number(i.actual_g ?? i.planned_g), composition: i.materials.allergens ? i.materials.allergens.map((a) => ({ cas: a.cas, pct: a.pct })) : null }));
-  const sug = b.status === 'bottled' ? suggestLabel(label, (refs ?? []).map((r) => ({ cas: r.cas as string, inci: r.inci as string, thresholdLeaveOn: Number(r.threshold_leave_on), thresholdRinseOff: Number(r.threshold_rinse_off) }))) : null;
+  const sug = stageIndex(b.status) >= 2 ? suggestLabel(label, (refs ?? []).map((r) => ({ cas: r.cas as string, inci: r.inci as string, thresholdLeaveOn: Number(r.threshold_leave_on), thresholdRinseOff: Number(r.threshold_rinse_off) }))) : null;
   const snap = b.snapshot as { formula_name?: string; version?: number };
   const weighed = items.filter((i) => i.actual_g != null).length;
   const { data: fv } = b.formula_version_id ? await s.from('formula_versions').select('formula_id').eq('id', b.formula_version_id).single() : { data: null as { formula_id: string } | null };
@@ -48,7 +48,7 @@ export default async function BatchPage({ params }: { params: Promise<{ id: stri
       </div>
       <div className="batch-grid">
         <BatchWeigh batchId={b.id} items={weigh} notes={b.notes ?? ''} locked={!!b.locked} L={dict[l]} decimals={prof?.weigh_mode === 'g2' ? 2 : 3} locale={l} />
-        <BatchActions batch={{ id: b.id, status: b.status, maturation_until: b.maturation_until, bottles: b.bottles, bottle_ml: b.bottle_ml }} suggestion={sug ? { ingredients: sug.ingredients, allergens: sug.allergens, missing: sug.missing } : null} L={dict[l]} />
+        <BatchActions batch={{ id: b.id, status: b.status, locked: !!b.locked, maturation_until: b.maturation_until, bottles: b.bottles, bottle_ml: b.bottle_ml, label: b.label }} suggestion={sug ? { ingredients: sug.ingredients, allergens: sug.allergens, missing: sug.missing } : null} L={dict[l]} />
       </div>
       <div className="noprint" style={{ marginTop: 24 }}>
         <BatchEvaluations batchId={b.id} rows={(evals ?? []).map((e) => ({ id: e.id as string, timepoint_min: Number(e.timepoint_min), intensity: e.intensity == null ? null : Number(e.intensity), notes: e.notes as string | null, created_at: e.created_at as string }))} L={dict[l]} locale={l} />

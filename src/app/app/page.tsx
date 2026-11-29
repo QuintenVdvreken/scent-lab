@@ -2,16 +2,16 @@ import Link from 'next/link';
 import { getT } from '@/lib/i18n';
 import type { Key } from '@/lib/i18n/dict';
 import { createClient } from '@/lib/supabase/server';
+import { stageOf } from '@/lib/batchcalc';
 
 interface B { id: string; number: string; product_name: string | null; status: string; target_g: number | null; maturation_until: string | null; created_at: string }
 interface F { id: string; code: string; name: string; status: string; created_at: string }
 interface E { id: string; timepoint_min: number; intensity: number | null; notes: string | null; created_at: string; batches: { id: string; number: string; product_name: string | null }[] | null }
-const ACTIVE = ['weighed', 'maturing', 'filtered', 'bottled'];
+const ACTIVE = ['planned', 'weighed', 'bottled', 'maturing', 'filtered'];
 
 export default async function Home() {
   const { t, l } = await getT();
   const s = await createClient();
-  const today = new Date().toISOString().slice(0, 10);
   const loc = l === 'nl' ? 'nl-BE' : 'en-GB';
   const [{ data: prof }, { count: matCount }, { count: fCount }, { data: formulas }, { data: batches }, { data: evals }] = await Promise.all([
     s.from('profiles').select('display_name').single(),
@@ -23,19 +23,20 @@ export default async function Home() {
   ]);
   const rows = (batches ?? []) as unknown as B[];
   const active = rows.filter((b) => ACTIVE.includes(b.status));
-  const released = rows.filter((b) => b.status === 'released');
+  const released = rows.filter((b) => stageOf(b.status) === 'review');
   const empty = !matCount && !fCount && !rows.length;
 
   /* Wat vraagt nu een handeling? Een batch staat op de eerste stap die nog open is. */
   const next: { b: B; key: Key }[] = rows.flatMap((b): { b: B; key: Key }[] => {
-    if (b.status === 'planned') return [{ b, key: 'dashActionWeigh' }];
-    if (b.status === 'weighed') return [{ b, key: 'dashActionMature' }];
-    if (b.status === 'maturing' && b.maturation_until && b.maturation_until <= today) return [{ b, key: 'dashActionFilter' }];
-    if (b.status === 'bottled') return [{ b, key: 'dashActionRelease' }];
+    const stage = stageOf(b.status);
+    if (stage === 'planned') return [{ b, key: 'dashActionWeigh' }];
+    if (stage === 'weighed') return [{ b, key: 'dashActionBottle' }];
+    if (stage === 'bottled') return [{ b, key: 'dashActionMacerate' }];
+    if (stage === 'macerating') return [{ b, key: 'dashActionReview' }];
     return [];
   }).slice(0, 6);
 
-  const statusKey: Record<string, Key> = { draft: 'stDraft', testing: 'stTesting', approved: 'stApproved', archived: 'stArchived', planned: 'bsPlanned', weighed: 'bsWeighed', maturing: 'bsMaturing', filtered: 'bsFiltered', bottled: 'bsBottled', released: 'bsReleased', rejected: 'bsRejected' };
+  const statusKey: Record<string, Key> = { draft: 'stDraft', testing: 'stTesting', approved: 'stApproved', archived: 'stArchived', planned: 'bsPlanned', weighed: 'bsWeighed', maturing: 'bsMacerating', filtered: 'bsBottled', bottled: 'bsBottled', released: 'bsReview', rejected: 'bsRejected' };
 
   return (
     <>

@@ -1,7 +1,77 @@
 import { allergenDeclaration, type AllergenRef } from './calc/allergens';
-export const FLOW = ['planned', 'weighed', 'maturing', 'filtered', 'bottled', 'released'] as const;
-export const NEXT: Record<string, string[]> = { planned: ['rejected'], weighed: ['maturing', 'rejected'], maturing: ['filtered', 'rejected'], filtered: ['bottled', 'rejected'], bottled: ['released', 'rejected'], released: [], rejected: [] };
-export const canMove = (from: string, to: string) => (NEXT[from] ?? []).includes(to);
+
+/**
+ * De fasen zoals een parfum echt gemaakt wordt: recept, potje, flesje,
+ * macereren, review. De databank kent nog de oude kolomwaarden; die mappen
+ * we hiernaartoe zodat bestaande batches gewoon op het bord blijven staan.
+ */
+export const STAGES = ['planned', 'weighed', 'bottled', 'macerating', 'review'] as const;
+export type Stage = (typeof STAGES)[number];
+
+export const DB_STATUS: Record<Stage, string> = {
+  planned: 'planned',
+  weighed: 'weighed',
+  bottled: 'bottled',
+  macerating: 'maturing',
+  review: 'released',
+};
+
+export const isStage = (value: unknown): value is Stage =>
+  typeof value === 'string' && (STAGES as readonly string[]).includes(value);
+
+export const stageOf = (status: string): Stage | null => {
+  switch (status) {
+    case 'planned': return 'planned';
+    case 'weighed': return 'weighed';
+    case 'bottled': return 'bottled';
+    case 'filtered': return 'bottled'; // oude batches die al gefilterd waren, wachten op bottelen
+    case 'maturing': return 'macerating';
+    case 'released': return 'review';
+    default: return null; // afgekeurd of onbekend
+  }
+};
+
+export const stageIndex = (status: string) => {
+  const stage = stageOf(status);
+  return stage ? STAGES.indexOf(stage) : -1;
+};
+
+export const nextStage = (status: string): Stage | null => {
+  const i = stageIndex(status);
+  return i >= 0 && i < STAGES.length - 1 ? STAGES[i + 1] : null;
+};
+
+/* Het bord is per gebruiker instelbaar: volgorde, eigen labels en tonen/verbergen. */
+export interface BoardStage { key: Stage; label?: string; hidden?: boolean }
+export const DEFAULT_BOARD: BoardStage[] = STAGES.map((key) => ({ key }));
+
+export function parseBoard(layout: unknown): BoardStage[] {
+  const raw = layout && typeof layout === 'object' ? (layout as { board?: unknown }).board : null;
+  const out: BoardStage[] = [];
+  const seen = new Set<Stage>();
+  if (Array.isArray(raw)) {
+    for (const item of raw) {
+      if (!item || typeof item !== 'object') continue;
+      const key = (item as { key?: unknown }).key;
+      if (!isStage(key) || seen.has(key)) continue;
+      seen.add(key);
+      const label = (item as { label?: unknown }).label;
+      const clean = typeof label === 'string' ? label.trim().slice(0, 24) : '';
+      out.push({
+        key,
+        ...(clean ? { label: clean } : {}),
+        ...((item as { hidden?: unknown }).hidden === true ? { hidden: true } : {}),
+      });
+    }
+  }
+  for (const key of STAGES) if (!seen.has(key)) out.push({ key });
+  if (out.every((s) => s.hidden)) {
+    const first = out.find((s) => s.key === 'planned') ?? out[0];
+    if (first) first.hidden = false;
+  }
+  return out;
+}
+
 /** Afwijking in procent tegenover het plan. */
 export const deviationPct = (planned: number, actual: number | null) => (actual == null || planned <= 0 ? null : ((actual - planned) / planned) * 100);
 export type DevLevel = 'ok' | 'warn' | 'over';

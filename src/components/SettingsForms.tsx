@@ -2,13 +2,20 @@
 import { useActionState, useEffect, useState } from 'react';
 import { saveSettings, updatePassword, importLegacy, deleteAccount } from '@/app/actions/prefs';
 import type { FormState } from '@/app/actions/auth';
+import { DEFAULT_BOARD, parseBoard, type BoardStage, type Stage } from '@/lib/batchcalc';
 type L = Record<string, string>;
+const STAGE_LABEL: Record<Stage, string> = { planned: 'bsPlanned', weighed: 'bsWeighed', bottled: 'bsBottled', macerating: 'bsMacerating', review: 'bsReview' };
 export interface ProfileData { display_name: string | null; locale: string; theme: string; weigh_mode: string; currency: string; ifra_category: string; solvent: string; drops_per_ml: number; ml_per_spray: number; batch_format: string; ai_enabled: boolean; ai_voice: boolean; layout?: Record<string, unknown> | null }
 const CATS = ['1', '2', '3', '4', '5A', '5B', '5C', '5D', '6', '7A', '7B', '8', '9', '10A', '10B', '11A', '11B', '12'];
 function Note({ s }: { s: FormState }) { return <>{s.error && <div className="note-bad" role="alert">{s.error}</div>}{s.info && <div className="note-ok" role="status">{s.info}</div>}</>; }
 export function SettingsForm({ L, p, preview, calendarUrl }: { L: L; p: ProfileData; preview: string; calendarUrl: string }) {
   const [s, action, pending] = useActionState<FormState, FormData>(saveSettings, {});
   const [dirty, setDirty] = useState(false); const [fmt, setFmt] = useState(p.batch_format); const [fmtErr, setFmtErr] = useState('');
+  const [board, setBoard] = useState<BoardStage[]>(() => parseBoard(p.layout));
+  const moveStage = (i: number, dir: -1 | 1) => {
+    const j = i + dir; if (j < 0 || j >= board.length) return;
+    const next = board.slice(); [next[i], next[j]] = [next[j], next[i]]; setBoard(next); setDirty(true);
+  };
   useEffect(() => { if (s.info) setDirty(false); }, [s]);
   useEffect(() => { if (!dirty) return; const h = (e: BeforeUnloadEvent) => e.preventDefault(); window.addEventListener('beforeunload', h); return () => window.removeEventListener('beforeunload', h); }, [dirty]);
   const submit = (e: React.FormEvent<HTMLFormElement>) => { if (!/\{(NN|NNN)\}/.test(fmt)) { e.preventDefault(); setFmtErr(L.errBatch); document.getElementById('batch_format')?.focus(); } };
@@ -34,6 +41,27 @@ export function SettingsForm({ L, p, preview, calendarUrl }: { L: L; p: ProfileD
       <div className="section"><h2>{L.sAi}</h2>
         <div className="check"><input id="ai_enabled" name="ai_enabled" type="checkbox" defaultChecked={p.ai_enabled} /><label htmlFor="ai_enabled">{L.sAiOn}</label></div>
         <div className="check"><input id="ai_voice" name="ai_voice" type="checkbox" defaultChecked={p.ai_voice} /><label htmlFor="ai_voice">{L.sAiVoice}</label></div></div>
+      <div className="section"><h2>{L.sBoard}</h2>
+        <p className="help" style={{ marginTop: 0 }}>{L.sBoardHelp}</p>
+        <div className="board-setup">
+          {board.map((st, i) => (
+            <div className="board-setup-row" key={st.key}>
+              <input type="hidden" name={`board_${i}_key`} value={st.key} />
+              <div className="field" style={{ margin: 0 }}><label htmlFor={`board_${i}_label`}>{L[STAGE_LABEL[st.key]]}</label>
+                <input id={`board_${i}_label`} name={`board_${i}_label`} type="text" value={st.label ?? ''} placeholder={L[STAGE_LABEL[st.key]]} maxLength={24} onChange={(e) => { const next = board.slice(); next[i] = { ...next[i], label: e.target.value }; setBoard(next); }} /></div>
+              <label className="check"><input type="checkbox" name={`board_${i}_show`} checked={!st.hidden} onChange={(e) => { const next = board.slice(); next[i] = { ...next[i], hidden: !e.target.checked }; setBoard(next); }} />{L.sBoardShow}</label>
+              <div className="board-setup-actions">
+                <button type="button" className="btn sm" disabled={i === 0} onClick={() => moveStage(i, -1)} aria-label={`${L.sBoardUp}: ${L[STAGE_LABEL[st.key]]}`}>↑</button>
+                <button type="button" className="btn sm" disabled={i === board.length - 1} onClick={() => moveStage(i, 1)} aria-label={`${L.sBoardDown}: ${L[STAGE_LABEL[st.key]]}`}>↓</button>
+              </div>
+            </div>
+          ))}
+        </div>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+          <button type="button" className="btn sm" onClick={() => { setBoard(DEFAULT_BOARD.map((x) => ({ ...x }))); setDirty(true); }}>{L.sBoardReset}</button>
+          <span className="help" style={{ margin: 0 }}>{L.sBoardHideHelp}</span>
+        </div>
+        <p className="help">{L.sBoardOrderHelp}</p></div>
       <div className="section"><h2>{L.sModules}</h2>
         <div className="check"><input id="mixlab" name="mixlab" type="checkbox" defaultChecked={p.layout?.mixlab === true} /><label htmlFor="mixlab">{L.sMixlab}</label></div>
         <p className="help">{L.sMixlabHelp}</p></div>

@@ -112,10 +112,16 @@ test('startbibliotheek: allergenen horen in de allergenenlijst en het voorbeeld 
   for (const e of EXAMPLE) assert.ok(cas.has(e.cas), e.cas); assert.ok(cas.has(EXAMPLE_SOLVENT));
   assert.ok(starterRows().every((r) => r.ifra === null && r.price === null));
 });
-import { canMove, deviationPct, devLevel, suggestLabel } from '../batchcalc';
+import { STAGES, DB_STATUS, parseBoard, stageIndex, stageOf, deviationPct, devLevel, suggestLabel } from '../batchcalc';
 import { buildIcs } from '../ics';
-test('batch: statusstappen en afwijking', () => {
-  assert.equal(canMove('weighed', 'maturing'), true); assert.equal(canMove('planned', 'released'), false); assert.equal(canMove('released', 'rejected'), false);
+test('batch: vijf fasen, oude statussen en instelbaar bord', () => {
+  assert.deepEqual([...STAGES], ['planned', 'weighed', 'bottled', 'macerating', 'review']);
+  assert.equal(stageOf('maturing'), 'macerating'); assert.equal(stageOf('filtered'), 'bottled'); assert.equal(stageOf('released'), 'review'); assert.equal(stageOf('rejected'), null);
+  assert.equal(stageIndex('released'), 4); assert.equal(DB_STATUS.review, 'released');
+  assert.deepEqual(parseBoard(null).map((s) => s.key), [...STAGES]);
+  const b = parseBoard({ board: [{ key: 'review' }, { key: 'planned', label: '  Idee  ' }, { key: 'macerating', hidden: true }] });
+  assert.equal(b[0].key, 'review'); assert.equal(b[1].label, 'Idee'); assert.equal(b.length, 5); assert.equal(b.find((s) => s.key === 'macerating')?.hidden, true);
+  assert.equal(parseBoard({ board: STAGES.map((key) => ({ key, hidden: true })) }).filter((s) => !s.hidden).length, 1);
   assert.equal(deviationPct(10, 10.1)! > 0.99 && deviationPct(10, 10.1)! < 1.01, true); assert.equal(deviationPct(10, null), null);
   assert.deepEqual([0.5, 2, 5].map((p) => devLevel(p)), ['ok', 'warn', 'over']);
 });
