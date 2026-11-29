@@ -15,6 +15,7 @@ export default async function MaterialsPage({ searchParams }: { searchParams: Pr
   const sort = sp.sort === 'strength' || sp.sort === 'price' ? sp.sort : 'name';
   return (
     <>
+      <div className="tabs"><Link href="/app/materials" aria-current="page" className="on">{t('matTab')}</Link><Link href="/app/stock">{t('stockTab')}</Link></div>
       <div className="head"><h1>{t('matTitle')}</h1><div style={{ display: 'flex', gap: 8 }}><a className="btn" href="/api/materials/export">{t('csvExport')}</a><Link className="btn primary" href="/app/materials/edit/new">{t('matNew')}</Link></div></div>
       {sp.saved && <div className="note-ok" role="status">{t('perfumeSaved').replace('{name}', sp.saved)}</div>}
       {!error && !(data ?? []).length ? <StarterPanel L={dict[l]} kind="materials" total={STARTER.length} prominent /> : <MaterialsTable rows={(data ?? []) as unknown as MaterialRow[]} L={dict[l]} category={prof?.ifra_category ?? '4'} stock={stock} loadError={!!error} initial={{ q: sp.q ?? '', pos: ['top', 'heart', 'base'].includes(sp.pos ?? '') ? sp.pos! : '', sort, dir: sp.dir === 'desc' ? 'desc' : 'asc' }} />}

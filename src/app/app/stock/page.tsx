@@ -35,6 +35,7 @@ export default async function StockPage() {
 
   return (
     <>
+      <div className="tabs"><Link href="/app/materials">{t('matTab')}</Link><Link href="/app/stock" aria-current="page" className="on">{t('stockTab')}</Link></div>
       <div className="head"><div><h1>{t('stock')}</h1><p className="slate" style={{ margin: '4px 0 0' }}>{t('stockPageHelp')}</p></div>
         <Link className="btn" href="/app/materials">{t('stockGoMaterials')}</Link></div>
 

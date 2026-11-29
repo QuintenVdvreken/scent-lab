@@ -6,7 +6,8 @@ import { createClient } from '@/lib/supabase/server';
 import { getT } from '@/lib/i18n';
 import { MATERIAL_COLS, type MaterialRow } from '@/lib/calc/atelier';
 import { STARTER, EXAMPLE, EXAMPLE_SOLVENT, starterRows } from '@/lib/starter';
-import { IFRA_CATS, num, parseAllergens, parseCsv, parseIfra, parseIfraStandardsCsv, materialFromRow, allergenFromRow, STARTER_ALLERGENS } from '@/lib/materials';
+import { IFRA_CATS, num, parseAllergens, parseCsv, parseIfra, parseIfraStandardsCsv, materialFromRow, allergenFromRow, STARTER_ALLERGENS, type IfraStandardRow } from '@/lib/materials';
+import { IFRA_OVERVIEW_URL, ifraLimitsByCas, parseIfraOverview } from '@/lib/calc/ifraTable';
 async function auth() { const s = await createClient(); const { data: { user } } = await s.auth.getUser(); if (!user) redirect('/login'); return s; }
 const refresh = () => revalidatePath('/app', 'layout');
 
@@ -142,17 +143,14 @@ export async function deleteLot(id: string): Promise<{ ok: boolean }> {
   refresh(); return { ok: !error };
 }
 
-/** Past een zelf aangeleverde IFRA-tabel toe op je grondstoffen, op CAS. Bestaande limieten blijven staan tenzij je overschrijft. */
-export async function applyIfraStandards(text: string, overwrite: boolean): Promise<{ n: number; matched: number } | { error: true }> {
-  const s = await auth();
-  const rows = parseIfraStandardsCsv(String(text).slice(0, 2_000_000)).slice(0, 5000);
-  if (!rows.length) return { error: true };
+/** Zet IFRA-limieten op je grondstoffen, op CAS. Bestaande limieten blijven staan tenzij je overschrijft. */
+async function applyIfraRows(s: Awaited<ReturnType<typeof createClient>>, rows: IfraStandardRow[], overwrite: boolean) {
   const byCas = new Map(rows.map((r) => [r.cas.trim(), r]));
   const { data } = await s.from('materials').select('id,cas,ifra,ifra_amendment');
   let matched = 0;
   for (const m of data ?? []) {
     const ref = byCas.get(String(m.cas ?? '').trim());
-    if (!ref) continue;
+    if (!ref || !Object.keys(ref.limits).length) continue;
     const existing = (m.ifra as Record<string, number> | null) ?? null;
     const limits = overwrite || !existing ? ref.limits : { ...ref.limits, ...existing };
     const { error } = await s.from('materials').update({ ifra: limits, ifra_amendment: ref.amendment ?? (m.ifra_amendment as string | null) ?? null }).eq('id', m.id);
@@ -160,4 +158,35 @@ export async function applyIfraStandards(text: string, overwrite: boolean): Prom
   }
   refresh();
   return { n: rows.length, matched };
+}
+
+/** Past een zelf aangeleverde IFRA-tabel toe (CSV, lang formaat). */
+export async function applyIfraStandards(text: string, overwrite: boolean): Promise<{ n: number; matched: number } | { error: true }> {
+  const s = await auth();
+  const rows = parseIfraStandardsCsv(String(text).slice(0, 2_000_000)).slice(0, 5000);
+  if (!rows.length) return { error: true };
+  return applyIfraRows(s, rows, overwrite);
+}
+
+/**
+ * Haalt de officiële IFRA Standards Overview rechtstreeks bij IFRA en past hem toe.
+ * Zo hoeft niemand limieten over te typen; de data wordt niet meegeleverd in de app.
+ */
+export async function loadIfraTable(overwrite: boolean): Promise<{ standards: number; n: number; matched: number; unsure: number; groups: number } | { error: true }> {
+  const s = await auth();
+  let bytes: Uint8Array;
+  try {
+    const res = await fetch(IFRA_OVERVIEW_URL, { cache: 'no-store', signal: AbortSignal.timeout(25_000), headers: { 'user-agent': 'Geurlab/1.0' } });
+    if (!res.ok) return { error: true };
+    const buf = await res.arrayBuffer();
+    if (buf.byteLength > 5_000_000) return { error: true };
+    bytes = new Uint8Array(buf);
+  } catch { return { error: true }; }
+  let standards;
+  try { standards = parseIfraOverview(bytes); } catch { return { error: true }; }
+  if (!standards.length) return { error: true };
+  const { rows, unsure, groups } = ifraLimitsByCas(standards);
+  if (!rows.length) return { error: true };
+  const r = await applyIfraRows(s, rows, overwrite);
+  return { standards: standards.length, n: r.n, matched: r.matched, unsure, groups };
 }

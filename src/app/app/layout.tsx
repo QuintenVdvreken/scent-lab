@@ -20,7 +20,6 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         <NavLink href="/app/atelier" label={t('atelier')} icon={tile('atelier', 'beaker')} />
         <NavLink href="/app/materials" label={t('materials')} icon={tile('materials', 'flask')} />
         <NavLink href="/app/batches" label={t('batches')} icon={tile('batches', 'scale')} />
-        <NavLink href="/app/stock" label={t('stock')} icon={tile('stock', 'box')} />
         <NavLink href="/app/mixlab" label={t('mixlab')} icon={tile('mixlab', 'flask')} />
         <NavLink href="/app/collection" label={t('collection')} icon={tile('collection', 'bottle')} />
         <NavLink href="/app/log" label={t('logTitle')} icon={tile('log', 'list')} />
