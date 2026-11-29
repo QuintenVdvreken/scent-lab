@@ -75,7 +75,7 @@ export default function FormulaEditor({ formula, versions, version, items, mater
     if (!r.ok) { flash(L.formulaSaveFailed); return false; }
     setDirty(false); flash(L.formulaSaved.replace('{n}', String(version.version))); router.refresh(); return true;
   }
-  async function more() { if (dirty && !(await save())) return; const r = await newVersion(version.id); if (!r.ok) return flash(L.formulaSaveFailed); flash(L.versionCreated.replace('{n}', String(r.version ?? ''))); router.push(`/app/atelier/${formula.id}?v=${r.version}`); }
+  async function more() { if (dirty && !(await save())) return; const r = await newVersion(version.id); if (!r.ok) return flash(L.formulaSaveFailed); flash(L.versionCreated.replace('{n}', String(r.version ?? ''))); router.push(`/app/atelier/${formula.id}/edit?v=${r.version}`); }
   const addRow = (solvent = false) => { const m = solvent ? mats.find((x) => x.isSolvent) : undefined; setRows((rs) => [...rs, { key: nk(), material_id: m?.id ?? '', grams: '', flag: null }]); touch(); };
   const applyScale = () => {
     const n = num(sVal); if (n == null || n <= 0) return setSErr(L.errMatNum);
@@ -109,6 +109,8 @@ export default function FormulaEditor({ formula, versions, version, items, mater
   const warnN = a.ifra.results.filter((r) => r.status === 'warn').length;
   const unkN = a.ifra.results.filter((r) => r.status === 'unknown').length;
   const bad = overN + warnN;
+  const rank: Record<string, number> = { over: 0, warn: 1, unknown: 2, ok: 3, none: 4 };
+  const shown = a.ifra.results.slice().sort((x, y) => (rank[x.status] ?? 9) - (rank[y.status] ?? 9));
   const ifraSummary = bad
     ? L.ifraSummaryBad.replace('{n}', String(overN + warnN + unkN)).replace('{cat}', cat)
     : unkN
@@ -124,10 +126,10 @@ export default function FormulaEditor({ formula, versions, version, items, mater
   return (
     <div className="fe">
       <div className="fe-main">
-        <div className="head"><div><p className="slate" style={{ margin: 0 }}><Link href="/app/atelier">{L.atTitle}</Link></p><h1>{formula.name} <span className="tag">{formula.code}</span></h1></div>
+        <div className="head"><div><p className="slate" style={{ margin: 0 }}><Link href="/app/atelier">{L.atTitle}</Link> / <Link href={`/app/atelier/${formula.id}`}>{L.factsTitle}</Link></p><h1>{formula.name} <span className="tag">{formula.code}</span></h1></div>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
             <label className="sr" htmlFor="st">{L.stDraft}</label><select id="st" value={status} style={{ width: 'auto' }} onChange={async (e) => { setStatus(e.target.value); const r = await setFormulaStatus(formula.id, e.target.value); if (!r.ok) flash(L.errSave); }}><option value="draft">{L.stDraft}</option><option value="testing">{L.stTesting}</option><option value="approved">{L.stApproved}</option><option value="archived">{L.stArchived}</option></select>
-            <label className="sr" htmlFor="ver">{L.version}</label><select id="ver" value={version.version} disabled={dirty} title={dirty ? L.unsavedFormula : undefined} style={{ width: 'auto' }} onChange={(e) => router.push(`/app/atelier/${formula.id}?v=${e.target.value}`)}>{versions.map((v) => <option key={v.id} value={v.version}>{L.version} {v.version}</option>)}</select>
+            <label className="sr" htmlFor="ver">{L.version}</label><select id="ver" value={version.version} disabled={dirty} title={dirty ? L.unsavedFormula : undefined} style={{ width: 'auto' }} onChange={(e) => router.push(`/app/atelier/${formula.id}/edit?v=${e.target.value}`)}>{versions.map((v) => <option key={v.id} value={v.version}>{L.version} {v.version}</option>)}</select>
             <button className="btn" onClick={more}>{L.newVersion}</button>
             <a className="btn primary" href="#make-batch">{L.batchNew}</a></div></div>
         {errList.length > 0 && <div ref={summary} tabIndex={-1} className="summary" role="alert"><strong>{L.summaryTitle}</strong><ul>{errList.map(([k, m]) => <li key={k}><a href={`#g-${k}`}>{m}</a></li>)}</ul></div>}
@@ -171,9 +173,7 @@ export default function FormulaEditor({ formula, versions, version, items, mater
             <p className="help">{L.diffHelp}</p>
           </details>
         )}
-        <div className="two">
-          <div className="field"><label htmlFor="vn">{L.vNotes}</label><textarea id="vn" value={notes} rows={3} onChange={(e) => { setNotes(e.target.value); touch(); }} style={{ fontFamily: 'inherit', fontSize: 'inherit' }} /></div>
-          <div className="field"><label htmlFor="cat">{L.ifraCategory}</label><select id="cat" value={cat} onChange={(e) => { setCat(e.target.value); touch(); }}>{IFRA_CATS.map((c) => <option key={c}>{c}</option>)}</select></div></div>
+        <div className="field"><label htmlFor="vn">{L.vNotes}</label><textarea id="vn" value={notes} rows={3} onChange={(e) => { setNotes(e.target.value); touch(); }} style={{ fontFamily: 'inherit', fontSize: 'inherit' }} /></div>
         <details className="section" style={{ padding: 16 }}><summary>{L.scaleTitle}</summary>
           <div className="seg" role="group" style={{ margin: '12px 0' }}>{(['factor', 'total', 'conc'] as const).map((m) => <button key={m} type="button" aria-pressed={sMode === m} onClick={() => setSMode(m)}>{m === 'factor' ? L.scaleFactor : m === 'total' ? L.scaleTotal : L.scaleConc}</button>)}</div>
           <div style={{ display: 'flex', gap: 8 }}><label className="sr" htmlFor="sv">{L.scaleTitle}</label><input id="sv" type="text" inputMode="decimal" value={sVal} onChange={(e) => setSVal(e.target.value)} aria-invalid={!!sErr} style={{ width: 140 }} /><button className="btn" onClick={applyScale}>{L.scaleApply}</button></div>{sErr && <p className="err" role="alert">{sErr}</p>}</details>
@@ -225,17 +225,26 @@ export default function FormulaEditor({ formula, versions, version, items, mater
           {a.longevityHours != null && <p style={{ margin: '8px 0 0' }}>{L.longevityEst}: <strong>{fmt(a.longevityHours, 1)} {L.hours}</strong></p>}
           {a.missingStrength.length > 0 && <p className="help">{L.noStrength.replace('{names}', a.missingStrength.join(', '))}</p>}<p className="help">{L.influenceNote}</p></section>
         <section className="section ifra-card">
-          <div className="ifra-head"><h2>{L.ifraTitle} <span className="pill">{cat}</span></h2>
+          <div className="ifra-head"><h2>{L.ifraTitle}</h2>
             {a.ifra.results.length > 0 && <span className={`pill ${overN ? 'bad' : unkN ? 'warn' : 'ok'}`}>{overN ? `${overN} ${L.ifraOver.toLowerCase()}` : unkN ? `${unkN} ?` : '✓'}</span>}</div>
+          <div className="field" style={{ margin: '2px 0 10px' }}><label htmlFor="cat">{L.ifraCategory}</label><select id="cat" value={cat} onChange={(e) => { setCat(e.target.value); touch(); }}>{IFRA_CATS.map((c) => <option key={c}>{c}</option>)}</select><small className="slate">{L.ifraCatHint}</small></div>
           {!ifraLoaded && <div className="ifra-banner"><p>{L.ifraNotLoaded}</p><IfraLoadButton L={L} /></div>}
           {a.ifra.results.length ? <>
             <p role="status" className={`ifra-sum${bad ? ' bad' : ''}`}>{ifraSummary}</p>
-            <ul className="ifra-list">{a.ifra.results.map((r) => (
+            <ul className="ifra-list">{shown.slice(0, 3).map((r) => (
               <li key={r.id} className={`st-${r.status}`}>
                 <span className="nm">{r.name}</span>
                 <span className="pc">{fmt(r.actualPct, 3)}%{r.limitPct != null && <small> / {r.limitPct}%</small>}</span>
                 <span className="tag">{badge[r.status][1]}</span>
               </li>))}</ul>
+            {shown.length > 3 && <details className="sub"><summary>{L.ifraAll.replace('{n}', String(shown.length))}</summary>
+              <ul className="ifra-list">{shown.map((r) => (
+                <li key={r.id} className={`st-${r.status}`}>
+                  <span className="nm">{r.name}</span>
+                  <span className="pc">{fmt(r.actualPct, 3)}%{r.limitPct != null && <small> / {r.limitPct}%</small>}</span>
+                  <span className="tag">{badge[r.status][1]}</span>
+                </li>))}</ul>
+            </details>}
           </> : <p className="slate">{L.ifraNone}</p>}
           <details className="sub"><summary>{L.matrixTitle}</summary>
             <p className="help" style={{ marginTop: 8 }}>{L.matrixHelp}</p>

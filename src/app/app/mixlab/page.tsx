@@ -1,3 +1,4 @@
+import { redirect } from 'next/navigation';
 import { getT } from '@/lib/i18n';
 import { dict, AXES_NAMES } from '@/lib/i18n/dict';
 import { createClient } from '@/lib/supabase/server';
@@ -7,9 +8,10 @@ export default async function MixLabPage({ searchParams }: { searchParams: Promi
   const { t, l } = await getT(); const s = await createClient(); const sp = await searchParams;
   const [{ data: rows }, { data: prof }, { data: chat }] = await Promise.all([
     s.from('perfumes').select(PERFUME_COLS).order('created_at'),
-    s.from('profiles').select('ai_enabled').single(),
+    s.from('profiles').select('ai_enabled,layout').single(),
     s.from('chat_messages').select('role,content').order('created_at', { ascending: false }).limit(30),
   ]);
+  if ((prof?.layout as Record<string, unknown> | null)?.mixlab !== true) redirect('/app');
   const perfumes = (rows ?? []) as unknown as PerfumeRow[];
   let initialMix: Record<string, number> = {};
   if (sp.mix && /^[0-9a-f-]{36}$/i.test(sp.mix)) {

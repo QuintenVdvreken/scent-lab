@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { getT } from '@/lib/i18n';
-import { getUser } from '@/lib/supabase/server';
+import { getUser, createClient } from '@/lib/supabase/server';
 import { logout } from '@/app/actions/auth';
 import { LangSwitch } from '@/components/LangSwitch';
 import { NavLink } from '@/components/NavLink';
@@ -10,6 +10,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const user = await getUser();
   if (!user) redirect('/login');
   const { t } = await getT();
+  const { data: prof } = await (await createClient()).from('profiles').select('layout').single();
+  const mixlabOn = (prof?.layout as Record<string, unknown> | null)?.mixlab === true;
   const soon = [['journal', 'book']] as const;
   const tile = (k: string, icon: string) => <Tile icon={icon} from={NAV_TINTS[k][0]} to={NAV_TINTS[k][1]} />;
   return (
@@ -20,7 +22,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         <NavLink href="/app/atelier" label={t('atelier')} icon={tile('atelier', 'beaker')} />
         <NavLink href="/app/materials" label={t('materials')} icon={tile('materials', 'flask')} />
         <NavLink href="/app/batches" label={t('batches')} icon={tile('batches', 'scale')} />
-        <NavLink href="/app/mixlab" label={t('mixlab')} icon={tile('mixlab', 'flask')} />
+        {mixlabOn && <NavLink href="/app/mixlab" label={t('mixlab')} icon={tile('mixlab', 'flask')} />}
         <NavLink href="/app/collection" label={t('collection')} icon={tile('collection', 'bottle')} />
         <NavLink href="/app/log" label={t('logTitle')} icon={tile('log', 'list')} />
         {soon.map(([k, ic]) => <span key={k} className="off" aria-disabled="true"><Tile icon={ic} from="#ccc" to="#aaa" />{t(k)}<span className="sr"> ({t('soon')})</span></span>)}

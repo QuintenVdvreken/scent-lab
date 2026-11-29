@@ -77,7 +77,7 @@ export default async function Home() {
                 {next.map(({ b, key }) => (
                   <li key={b.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
                                           <span><Link href={`/app/batches/${b.id}`}><strong className="mono" style={{ background: 'none', padding: 0 }}>{b.number}</strong></Link>{b.product_name ? ` · ${b.product_name}` : ''}{b.target_g ? ` · ${b.target_g} g` : ''}</span>
-                    <span style={{ display: 'flex', gap: 8, alignItems: 'center' }}><span className="tag" style={{ background: 'var(--tint)', color: 'var(--blue-ink)' }}>{t(key)}</span><Link className="btn sm" href={`/app/batches/${b.id}`}>{t('exampleOpen')}</Link></span>
+                    <span style={{ display: 'flex', gap: 8, alignItems: 'center' }}><span className="tag" style={{ background: 'var(--tint)', color: 'var(--blue-ink)' }}>{t(key)}</span><Link className="btn sm" href={`/app/batches/${b.id}`}>{t('open')}</Link></span>
                   </li>
                 ))}
               </ul>

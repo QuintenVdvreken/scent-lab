@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { createClient } from '@/lib/supabase/server';
 import { getT } from '@/lib/i18n';
 import { MATERIAL_COLS, type MaterialRow } from '@/lib/calc/atelier';
-import { STARTER, EXAMPLE, EXAMPLE_SOLVENT, starterRows } from '@/lib/starter';
+import { STARTER, starterRows } from '@/lib/starter';
 import { IFRA_CATS, num, parseAllergens, parseCsv, parseIfra, parseIfraStandardsCsv, materialFromRow, allergenFromRow, STARTER_ALLERGENS, type IfraStandardRow } from '@/lib/materials';
 import { IFRA_OVERVIEW_URL, ifraLimitsByCas, normName, parseIfraOverview } from '@/lib/calc/ifraTable';
 async function auth() { const s = await createClient(); const { data: { user } } = await s.auth.getUser(); if (!user) redirect('/login'); return s; }
@@ -100,24 +100,11 @@ export async function loadStarterMaterials(): Promise<{ n: number; s: number; ok
   for (let i = 0; i < rows.length; i += 50) { const { error } = await s.from('materials').insert(rows.slice(i, i + 50)); if (error) return { n: i, s: STARTER.length - rows.length, ok: false }; }
   refresh(); return { n: rows.length, s: STARTER.length - rows.length, ok: true };
 }
-/** Maakt de voorbeeldformule DEMO met de grondstoffen uit de startbibliotheek. */
-export async function loadExampleFormula(): Promise<{ ok: boolean; id?: string; exists?: boolean }> {
-  const s = await auth();
-  const { data: ex } = await s.from('formulas').select('id').eq('code', 'DEMO').maybeSingle();
-  if (ex) return { ok: false, exists: true, id: ex.id as string };
-  await loadStarterMaterials();
-  const { data: mats } = await s.from('materials').select('id,cas').in('cas', [...EXAMPLE.map((e) => e.cas), EXAMPLE_SOLVENT]).is('parent_id', null);
-  const byCas = new Map<string, string>(); for (const m of mats ?? []) if (!byCas.has(m.cas as string)) byCas.set(m.cas as string, m.id as string);
-  if ([...EXAMPLE.map((e) => e.cas), EXAMPLE_SOLVENT].some((c) => !byCas.has(c))) return { ok: false };
-  const { data: prof } = await s.from('profiles').select('ifra_category,solvent').single();
-  const { data: f, error } = await s.from('formulas').insert({ code: 'DEMO', name: 'Voorbeeld: fris en houtig', status: 'draft' }).select('id').single();
-  if (error || !f) return { ok: false };
-  const { data: v, error: e2 } = await s.from('formula_versions').insert({ formula_id: f.id, version: 1, ifra_category: prof?.ifra_category ?? '4', solvent: prof?.solvent ?? null, notes: 'Voorbeeld om de editor te leren kennen. Geen advies en geen veilig recept: vul zelf IFRA-limieten, prijzen en houdbaarheid in en controleer alles.' }).select('id').single();
-  if (e2 || !v) return { ok: false };
-  const aroma = EXAMPLE.reduce((a, e) => a + e.grams, 0);
-  const items = [...EXAMPLE.map((e) => ({ material_id: byCas.get(e.cas)!, grams: e.grams, flag: '' })), { material_id: byCas.get(EXAMPLE_SOLVENT)!, grams: Math.round((100 - aroma) * 1000) / 1000, flag: '' }].map((i, position) => ({ ...i, position }));
-  const { error: e3 } = await s.rpc('replace_formula_items', { p_version: v.id, p_notes: 'Voorbeeld om de editor te leren kennen. Geen advies en geen veilig recept: vul zelf IFRA-limieten, prijzen en houdbaarheid in en controleer alles.', p_ifra: prof?.ifra_category ?? '4', p_items: items });
-  refresh(); return e3 ? { ok: false } : { ok: true, id: f.id as string };
+/** Alleen de idee-tekst van een versie bewaren, zodat het atelier-overzicht een werkplek is en niet alleen een samenvatting. */
+export async function saveVersionNotes(versionId: string, notes: string): Promise<{ ok: boolean }> {
+  const s = await auth(); if (!z.string().uuid().safeParse(versionId).success) return { ok: false };
+  const { error } = await s.from('formula_versions').update({ notes: String(notes).slice(0, 2000) }).eq('id', versionId);
+  refresh(); return { ok: !error };
 }
 
 /* Voorraad: loten per grondstof. De som is wat de editor als beschikbaar ziet. */

@@ -3,7 +3,7 @@ import { useActionState, useEffect, useState } from 'react';
 import { saveSettings, updatePassword, importLegacy, deleteAccount } from '@/app/actions/prefs';
 import type { FormState } from '@/app/actions/auth';
 type L = Record<string, string>;
-export interface ProfileData { display_name: string | null; locale: string; theme: string; weigh_mode: string; currency: string; ifra_category: string; solvent: string; drops_per_ml: number; ml_per_spray: number; batch_format: string; ai_enabled: boolean; ai_voice: boolean }
+export interface ProfileData { display_name: string | null; locale: string; theme: string; weigh_mode: string; currency: string; ifra_category: string; solvent: string; drops_per_ml: number; ml_per_spray: number; batch_format: string; ai_enabled: boolean; ai_voice: boolean; layout?: Record<string, unknown> | null }
 const CATS = ['1', '2', '3', '4', '5A', '5B', '5C', '5D', '6', '7A', '7B', '8', '9', '10A', '10B', '11A', '11B', '12'];
 function Note({ s }: { s: FormState }) { return <>{s.error && <div className="note-bad" role="alert">{s.error}</div>}{s.info && <div className="note-ok" role="status">{s.info}</div>}</>; }
 export function SettingsForm({ L, p, preview, calendarUrl }: { L: L; p: ProfileData; preview: string; calendarUrl: string }) {
@@ -34,6 +34,9 @@ export function SettingsForm({ L, p, preview, calendarUrl }: { L: L; p: ProfileD
       <div className="section"><h2>{L.sAi}</h2>
         <div className="check"><input id="ai_enabled" name="ai_enabled" type="checkbox" defaultChecked={p.ai_enabled} /><label htmlFor="ai_enabled">{L.sAiOn}</label></div>
         <div className="check"><input id="ai_voice" name="ai_voice" type="checkbox" defaultChecked={p.ai_voice} /><label htmlFor="ai_voice">{L.sAiVoice}</label></div></div>
+      <div className="section"><h2>{L.sModules}</h2>
+        <div className="check"><input id="mixlab" name="mixlab" type="checkbox" defaultChecked={p.layout?.mixlab === true} /><label htmlFor="mixlab">{L.sMixlab}</label></div>
+        <p className="help">{L.sMixlabHelp}</p></div>
       <div className="section"><h2>{L.sCalendar}</h2><p className="slate">{L.sCalendarHelp}</p><p className="mono">{calendarUrl}</p></div>
       {dirty && <p className="help" role="status">{L.unsaved}</p>}<button className="btn primary" aria-busy={pending}>{pending ? L.loading : L.save}</button>
     </form>

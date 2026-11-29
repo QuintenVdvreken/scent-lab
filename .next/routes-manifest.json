@@ -36,6 +36,14 @@
       "namedRegex": "^/app/atelier/(?<nxtPid>[^/]+?)(?:/)?$"
     },
     {
+      "page": "/app/atelier/[id]/edit",
+      "regex": "^/app/atelier/([^/]+?)/edit(?:/)?$",
+      "routeKeys": {
+        "nxtPid": "nxtPid"
+      },
+      "namedRegex": "^/app/atelier/(?<nxtPid>[^/]+?)/edit(?:/)?$"
+    },
+    {
       "page": "/app/batches/[id]",
       "regex": "^/app/batches/([^/]+?)(?:/)?$",
       "routeKeys": {

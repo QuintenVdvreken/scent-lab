@@ -1,43 +1,111 @@
+import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { getT } from '@/lib/i18n';
 import { dict } from '@/lib/i18n/dict';
 import { createClient } from '@/lib/supabase/server';
-import { getIfraIndex } from '@/lib/ifraData';
-import { MATERIAL_COLS, type MaterialRow } from '@/lib/calc/atelier';
-import FormulaEditor from '@/components/FormulaEditor';
-export default async function FormulaPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ v?: string }> }) {
-  const { id } = await params; const sp = await searchParams; const { l } = await getT();
+import { MATERIAL_COLS, analyse, resolveMaterials, type Line, type MaterialRow } from '@/lib/calc/atelier';
+import { COLORS } from '@/lib/types';
+import IdeaBrief from '@/components/IdeaBrief';
+
+export default async function IdeaPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ v?: string }> }) {
+  const { id } = await params; const sp = await searchParams; const { t, l } = await getT();
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const s = await createClient();
-  const { data: f } = await s.from('formulas').select('id,code,name,status').eq('id', id).single(); if (!f) notFound();
-  const { data: vs } = await s.from('formula_versions').select('id,version,notes,ifra_category').eq('formula_id', id).order('version');
-  const versions = vs ?? []; const want = Number(sp.v); const v = versions.find((x) => x.version === want) ?? versions[versions.length - 1]; if (!v) notFound();
-  const [{ data: items }, { data: mats }, { data: refs }, { data: prof }, { data: lots }, { data: evals }, { data: allItems }, ifraIndex] = await Promise.all([
+  const { data: f } = await s.from('formulas').select('id,code,name,status,created_at').eq('id', id).single(); if (!f) notFound();
+  const { data: vs } = await s.from('formula_versions').select('id,version,notes,ifra_category,created_at').eq('formula_id', id).order('version');
+  const versions = (vs ?? []) as { id: string; version: number; notes: string | null; ifra_category: string; created_at: string }[];
+  if (!versions.length) notFound();
+  const want = Number(sp.v); const v = versions.find((x) => x.version === want) ?? versions[versions.length - 1];
+  const versionIds = versions.map((x) => x.id);
+  const [{ data: items }, { data: mats }, { data: refs }, { data: batchRows }, { data: evalRows }, { data: prof }] = await Promise.all([
     s.from('formula_items').select('material_id,grams,flag').eq('version_id', v.id).order('position'),
-    s.from('materials').select(MATERIAL_COLS).order('name'),
-    s.from('allergen_refs').select('inci,cas,threshold_leave_on,threshold_rinse_off'),
-    s.from('profiles').select('weigh_mode,currency,drops_per_ml').single(),
-    s.from('material_lots').select('material_id,qty_g'),
-    s.from('evaluations').select('formula_version_id,timepoint_min,intensity,notes,created_at').in('formula_version_id', versions.map((x) => x.id)).order('created_at', { ascending: false }).limit(80),
-    s.from('formula_items').select('version_id,material_id,grams').in('version_id', versions.map((x) => x.id)),
-    getIfraIndex(),
+    s.from('materials').select(MATERIAL_COLS),
+    s.from('allergen_refs').select('cas,inci,threshold_leave_on,threshold_rinse_off'),
+    s.from('batches').select('id,number,status,target_g,created_at').in('formula_version_id', versionIds).order('created_at', { ascending: false }).limit(6),
+    s.from('evaluations').select('timepoint_min,intensity,notes,created_at').in('formula_version_id', versionIds).order('created_at', { ascending: false }).limit(3),
+    s.from('profiles').select('currency').single(),
   ]);
-  const history = versions.map((x) => ({ version: x.version as number, items: (allItems ?? []).filter((i) => i.version_id === x.id).map((i) => ({ material_id: i.material_id as string, grams: Number(i.grams) })) }));
-  /* Alleen de bestanddelen die in deze bibliotheek voorkomen, zodat de editor niet de hele tabel krijgt. */
-  const constCas = new Set<string>();
-  for (const m of mats ?? []) for (const a of (m.allergens ?? [])) constCas.add(a.cas);
-  const constituents: Record<string, { label: string; limits: Record<string, number> }> = {};
-  if (ifraIndex) for (const cas of constCas) { const r = ifraIndex.byCas.get(cas); if (r) constituents[cas] = { label: r.name ?? cas, limits: r.limits }; }
-  /* Voorraad per grondstof: alleen materialen met loten komen in de map, zodat "niet bijgehouden" eerlijk blijft. */
-  const stock: Record<string, number> = {};
-  for (const lot of lots ?? []) stock[lot.material_id as string] = (stock[lot.material_id as string] ?? 0) + Number(lot.qty_g ?? 0);
-  const versionNo = new Map(versions.map((x) => [x.id as string, x.version as number]));
-  const evaluations = (evals ?? []).flatMap((e) => {
-    const version = versionNo.get(e.formula_version_id as string);
-    return version ? [{ version, timepoint_min: Number(e.timepoint_min), intensity: e.intensity == null ? null : Number(e.intensity), notes: e.notes as string | null, created_at: e.created_at as string }] : [];
+  const by = new Map(resolveMaterials((mats ?? []) as unknown as MaterialRow[]).map((m) => [m.id, m]));
+  const lines: Line[] = (items ?? []).flatMap((i) => {
+    const m = by.get(i.material_id as string);
+    return m ? [{ key: i.material_id as string, material: m, grams: Number(i.grams), flag: (i.flag as 'strong' | 'weak' | null) ?? null }] : [];
   });
-  return <FormulaEditor key={v.id} formula={f as never} versions={versions.map((x) => ({ id: x.id as string, version: x.version as number }))} version={v as never} items={(items ?? []) as never} materials={(mats ?? []) as unknown as MaterialRow[]}
-    refs={(refs ?? []).map((r) => ({ cas: r.cas as string, inci: r.inci as string, thresholdLeaveOn: Number(r.threshold_leave_on), thresholdRinseOff: Number(r.threshold_rinse_off) }))}
-    stock={stock} evals={evaluations} history={history} dropsPerMl={Number(prof?.drops_per_ml ?? 20)} weighMode={(prof?.weigh_mode as string) ?? 'g3'}     ifraLoaded={(mats ?? []).some((m) => m.ifra != null)} constituents={constituents}
-    decimals={prof?.weigh_mode === 'g2' ? 2 : 3} currency={(prof?.currency as string) ?? 'EUR'} locale={l} L={dict[l]} />;
+  const a = analyse(lines, v.ifra_category, (refs ?? []).map((r) => ({ cas: r.cas as string, inci: r.inci as string, thresholdLeaveOn: Number(r.threshold_leave_on), thresholdRinseOff: Number(r.threshold_rinse_off) })));
+  const t2 = a.totals; const loc = l === 'nl' ? 'nl-BE' : 'en-GB';
+  const fmt = (n: number, d = 2) => n.toLocaleString(loc, { minimumFractionDigits: d, maximumFractionDigits: d });
+  const money = (n: number, d = 2) => { try { return new Intl.NumberFormat(loc, { style: 'currency', currency: (prof?.currency as string) ?? 'EUR', minimumFractionDigits: d, maximumFractionDigits: d }).format(n); } catch { return fmt(n, d); } };
+  const over = a.ifra.results.filter((r) => r.status === 'over').length;
+  const warn = a.ifra.results.filter((r) => r.status === 'warn').length;
+  const unknown = a.ifra.results.filter((r) => r.status === 'unknown').length;
+  const statusLabel: Record<string, string> = { draft: t('stDraft'), testing: t('stTesting'), approved: t('stApproved'), archived: t('stArchived') };
+  const statusOf: Record<string, string> = { planned: t('bsPlanned'), weighed: t('bsWeighed'), maturing: t('bsMaturing'), filtered: t('bsFiltered'), bottled: t('bsBottled'), released: t('bsReleased'), rejected: t('bsRejected') };
+  const tiers = [['top', 'noteTop'], ['heart', 'noteHeart'], ['base', 'noteBase']] as const;
+  const sorted = lines.filter((x) => x.grams > 0).sort((x, y) => y.grams - x.grams);
+  const color = (k: string) => COLORS[Math.max(0, sorted.findIndex((x) => x.key === k)) % COLORS.length];
+  const batches = (batchRows ?? []) as { id: string; number: string; status: string; target_g: number | null; created_at: string }[];
+  const evals = (evalRows ?? []) as { timepoint_min: number; intensity: number | null; notes: string | null; created_at: string }[];
+
+  return (
+    <>
+      <div className="head">
+        <div><p className="slate" style={{ margin: 0 }}><Link href="/app/atelier">{t('atTitle')}</Link></p>
+          <h1>{f.name} <span className="tag">{f.code}</span></h1>
+          <p className="slate" style={{ margin: '4px 0 0' }}>{statusLabel[f.status] ?? f.status} · {t('version')} {v.version} · {new Date(v.created_at).toLocaleDateString(loc)}</p></div>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <Link className="btn" href={`/app/atelier/${f.id}/edit?v=${v.version}#make-batch`}>{t('batchNew')}</Link>
+          <Link className="btn primary" href={`/app/atelier/${f.id}/edit?v=${v.version}`}>{t('openEditor')}</Link>
+        </div>
+      </div>
+      <div className="idea-grid">
+        <div>
+          <IdeaBrief versionId={v.id} initial={v.notes ?? ''} L={dict[l]} />
+          <section className="section" aria-labelledby="sc">
+            <div className="rail-head"><h2 id="sc">{t('scentsTitle')}</h2><span className="pill">{lines.length}</span></div>
+            {lines.length ? <>
+              <div className="pyramid">
+                {tiers.map(([k, lab]) => <div className={`tier ${k}`} key={k}><small>{t(lab)}</small>{a.pyramid[k].length ? a.pyramid[k].map((n) => <span key={n.key} className="note" style={{ borderColor: color(n.key) }}>{n.name}</span>) : <span className="slate" style={{ fontSize: '.86rem' }}>{t('noNotes')}</span>}</div>)}
+              </div>
+              <table className="mini scent-table">
+                <thead><tr><th>{t('colMaterial')}</th><th>{t('colGrams')}</th><th>{t('concentrate')}</th></tr></thead>
+                <tbody>{sorted.slice(0, 10).map((x) => <tr key={x.key}>
+                  <td><span className="dot" style={{ background: color(x.key) }} aria-hidden="true" />{x.material.name}{x.material.dilutionPct < 100 && <span className="slate"> · {x.material.dilutionPct}%</span>}</td>
+                  <td>{fmt(x.grams, 2)} g</td>
+                  <td>{t2.totalGrams > 0 ? `${fmt((x.grams / t2.totalGrams) * 100, 1)}%` : '—'}</td>
+                </tr>)}</tbody>
+              </table>
+              {sorted.length > 10 && <p className="help">+{sorted.length - 10} · <Link href={`/app/atelier/${f.id}/edit?v=${v.version}`}>{t('openEditor')}</Link></p>}
+            </> : <div className="empty"><p>{t('noScents')}</p><Link className="btn primary" href={`/app/atelier/${f.id}/edit`}>{t('openEditor')}</Link></div>}
+          </section>
+          <section className="section" aria-labelledby="bf">
+            <div className="rail-head"><h2 id="bf">{t('batchesFor')}</h2><Link className="btn sm" href="/app/batches">{t('batchesTitle')}</Link></div>
+            {batches.length ? <ul className="rows">{batches.map((b) => <li key={b.id}>
+              <Link href={`/app/batches/${b.id}`}><span className="bno">{b.number}</span><span className="grow">{statusOf[b.status] ?? b.status}</span><span className="slate">{b.target_g ? `${Number(b.target_g).toLocaleString(loc)} g` : ''}</span></Link>
+            </li>)}</ul> : <p className="slate">{t('noBatchesFormula')}</p>}
+          </section>
+        </div>
+        <aside>
+          <section className="section"><h2>{t('factsTitle')}</h2>
+            <dl className="facts">
+              <div><dt>{t('concentrate')}</dt><dd>{fmt(t2.concentratePct, 1)}%</dd></div>
+              <div><dt>{t('totalGrams')}</dt><dd>{fmt(t2.totalGrams, 1)} g</dd></div>
+              <div><dt>{t('costPerMl')}</dt><dd>{a.cost.perMl != null ? money(a.cost.perMl, 3) : '—'}</dd></div>
+              <div><dt>{t('costTitle')}</dt><dd>{money(a.cost.total)}</dd></div>
+            </dl>
+            <div className="ifra-mini">
+              <p style={{ margin: '12px 0 6px' }}><strong>{t('ifraTitle')}</strong> <span className="pill">{v.ifra_category}</span></p>
+              {a.ifra.results.length ? <p className={over ? 'err' : warn ? 'st-warn' : 'slate'} style={{ margin: 0 }}>
+                {over ? `${over} ${t('ifraOver').toLowerCase()}` : warn ? `${warn} ${t('ifraWarn').toLowerCase()}` : unknown ? `${unknown} ?` : '✓'} · <Link href={`/app/atelier/${f.id}/edit?v=${v.version}`}>{t('openEditor')}</Link>
+              </p> : <p className="slate" style={{ margin: 0 }}>{t('ifraNone')}</p>}
+            </div>
+          </section>
+          <section className="section"><h2>{t('evalTitle')}</h2>
+            {evals.length ? <ul className="rows">{evals.map((e, i) => <li key={i}><div className="grow"><span>{t('evalAt').replace('{h}', String(Math.round((e.timepoint_min / 60) * 10) / 10))}</span>{e.notes && <small className="slate" style={{ display: 'block' }}>{e.notes}</small>}</div>{e.intensity != null && <strong>{e.intensity}/5</strong>}</li>)}</ul> : <p className="slate">{t('evalEmpty')}</p>}
+          </section>
+          {versions.length > 1 && <section className="section"><h2>{t('version')}</h2>
+            <ul className="rows">{versions.slice().reverse().map((x) => <li key={x.id}><Link href={`/app/atelier/${f.id}?v=${x.version}`} className="grow">{t('version')} {x.version}</Link>{x.id === v.id && <span className="pill">●</span>}</li>)}</ul>
+          </section>}
+        </aside>
+      </div>
+    </>
+  );
 }

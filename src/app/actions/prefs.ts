@@ -29,7 +29,10 @@ export async function saveSettings(_: FormState, fd: FormData): Promise<FormStat
   const { t } = await getT(); const { s, user } = await me();
   const p = Settings.safeParse(Object.fromEntries(fd));
   if (!p.success) return { error: t('errSettings') };
-  const { error } = await s.from('profiles').update({ ...p.data, currency: p.data.currency.toUpperCase(), ai_enabled: fd.get('ai_enabled') === 'on', ai_voice: fd.get('ai_voice') === 'on' }).eq('id', user.id);
+  /* Modules leven in profiles.layout, zodat een nieuwe module geen migratie kost. */
+  const { data: cur } = await s.from('profiles').select('layout').eq('id', user.id).single();
+  const layout = { ...((cur?.layout as Record<string, unknown> | null) ?? {}), mixlab: fd.get('mixlab') === 'on' };
+  const { error } = await s.from('profiles').update({ ...p.data, currency: p.data.currency.toUpperCase(), ai_enabled: fd.get('ai_enabled') === 'on', ai_voice: fd.get('ai_voice') === 'on', layout }).eq('id', user.id);
   if (error) return { error: t('errSettings') };
   const c = await cookies();
   c.set('locale', p.data.locale, { path: '/', maxAge: year }); c.set('theme', p.data.theme, { path: '/', maxAge: year });

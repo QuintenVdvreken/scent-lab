@@ -6,10 +6,12 @@ import { MATERIAL_COLS, type MaterialRow } from '@/lib/calc/atelier';
 import MaterialsTable from '@/components/MaterialsTable';
 import CsvImport from '@/components/CsvImport';
 import StarterPanel from '@/components/StarterPanel';
+import IfraPanel from '@/components/IfraPanel';
+import AllergenPanel from '@/components/AllergenPanel';
 import { STARTER } from '@/lib/starter';
 export default async function MaterialsPage({ searchParams }: { searchParams: Promise<{ saved?: string; q?: string; pos?: string; sort?: string; dir?: string }> }) {
   const { t, l } = await getT(); const sp = await searchParams; const s = await createClient();
-  const [{ data, error }, { data: prof }, { data: lots }] = await Promise.all([s.from('materials').select(MATERIAL_COLS).order('name'), s.from('profiles').select('ifra_category').single(), s.from('material_lots').select('material_id,qty_g')]);
+  const [{ data, error }, { data: prof }, { data: lots }, { count: allergenCount }] = await Promise.all([s.from('materials').select(MATERIAL_COLS).order('name'), s.from('profiles').select('ifra_category').single(), s.from('material_lots').select('material_id,qty_g'), s.from('allergen_refs').select('id', { count: 'exact', head: true })]);
   const stock: Record<string, number> = {};
   for (const lot of lots ?? []) stock[lot.material_id as string] = (stock[lot.material_id as string] ?? 0) + Number(lot.qty_g ?? 0);
   const sort = sp.sort === 'strength' || sp.sort === 'price' ? sp.sort : 'name';
@@ -18,8 +20,9 @@ export default async function MaterialsPage({ searchParams }: { searchParams: Pr
       <div className="tabs"><Link href="/app/materials" aria-current="page" className="on">{t('matTab')}</Link><Link href="/app/stock">{t('stockTab')}</Link></div>
       <div className="head"><h1>{t('matTitle')}</h1><div style={{ display: 'flex', gap: 8 }}><a className="btn" href="/api/materials/export">{t('csvExport')}</a><Link className="btn primary" href="/app/materials/edit/new">{t('matNew')}</Link></div></div>
       {sp.saved && <div className="note-ok" role="status">{t('perfumeSaved').replace('{name}', sp.saved)}</div>}
-      {!error && !(data ?? []).length ? <StarterPanel L={dict[l]} kind="materials" total={STARTER.length} prominent /> : <MaterialsTable rows={(data ?? []) as unknown as MaterialRow[]} L={dict[l]} category={prof?.ifra_category ?? '4'} stock={stock} loadError={!!error} initial={{ q: sp.q ?? '', pos: ['top', 'heart', 'base'].includes(sp.pos ?? '') ? sp.pos! : '', sort, dir: sp.dir === 'desc' ? 'desc' : 'asc' }} />}
-      <div style={{ height: 24 }} />{(data ?? []).length > 0 && <StarterPanel L={dict[l]} kind="materials" total={STARTER.length} />}<CsvImport L={dict[l]} kind="materials" help={t('csvHelp')} />
+      {!error && !(data ?? []).length ? <StarterPanel L={dict[l]} total={STARTER.length} prominent /> : <MaterialsTable rows={(data ?? []) as unknown as MaterialRow[]} L={dict[l]} category={prof?.ifra_category ?? '4'} stock={stock} loadError={!!error} initial={{ q: sp.q ?? '', pos: ['top', 'heart', 'base'].includes(sp.pos ?? '') ? sp.pos! : '', sort, dir: sp.dir === 'desc' ? 'desc' : 'asc' }} />}
+      <div style={{ height: 24 }} />{(data ?? []).length > 0 && <StarterPanel L={dict[l]} total={STARTER.length} />}<CsvImport L={dict[l]} kind="materials" help={t('csvHelp')} />
+      <div style={{ height: 24 }} /><IfraPanel L={dict[l]} /><AllergenPanel L={dict[l]} count={allergenCount ?? 0} />
     </>
   );
 }

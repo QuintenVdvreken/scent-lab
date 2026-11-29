@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { createClient } from '@/lib/supabase/server';
 import { nextBatchNumber } from '@/lib/calc/batch';
-import { canMove } from '@/lib/batchcalc';
+import { FLOW, canMove } from '@/lib/batchcalc';
 import { batchSchema } from '@/lib/batchSchema';
 async function auth() { const s = await createClient(); const { data: { user } } = await s.auth.getUser(); if (!user) redirect('/login'); return s; }
 const refresh = () => revalidatePath('/app', 'layout');
@@ -134,6 +134,29 @@ export async function setBatchStatus(batchId: string, to: string, maturationDays
     patch.maturation_until = d.toISOString().slice(0, 10);
   }
   const { error } = await s.from('batches').update(patch).eq('id', batchId); refresh(); return { ok: !error };
+}
+export type MoveResult = { ok: true } | { ok: false; reason: 'locked' | 'weigh' | 'release' | 'db' };
+/**
+ * Verplaatsen op het bord. Verder dan één stap mag, maar nooit zonder weging:
+ * anders zou een batch als gewogen gelden zonder cijfers en klopt de voorraad niet meer.
+ */
+export async function moveBatch(batchId: string, to: string): Promise<MoveResult> {
+  const s = await auth();
+  if (!uuid.safeParse(batchId).success || !(FLOW as readonly string[]).includes(to)) return { ok: false, reason: 'db' };
+  const { data: b } = await s.from('batches').select('status,locked').eq('id', batchId).single();
+  if (!b || b.locked || b.status === 'released' || b.status === 'rejected') return { ok: false, reason: 'locked' };
+  if (to === 'released') return { ok: false, reason: 'release' };
+  if (to === b.status) return { ok: true };
+  if (['weighed', 'maturing', 'filtered', 'bottled'].includes(to)) {
+    const { data: items } = await s.from('batch_items').select('actual_g').eq('batch_id', batchId);
+    const list = (items ?? []) as { actual_g: number | null }[];
+    if (!list.length || list.some((i) => i.actual_g == null)) return { ok: false, reason: 'weigh' };
+  }
+  const patch: Record<string, unknown> = { status: to };
+  if (to === 'maturing') { const d = new Date(); d.setDate(d.getDate() + 28); patch.maturation_until = d.toISOString().slice(0, 10); }
+  if (FLOW.indexOf(to as (typeof FLOW)[number]) < FLOW.indexOf('maturing')) patch.maturation_until = null;
+  const { error } = await s.from('batches').update(patch).eq('id', batchId); refresh();
+  return error ? { ok: false, reason: 'db' } : { ok: true };
 }
 const Release = z.object({ bottles: z.number().int().min(1).max(100000), bottle_ml: z.number().min(1).max(10000), ingredients: z.array(z.string().trim().min(1).max(120)).min(1).max(120), allergens: z.array(z.string().trim().min(1).max(120)).max(120) });
 export async function releaseBatch(batchId: string, payload: z.input<typeof Release>): Promise<{ ok: boolean }> {
