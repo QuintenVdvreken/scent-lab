@@ -33,6 +33,7 @@ export default async function IdeaPage({ params, searchParams }: { params: Promi
   const a = analyse(lines, v.ifra_category, (refs ?? []).map((r) => ({ cas: r.cas as string, inci: r.inci as string, thresholdLeaveOn: Number(r.threshold_leave_on), thresholdRinseOff: Number(r.threshold_rinse_off) })));
   const t2 = a.totals; const loc = l === 'nl' ? 'nl-BE' : 'en-GB';
   const fmt = (n: number, d = 2) => n.toLocaleString(loc, { minimumFractionDigits: d, maximumFractionDigits: d });
+  const when = (min: number) => { const h = min / 60; if (h >= 24) { const d = Math.round((h / 24) * 10) / 10; return `${d} ${d === 1 ? t('day') : t('days')}`; } return `${Math.round(h * 10) / 10} ${t('hours')}`; };
   const money = (n: number, d = 2) => { try { return new Intl.NumberFormat(loc, { style: 'currency', currency: (prof?.currency as string) ?? 'EUR', minimumFractionDigits: d, maximumFractionDigits: d }).format(n); } catch { return fmt(n, d); } };
   const over = a.ifra.results.filter((r) => r.status === 'over').length;
   const warn = a.ifra.results.filter((r) => r.status === 'warn').length;
@@ -77,7 +78,8 @@ export default async function IdeaPage({ params, searchParams }: { params: Promi
             </> : <div className="empty"><p>{t('noScents')}</p><Link className="btn primary" href={`/app/atelier/${f.id}/edit`}>{t('openEditor')}</Link></div>}
           </section>
           <section className="section" aria-labelledby="bf">
-            <div className="rail-head"><h2 id="bf">{t('batchesFor')}</h2><Link className="btn sm" href="/app/batches">{t('batchesTitle')}</Link></div>
+            <div className="rail-head"><h2 id="bf">{t('iterations')}</h2><Link className="btn sm" href="/app/batches">{t('batchesTitle')}</Link></div>
+            <p className="help" style={{ marginTop: 0 }}>{t('iterationsHelp')}</p>
             {batches.length ? <ul className="rows">{batches.map((b) => <li key={b.id}>
               <Link href={`/app/batches/${b.id}`}><span className="bno">{b.number}</span><span className="grow">{statusOf[b.status] ?? b.status}</span><span className="slate">{b.target_g ? `${Number(b.target_g).toLocaleString(loc)} g` : ''}</span></Link>
             </li>)}</ul> : <p className="slate">{t('noBatchesFormula')}</p>}
@@ -99,7 +101,7 @@ export default async function IdeaPage({ params, searchParams }: { params: Promi
             </div>
           </section>
           <section className="section"><h2>{t('evalTitle')}</h2>
-            {evals.length ? <ul className="rows">{evals.map((e, i) => <li key={i}><div className="grow"><span>{t('evalAt').replace('{h}', String(Math.round((e.timepoint_min / 60) * 10) / 10))}</span>{e.notes && <small className="slate" style={{ display: 'block' }}>{e.notes}</small>}</div>{e.intensity != null && <strong>{e.intensity}/5</strong>}</li>)}</ul> : <p className="slate">{t('evalEmpty')}</p>}
+            {evals.length ? <ul className="rows">{evals.map((e, i) => <li key={i}><div className="grow"><span>{when(e.timepoint_min)}</span>{e.notes && <small className="slate" style={{ display: 'block' }}>{e.notes}</small>}</div>{e.intensity != null && <strong>{e.intensity}/5</strong>}</li>)}</ul> : <p className="slate">{t('evalEmpty')}</p>}
           </section>
           {versions.length > 1 && <section className="section"><h2>{t('version')}</h2>
             <ul className="rows">{versions.slice().reverse().map((x) => <li key={x.id}><Link href={`/app/atelier/${f.id}?v=${x.version}`} className="grow">{t('version')} {x.version}</Link>{x.id === v.id && <span className="pill">●</span>}</li>)}</ul>

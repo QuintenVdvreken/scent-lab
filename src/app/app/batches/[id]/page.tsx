@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { getT } from '@/lib/i18n';
 import { dict } from '@/lib/i18n/dict';
@@ -10,13 +11,13 @@ import PrintButton from '@/components/PrintButton';
 import { batchSchema } from '@/lib/batchSchema';
 import BatchStepper from '@/components/BatchStepper';
 interface Item { id: string; planned_g: number; actual_g: number | null; lot_code?: string | null; materials: { name: string; inci: string | null; dilution_pct: number; is_solvent: boolean; allergens: { cas: string; name: string; pct: number }[] | null } }
-interface BatchRow { id: string; number: string; product_name: string | null; status: string; locked: boolean; target_g: number | null; notes?: string | null; maturation_until: string | null; bottles: number | null; bottle_ml: number | null; ifra_category: string; snapshot: unknown; public_token: string; created_at: string }
+interface BatchRow { id: string; number: string; product_name: string | null; status: string; locked: boolean; target_g: number | null; notes?: string | null; maturation_until: string | null; bottles: number | null; bottle_ml: number | null; ifra_category: string; snapshot: unknown; public_token: string; created_at: string; formula_version_id: string | null }
 export default async function BatchPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params; const { t, l } = await getT();
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const s = await createClient();
   const schema = await batchSchema(s);
-  const batchCols = `id,number,product_name,status,locked,target_g,${schema.notes ? 'notes,' : ''}maturation_until,bottles,bottle_ml,ifra_category,snapshot,public_token,created_at`;
+  const batchCols = `id,number,product_name,status,locked,target_g,${schema.notes ? 'notes,' : ''}maturation_until,bottles,bottle_ml,ifra_category,snapshot,public_token,created_at,formula_version_id`;
   const { data: bRaw } = await s.from('batches').select(batchCols).eq('id', id).single();
   const b = bRaw as unknown as BatchRow | null;
   if (!b) notFound();
@@ -34,9 +35,11 @@ export default async function BatchPage({ params }: { params: Promise<{ id: stri
   const sug = b.status === 'bottled' ? suggestLabel(label, (refs ?? []).map((r) => ({ cas: r.cas as string, inci: r.inci as string, thresholdLeaveOn: Number(r.threshold_leave_on), thresholdRinseOff: Number(r.threshold_rinse_off) }))) : null;
   const snap = b.snapshot as { formula_name?: string; version?: number };
   const weighed = items.filter((i) => i.actual_g != null).length;
+  const { data: fv } = b.formula_version_id ? await s.from('formula_versions').select('formula_id').eq('id', b.formula_version_id).single() : { data: null as { formula_id: string } | null };
+  const ideaHref = fv?.formula_id ? `/app/atelier/${fv.formula_id as string}` : null;
   return (
     <>
-      <div className="head"><div><p className="slate" style={{ margin: 0 }}><a href="/app/batches">{t('batchesTitle')}</a></p><h1 className="mono" style={{ fontSize: '1.7rem', background: 'none', padding: 0 }}>{b.number}</h1><p className="slate" style={{ margin: '2px 0 0' }}>{t('bSnapshot').replace('{name}', snap.formula_name ?? b.product_name ?? '').replace('{v}', String(snap.version ?? '')).replace('{cat}', String(b.ifra_category))}</p></div><PrintButton label={t('bPrintSheet')} /></div>
+      <div className="head"><div><p className="slate" style={{ margin: 0 }}><a href="/app/batches">{t('batchesTitle')}</a>{ideaHref && <> / <a href={ideaHref}>{snap.formula_name ?? b.product_name ?? t('factsTitle')}</a></>}</p><h1 className="mono" style={{ fontSize: '1.7rem', background: 'none', padding: 0 }}>{b.number}</h1><p className="slate" style={{ margin: '2px 0 0' }}>{t('bSnapshot').replace('{name}', snap.formula_name ?? b.product_name ?? '').replace('{v}', String(snap.version ?? '')).replace('{cat}', String(b.ifra_category))}</p></div><div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>{ideaHref && <Link className="btn" href={`${ideaHref}/edit#make-batch`}>{t('batchNew')}</Link>}<PrintButton label={t('bPrintSheet')} /></div></div>
       <BatchStepper status={b.status} L={dict[l]} />
       <div className="batch-stats">
         <div><b>{b.target_g ? `${Number(b.target_g).toLocaleString(l === 'nl' ? 'nl-BE' : 'en-GB')} g` : '—'}</b><span>{t('summaryTarget')}</span></div>
