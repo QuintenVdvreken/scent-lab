@@ -7,21 +7,28 @@ import BatchWeigh, { type WeighItem } from '@/components/BatchWeigh';
 import BatchActions from '@/components/BatchActions';
 import BatchEvaluations from '@/components/BatchEvaluations';
 import PrintButton from '@/components/PrintButton';
-interface Item { id: string; planned_g: number; actual_g: number | null; lot_code: string | null; materials: { name: string; inci: string | null; dilution_pct: number; is_solvent: boolean; allergens: { cas: string; name: string; pct: number }[] | null } }
+import { batchSchema } from '@/lib/batchSchema';
+interface Item { id: string; planned_g: number; actual_g: number | null; lot_code?: string | null; materials: { name: string; inci: string | null; dilution_pct: number; is_solvent: boolean; allergens: { cas: string; name: string; pct: number }[] | null } }
+interface BatchRow { id: string; number: string; product_name: string | null; status: string; locked: boolean; target_g: number | null; notes?: string | null; maturation_until: string | null; bottles: number | null; bottle_ml: number | null; ifra_category: string; snapshot: unknown; public_token: string }
 export default async function BatchPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params; const { t, l } = await getT();
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const s = await createClient();
-  const { data: b } = await s.from('batches').select('id,number,product_name,status,locked,target_g,notes,maturation_until,bottles,bottle_ml,ifra_category,snapshot,public_token').eq('id', id).single();
+  const schema = await batchSchema(s);
+  const batchCols = `id,number,product_name,status,locked,target_g,${schema.notes ? 'notes,' : ''}maturation_until,bottles,bottle_ml,ifra_category,snapshot,public_token`;
+  const { data: bRaw } = await s.from('batches').select(batchCols).eq('id', id).single();
+  const b = bRaw as unknown as BatchRow | null;
   if (!b) notFound();
+  const itemCols = `id,planned_g,actual_g,${schema.lotCode ? 'lot_code,' : ''}materials(name,inci,dilution_pct,is_solvent,allergens)`;
+  const itemQuery = s.from('batch_items').select(itemCols).eq('batch_id', id);
   const [{ data: it }, { data: refs }, { data: prof }, { data: evals }] = await Promise.all([
-    s.from('batch_items').select('id,planned_g,actual_g,lot_code,materials(name,inci,dilution_pct,is_solvent,allergens)').eq('batch_id', id).order('position'),
+    schema.position ? itemQuery.order('position') : itemQuery,
     s.from('allergen_refs').select('inci,cas,threshold_leave_on,threshold_rinse_off'),
     s.from('profiles').select('weigh_mode').single(),
     s.from('evaluations').select('id,timepoint_min,intensity,notes,created_at').eq('batch_id', id).order('timepoint_min'),
   ]);
   const items = (it ?? []) as unknown as Item[];
-  const weigh: WeighItem[] = items.map((i) => ({ id: i.id, name: i.materials.name, dilution: i.materials.dilution_pct, isSolvent: i.materials.is_solvent, planned: Number(i.planned_g), actual: i.actual_g == null ? null : Number(i.actual_g), lot: i.lot_code }));
+  const weigh: WeighItem[] = items.map((i) => ({ id: i.id, name: i.materials.name, dilution: i.materials.dilution_pct, isSolvent: i.materials.is_solvent, planned: Number(i.planned_g), actual: i.actual_g == null ? null : Number(i.actual_g), lot: i.lot_code ?? null }));
   const label: LabelItem[] = items.map((i) => ({ name: i.materials.name, inci: i.materials.inci, dilutionPct: i.materials.dilution_pct, isSolvent: i.materials.is_solvent, grams: Number(i.actual_g ?? i.planned_g), composition: i.materials.allergens ? i.materials.allergens.map((a) => ({ cas: a.cas, pct: a.pct })) : null }));
   const sug = b.status === 'bottled' ? suggestLabel(label, (refs ?? []).map((r) => ({ cas: r.cas as string, inci: r.inci as string, thresholdLeaveOn: Number(r.threshold_leave_on), thresholdRinseOff: Number(r.threshold_rinse_off) }))) : null;
   const snap = b.snapshot as { formula_name?: string; version?: number };

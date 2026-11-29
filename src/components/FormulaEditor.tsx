@@ -46,7 +46,12 @@ export default function FormulaEditor({ formula, versions, version, items, mater
   useEffect(() => { if (!dirty) return; const h = (e: BeforeUnloadEvent) => e.preventDefault(); window.addEventListener('beforeunload', h); return () => window.removeEventListener('beforeunload', h); }, [dirty]);
   const touch = () => setDirty(true);
   const [bTarget, setBTarget] = useState(''); const [bErr, setBErr] = useState(''); const [bBusy, setBBusy] = useState(false);
-  async function makeBatch() { const g = num(bTarget); if (g == null || g <= 0) return setBErr(L.errBatchTarget); setBErr(''); setBBusy(true); const r = await createBatch(version.id, g); setBBusy(false); if (!r.ok || !r.id) return setBErr(L.batchCreateFail); router.push(`/app/batches/${r.id}`); }
+  async function makeBatch() {
+    const g = num(bTarget); if (g == null || g <= 0) return setBErr(L.errBatchTarget);
+    setBErr(''); setBBusy(true); const r = await createBatch(version.id, g); setBBusy(false);
+    if (!r.ok) return setBErr(r.reason === 'empty' ? L.batchCreateFail : r.reason === 'schema' ? L.batchCreateSchema : L.batchCreateDb.replace('{detail}', r.detail ?? ''));
+    router.push(`/app/batches/${r.id}`);
+  }
   const lines: Line[] = rows.flatMap((r) => { const m = by.get(r.material_id); const g = num(r.grams); return m ? [{ key: r.key, material: m, grams: g != null && g >= 0 ? g : 0, flag: r.flag }] : []; });
   const a = useMemo(() => analyse(lines, cat, refs), [rows, cat, refs, by]); // eslint-disable-line react-hooks/exhaustive-deps
   const color = (key: string) => COLORS[Math.max(0, rows.findIndex((r) => r.key === key)) % COLORS.length];

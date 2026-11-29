@@ -5,25 +5,60 @@ import { z } from 'zod';
 import { createClient } from '@/lib/supabase/server';
 import { nextBatchNumber } from '@/lib/calc/batch';
 import { canMove } from '@/lib/batchcalc';
+import { batchSchema } from '@/lib/batchSchema';
 async function auth() { const s = await createClient(); const { data: { user } } = await s.auth.getUser(); if (!user) redirect('/login'); return s; }
 const refresh = () => revalidatePath('/app', 'layout');
 const uuid = z.string().uuid();
 
-/** Maakt een batch met automatisch batchnummer. Bij een botsing op hetzelfde nummer probeert het nog een keer. */
-export async function createBatch(versionId: string, targetG: number): Promise<{ ok: boolean; id?: string }> {
-  const s = await auth(); if (!uuid.safeParse(versionId).success || !(targetG > 0 && targetG <= 1_000_000)) return { ok: false };
-  const { data: v } = await s.from('formula_versions').select('formula_id').eq('id', versionId).single();
-  const { data: f } = v ? await s.from('formulas').select('code').eq('id', v.formula_id).single() : { data: null };
+export type CreateBatchResult = { ok: true; id: string } | { ok: false; reason: 'empty' | 'schema' | 'db'; detail?: string };
+const round3 = (n: number) => Math.round(n * 1000) / 1000;
+
+/**
+ * Maakt een batch met automatisch batchnummer, met een onveranderlijke kopie van de formule.
+ * Bewust zonder databasefunctie: die ontbrak op omgevingen waar migratie 0003 niet was toegepast.
+ */
+export async function createBatch(versionId: string, targetG: number): Promise<CreateBatchResult> {
+  try {
+  const s = await auth();
+  if (!uuid.safeParse(versionId).success || !(targetG > 0 && targetG <= 1_000_000)) return { ok: false, reason: 'db', detail: 'ongeldige invoer' };
+  const { data: v } = await s.from('formula_versions').select('formula_id,version,ifra_category,notes').eq('id', versionId).single();
+  if (!v) return { ok: false, reason: 'db', detail: 'versie niet gevonden' };
+  const { data: f } = await s.from('formulas').select('code,name').eq('id', v.formula_id).single();
+  if (!f) return { ok: false, reason: 'db', detail: 'formule niet gevonden' };
+  const { data: items } = await s.from('formula_items').select('material_id,grams,position').eq('version_id', versionId).order('position');
+  const total = (items ?? []).reduce((a, i) => a + Number(i.grams), 0);
+  if (!items?.length || total <= 0) return { ok: false, reason: 'empty' };
+  const { data: mats } = await s.from('materials').select('id,name,inci,cas,dilution_pct,is_solvent').in('id', [...new Set(items.map((i) => i.material_id))]);
+  const byId = new Map((mats ?? []).map((m) => [m.id, m]));
+  const fac = targetG / total;
+  const snapshot = {
+    formula_code: f.code, formula_name: f.name, version: v.version, ifra_category: v.ifra_category, notes: v.notes, factor: fac,
+    items: items.map((i) => { const m = byId.get(i.material_id); return { material_id: i.material_id, name: m?.name ?? '', inci: m?.inci ?? null, cas: m?.cas ?? null, dilution_pct: m?.dilution_pct ?? 100, is_solvent: m?.is_solvent ?? false, grams: Number(i.grams), planned_g: round3(Number(i.grams) * fac) }; }),
+  };
+  const schema = await batchSchema(s);
+  const { data: existing } = await s.from('batches').select('number');
   const { data: prof } = await s.from('profiles').select('batch_format').single();
-  if (!f) return { ok: false };
-  for (let attempt = 0; attempt < 2; attempt++) {
-    const { data: existing } = await s.from('batches').select('number');
-    const number = nextBatchNumber(prof?.batch_format ?? 'GL-{YY}{MM}{DD}-{CODE}-{NN}', new Date(), String(f.code), (existing ?? []).map((r) => String(r.number)));
-    const { data, error } = await s.rpc('create_batch', { p_version: versionId, p_target: Math.round(targetG * 1000) / 1000, p_number: number });
-    if (!error && data) { refresh(); return { ok: true, id: data as string }; }
-    if (error?.code !== '23505') break;
+  const taken = new Set((existing ?? []).map((r) => String(r.number)));
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const number = nextBatchNumber(prof?.batch_format ?? 'GL-{YY}{MM}{DD}-{CODE}-{NN}', new Date(), String(f.code), taken);
+    const { data: b, error } = await s.from('batches').insert({ number, formula_version_id: versionId, product_name: f.name, ifra_category: v.ifra_category, snapshot, target_g: round3(targetG) }).select('id').single();
+    if (error || !b) {
+      if (error?.code === '23505') { taken.add(number); continue; }
+      return { ok: false, reason: 'db', detail: `${error?.code ?? ''} ${error?.message ?? ''}`.trim().slice(0, 180) };
+    }
+    const rows = items.map((i, n) => ({ batch_id: b.id, material_id: i.material_id, planned_g: round3(Number(i.grams) * fac), ...(schema.position ? { position: i.position ?? n } : {}) }));
+    const { error: e2 } = await s.from('batch_items').insert(rows);
+    if (e2) {
+      await s.from('batches').delete().eq('id', b.id);
+      return { ok: false, reason: 'schema', detail: `${e2.code ?? ''} ${e2.message ?? ''}`.trim().slice(0, 180) };
+    }
+    refresh();
+    return { ok: true, id: b.id };
   }
-  return { ok: false };
+  return { ok: false, reason: 'db', detail: 'geen vrij batchnummer' };
+  } catch (e) {
+    return { ok: false, reason: 'db', detail: (e instanceof Error ? e.message : 'onbekende fout').slice(0, 180) };
+  }
 }
 const Weights = z.object({ items: z.array(z.object({ id: z.string().uuid(), actual_g: z.number().min(0).max(1_000_000).nullable(), lot_code: z.string().max(60) })).max(80), notes: z.string().max(2000) });
 /** Boekt het verschil tussen de oude en nieuwe weging af op de loten (eerst wat het eerst verloopt). */
@@ -59,14 +94,32 @@ async function adjustStock(
   }
   return short;
 }
-export async function saveWeights(batchId: string, payload: z.input<typeof Weights>): Promise<{ ok: boolean; status?: string; short?: number }> {
+export async function saveWeights(batchId: string, payload: z.input<typeof Weights>): Promise<{ ok: boolean; status?: string; short?: number; detail?: string }> {
   const s = await auth(); const p = Weights.safeParse(payload); if (!p.success || !uuid.safeParse(batchId).success) return { ok: false };
+  const { data: b } = await s.from('batches').select('status,locked').eq('id', batchId).single();
+  if (!b || b.locked) return { ok: false, detail: 'vergrendeld' };
   const { data: before } = await s.from('batch_items').select('id,material_id,actual_g').eq('batch_id', batchId);
-  const items = p.data.items.map((i) => ({ id: i.id, actual_g: i.actual_g == null ? '' : String(Math.round(i.actual_g * 1000) / 1000), lot_code: i.lot_code.trim() }));
-  const { data, error } = await s.rpc('save_batch_weights', { p_batch: batchId, p_items: items, p_notes: p.data.notes });
-  if (error) { refresh(); return { ok: false }; }
+  if (!before?.length) return { ok: false, detail: 'geen regels' };
+  const allowed = new Set(before.map((x) => x.id));
+  const schema = await batchSchema(s);
+  for (const it of p.data.items) {
+    if (!allowed.has(it.id)) continue;
+    const patch: Record<string, unknown> = { actual_g: it.actual_g == null ? null : Math.round(it.actual_g * 1000) / 1000 };
+    if (schema.lotCode) patch.lot_code = it.lot_code.trim() || null;
+    const { error } = await s.from('batch_items').update(patch).eq('id', it.id).eq('batch_id', batchId);
+    if (error) return { ok: false, detail: `${error.code ?? ''} ${error.message ?? ''}`.trim().slice(0, 180) };
+  }
+  const { data: rows } = await s.from('batch_items').select('id,actual_g').eq('batch_id', batchId);
+  const missing = (rows ?? []).filter((r) => r.actual_g == null).length;
+  let st = String(b.status);
+  if (!missing && b.status === 'planned') st = 'weighed';
+  else if (missing && b.status === 'weighed') st = 'planned';
+  const patch: Record<string, unknown> = { status: st };
+  if (schema.notes) patch.notes = p.data.notes;
+  const { error } = await s.from('batches').update(patch).eq('id', batchId);
+  if (error) return { ok: false, detail: `${error.code ?? ''} ${error.message ?? ''}`.trim().slice(0, 180) };
   const short = await adjustStock(s, (before ?? []) as unknown as { id: string; material_id: string; actual_g: number | null }[], p.data.items);
-  refresh(); return { ok: true, status: data as string, short };
+  refresh(); return { ok: true, status: st, short };
 }
 /** Zet de batch een stap verder. Vrijgeven gaat apart, want dat vergrendelt de batch. */
 export async function setBatchStatus(batchId: string, to: string, maturationDays?: number): Promise<{ ok: boolean }> {
@@ -76,7 +129,9 @@ export async function setBatchStatus(batchId: string, to: string, maturationDays
   const patch: Record<string, unknown> = { status: to };
   if (to === 'maturing') {
     const days = Math.round(Number(maturationDays)); if (!(days >= 1 && days <= 365)) return { ok: false };
-    const d = new Date(); d.setDate(d.getDate() + days); patch.maturation_days = days; patch.maturation_until = d.toISOString().slice(0, 10);
+    const d = new Date(); d.setDate(d.getDate() + days);
+    if ((await batchSchema(s)).maturationDays) patch.maturation_days = days;
+    patch.maturation_until = d.toISOString().slice(0, 10);
   }
   const { error } = await s.from('batches').update(patch).eq('id', batchId); refresh(); return { ok: !error };
 }
