@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { analyse, resolveMaterials, type Line, type MaterialRow } from '@/lib/calc/atelier';
+import { analyse, resolveMaterials, FINISHED_DENSITY, type Line, type MaterialRow } from '@/lib/calc/atelier';
 import { scaleFormula, diffItems, type FormulaLine } from '@/lib/calc/formula';
 import { ifraMatrix, type IfraLine } from '@/lib/calc/ifra';
 import { cumulativeIfra } from '@/lib/calc/constituents';
@@ -46,9 +46,18 @@ export default function FormulaEditor({ formula, versions, version, items, mater
   useEffect(() => { if (!dirty) return; const h = (e: BeforeUnloadEvent) => e.preventDefault(); window.addEventListener('beforeunload', h); return () => window.removeEventListener('beforeunload', h); }, [dirty]);
   const touch = () => setDirty(true);
   const [bTarget, setBTarget] = useState(''); const [bErr, setBErr] = useState(''); const [bBusy, setBBusy] = useState(false);
+  const [bMode, setBMode] = useState<'g' | 'flessen'>('g'); const [bBottles, setBBottles] = useState(''); const [bMl, setBMl] = useState('');
+  /* Je denkt in flessen, de weegschaal in grammen: beide mogen, de rest schaalt mee. */
+  function targetGrams(): number | null {
+    if (bMode === 'g') { const g = num(bTarget); return g != null && g > 0 ? g : null; }
+    const n = num(bBottles), ml = num(bMl);
+    return n != null && n > 0 && ml != null && ml > 0 ? n * ml * FINISHED_DENSITY : null;
+  }
   async function makeBatch() {
-    const g = num(bTarget); if (g == null || g <= 0) return setBErr(L.errBatchTarget);
-    setBErr(''); setBBusy(true); const r = await createBatch(version.id, g); setBBusy(false);
+    const g = targetGrams(); if (g == null) return setBErr(L.errBatchTarget);
+    setBErr(''); setBBusy(true);
+    if (dirty && !(await save())) return setBBusy(false);
+    const r = await createBatch(version.id, g); setBBusy(false);
     if (!r.ok) return setBErr(r.reason === 'empty' ? L.batchCreateFail : r.reason === 'schema' ? L.batchCreateSchema : L.batchCreateDb.replace('{detail}', r.detail ?? ''));
     router.push(`/app/batches/${r.id}`);
   }
@@ -78,6 +87,12 @@ export default function FormulaEditor({ formula, versions, version, items, mater
   /* Alleen regels waarvan de voorraad bijgehouden wordt, kunnen te kort zijn. */
   const tracked = rows.filter((r) => stock[r.material_id] != null && (num(r.grams) ?? 0) > 0);
   const shorts = tracked.filter((r) => (num(r.grams) ?? 0) > (stock[r.material_id] ?? 0));
+  const targetG = targetGrams();
+  const gRatio = targetG != null && t.totalGrams > 0 ? targetG / t.totalGrams : null;
+  const scaled = gRatio == null ? [] : lines.filter((l) => l.grams > 0).map((l) => ({ key: l.key, name: l.material.name, grams: l.grams * gRatio, stock: stock[l.material.id] ?? null }));
+  const shortCount = scaled.filter((l) => l.stock != null && l.grams > l.stock).length;
+  const previewCost = gRatio == null ? null : a.cost.total * gRatio;
+  const volumeMl = targetG == null ? null : targetG / FINISHED_DENSITY;
   const evalBy = new Map<number, typeof evals>();
   for (const e of evals) evalBy.set(e.version, [...(evalBy.get(e.version) ?? []), e]);
   /* Alle categorieën in een keer, zodat je ziet welk producttype kan. */
@@ -113,7 +128,8 @@ export default function FormulaEditor({ formula, versions, version, items, mater
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
             <label className="sr" htmlFor="st">{L.stDraft}</label><select id="st" value={status} style={{ width: 'auto' }} onChange={async (e) => { setStatus(e.target.value); const r = await setFormulaStatus(formula.id, e.target.value); if (!r.ok) flash(L.errSave); }}><option value="draft">{L.stDraft}</option><option value="testing">{L.stTesting}</option><option value="approved">{L.stApproved}</option><option value="archived">{L.stArchived}</option></select>
             <label className="sr" htmlFor="ver">{L.version}</label><select id="ver" value={version.version} disabled={dirty} title={dirty ? L.unsavedFormula : undefined} style={{ width: 'auto' }} onChange={(e) => router.push(`/app/atelier/${formula.id}?v=${e.target.value}`)}>{versions.map((v) => <option key={v.id} value={v.version}>{L.version} {v.version}</option>)}</select>
-            <button className="btn" onClick={more}>{L.newVersion}</button></div></div>
+            <button className="btn" onClick={more}>{L.newVersion}</button>
+            <a className="btn primary" href="#make-batch">{L.batchNew}</a></div></div>
         {errList.length > 0 && <div ref={summary} tabIndex={-1} className="summary" role="alert"><strong>{L.summaryTitle}</strong><ul>{errList.map(([k, m]) => <li key={k}><a href={`#g-${k}`}>{m}</a></li>)}</ul></div>}
         <div className="stats" role="group" aria-label={L.totalGrams}>
           <div><b>{fmt(t.totalGrams, decimals)} g</b><span className="slate">{L.totalGrams}</span></div><div><b>{fmt(t.concentratePct, 1)}%</b><span className="slate">{L.concentrate}</span></div><div><b>{money(a.cost.total)}</b><span className="slate">{L.costTitle}</span></div></div>
@@ -161,10 +177,42 @@ export default function FormulaEditor({ formula, versions, version, items, mater
         <details className="section" style={{ padding: 16 }}><summary>{L.scaleTitle}</summary>
           <div className="seg" role="group" style={{ margin: '12px 0' }}>{(['factor', 'total', 'conc'] as const).map((m) => <button key={m} type="button" aria-pressed={sMode === m} onClick={() => setSMode(m)}>{m === 'factor' ? L.scaleFactor : m === 'total' ? L.scaleTotal : L.scaleConc}</button>)}</div>
           <div style={{ display: 'flex', gap: 8 }}><label className="sr" htmlFor="sv">{L.scaleTitle}</label><input id="sv" type="text" inputMode="decimal" value={sVal} onChange={(e) => setSVal(e.target.value)} aria-invalid={!!sErr} style={{ width: 140 }} /><button className="btn" onClick={applyScale}>{L.scaleApply}</button></div>{sErr && <p className="err" role="alert">{sErr}</p>}</details>
-        <details className="section" style={{ padding: 16 }}><summary>{L.batchNew}</summary>
-          {dirty ? <p className="help">{L.batchSaveFirst}</p> : <><p className="help">{L.batchTargetHelp}</p>
-            <div style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}><div><label className="sr" htmlFor="bt">{L.batchTarget}</label><input id="bt" type="text" inputMode="decimal" placeholder={`${L.batchTarget} (${fmt(t.totalGrams, decimals)})`} value={bTarget} aria-invalid={!!bErr} onChange={(e) => { setBTarget(e.target.value); setBErr(''); }} style={{ width: 240 }} /><p className="err" role="alert">{bErr}</p></div>
-              <button className="btn primary" onClick={makeBatch} aria-busy={bBusy} disabled={!rows.length}>{L.batchCreate}</button></div></>}</details>
+        <section className="section composer" id="make-batch" aria-labelledby="mb">
+          <div className="composer-head"><div><h2 id="mb">{L.batchNew}</h2><p className="help">{L.composerHelp}</p></div><span className="pill">{targetG != null ? `${fmt(targetG, 0)} g` : '—'}</span></div>
+          <div className="seg" role="group" aria-label={L.batchNew} style={{ margin: '12px 0', display: 'inline-flex' }}>
+            <button type="button" aria-pressed={bMode === 'g'} onClick={() => setBMode('g')}>{L.modeG}</button>
+            <button type="button" aria-pressed={bMode === 'flessen'} onClick={() => setBMode('flessen')}>{L.modeBottles}</button>
+          </div>
+          {bMode === 'g' ? (
+            <div className="target-row">
+              <div className="field" style={{ margin: 0 }}><label htmlFor="bt">{L.batchTarget}</label><input id="bt" type="text" inputMode="decimal" placeholder={fmt(t.totalGrams, decimals)} value={bTarget} aria-invalid={!!bErr} onChange={(e) => { setBTarget(e.target.value); setBErr(''); }} /></div>
+              <div className="chips">{[10, 30, 50, 100].map((g) => <button key={g} type="button" className="chip" aria-pressed={num(bTarget) === g} onClick={() => { setBTarget(String(g)); setBErr(''); }}>{g} g</button>)}</div>
+            </div>
+          ) : (
+            <div className="target-row">
+              <div className="field" style={{ margin: 0 }}><label htmlFor="rb">{L.bottles}</label><input id="rb" type="text" inputMode="numeric" placeholder="30" value={bBottles} onChange={(e) => { setBBottles(e.target.value); setBErr(''); }} /></div>
+              <div className="field" style={{ margin: 0 }}><label htmlFor="rm">{L.bottleMl}</label><input id="rm" type="text" inputMode="decimal" placeholder="50" value={bMl} onChange={(e) => { setBMl(e.target.value); setBErr(''); }} /></div>
+              {volumeMl != null && <p className="help" style={{ margin: '0 0 10px' }}>{L.volume.replace('{n}', fmt(volumeMl, 0))}</p>}
+            </div>
+          )}
+          {bErr && <p className="err" role="alert">{bErr}</p>}
+          {scaled.length > 0 && (
+            <div className="preview">
+              <p className="slate" style={{ margin: '12px 0 6px' }}>{L.previewTitle}</p>
+              <table><thead><tr><th>{L.colMaterial}</th><th>{L.previewG}</th><th>{L.previewStock}</th></tr></thead>
+                <tbody>{scaled.slice(0, 6).map((p) => (
+                  <tr key={p.key}><td>{p.name}</td><td>{fmt(p.grams, decimals)}</td><td>{p.stock == null ? <span className="slate">—</span> : p.grams > p.stock ? <span className="stock-short">{fmt(p.stock, decimals)}</span> : `${fmt(p.stock, 0)} g`}</td></tr>
+                ))}{scaled.length > 6 && <tr><td className="slate" colSpan={3}>+{scaled.length - 6}</td></tr>}</tbody></table>
+            </div>
+          )}
+          <div className="composer-foot">
+            <div className="sum">
+              {shortCount > 0 && <span className="err">{L.previewShort.replace('{n}', String(shortCount))}</span>}
+              {previewCost != null && <span>{L.previewCost.replace('{amount}', money(previewCost))}</span>}
+            </div>
+            <button className="btn primary" onClick={makeBatch} aria-busy={bBusy} disabled={!rows.length || targetG == null || bBusy}>{dirty ? L.saveAndMake : L.batchCreate}</button>
+          </div>
+        </section>
         <div className="savebar"><span className="slate" role="status">{dirty ? L.unsavedFormula : ''}</span><button className="btn primary" onClick={save} aria-busy={saving} disabled={!dirty && !saving}>{saving ? L.loading : L.saveFormula}</button></div>
       </div>
       <aside className="fe-side" aria-label={L.notesTitle}>

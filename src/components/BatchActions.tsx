@@ -3,7 +3,6 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { setBatchStatus, releaseBatch } from '@/app/actions/batches';
-import { FLOW } from '@/lib/batchcalc';
 import { num } from '@/lib/materials';
 import { useToast } from './useToast';
 const KEY: Record<string, string> = { planned: 'bsPlanned', weighed: 'bsWeighed', maturing: 'bsMaturing', filtered: 'bsFiltered', bottled: 'bsBottled', released: 'bsReleased', rejected: 'bsRejected' };
@@ -12,7 +11,7 @@ export default function BatchActions({ batch, suggestion, L }: { batch: { id: st
   const [days, setDays] = useState('28'); const [busy, setBusy] = useState(false); const [rejecting, setRejecting] = useState(false);
   const [bottles, setBottles] = useState(String(batch.bottles ?? '')); const [ml, setMl] = useState(String(batch.bottle_ml ?? '')); const [ingr, setIngr] = useState((suggestion?.ingredients ?? []).join(', '));
   const [errs, setErrs] = useState<Record<string, string>>({}); const [confirm, setConfirm] = useState(false);
-  const idx = FLOW.indexOf(batch.status as (typeof FLOW)[number]); const rejected = batch.status === 'rejected'; const done = batch.status === 'released';
+  const rejected = batch.status === 'rejected'; const done = batch.status === 'released';
   async function move(to: string) {
     setBusy(true); const d = num(days);
     const r = await setBatchStatus(batch.id, to, to === 'maturing' ? d ?? undefined : undefined); setBusy(false);
@@ -29,8 +28,8 @@ export default function BatchActions({ batch, suggestion, L }: { batch: { id: st
   }
   return (
     <section className="section" aria-labelledby="ba">
-      <h2 id="ba">{L[KEY[batch.status]]}</h2>
-      {rejected ? <p className="slate">{L.rejectHelp}</p> : <ol className="bsteps" aria-label="Status">{FLOW.map((s, i) => <li key={s} className={i < idx ? 'done' : i === idx ? 'now' : ''} aria-current={i === idx ? 'step' : undefined}>{L[KEY[s]]}</li>)}</ol>}
+      <div className="rail-head"><h2 id="ba">{L.nextStep}</h2><span className={`pill ${done ? 'ok' : ''}`}>{L[KEY[batch.status]]}</span></div>
+      {rejected && <p className="slate">{L.rejectHelp}</p>}
       {batch.maturation_until && ['maturing', 'filtered'].includes(batch.status) && <p>{L.matUntil.replace('{date}', new Date(batch.maturation_until).toLocaleDateString())}</p>}
       {batch.status === 'weighed' && <div className="field"><label htmlFor="md">{L.matDays}</label><div style={{ display: 'flex', gap: 8 }}><input id="md" type="text" inputMode="numeric" value={days} onChange={(e) => setDays(e.target.value)} style={{ width: 110 }} /><button className="btn primary" onClick={() => move('maturing')} aria-busy={busy}>{L.toMaturing}</button></div></div>}
       {batch.status === 'maturing' && <button className="btn primary" onClick={() => move('filtered')} aria-busy={busy}>{L.toFiltered}</button>}
