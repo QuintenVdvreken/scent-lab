@@ -2,6 +2,7 @@
 import { useActionState, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { saveMaterial, type MatState } from '@/app/actions/atelier';
+import { lookupMaterial } from '@/app/actions/lookup';
 import { isValidCas } from '@/lib/starter';
 import { allergensToText, ifraToText, num } from '@/lib/materials';
 import type { MaterialRow } from '@/lib/calc/atelier';
@@ -10,6 +11,7 @@ export default function MaterialForm({ L, initial, parents }: { L: Record<string
   const s = (x: unknown) => (x == null ? '' : String(x));
   const [v, setV] = useState({ name: s(initial?.name), inci: s(initial?.inci), cas: s(initial?.cas), supplier_name: s(initial?.supplier_name), price: s(initial?.price), pack_g: s(initial?.pack_g), density: s(initial?.density), family: s(initial?.family), note_position: s(initial?.note_position), strength: s(initial?.strength), tenacity_hours: s(initial?.tenacity_hours), odor_desc: s(initial?.odor_desc), ifra: ifraToText(initial?.ifra ?? null), allergens: allergensToText(initial?.allergens ?? null), is_solvent: initial?.is_solvent ?? false, dilution_pct: s(initial?.dilution_pct ?? 100), parent_id: s(initial?.parent_id), solvent: s(initial?.solvent) });
   const [errs, setErrs] = useState<Record<string, string>>({}); const [dirty, setDirty] = useState(false); const [leave, setLeave] = useState(false);
+  const [look, setLook] = useState(''); const [lookBusy, setLookBusy] = useState(false); const [lookMsg, setLookMsg] = useState<{ ok: boolean; t: string } | null>(null);
   const summary = useRef<HTMLDivElement>(null); const e = { ...errs, ...state.errors };
   useEffect(() => { if (!dirty) return; const h = (ev: BeforeUnloadEvent) => ev.preventDefault(); window.addEventListener('beforeunload', h); return () => window.removeEventListener('beforeunload', h); }, [dirty]);
   useEffect(() => { if (state.errors || state.error) summary.current?.focus(); }, [state]);
@@ -25,6 +27,21 @@ export default function MaterialForm({ L, initial, parents }: { L: Record<string
     setErrs(next);
     if (Object.keys(next).length) { ev.preventDefault(); setTimeout(() => summary.current?.focus(), 0); } else setDirty(false);
   };
+  /* Naam of CAS bij PubChem opzoeken: de identiteit hoef je niet over te typen. */
+  const doLookup = async () => {
+    if (!look.trim()) return;
+    setLookBusy(true); setLookMsg(null);
+    const r = await lookupMaterial(look);
+    setLookBusy(false);
+    if (!r.ok) return setLookMsg({ ok: false, t: L.lookupNone });
+    const next = { ...v }; const filled: string[] = [];
+    if (!next.name.trim()) { next.name = look.trim(); filled.push(L.mName); }
+    if (!next.cas.trim() && r.hit.cas) { next.cas = r.hit.cas; filled.push('CAS'); }
+    setV(next);
+    if (filled.length) setDirty(true);
+    const info = [r.hit.iupac, r.hit.formula, r.hit.molWeight != null ? `MW ${r.hit.molWeight}` : null, r.hit.cas ? `CAS ${r.hit.cas}` : null].filter(Boolean).join(' · ');
+    setLookMsg({ ok: true, t: `${filled.length ? L.lookupDone.replace('{what}', filled.join(', ')) : L.lookupNothing} ${info}`.trim() });
+  };
   const list = Object.entries(e);
   const field = (k: keyof typeof v, label: string, props: React.InputHTMLAttributes<HTMLInputElement> = {}, help?: string, onBlur?: (ev: React.FocusEvent<HTMLInputElement>) => void) => (
     <div className="field"><label htmlFor={`m-${k}`}>{label}</label><input id={`m-${k}`} name={k} type="text" value={String(v[k])} onChange={set(k)} onBlur={onBlur} aria-invalid={!!e[k]} aria-describedby={`m-${k}-h m-${k}-e`} autoComplete="off" {...props} />{help && <p className="help" id={`m-${k}-h`}>{help}</p>}<p className="err" id={`m-${k}-e`}>{e[k]}</p></div>);
@@ -32,6 +49,14 @@ export default function MaterialForm({ L, initial, parents }: { L: Record<string
     <form action={action} onSubmit={submit} noValidate className="form">
       {(list.length > 0 || state.error) && <div ref={summary} tabIndex={-1} className="summary" role="alert"><strong>{state.error ?? L.summaryTitle}</strong>{list.length > 0 && <ul>{list.map(([k, m]) => <li key={k}><a href={`#m-${k}`}>{m}</a></li>)}</ul>}</div>}
       <input type="hidden" name="id" value={initial?.id ?? ''} />
+      <div className="field"><label htmlFor="m-lookup">{L.lookupTitle}</label>
+        <div style={{ display: 'flex', gap: 8 }}>
+          <input id="m-lookup" type="text" value={look} placeholder={L.lookupPlaceholder} onChange={(ev) => setLook(ev.target.value)} onKeyDown={(ev) => { if (ev.key === 'Enter') { ev.preventDefault(); doLookup(); } }} autoComplete="off" style={{ flex: 1 }} />
+          <button type="button" className="btn" onClick={doLookup} aria-busy={lookBusy} disabled={lookBusy || !look.trim()}>{lookBusy ? L.lookupBusy : L.lookupBtn}</button>
+        </div>
+        <p className="help">{L.lookupHelp}</p>
+        {lookMsg && <p className={lookMsg.ok ? 'note-ok' : 'note-bad'} role="status">{lookMsg.t}</p>}
+      </div>
       <div className="two">{field('name', L.mName, {}, undefined, (ev) => setErrs((x) => { const n = { ...x }; if (!ev.target.value.trim()) n.name = L.errMatName; else delete n.name; return n; }))}{field('cas', L.mCas, {}, undefined, checkCas)}</div>
       <div className="two">{field('inci', L.mInci)}{field('supplier_name', L.mSupplier)}</div>
       <fieldset><legend>{L.mDilution}</legend>
