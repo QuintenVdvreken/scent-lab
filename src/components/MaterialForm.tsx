@@ -2,6 +2,7 @@
 import { useActionState, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { saveMaterial, type MatState } from '@/app/actions/atelier';
+import { isValidCas } from '@/lib/starter';
 import { allergensToText, ifraToText, num } from '@/lib/materials';
 import type { MaterialRow } from '@/lib/calc/atelier';
 export default function MaterialForm({ L, initial, parents }: { L: Record<string, string>; initial: MaterialRow | null; parents: { id: string; name: string }[] }) {
@@ -14,7 +15,16 @@ export default function MaterialForm({ L, initial, parents }: { L: Record<string
   useEffect(() => { if (state.errors || state.error) summary.current?.focus(); }, [state]);
   const set = (k: keyof typeof v) => (ev: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => { setV((x) => ({ ...x, [k]: ev.target.type === 'checkbox' ? (ev.target as HTMLInputElement).checked : ev.target.value })); setDirty(true); if (errs[k] && (ev.target.value || ev.target.type === 'checkbox')) setErrs((x) => { const n = { ...x }; delete n[k]; return n; }); };
   const checkNum = (k: string, min = 0, max = 1e9) => (ev: React.FocusEvent<HTMLInputElement>) => { const raw = ev.target.value.trim(); const n = num(raw); setErrs((x) => { const nx = { ...x }; if (raw && (n == null || n < min || n > max)) nx[k] = L.errMatNum; else delete nx[k]; return nx; }); };
-  const submit = (ev: React.FormEvent<HTMLFormElement>) => { const n: Record<string, string> = {}; if (!v.name.trim()) n.name = L.errMatName; setErrs((x) => ({ ...x, ...n })); if (n.name || Object.keys(errs).length) { ev.preventDefault(); setTimeout(() => summary.current?.focus(), 0); } else setDirty(false); };
+  /* CAS-nummers hebben een controlecijfer: een typefout valt zo meteen op. */
+  const checkCas = (ev: React.FocusEvent<HTMLInputElement>) => { const raw = ev.target.value.trim(); setErrs((x) => { const nx = { ...x }; if (raw && !isValidCas(raw)) nx.cas = L.errCas; else delete nx.cas; return nx; }); };
+  const submit = (ev: React.FormEvent<HTMLFormElement>) => {
+    const n: Record<string, string> = {};
+    if (!v.name.trim()) n.name = L.errMatName;
+    if (v.cas.trim() && !isValidCas(v.cas.trim())) n.cas = L.errCas;
+    const next = { ...errs, ...n }; if (!n.cas) delete next.cas;
+    setErrs(next);
+    if (Object.keys(next).length) { ev.preventDefault(); setTimeout(() => summary.current?.focus(), 0); } else setDirty(false);
+  };
   const list = Object.entries(e);
   const field = (k: keyof typeof v, label: string, props: React.InputHTMLAttributes<HTMLInputElement> = {}, help?: string, onBlur?: (ev: React.FocusEvent<HTMLInputElement>) => void) => (
     <div className="field"><label htmlFor={`m-${k}`}>{label}</label><input id={`m-${k}`} name={k} type="text" value={String(v[k])} onChange={set(k)} onBlur={onBlur} aria-invalid={!!e[k]} aria-describedby={`m-${k}-h m-${k}-e`} autoComplete="off" {...props} />{help && <p className="help" id={`m-${k}-h`}>{help}</p>}<p className="err" id={`m-${k}-e`}>{e[k]}</p></div>);
@@ -22,7 +32,7 @@ export default function MaterialForm({ L, initial, parents }: { L: Record<string
     <form action={action} onSubmit={submit} noValidate className="form">
       {(list.length > 0 || state.error) && <div ref={summary} tabIndex={-1} className="summary" role="alert"><strong>{state.error ?? L.summaryTitle}</strong>{list.length > 0 && <ul>{list.map(([k, m]) => <li key={k}><a href={`#m-${k}`}>{m}</a></li>)}</ul>}</div>}
       <input type="hidden" name="id" value={initial?.id ?? ''} />
-      <div className="two">{field('name', L.mName, {}, undefined, (ev) => setErrs((x) => { const n = { ...x }; if (!ev.target.value.trim()) n.name = L.errMatName; else delete n.name; return n; }))}{field('cas', L.mCas)}</div>
+      <div className="two">{field('name', L.mName, {}, undefined, (ev) => setErrs((x) => { const n = { ...x }; if (!ev.target.value.trim()) n.name = L.errMatName; else delete n.name; return n; }))}{field('cas', L.mCas, {}, undefined, checkCas)}</div>
       <div className="two">{field('inci', L.mInci)}{field('supplier_name', L.mSupplier)}</div>
       <fieldset><legend>{L.mDilution}</legend>
         <div className="two">{field('dilution_pct', L.mDilution, { inputMode: 'decimal' }, L.mDilutionHelp, (ev) => { const n = num(ev.target.value); setErrs((x) => { const nx = { ...x }; if (!(n != null && n > 0 && n <= 100)) nx.dilution_pct = L.errMatPct; else delete nx.dilution_pct; return nx; }); })}

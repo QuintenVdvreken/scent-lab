@@ -118,3 +118,26 @@ export async function loadExampleFormula(): Promise<{ ok: boolean; id?: string; 
   const { error: e3 } = await s.rpc('replace_formula_items', { p_version: v.id, p_notes: 'Voorbeeld om de editor te leren kennen. Geen advies en geen veilig recept: vul zelf IFRA-limieten, prijzen en houdbaarheid in en controleer alles.', p_ifra: prof?.ifra_category ?? '4', p_items: items });
   refresh(); return e3 ? { ok: false } : { ok: true, id: f.id as string };
 }
+
+/* Voorraad: loten per grondstof. De som is wat de editor als beschikbaar ziet. */
+const Lot = z.object({
+  qty_g: z.number().positive().max(10_000_000),
+  lot_code: z.string().trim().max(60).optional(),
+  received_on: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable(),
+  opened_on: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable(),
+  expires_on: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable(),
+});
+export async function addLot(materialId: string, payload: z.input<typeof Lot>): Promise<{ ok: boolean }> {
+  const s = await auth(); const p = Lot.safeParse(payload);
+  if (!p.success || !z.string().uuid().safeParse(materialId).success) return { ok: false };
+  const { error } = await s.from('material_lots').insert({
+    material_id: materialId, qty_g: Math.round(p.data.qty_g * 1000) / 1000, lot_code: p.data.lot_code || null,
+    received_on: p.data.received_on, opened_on: p.data.opened_on, expires_on: p.data.expires_on,
+  });
+  refresh(); return { ok: !error };
+}
+export async function deleteLot(id: string): Promise<{ ok: boolean }> {
+  const s = await auth(); if (!z.string().uuid().safeParse(id).success) return { ok: false };
+  const { error } = await s.from('material_lots').delete().eq('id', id);
+  refresh(); return { ok: !error };
+}

@@ -8,8 +8,9 @@ const ICONS: Record<string, string> = {
   scale: 'M12 4v16M6 20h12M5 8l-2 6a3 3 0 0 0 6 0zM19 8l-2 6a3 3 0 0 0 6 0zM5 8h14',
   box: 'M4 8l8-4 8 4v8l-8 4-8-4zM4 8l8 4 8-4M12 12v8',
   book: 'M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3zM5 17a3 3 0 0 1 3-3h11',
+  grid: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
 };
 export function Tile({ icon, from, to }: { icon: string; from: string; to: string }) {
   return <span className="tile" style={{ background: `linear-gradient(160deg,${from},${to})` }} aria-hidden="true"><svg viewBox="0 0 24 24"><path d={ICONS[icon]} /></svg></span>;
 }
-export const NAV_TINTS: Record<string, [string, string]> = { mixlab: ['#5AC8FA', '#0A84FF'], collection: ['#FFB340', '#FF9F0A'], log: ['#BF5AF2', '#8E44D6'], settings: ['#8E8E93', '#636366'], atelier: ['#30D158', '#1FA64A'], materials: ['#FF6B6B', '#FF375F'], batches: ['#64D2FF', '#5E5CE6'] };
+export const NAV_TINTS: Record<string, [string, string]> = { dashboard: ['#0A84FF', '#5E5CE6'], mixlab: ['#5AC8FA', '#0A84FF'], collection: ['#FFB340', '#FF9F0A'], log: ['#BF5AF2', '#8E44D6'], settings: ['#8E8E93', '#636366'], atelier: ['#30D158', '#1FA64A'], materials: ['#FF6B6B', '#FF375F'], batches: ['#64D2FF', '#5E5CE6'] };

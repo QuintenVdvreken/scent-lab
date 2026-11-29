@@ -5,7 +5,7 @@ import { useToast } from './useToast';
 import { deleteMaterial, restoreMaterial, makeDilution } from '@/app/actions/atelier';
 import type { MaterialRow } from '@/lib/calc/atelier';
 type SortKey = 'name' | 'strength' | 'price';
-export default function MaterialsTable({ rows, L, category, initial, loadError }: { rows: MaterialRow[]; L: Record<string, string>; category: string; initial: { q: string; pos: string; sort: SortKey; dir: 'asc' | 'desc' }; loadError?: boolean }) {
+export default function MaterialsTable({ rows, L, category, stock, initial, loadError }: { rows: MaterialRow[]; L: Record<string, string>; category: string; stock: Record<string, number>; initial: { q: string; pos: string; sort: SortKey; dir: 'asc' | 'desc' }; loadError?: boolean }) {
   const { flash, node } = useToast();
   const [q, setQ] = useState(initial.q); const [pos, setPos] = useState(initial.pos); const [sort, setSort] = useState<SortKey>(initial.sort); const [dir, setDir] = useState(initial.dir);
   const [hidden, setHidden] = useState<Set<string>>(new Set()); const [dil, setDil] = useState<Record<string, string>>({});
@@ -59,6 +59,7 @@ export default function MaterialsTable({ rows, L, category, initial, loadError }
             <th scope="col" className="hide-md">{L.colPos}</th>
             <th scope="col" className="hide-sm" aria-sort={aria('strength')}><button onClick={() => toggleSort('strength')}>{L.colStrength}{arrow('strength')}</button></th>
             <th scope="col" className="hide-md" aria-sort={aria('price')}><button onClick={() => toggleSort('price')}>{L.colPriceG}{arrow('price')}</button></th>
+            <th scope="col" className="hide-sm">{L.colStock}</th>
             <th scope="col" className="hide-md">{L.colIfra} {category}</th><th scope="col"><span className="sr">{L.moreActions}</span></th></tr></thead>
           <tbody>{shown.map((r) => { const p = r.parent_id ? byId.get(r.parent_id) : undefined; const lim = (r.ifra ?? p?.ifra)?.[category]; const pg = ppg(r); return (
             <tr key={r.id}>
@@ -66,6 +67,7 @@ export default function MaterialsTable({ rows, L, category, initial, loadError }
               <td className="hide-md">{r.note_position ?? p?.note_position ? L[(r.note_position ?? p?.note_position) === 'top' ? 'noteTop' : (r.note_position ?? p?.note_position) === 'heart' ? 'noteHeart' : 'noteBase'] : <span className="slate">{L.unknown}</span>}</td>
               <td className="hide-sm">{(r.strength ?? p?.strength) ? L[`strength${r.strength ?? p?.strength}`] : <span className="slate">{L.unknown}</span>}</td>
               <td className="hide-md">{pg != null ? pg.toFixed(3) : <span className="slate">{L.unknown}</span>}</td>
+              <td className="hide-sm">{stock[r.id] == null ? <span className="slate">{L.stockNotTracked}</span> : `${Math.round(stock[r.id] * 1000) / 1000} g`}</td>
               <td className="hide-md">{lim != null ? `${lim}%` : <span className="slate">{L.unknown}</span>}</td>
               <td className="acts"><Link className="btn sm" href={`/app/materials/edit/${r.id}`}>{L.edit}</Link>
                 <details className="menu"><summary className="btn sm quiet" aria-label={`${L.moreActions}: ${r.name}`}>…</summary>

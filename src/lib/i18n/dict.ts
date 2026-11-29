@@ -107,6 +107,20 @@ const nlMore = {
   toMaturing: 'Start rijping', matDays: 'Rijpingsduur (dagen)', matUntil: 'Rijpt tot {date}', toFiltered: 'Gefilterd', toBottled: 'Gebotteld', toRejected: 'Afkeuren', rejectHelp: 'Een afgekeurde batch blijft bewaard voor je administratie.', stepFail: 'Dit lukte niet. Probeer het opnieuw.', stepDone: 'Status bijgewerkt: {s}.',
   releaseTitle: 'Vrijgeven', bBottles: 'Aantal flesjes', bBottleMl: 'Inhoud per flesje (ml)', labelIngr: 'Ingrediëntenlijst op het etiket', labelHelp: 'Voorstel op volgorde van gewicht, met de allergenen boven de drempel. Controleer en pas aan: jij bent verantwoordelijk voor het etiket.', releaseBtn: 'Vrijgeven en vergrendelen', releaseWarn: 'Na vrijgave kun je deze batch niet meer wijzigen.', releaseFail: 'Vrijgeven mislukt. Controleer de velden.', labelMissing: 'Samenstelling onbekend voor: {names}. Controleer of er allergenen ontbreken.',
   labelOpen: 'Etiket en QR', labelPrint: 'Afdrukken', labelPublic: 'Publieke pagina', labelFor: 'Etiket voor {number}', calTitle: 'Rijpingskalender', calHelp: 'Voeg deze link toe als agenda-abonnement in Apple Agenda of Google Agenda. Dan zie je wanneer je batches klaar zijn.',
+
+  dashNext: 'Nu doen', dashNextNone: 'Niets dringends. Je batches lopen door.', dashRecentFormulas: 'Recente formules', dashRecentBatches: 'Recente batches', dashRecentEvals: 'Laatste beoordelingen',
+  dashEvalsNone: 'Nog geen beoordelingen. Proef een batch en leg je indruk vast.', dashNoFormulas: 'Nog geen formules.', dashNoBatches: 'Nog geen batches.',
+  dashActionWeigh: 'Nog wegen', dashActionMature: 'Start de rijping', dashActionFilter: 'Klaar om te filteren', dashActionRelease: 'Klaar om vrij te geven',
+  dashActive: 'Lopende batches', dashReleased: 'Vrijgegeven batches', dashQuickAtelier: 'Naar het atelier', dashQuickMaterials: 'Grondstoffen', dashQuickBatches: 'Batches',
+  onboardTitle: 'Aan de slag', onboard1: 'Laad de startbibliotheek met grondstoffen.', onboard2: 'Open de voorbeeldformule om de editor te leren kennen.', onboard3: 'Zet je IFRA-categorie en weegmodus.', onboard4: 'Voeg parfums toe aan je collectie om te mengen (optioneel).', onboardGo: 'Openen',
+
+  colStock: 'Voorraad', stockTitle: 'Voorraad', stockHelp: 'Voeg loten toe met hoeveelheid en datum. De som is je beschikbare voorraad; de formule-editor waarschuwt als een formule meer vraagt dan je hebt.', stockTotal: 'Totaal op voorraad', stockEmpty: 'Nog geen loten. Voeg je eerste lot toe.',
+  stockQty: 'Hoeveelheid (g)', stockCode: 'Lotnummer', stockReceived: 'Ontvangen', stockOpened: 'Geopend', stockExpires: 'Houdbaar tot', stockAdd: 'Lot toevoegen', stockAdded: 'Lot van {n} g toegevoegd.', stockDelete: 'Lot verwijderen', stockErr: 'Controleer de hoeveelheid en de datums.',
+  stockNotTracked: 'niet bijgehouden', stockShort: 'tekort {n} g', stockMissing: '{n} grondstof(fen) onvoldoende op voorraad voor deze hoeveelheid.', stockOk: 'Alle regels met voorraad zijn voldoende.',
+
+  evalTitle: 'Beoordelingen', evalHelp: 'Leg vast hoe de batch ruikt op een teststrip of op de huid, per tijdstip. Zo vergelijk je versies en batches.', evalWhen: 'Na hoeveel uur', evalIntensity: 'Intensiteit (0-5)', evalNotes: 'Wat ruik je?',
+  evalAdd: 'Beoordeling toevoegen', evalEmpty: 'Nog geen beoordelingen.', evalSaved: 'Beoordeling bewaard.', evalDeleted: 'Beoordeling verwijderd.', evalErr: 'Vul een tijdstip in uren in.', evalCount: '{n} beoordelingen', evalAvg: 'gemiddeld {n}/5', evalAt: 'na {h} u',
+  bFillPlanned: 'Alles volgens plan', bPrintSheet: 'Werkblad afdrukken', errCas: 'Dit CAS-nummer klopt niet (controlecijfer).',
 } as const;
 
 const enMore: Record<keyof typeof nlMore, string> = {
@@ -146,6 +160,20 @@ const enMore: Record<keyof typeof nlMore, string> = {
   toMaturing: 'Start maturation', matDays: 'Maturation time (days)', matUntil: 'Matures until {date}', toFiltered: 'Filtered', toBottled: 'Bottled', toRejected: 'Reject', rejectHelp: 'A rejected batch stays on record for your administration.', stepFail: 'That did not work. Try again.', stepDone: 'Status updated: {s}.',
   releaseTitle: 'Release', bBottles: 'Number of bottles', bBottleMl: 'Volume per bottle (ml)', labelIngr: 'Ingredient list on the label', labelHelp: 'Suggestion in order of weight, with the allergens above the threshold. Check and edit: you are responsible for the label.', releaseBtn: 'Release and lock', releaseWarn: 'After release you can no longer change this batch.', releaseFail: 'Releasing failed. Check the fields.', labelMissing: 'Composition unknown for: {names}. Check whether allergens are missing.',
   labelOpen: 'Label and QR', labelPrint: 'Print', labelPublic: 'Public page', labelFor: 'Label for {number}', calTitle: 'Maturation calendar', calHelp: 'Add this link as a calendar subscription in Apple Calendar or Google Calendar. Then you see when your batches are ready.',
+
+  dashNext: 'Next up', dashNextNone: 'Nothing urgent. Your batches are progressing.', dashRecentFormulas: 'Recent formulas', dashRecentBatches: 'Recent batches', dashRecentEvals: 'Latest evaluations',
+  dashEvalsNone: 'No evaluations yet. Wear a batch and record your impression.', dashNoFormulas: 'No formulas yet.', dashNoBatches: 'No batches yet.',
+  dashActionWeigh: 'Still to weigh', dashActionMature: 'Start maturation', dashActionFilter: 'Ready to filter', dashActionRelease: 'Ready to release',
+  dashActive: 'Active batches', dashReleased: 'Released batches', dashQuickAtelier: 'Go to the atelier', dashQuickMaterials: 'Materials', dashQuickBatches: 'Batches',
+  onboardTitle: 'Get started', onboard1: 'Load the starter library of materials.', onboard2: 'Open the example formula to learn the editor.', onboard3: 'Set your IFRA category and weighing mode.', onboard4: 'Add perfumes to your collection for blending (optional).', onboardGo: 'Open',
+
+  colStock: 'Stock', stockTitle: 'Stock', stockHelp: 'Add lots with a quantity and date. The sum is your available stock; the formula editor warns when a formula asks for more than you have.', stockTotal: 'Total in stock', stockEmpty: 'No lots yet. Add your first lot.',
+  stockQty: 'Quantity (g)', stockCode: 'Lot number', stockReceived: 'Received', stockOpened: 'Opened', stockExpires: 'Best before', stockAdd: 'Add lot', stockAdded: 'Lot of {n} g added.', stockDelete: 'Delete lot', stockErr: 'Check the quantity and dates.',
+  stockNotTracked: 'not tracked', stockShort: 'short {n} g', stockMissing: '{n} material(s) do not have enough stock for this amount.', stockOk: 'All tracked lines have enough stock.',
+
+  evalTitle: 'Evaluations', evalHelp: 'Record how the batch smells on a blotter or on skin, per timepoint. That is how you compare versions and batches.', evalWhen: 'After how many hours', evalIntensity: 'Intensity (0-5)', evalNotes: 'What do you smell?',
+  evalAdd: 'Add evaluation', evalEmpty: 'No evaluations yet.', evalSaved: 'Evaluation saved.', evalDeleted: 'Evaluation deleted.', evalErr: 'Enter a timepoint in hours.', evalCount: '{n} evaluations', evalAvg: 'average {n}/5', evalAt: 'after {h} h',
+  bFillPlanned: 'Fill as planned', bPrintSheet: 'Print worksheet', errCas: 'This CAS number is not valid (check digit).',
 };
 export const nl = { ...nlBase, ...nlMore } as const;
 type Dict = Record<keyof typeof nl, string>;
