@@ -15,6 +15,7 @@ export interface IfraStandard {
   amendment: string;
   type: string;
   cas: string[];
+  synonyms: string[];
   limits: Record<string, number>;
   /** Categorieën waarvan de limiet alleen in de notabox staat; die vullen we niet automatisch in. */
   unsure: string[];
@@ -102,6 +103,7 @@ export function parseIfraOverview(bytes: Uint8Array): IfraStandard[] {
   const typeCol = findCol(header, /^ifra standard type$/i);
   const amendCol = findCol(header, /^amendment number$/i);
   const keyCol = findCol(header, /^key$/i);
+  const synCol = findCol(header, /^synonyms$/i);
   if (!cats.length || !nameCol || !casCol) return [];
 
   const out: IfraStandard[] = [];
@@ -120,7 +122,8 @@ export function parseIfraOverview(bytes: Uint8Array): IfraStandard[] {
       if (p.value != null) limits[cat] = p.value;
       else if (p.unsure) unsure.push(cat);
     }
-    out.push({ key: (r[keyCol ?? ''] ?? '').trim(), name, amendment: (r[amendCol ?? ''] ?? '').trim(), type, cas, limits, unsure });
+    const synonyms = (r[synCol ?? ''] ?? '').split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+    out.push({ key: (r[keyCol ?? ''] ?? '').trim(), name, amendment: (r[amendCol ?? ''] ?? '').trim(), type, cas, synonyms, limits, unsure });
   }
   return out;
 }
@@ -129,7 +132,10 @@ export function parseIfraOverview(bytes: Uint8Array): IfraStandard[] {
  * Voegt standaarden samen per CAS-nummer. Meerdere standaarden op hetzelfde CAS:
  * per categorie geldt de strengste limiet. Zo kan één grondstof nooit een te ruime limiet krijgen.
  */
-export function ifraLimitsByCas(standards: IfraStandard[]): { rows: IfraStandardRow[]; unsure: number; groups: number } {
+/** Naamvergelijking: accenten, haakjes en leestekens mogen verschillen. */
+export const normName = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\([^)]*\)/g, ' ').replace(/[^a-z0-9]+/g, ' ').trim();
+
+export function ifraLimitsByCas(standards: IfraStandard[]): { rows: IfraStandardRow[]; unsure: number; groups: number; byName: Map<string, IfraStandardRow> } {
   const byCas = new Map<string, IfraStandardRow>();
   let unsure = 0;
   for (const st of standards) {
@@ -146,5 +152,17 @@ export function ifraLimitsByCas(standards: IfraStandard[]): { rows: IfraStandard
       byCas.set(cas, cur);
     }
   }
-  return { rows: [...byCas.values()].filter((r) => Object.keys(r.limits).length > 0), unsure, groups: standards.filter((s) => !s.cas.length).length };
+  const rows = [...byCas.values()].filter((r) => Object.keys(r.limits).length > 0);
+  /* Handmatig ingevoerde grondstoffen hebben vaak geen CAS; dan proberen we de naam of synoniem. */
+  const byName = new Map<string, IfraStandardRow>();
+  for (const st of standards) {
+    if (!st.cas.length || !Object.keys(st.limits).length) continue;
+    const target = byCas.get(st.cas[0]);
+    if (!target) continue;
+    for (const n of [st.name, ...st.synonyms]) {
+      const k = normName(n);
+      if (k.length >= 4 && !byName.has(k)) byName.set(k, target);
+    }
+  }
+  return { rows, unsure, groups: standards.filter((s) => !s.cas.length).length, byName };
 }

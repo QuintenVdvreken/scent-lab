@@ -12,6 +12,7 @@ import { saveVersion, newVersion, setFormulaStatus } from '@/app/actions/atelier
 import { createBatch } from '@/app/actions/batches';
 import { useToast } from './useToast';
 import MaterialPicker from './MaterialPicker';
+import IfraLoadButton from './IfraLoadButton';
 interface Row { key: string; material_id: string; grams: string; flag: 'strong' | 'weak' | null }
 /** Klein lijntje met de intensiteit per tijdstip, zodat je versies in één oogopslag vergelijkt. */
 function Spark({ pts }: { pts: { t: number; i: number }[] }) {
@@ -26,11 +27,11 @@ function Spark({ pts }: { pts: { t: number; i: number }[] }) {
 export interface EditorProps {
   formula: { id: string; code: string; name: string; status: string }; versions: { id: string; version: number }[]; version: { id: string; version: number; notes: string | null; ifra_category: string };
   items: { material_id: string; grams: number; flag: 'strong' | 'weak' | null }[]; materials: MaterialRow[]; refs: AllergenRef[]; stock: Record<string, number>; evals: { version: number; timepoint_min: number; intensity: number | null; notes: string | null; created_at: string }[];
-  history: { version: number; items: { material_id: string; grams: number }[] }[]; dropsPerMl: number; weighMode: string;
+  history: { version: number; items: { material_id: string; grams: number }[] }[]; dropsPerMl: number; weighMode: string; ifraLoaded: boolean;
   decimals: number; currency: string; locale: string; L: Record<string, string>;
 }
 let seq = 0; const nk = () => `n${++seq}`;
-export default function FormulaEditor({ formula, versions, version, items, materials, refs, stock, evals, history, dropsPerMl, weighMode, decimals, currency, locale, L }: EditorProps) {
+export default function FormulaEditor({ formula, versions, version, items, materials, refs, stock, evals, history, dropsPerMl, weighMode, ifraLoaded, decimals, currency, locale, L }: EditorProps) {
   const router = useRouter(); const { flash, node } = useToast();
   const mats = useMemo(() => resolveMaterials(materials), [materials]); const by = useMemo(() => new Map(mats.map((m) => [m.id, m])), [mats]);
   const [rows, setRows] = useState<Row[]>(() => items.map((i, n) => ({ key: `i${n}`, material_id: i.material_id, grams: String(i.grams), flag: i.flag })));
@@ -83,6 +84,13 @@ export default function FormulaEditor({ formula, versions, version, items, mater
   const changed = diff?.rows.filter((r) => Math.abs(r.delta) > 0.0005 || Math.abs(r.pctB - r.pctA) > 0.01) ?? [];
   const badge: Record<string, [string, string]> = { ok: ['✓', L.ifraOk], warn: ['!', L.ifraWarn], over: ['✕', L.ifraOver], unknown: ['?', L.ifraUnknown] };
   const bad = a.ifra.results.filter((r) => r.status !== 'ok').length;
+  const overN = a.ifra.results.filter((r) => r.status === 'over').length;
+  const unkN = a.ifra.results.filter((r) => r.status === 'unknown').length;
+  const ifraSummary = overN || bad > unkN
+    ? L.ifraSummaryBad.replace('{n}', String(bad)).replace('{cat}', cat)
+    : unkN
+      ? L.ifraUnknownSummary.replace('{n}', String(unkN)).replace('{cat}', cat)
+      : L.ifraSummaryOk.replace('{cat}', cat);
   const errList = Object.entries(errs);
   return (
     <div className="fe">
@@ -155,7 +163,8 @@ export default function FormulaEditor({ formula, versions, version, items, mater
           {a.longevityHours != null && <p style={{ margin: '8px 0 0' }}>{L.longevityEst}: <strong>{fmt(a.longevityHours, 1)} {L.hours}</strong></p>}
           {a.missingStrength.length > 0 && <p className="help">{L.noStrength.replace('{names}', a.missingStrength.join(', '))}</p>}<p className="help">{L.influenceNote}</p></section>
         <section className="section"><h2>{L.ifraTitle} {cat}</h2>
-          {a.ifra.results.length ? <><p role="status" className={bad ? 'err' : 'help'} style={{ marginTop: 0 }}>{bad ? L.ifraSummaryBad.replace('{n}', String(bad)).replace('{cat}', cat) : L.ifraSummaryOk.replace('{cat}', cat)}</p>
+          {!ifraLoaded && <div className="note-bad" style={{ marginBottom: 10 }}><p style={{ margin: '0 0 8px' }}>{L.ifraNotLoaded}</p><IfraLoadButton L={L} /></div>}
+          {a.ifra.results.length ? <><p role="status" className={bad ? 'err' : 'help'} style={{ marginTop: 0 }}>{ifraSummary}</p>
             <table className="mini"><tbody>{a.ifra.results.map((r) => <tr key={r.id}><td>{r.name}</td><td>{fmt(r.actualPct, 3)}%{r.limitPct != null ? ` / ${r.limitPct}%` : ''}</td><td className={`st-${r.status}`}><span aria-hidden="true">{badge[r.status][0]}</span> {badge[r.status][1]}</td></tr>)}</tbody></table></> : <p className="slate">{L.ifraNone}</p>}
           <p className="help">{L.ifraNote}</p></section>
         <section className="section"><h2>{L.matrixTitle}</h2>

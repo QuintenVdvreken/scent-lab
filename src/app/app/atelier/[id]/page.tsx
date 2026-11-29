@@ -31,6 +31,6 @@ export default async function FormulaPage({ params, searchParams }: { params: Pr
   });
   return <FormulaEditor key={v.id} formula={f as never} versions={versions.map((x) => ({ id: x.id as string, version: x.version as number }))} version={v as never} items={(items ?? []) as never} materials={(mats ?? []) as unknown as MaterialRow[]}
     refs={(refs ?? []).map((r) => ({ cas: r.cas as string, inci: r.inci as string, thresholdLeaveOn: Number(r.threshold_leave_on), thresholdRinseOff: Number(r.threshold_rinse_off) }))}
-    stock={stock} evals={evaluations} history={history} dropsPerMl={Number(prof?.drops_per_ml ?? 20)} weighMode={(prof?.weigh_mode as string) ?? 'g3'}
+    stock={stock} evals={evaluations} history={history} dropsPerMl={Number(prof?.drops_per_ml ?? 20)} weighMode={(prof?.weigh_mode as string) ?? 'g3'} ifraLoaded={(mats ?? []).some((m) => m.ifra != null)}
     decimals={prof?.weigh_mode === 'g2' ? 2 : 3} currency={(prof?.currency as string) ?? 'EUR'} locale={l} L={dict[l]} />;
 }

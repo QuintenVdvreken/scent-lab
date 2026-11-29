@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { strToU8, zipSync } from 'fflate';
-import { ifraLimitsByCas, parseIfraOverview, parseLimit } from './ifraTable';
+import { ifraLimitsByCas, normName, parseIfraOverview, parseLimit } from './ifraTable';
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
 const col = (i: number) => String.fromCharCode(65 + i);
@@ -53,6 +53,17 @@ test('voegt standaarden per CAS samen met de strengste limiet', () => {
   assert.equal(rows[0].limits['1'], 0.5);
   assert.equal(rows[0].limits['4'], 5);
   assert.equal(rows[0].amendment, '51');
+});
+
+test('matcht ook op standaardnaam en synoniemen als er geen CAS is', () => {
+  const book = workbook([
+    ['Key', 'Name of the IFRA Standard', 'CAS numbers', 'IFRA Standard type', 'Synonyms', 'Category 4 (%)'],
+    ['S1', 'Coumarin', '91-64-5', 'RESTRICTION', '2H-1-Benzopyran-2-one\nCoumarin (natural)', '1.5'],
+  ]);
+  const { byName } = ifraLimitsByCas(parseIfraOverview(book));
+  assert.equal(byName.get(normName('Coumarin'))?.limits['4'], 1.5);
+  assert.equal(byName.get(normName('2H-1-Benzopyran-2-one'))?.limits['4'], 1.5);
+  assert.equal(byName.get(normName('iets anders')), undefined);
 });
 
 test('parseLimit begrijpt komma, wetenschappelijke notatie en tekst', () => {

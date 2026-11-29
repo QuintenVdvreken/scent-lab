@@ -7,7 +7,7 @@ import { getT } from '@/lib/i18n';
 import { MATERIAL_COLS, type MaterialRow } from '@/lib/calc/atelier';
 import { STARTER, EXAMPLE, EXAMPLE_SOLVENT, starterRows } from '@/lib/starter';
 import { IFRA_CATS, num, parseAllergens, parseCsv, parseIfra, parseIfraStandardsCsv, materialFromRow, allergenFromRow, STARTER_ALLERGENS, type IfraStandardRow } from '@/lib/materials';
-import { IFRA_OVERVIEW_URL, ifraLimitsByCas, parseIfraOverview } from '@/lib/calc/ifraTable';
+import { IFRA_OVERVIEW_URL, ifraLimitsByCas, normName, parseIfraOverview } from '@/lib/calc/ifraTable';
 async function auth() { const s = await createClient(); const { data: { user } } = await s.auth.getUser(); if (!user) redirect('/login'); return s; }
 const refresh = () => revalidatePath('/app', 'layout');
 
@@ -144,12 +144,12 @@ export async function deleteLot(id: string): Promise<{ ok: boolean }> {
 }
 
 /** Zet IFRA-limieten op je grondstoffen, op CAS. Bestaande limieten blijven staan tenzij je overschrijft. */
-async function applyIfraRows(s: Awaited<ReturnType<typeof createClient>>, rows: IfraStandardRow[], overwrite: boolean) {
+async function applyIfraRows(s: Awaited<ReturnType<typeof createClient>>, rows: IfraStandardRow[], overwrite: boolean, byName?: Map<string, IfraStandardRow>) {
   const byCas = new Map(rows.map((r) => [r.cas.trim(), r]));
-  const { data } = await s.from('materials').select('id,cas,ifra,ifra_amendment');
+  const { data } = await s.from('materials').select('id,name,cas,ifra,ifra_amendment');
   let matched = 0;
   for (const m of data ?? []) {
-    const ref = byCas.get(String(m.cas ?? '').trim());
+    const ref = byCas.get(String(m.cas ?? '').trim()) ?? byName?.get(normName(String(m.name ?? '')));
     if (!ref || !Object.keys(ref.limits).length) continue;
     const existing = (m.ifra as Record<string, number> | null) ?? null;
     const limits = overwrite || !existing ? ref.limits : { ...ref.limits, ...existing };
@@ -185,8 +185,8 @@ export async function loadIfraTable(overwrite: boolean): Promise<{ standards: nu
   let standards;
   try { standards = parseIfraOverview(bytes); } catch { return { error: true }; }
   if (!standards.length) return { error: true };
-  const { rows, unsure, groups } = ifraLimitsByCas(standards);
+  const { rows, unsure, groups, byName } = ifraLimitsByCas(standards);
   if (!rows.length) return { error: true };
-  const r = await applyIfraRows(s, rows, overwrite);
+  const r = await applyIfraRows(s, rows, overwrite, byName);
   return { standards: standards.length, n: r.n, matched: r.matched, unsure, groups };
 }
