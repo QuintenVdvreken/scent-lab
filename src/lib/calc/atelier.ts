@@ -5,10 +5,10 @@ export type Tier = 'top' | 'heart' | 'base';
 export interface MaterialRow {
   id: string; name: string; inci: string | null; cas: string | null; supplier_name: string | null; parent_id: string | null; dilution_pct: number; solvent: string | null; is_solvent: boolean;
   price: number | null; pack_g: number | null; density: number | null; odor_desc: string | null; family: string | null; note_position: Tier | null; tenacity_hours: number | null; strength: number | null;
-  ifra: Record<string, number> | null; allergens: { cas: string; name: string; pct: number }[] | null;
+  ifra: Record<string, number> | null; ifra_amendment?: string | null; allergens: { cas: string; name: string; pct: number }[] | null;
 }
-export const MATERIAL_COLS = 'id,name,inci,cas,supplier_name,parent_id,dilution_pct,solvent,is_solvent,price,pack_g,density,odor_desc,family,note_position,tenacity_hours,strength,ifra,allergens';
-export interface Mat { id: string; name: string; dilutionPct: number; isSolvent: boolean; pricePerG: number | null; density: number | null; notePosition: Tier | null; strength: number | null; tenacityHours: number | null; ifra: Record<string, number> | null; allergens: { cas: string; name: string; pct: number }[] | null }
+export const MATERIAL_COLS = 'id,name,inci,cas,supplier_name,parent_id,dilution_pct,solvent,is_solvent,price,pack_g,density,odor_desc,family,note_position,tenacity_hours,strength,ifra,ifra_amendment,allergens';
+export interface Mat { id: string; name: string; dilutionPct: number; isSolvent: boolean; pricePerG: number | null; density: number | null; notePosition: Tier | null; strength: number | null; tenacityHours: number | null; ifra: Record<string, number> | null; noStandard: boolean; allergens: { cas: string; name: string; pct: number }[] | null }
 /** Een verdunning erft beperkingen, allergenen, positie en sterkte van het moedermateriaal. IFRA en allergenen gaan over de pure stof. */
 export function resolveMaterials(rows: MaterialRow[]): Mat[] {
   const by = new Map(rows.map((r) => [r.id, r]));
@@ -20,6 +20,7 @@ export function resolveMaterials(rows: MaterialRow[]): Mat[] {
       id: r.id, name: r.name, dilutionPct: r.dilution_pct, isSolvent: r.is_solvent, pricePerG: ppg(r) ?? (parentPpg != null ? (parentPpg * r.dilution_pct) / 100 : null), density: r.density ?? p?.density ?? null,
       notePosition: r.note_position ?? p?.note_position ?? null, strength: r.strength ?? p?.strength ?? null, tenacityHours: r.tenacity_hours ?? p?.tenacity_hours ?? null,
       ifra: r.ifra ?? p?.ifra ?? null, allergens: r.allergens ?? p?.allergens ?? null,
+      noStandard: (r.ifra ?? p?.ifra) == null && (r.ifra_amendment ?? p?.ifra_amendment) === 'none',
     };
   });
 }
@@ -47,7 +48,7 @@ export function analyse(lines: Line[], category: string, refs: AllergenRef[]) {
   const influence = infl.map((x) => ({ ...x, share: sum ? x.score / sum : 0 })).sort((a, b) => b.share - a.share);
   const projection = pg ? 1 + ((ps / pg - 1) / 3) * 4 : null;
   const longevityHours = lg ? lh / lg : null;
-  const ifra = checkIfra(lines.map((l): IfraLine => ({ id: l.key, grams: l.grams, dilutionPct: l.material.dilutionPct, isSolvent: l.material.isSolvent, name: l.material.name, limits: l.material.ifra })), category);
+  const ifra = checkIfra(lines.map((l): IfraLine => ({ id: l.key, grams: l.grams, dilutionPct: l.material.dilutionPct, isSolvent: l.material.isSolvent, name: l.material.name, limits: l.material.ifra, noStandard: l.material.noStandard })), category);
   const allergens = allergenDeclaration(lines.map((l): AllergenLine => ({ id: l.key, grams: l.grams, dilutionPct: l.material.dilutionPct, isSolvent: l.material.isSolvent, name: l.material.name, composition: l.material.allergens ? l.material.allergens.map((a) => ({ cas: a.cas, pct: a.pct })) : null })), refs);
   let cost = 0; const missingPrice: string[] = [];
   for (const l of lines) { if (l.grams <= 0) continue; const p = l.material.pricePerG; if (p == null) { if (!l.material.isSolvent) missingPrice.push(l.material.name); continue; } cost += l.grams * p; }

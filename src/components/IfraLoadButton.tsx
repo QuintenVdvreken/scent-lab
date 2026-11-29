@@ -10,10 +10,13 @@ export default function IfraLoadButton({ L }: { L: Record<string, string> }) {
   const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null);
   const run = async () => {
     setBusy(true); setMsg(null);
-    const r = await loadIfraTable(true);
+    /* Alleen aanvullen: eigen, strengere limieten blijven staan. */
+    const r = await loadIfraTable(false);
     setBusy(false);
     if ('error' in r) return setMsg({ ok: false, t: L.ifraAutoFail });
-    setMsg({ ok: true, t: L.ifraAutoDone.replace('{n}', String(r.standards)).replace('{m}', String(r.matched)) });
+    let t = L.ifraAutoDone.replace('{n}', String(r.standards)).replace('{m}', String(r.matched));
+    if (r.none) t += ` ${L.ifraAutoNone.replace('{n}', String(r.none))}`;
+    setMsg({ ok: true, t });
     router.refresh();
   };
   return (

@@ -147,21 +147,29 @@ export async function deleteLot(id: string): Promise<{ ok: boolean }> {
 async function applyIfraRows(s: Awaited<ReturnType<typeof createClient>>, rows: IfraStandardRow[], overwrite: boolean, byName?: Map<string, IfraStandardRow>) {
   const byCas = new Map(rows.map((r) => [r.cas.trim(), r]));
   const { data } = await s.from('materials').select('id,name,cas,ifra,ifra_amendment');
-  let matched = 0;
+  let matched = 0, none = 0;
   for (const m of data ?? []) {
-    const ref = byCas.get(String(m.cas ?? '').trim()) ?? byName?.get(normName(String(m.name ?? '')));
-    if (!ref || !Object.keys(ref.limits).length) continue;
+    const cas = String(m.cas ?? '').trim();
+    const ref = byCas.get(cas) ?? byName?.get(normName(String(m.name ?? '')));
+    if (!ref || !Object.keys(ref.limits).length) {
+      /* Geen standaard voor deze stof: vastleggen dat we gekeken hebben, zodat de check neutraal blijft. */
+      if (cas && !m.ifra && m.ifra_amendment !== 'none') {
+        const { error } = await s.from('materials').update({ ifra_amendment: 'none' }).eq('id', m.id);
+        if (!error) none++;
+      }
+      continue;
+    }
     const existing = (m.ifra as Record<string, number> | null) ?? null;
     const limits = overwrite || !existing ? ref.limits : { ...ref.limits, ...existing };
     const { error } = await s.from('materials').update({ ifra: limits, ifra_amendment: ref.amendment ?? (m.ifra_amendment as string | null) ?? null }).eq('id', m.id);
     if (!error) matched++;
   }
   refresh();
-  return { n: rows.length, matched };
+  return { n: rows.length, matched, none };
 }
 
 /** Past een zelf aangeleverde IFRA-tabel toe (CSV, lang formaat). */
-export async function applyIfraStandards(text: string, overwrite: boolean): Promise<{ n: number; matched: number } | { error: true }> {
+export async function applyIfraStandards(text: string, overwrite: boolean): Promise<{ n: number; matched: number; none: number } | { error: true }> {
   const s = await auth();
   const rows = parseIfraStandardsCsv(String(text).slice(0, 2_000_000)).slice(0, 5000);
   if (!rows.length) return { error: true };
@@ -172,7 +180,7 @@ export async function applyIfraStandards(text: string, overwrite: boolean): Prom
  * Haalt de officiële IFRA Standards Overview rechtstreeks bij IFRA en past hem toe.
  * Zo hoeft niemand limieten over te typen; de data wordt niet meegeleverd in de app.
  */
-export async function loadIfraTable(overwrite: boolean): Promise<{ standards: number; n: number; matched: number; unsure: number; groups: number } | { error: true }> {
+export async function loadIfraTable(overwrite: boolean): Promise<{ standards: number; n: number; matched: number; none: number; unsure: number; groups: number } | { error: true }> {
   const s = await auth();
   let bytes: Uint8Array;
   try {
@@ -188,5 +196,5 @@ export async function loadIfraTable(overwrite: boolean): Promise<{ standards: nu
   const { rows, unsure, groups, byName } = ifraLimitsByCas(standards);
   if (!rows.length) return { error: true };
   const r = await applyIfraRows(s, rows, overwrite, byName);
-  return { standards: standards.length, n: r.n, matched: r.matched, unsure, groups };
+  return { standards: standards.length, n: r.n, matched: r.matched, none: r.none, unsure, groups };
 }

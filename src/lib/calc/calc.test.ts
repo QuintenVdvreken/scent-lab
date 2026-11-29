@@ -142,7 +142,10 @@ test('ifra: matrix over alle categorieen', () => {
   assert.equal(m[0].worst, 'over'); assert.equal(m[0].over, 2);
   assert.equal(m[1].worst, 'unknown'); assert.equal(m[1].unknown, 1); assert.equal(m[1].over, 0);
   assert.equal(m[2].worst, 'unknown'); assert.equal(m[2].unknown, 2);
-  assert.deepEqual(ifraMatrix([], ['4']), [{ category: '4', worst: 'ok', over: 0, warn: 0, unknown: 0 }]);
+  assert.deepEqual(ifraMatrix([], ['4']), [{ category: '4', worst: 'ok', over: 0, warn: 0, unknown: 0, none: 0 }]);
+  /* Een stof zonder IFRA-standaard is neutraal, geen onbekende. */
+  assert.equal(checkIfra([{ id: 'x', grams: 1, dilutionPct: 100, name: 'Limoneen', limits: null, noStandard: true }], '4').worst, 'ok');
+  assert.equal(checkIfra([{ id: 'x', grams: 1, dilutionPct: 100, name: 'X', limits: null }], '4').results[0].status, 'unknown');
 });
 test('voorraad: tekort, waarde en onbekende prijs', () => {
   const s = stockOverview(

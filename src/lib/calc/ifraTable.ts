@@ -132,6 +132,14 @@ export function parseIfraOverview(bytes: Uint8Array): IfraStandard[] {
  * Voegt standaarden samen per CAS-nummer. Meerdere standaarden op hetzelfde CAS:
  * per categorie geldt de strengste limiet. Zo kan één grondstof nooit een te ruime limiet krijgen.
  */
+/** Nederlandse namen die in de praktijk anders heten dan in de IFRA-tabel. */
+const NL_ALIASES: Record<string, string> = {
+  limoneen: 'limonene', coumarine: 'coumarin', vanilline: 'vanillin', kaneelaldehyde: 'cinnamal', kaneelalcohol: 'cinnamyl alcohol',
+  fenylethylalcohol: 'phenylethyl alcohol', fenylethanol: 'phenylethyl alcohol', benzylbenzoaat: 'benzyl benzoate', benzylacetaat: 'benzyl acetate',
+  amylcinnamaldehyde: 'amyl cinnamal', hexylcinnamaldehyde: 'hexyl cinnamal', methylionon: 'methyl ionone', ionon: 'ionone',
+  heliotropine: 'heliotropin', piperonal: 'heliotropin', salicylzuur: 'salicylic acid', eugenol: 'eugenol', isoeugenol: 'isoeugenol',
+};
+
 /** Naamvergelijking: accenten, haakjes en leestekens mogen verschillen. */
 export const normName = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\([^)]*\)/g, ' ').replace(/[^a-z0-9]+/g, ' ').trim();
 
@@ -163,6 +171,11 @@ export function ifraLimitsByCas(standards: IfraStandard[]): { rows: IfraStandard
       const k = normName(n);
       if (k.length >= 4 && !byName.has(k)) byName.set(k, target);
     }
+  }
+  for (const [nl, en] of Object.entries(NL_ALIASES)) {
+    const target = byName.get(normName(en));
+    const key = normName(nl);
+    if (target && !byName.has(key)) byName.set(key, target);
   }
   return { rows, unsure, groups: standards.filter((s) => !s.cas.length).length, byName };
 }

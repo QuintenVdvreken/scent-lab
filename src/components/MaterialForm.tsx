@@ -35,7 +35,9 @@ export default function MaterialForm({ L, initial, parents }: { L: Record<string
     setLookBusy(false);
     if (!r.ok) return setLookMsg({ ok: false, t: L.lookupNone });
     const next = { ...v }; const filled: string[] = [];
-    if (!next.name.trim()) { next.name = look.trim(); filled.push(L.mName); }
+    const casQuery = /^\d{2,7}-\d{2}-\d$/.test(look.trim());
+    /* Bij een CAS-zoekopdracht nooit het nummer als naam invullen. */
+    if (!next.name.trim() && !casQuery) { next.name = look.trim(); filled.push(L.mName); }
     if (!next.cas.trim() && r.hit.cas) { next.cas = r.hit.cas; filled.push('CAS'); }
     setV(next);
     if (filled.length) setDirty(true);
