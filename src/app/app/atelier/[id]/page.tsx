@@ -6,6 +6,7 @@ import { createClient } from '@/lib/supabase/server';
 import { MATERIAL_COLS, analyse, resolveMaterials, type Line, type MaterialRow } from '@/lib/calc/atelier';
 import { COLORS } from '@/lib/types';
 import IdeaBrief from '@/components/IdeaBrief';
+import BatchBoard, { type BoardItem } from '@/components/BatchBoard';
 
 export default async function IdeaPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ v?: string }> }) {
   const { id } = await params; const sp = await searchParams; const { t, l } = await getT();
@@ -21,7 +22,7 @@ export default async function IdeaPage({ params, searchParams }: { params: Promi
     s.from('formula_items').select('material_id,grams,flag').eq('version_id', v.id).order('position'),
     s.from('materials').select(MATERIAL_COLS),
     s.from('allergen_refs').select('cas,inci,threshold_leave_on,threshold_rinse_off'),
-    s.from('batches').select('id,number,status,target_g,created_at').in('formula_version_id', versionIds).order('created_at', { ascending: false }).limit(6),
+    s.from('batches').select('id,number,status,target_g,created_at,snapshot').in('formula_version_id', versionIds).order('created_at', { ascending: false }).limit(40),
     s.from('evaluations').select('timepoint_min,intensity,notes,created_at').in('formula_version_id', versionIds).order('created_at', { ascending: false }).limit(3),
     s.from('profiles').select('currency').single(),
   ]);
@@ -39,11 +40,21 @@ export default async function IdeaPage({ params, searchParams }: { params: Promi
   const warn = a.ifra.results.filter((r) => r.status === 'warn').length;
   const unknown = a.ifra.results.filter((r) => r.status === 'unknown').length;
   const statusLabel: Record<string, string> = { draft: t('stDraft'), testing: t('stTesting'), approved: t('stApproved'), archived: t('stArchived') };
-  const statusOf: Record<string, string> = { planned: t('bsPlanned'), weighed: t('bsWeighed'), maturing: t('bsMaturing'), filtered: t('bsFiltered'), bottled: t('bsBottled'), released: t('bsReleased'), rejected: t('bsRejected') };
   const tiers = [['top', 'noteTop'], ['heart', 'noteHeart'], ['base', 'noteBase']] as const;
   const sorted = lines.filter((x) => x.grams > 0).sort((x, y) => y.grams - x.grams);
   const color = (k: string) => COLORS[Math.max(0, sorted.findIndex((x) => x.key === k)) % COLORS.length];
-  const batches = (batchRows ?? []) as { id: string; number: string; status: string; target_g: number | null; created_at: string }[];
+  const batches = (batchRows ?? []) as { id: string; number: string; status: string; target_g: number | null; created_at: string; snapshot: { version?: number } | null }[];
+  const batchIds = batches.map((b) => b.id);
+  const { data: biData } = batchIds.length ? await s.from('batch_items').select('batch_id,actual_g').in('batch_id', batchIds) : { data: [] as { batch_id: string; actual_g: number | null }[] };
+  const batchProgress = new Map<string, { done: number; total: number }>();
+  for (const x of (biData ?? []) as unknown as { batch_id: string; actual_g: number | null }[]) {
+    const p = batchProgress.get(x.batch_id) ?? { done: 0, total: 0 };
+    p.total += 1; if (x.actual_g != null) p.done += 1; batchProgress.set(x.batch_id, p);
+  }
+  const boardItems: BoardItem[] = batches.filter((b) => b.status !== 'rejected').map((b) => {
+    const p = batchProgress.get(b.id);
+    return { id: b.id, number: b.number, name: f.name, version: b.snapshot?.version, status: b.status, target: b.target_g == null ? null : Number(b.target_g), done: p?.done ?? 0, total: p?.total ?? 0 };
+  });
   const evals = (evalRows ?? []) as { timepoint_min: number; intensity: number | null; notes: string | null; created_at: string }[];
 
   return (
@@ -77,13 +88,6 @@ export default async function IdeaPage({ params, searchParams }: { params: Promi
               {sorted.length > 10 && <p className="help">+{sorted.length - 10} · <Link href={`/app/atelier/${f.id}/edit?v=${v.version}`}>{t('openEditor')}</Link></p>}
             </> : <div className="empty"><p>{t('noScents')}</p><Link className="btn primary" href={`/app/atelier/${f.id}/edit`}>{t('openEditor')}</Link></div>}
           </section>
-          <section className="section" aria-labelledby="bf">
-            <div className="rail-head"><h2 id="bf">{t('iterations')}</h2><Link className="btn sm" href="/app/batches">{t('batchesTitle')}</Link></div>
-            <p className="help" style={{ marginTop: 0 }}>{t('iterationsHelp')}</p>
-            {batches.length ? <ul className="rows">{batches.map((b) => <li key={b.id}>
-              <Link href={`/app/batches/${b.id}`}><span className="bno">{b.number}</span><span className="grow">{statusOf[b.status] ?? b.status}</span><span className="slate">{b.target_g ? `${Number(b.target_g).toLocaleString(loc)} g` : ''}</span></Link>
-            </li>)}</ul> : <p className="slate">{t('noBatchesFormula')}</p>}
-          </section>
         </div>
         <aside>
           <section className="section"><h2>{t('factsTitle')}</h2>
@@ -108,6 +112,11 @@ export default async function IdeaPage({ params, searchParams }: { params: Promi
           </section>}
         </aside>
       </div>
+      <section className="section" style={{ marginTop: 'var(--s5)' }} aria-labelledby="bf">
+        <div className="rail-head"><h2 id="bf">{t('iterations')}</h2><Link className="btn sm" href="/app/batches">{t('batchesTitle')}</Link></div>
+        <p className="help" style={{ marginTop: 0 }}>{t('iterationsHelp')}</p>
+        {boardItems.length ? <BatchBoard items={boardItems} L={dict[l]} loc={loc} variant="idea" /> : <p className="slate">{t('noBatchesFormula')}</p>}
+      </section>
     </>
   );
 }

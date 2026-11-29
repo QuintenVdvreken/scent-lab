@@ -9,7 +9,7 @@ import { useToast } from './useToast';
 export interface BoardItem { id: string; number: string; name: string; version?: number; status: string; target: number | null; done: number; total: number }
 const KEY: Record<string, string> = { planned: 'bsPlanned', weighed: 'bsWeighed', maturing: 'bsMaturing', filtered: 'bsFiltered', bottled: 'bsBottled', released: 'bsReleased' };
 
-export default function BatchBoard({ items, L, loc }: { items: BoardItem[]; L: Record<string, string>; loc: string }) {
+export default function BatchBoard({ items, L, loc, variant = 'board' }: { items: BoardItem[]; L: Record<string, string>; loc: string; variant?: 'board' | 'idea' }) {
   const [list, setList] = useState(items);
   const [over, setOver] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -44,7 +44,7 @@ export default function BatchBoard({ items, L, loc }: { items: BoardItem[]; L: R
                     onDragStart={(e) => { e.dataTransfer.setData('text/plain', i.id); e.dataTransfer.effectAllowed = 'move'; }}
                     style={{ opacity: busy === i.id ? 0.5 : 1 }}>
                     <div className="bcard-top"><Link className="bno" href={`/app/batches/${i.id}`}>{i.number}</Link>{i.version ? <span className="tag">v{i.version}</span> : null}</div>
-                    <strong><Link href={`/app/batches/${i.id}`}>{i.name}</Link></strong>
+                    <strong><Link href={`/app/batches/${i.id}`}>{variant === 'idea' ? `${L.version} ${i.version ?? 1}` : i.name}</Link></strong>
                     <span className="meta">{i.target ? `${i.target.toLocaleString(loc)} g` : '—'}{i.total ? ` · ${L.progress.replace('{n}', String(i.done)).replace('{m}', String(i.total))}` : ''}</span>
                     {i.total > 0 && <div className="bar" aria-hidden="true"><b style={{ width: `${Math.round((i.done / i.total) * 100)}%` }} /></div>}
                     <select className="move" aria-label={`${L.moveTo} ${i.number}`} value={i.status} disabled={busy === i.id} onChange={(e) => move(i.id, e.target.value)}>
