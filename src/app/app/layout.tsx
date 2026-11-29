@@ -10,7 +10,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const user = await getUser();
   if (!user) redirect('/login');
   const { t } = await getT();
-  const soon = [['stock', 'box'], ['journal', 'book']] as const;
+  const soon = [['journal', 'book']] as const;
   const tile = (k: string, icon: string) => <Tile icon={icon} from={NAV_TINTS[k][0]} to={NAV_TINTS[k][1]} />;
   return (
     <div className="shell">
@@ -20,6 +20,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         <NavLink href="/app/atelier" label={t('atelier')} icon={tile('atelier', 'beaker')} />
         <NavLink href="/app/materials" label={t('materials')} icon={tile('materials', 'flask')} />
         <NavLink href="/app/batches" label={t('batches')} icon={tile('batches', 'scale')} />
+        <NavLink href="/app/stock" label={t('stock')} icon={tile('stock', 'box')} />
         <NavLink href="/app/mixlab" label={t('mixlab')} icon={tile('mixlab', 'flask')} />
         <NavLink href="/app/collection" label={t('collection')} icon={tile('collection', 'bottle')} />
         <NavLink href="/app/log" label={t('logTitle')} icon={tile('log', 'list')} />

@@ -103,4 +103,11 @@ html[data-theme="dark"] .hero .bench::before{opacity:.34}
 .stock-short{color:var(--red);font-weight:500}
 .eval-line{font-size:.9rem;padding:4px 0;border-top:1px solid var(--line);display:flex;gap:8px;flex-wrap:wrap;align-items:baseline}
 .bsteps li{font-size:.82rem}
+.picker{position:relative}
+.picker-list{position:absolute;z-index:40;left:0;top:36px;margin:0;padding:4px;list-style:none;background:var(--solid);border:1px solid var(--line);border-radius:var(--r-m);box-shadow:var(--shadow-m);max-height:240px;overflow:auto;min-width:240px}
+.picker-list button{display:block;width:100%;text-align:left;border:0;background:none;padding:6px 8px;border-radius:6px;cursor:pointer;font-size:.93rem}
+.picker-list button:hover,.picker-list button:focus-visible{background:var(--fill)}
+.linklike{background:none;border:0;padding:0;color:var(--blue-ink);cursor:pointer;font-weight:600}
+.linklike[aria-pressed=true]{text-decoration:underline;text-underline-offset:2px}
+.mini th{text-align:left;font-weight:500;color:var(--slate);font-size:.84rem;padding:0 var(--s2) var(--s1) 0;border-bottom:1px solid var(--line)}
 @media print{.batch-grid{grid-template-columns:minmax(0,1fr)}.weigh .savebar,.weigh .chips{display:none}.weigh-big .tbl td,.weigh-big .tbl th{padding:6px 8px}.weigh-big td input{height:34px;font-size:1rem;max-width:none;border:1px solid #888}.weigh-big .planned{font-size:1rem}.section{box-shadow:none;border-color:#bbb}.tbl tr{break-inside:avoid}}

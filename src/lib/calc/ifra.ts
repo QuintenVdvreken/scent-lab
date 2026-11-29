@@ -16,3 +16,16 @@ export function checkIfra(lines: IfraLine[], category: string) {
   const worst = results.reduce<IfraStatus>((w, r) => (rank[r.status] > rank[w] ? r.status : w), 'ok');
   return { results, worst };
 }
+export interface MatrixRow { category: string; worst: IfraStatus; over: number; warn: number; unknown: number }
+/** Controleer alle categorieen in een keer, zodat je ziet welke producttypes kunnen. */
+export function ifraMatrix(lines: IfraLine[], categories: string[]): MatrixRow[] {
+  return categories.map((category) => {
+    const { results, worst } = checkIfra(lines, category);
+    return {
+      category, worst,
+      over: results.filter((r) => r.status === 'over').length,
+      warn: results.filter((r) => r.status === 'warn').length,
+      unknown: results.filter((r) => r.status === 'unknown').length,
+    };
+  });
+}

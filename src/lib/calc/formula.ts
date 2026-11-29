@@ -10,6 +10,22 @@ export function totals(lines: FormulaLine[]) {
     perLine: lines.map((l) => ({ id: l.id, pureGrams: pureGrams(l), purePct: total ? (pureGrams(l) / total) * 100 : 0 })),
   };
 }
+export interface DiffRow { id: string; gramsA: number; gramsB: number; delta: number; pctA: number; pctB: number }
+/** Vergelijk twee versies per grondstof: gram-verschil en aandeel in het totaal. */
+export function diffItems(a: { id: string; grams: number }[], b: { id: string; grams: number }[]): { rows: DiffRow[]; totalA: number; totalB: number } {
+  const totalA = a.reduce((s, l) => s + l.grams, 0), totalB = b.reduce((s, l) => s + l.grams, 0);
+  const map = new Map<string, DiffRow>();
+  const row = (id: string) => map.get(id) ?? { id, gramsA: 0, gramsB: 0, delta: 0, pctA: 0, pctB: 0 };
+  for (const l of a) { const r = row(l.id); r.gramsA += l.grams; map.set(l.id, r); }
+  for (const l of b) { const r = row(l.id); r.gramsB += l.grams; map.set(l.id, r); }
+  const rows = [...map.values()].map((r) => ({
+    ...r,
+    delta: round(r.gramsB - r.gramsA),
+    pctA: totalA ? (r.gramsA / totalA) * 100 : 0,
+    pctB: totalB ? (r.gramsB / totalB) * 100 : 0,
+  })).sort((x, y) => Math.abs(y.delta) - Math.abs(x.delta));
+  return { rows, totalA, totalB };
+}
 export type ScaleTarget = { factor: number } | { totalGrams: number } | { concentratePct: number };
 /** Schaal een formule op factor, totaalgewicht of doelconcentratie (totaal blijft dan gelijk, oplosmiddel past mee). */
 export function scaleFormula(lines: FormulaLine[], target: ScaleTarget, decimals = 3): FormulaLine[] {

@@ -124,6 +124,46 @@ test('batch: etiketvoorstel', () => {
   const l = suggestLabel([{ name: 'Ethanol', inci: 'ALCOHOL DENAT.', dilutionPct: 100, isSolvent: true, grams: 90, composition: null }, { name: 'Linalool', inci: null, dilutionPct: 100, isSolvent: false, grams: 10, composition: [{ cas: '78-70-6', pct: 100 }] }, { name: 'Onbekend', inci: null, dilutionPct: 100, isSolvent: false, grams: 1, composition: null }], refs);
   assert.deepEqual(l.ingredients, ['ALCOHOL DENAT.', 'PARFUM', 'LINALOOL']); assert.deepEqual(l.missing, ['Onbekend']);
 });
+import { diffItems } from './formula';
+import { ifraMatrix, type IfraLine } from './ifra';
+import { stockOverview } from './stock';
+import { parseIfraStandardsCsv } from '../materials';
+test('versies: verschil per grondstof en totaal', () => {
+  const d = diffItems([{ id: 'a', grams: 10 }, { id: 'b', grams: 90 }], [{ id: 'a', grams: 20 }, { id: 'b', grams: 80 }]);
+  assert.equal(d.totalA, 100); assert.equal(d.totalB, 100);
+  assert.equal(d.rows[0].id, 'a'); assert.equal(d.rows[0].delta, 10);
+  assert.equal(Math.round(d.rows[0].pctA), 10); assert.equal(Math.round(d.rows[0].pctB), 20);
+  assert.equal(d.rows[1].delta, -10);
+  assert.equal(diffItems([], [{ id: 'a', grams: 1 }]).rows[0].delta, 1);
+});
+test('ifra: matrix over alle categorieen', () => {
+  const l: IfraLine[] = [{ ...lines[0], name: 'x', limits: { '4': 0.5, '1': 5 } }, { ...lines[1], name: 'y', limits: { '4': 4 } }, { ...lines[2], name: 's', limits: null }];
+  const m = ifraMatrix(l, ['4', '1', '2']);
+  assert.equal(m[0].worst, 'over'); assert.equal(m[0].over, 2);
+  assert.equal(m[1].worst, 'unknown'); assert.equal(m[1].unknown, 1); assert.equal(m[1].over, 0);
+  assert.equal(m[2].worst, 'unknown'); assert.equal(m[2].unknown, 2);
+  assert.deepEqual(ifraMatrix([], ['4']), [{ category: '4', worst: 'ok', over: 0, warn: 0, unknown: 0 }]);
+});
+test('voorraad: tekort, waarde en onbekende prijs', () => {
+  const s = stockOverview(
+    [{ id: 'a', name: 'A', pricePerG: 0.1 }, { id: 'b', name: 'B', pricePerG: null }, { id: 'c', name: 'C', pricePerG: 1 }],
+    { a: 5, c: 0 },
+    [{ material_id: 'a', grams: 8 }, { material_id: 'b', grams: 100 }, { material_id: 'c', grams: 2 }],
+  );
+  const by = Object.fromEntries(s.rows.map((r) => [r.id, r]));
+  assert.equal(by.a.short, 3); assert.equal(by.a.tracked, true); assert.equal(Math.round(by.a.cost! * 100) / 100, 0.3); assert.equal(by.a.value, 0.5);
+  assert.equal(by.b.tracked, false); assert.equal(by.b.short, 0); assert.equal(by.b.cost, null);
+  assert.equal(by.c.short, 2); assert.equal(by.c.value, 0);
+  assert.deepEqual(s.shopping.map((r) => r.id), ['a', 'c']);
+  assert.equal(Math.round(s.totalCost * 100) / 100, 2.3); assert.equal(s.unknownPrice, false);
+});
+test('ifra-referentie: CSV in lang formaat, per CAS samengevoegd', () => {
+  const rows = parseIfraStandardsCsv('cas;name;amendment;category;limit\n78-70-6;Linalool;51;4;1.5\n78-70-6;Linalool;51;5a;2\n64-17-5;Ethanol;51;4;100\nkapot;;;;\n');
+  assert.equal(rows.length, 2);
+  const l = rows.find((r) => r.cas === '78-70-6')!;
+  assert.deepEqual(l.limits, { '4': 1.5, '5A': 2 }); assert.equal(l.amendment, '51'); assert.equal(l.name, 'Linalool');
+  assert.deepEqual(parseIfraStandardsCsv('cas,category,limit\n78-70-6,99,1\n'), []);
+});
 test('ics: hele-dag-afspraak met tekst-escapes', () => {
   const s = buildIcs([{ uid: 'a1', date: '2026-12-31', summary: 'Rijping klaar, GL-1; test', description: 'regel1\nregel2' }], 'Geurlab', new Date('2026-11-28T10:00:00Z'));
   assert.ok(s.includes('DTSTART;VALUE=DATE:20261231') && s.includes('DTEND;VALUE=DATE:20270101')); assert.ok(s.includes('SUMMARY:Rijping klaar\\, GL-1\\; test')); assert.ok(s.includes('DTSTAMP:20261128T100000Z')); assert.ok(s.endsWith('END:VCALENDAR\r\n'));

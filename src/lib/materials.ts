@@ -24,6 +24,24 @@ export function parseIfra(text: string): Record<string, number> | null {
   return Object.keys(out).length ? out : null;
 }
 export const ifraToText = (i: Record<string, number> | null) => (i ? Object.entries(i).map(([k, v]) => `${k}=${v}`).join(', ') : '');
+/** IFRA-referentietabel in lang formaat: cas, name, amendment, category, limit. Alles per CAS samengevoegd. */
+export interface IfraStandardRow { cas: string; name?: string; amendment?: string; limits: Record<string, number> }
+export function parseIfraStandardsCsv(text: string): IfraStandardRow[] {
+  const out = new Map<string, IfraStandardRow>();
+  for (const r of parseCsv(text).slice(0, 20000)) {
+    const cas = (r.cas ?? '').trim();
+    const cat = (r.category || r.categorie || (r as Record<string, string>).ifra_category || '').trim().toUpperCase();
+    const limit = num(r.limit ?? r.limiet ?? r.max_pct ?? r.max);
+    if (!cas || !IFRA_CATS.includes(cat) || limit == null || limit < 0) continue;
+    const cur = out.get(cas) ?? { cas, limits: {} };
+    const name = (r.name || r.naam || '').trim(), amendment = (r.amendment || r.editie || r.editie_jaar || '').trim();
+    if (name && !cur.name) cur.name = name;
+    if (amendment && !cur.amendment) cur.amendment = amendment;
+    cur.limits[cat] = limit;
+    out.set(cas, cur);
+  }
+  return [...out.values()];
+}
 /** Per regel: naam|CAS|percentage. */
 export function parseAllergens(text: string) {
   const out: { name: string; cas: string; pct: number }[] = [];

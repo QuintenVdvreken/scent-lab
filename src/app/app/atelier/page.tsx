@@ -4,6 +4,7 @@ import { dict } from '@/lib/i18n/dict';
 import { createClient } from '@/lib/supabase/server';
 import NewFormulaForm from '@/components/NewFormulaForm';
 import AllergenPanel from '@/components/AllergenPanel';
+import IfraPanel from '@/components/IfraPanel';
 import StarterPanel from '@/components/StarterPanel';
 interface F { id: string; code: string; name: string; status: string; formula_versions: { version: number }[] }
 export default async function Atelier() {
@@ -18,7 +19,7 @@ export default async function Atelier() {
         <div className="row" key={f.id} style={{ gridTemplateColumns: 'minmax(0,1fr) auto' }}><div className="nm"><Link href={`/app/atelier/${f.id}`}><strong>{f.name}</strong></Link><span className="tag">{f.code}</span><small>{t('version')} {Math.max(...f.formula_versions.map((v) => v.version), 1)}</small></div><span className="tag">{st[f.status] ?? f.status}</span></div>))}</div>
         : <div className="empty" style={{ marginBottom: 24 }}><p>{t('fEmpty')}</p></div>}
       <div style={{ maxWidth: 640 }}><StarterPanel L={dict[l]} kind="example" /></div>
-      <div style={{ maxWidth: 640 }}><NewFormulaForm L={dict[l]} /><AllergenPanel L={dict[l]} count={count ?? 0} /></div>
+      <div style={{ maxWidth: 640 }}><NewFormulaForm L={dict[l]} /><IfraPanel L={dict[l]} /><AllergenPanel L={dict[l]} count={count ?? 0} /></div>
     </>
   );
 }

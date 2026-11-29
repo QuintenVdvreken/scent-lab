@@ -121,6 +121,15 @@ const nlMore = {
   evalTitle: 'Beoordelingen', evalHelp: 'Leg vast hoe de batch ruikt op een teststrip of op de huid, per tijdstip. Zo vergelijk je versies en batches.', evalWhen: 'Na hoeveel uur', evalIntensity: 'Intensiteit (0-5)', evalNotes: 'Wat ruik je?',
   evalAdd: 'Beoordeling toevoegen', evalEmpty: 'Nog geen beoordelingen.', evalSaved: 'Beoordeling bewaard.', evalDeleted: 'Beoordeling verwijderd.', evalErr: 'Vul een tijdstip in uren in.', evalCount: '{n} beoordelingen', evalAvg: 'gemiddeld {n}/5', evalAt: 'na {h} u',
   bFillPlanned: 'Alles volgens plan', bPrintSheet: 'Werkblad afdrukken', errCas: 'Dit CAS-nummer klopt niet (controlecijfer).',
+
+  dropsUnit: 'druppels', diffTitle: 'Vergelijk met een eerdere versie', diffHelp: 'Verschil in gram en aandeel per grondstof. Alleen regels die veranderen.', diffPick: 'Vergelijk met', diffNone: 'Er is nog geen eerdere versie om mee te vergelijken.', diffDelta: 'Verschil (g)', diffTotal: 'Totaal',
+  matrixTitle: 'Alle IFRA-categorieën', matrixHelp: 'Dezelfde formule, elke categorie. Tik op een categorie om hem als producttype te kiezen.', matrixOver: '{n} boven de limiet', matrixWarn: '{n} dicht bij de limiet', matrixUnknown: '{n} onbekend', matrixOk: 'binnen de limiet',
+  ifraRefTitle: 'IFRA-referentietabel', ifraRefHelp: 'Plak de officiële IFRA-tabel als CSV met de kolommen cas, name, amendment, category, limit. De limieten worden op je grondstoffen gezet op basis van CAS. Er zit geen data in de app: welke editie en waarden gelden, bepaal jij.',
+  ifraRefPaste: 'Plak de CSV of kies een bestand', ifraRefFile: 'Kies een bestand', ifraRefOverwrite: 'Bestaande limieten overschrijven', ifraRefApply: 'Toepassen op mijn grondstoffen', ifraRefDone: '{n} regels gelezen, {m} grondstoffen bijgewerkt.', ifraRefBad: 'Geen bruikbare regels. Controleer de kolommen cas, category en limit.',
+  stockPageHelp: 'De som van je loten per grondstof, naast wat je geplande batches nodig hebben.', stockNeed: 'Nodig (gepland)', stockShortCol: 'Tekort', stockValue: 'Waarde', stockStatus: 'Status',
+  stockEmptyLabel: 'leeg', stockLowLabel: 'te kort', stockOkLabel: 'ok', stockUntracked: 'niet bijgehouden',
+  stockShopTitle: 'Inkooplijst', stockShopHelp: 'Wat je moet bijkopen voor je geplande batches, met een schatting van de kost.', stockShopNone: 'Niets te kort voor je geplande batches.', stockShopTotal: 'Geschatte kost', stockShopUnknownPrice: 'Van sommige grondstoffen is de prijs onbekend.', stockNoLots: 'Je houdt nog geen voorraad bij. Voeg loten toe bij een grondstof om tekorten te zien.', stockGoMaterials: 'Naar de grondstoffen',
+  stockDeductShort: 'Voorraad niet toereikend voor {n} grondstof(fen); de weging is wel bewaard.', draftRestored: 'Concept hersteld uit deze browser. Nog niet opgeslagen.',
 } as const;
 
 const enMore: Record<keyof typeof nlMore, string> = {
@@ -174,6 +183,15 @@ const enMore: Record<keyof typeof nlMore, string> = {
   evalTitle: 'Evaluations', evalHelp: 'Record how the batch smells on a blotter or on skin, per timepoint. That is how you compare versions and batches.', evalWhen: 'After how many hours', evalIntensity: 'Intensity (0-5)', evalNotes: 'What do you smell?',
   evalAdd: 'Add evaluation', evalEmpty: 'No evaluations yet.', evalSaved: 'Evaluation saved.', evalDeleted: 'Evaluation deleted.', evalErr: 'Enter a timepoint in hours.', evalCount: '{n} evaluations', evalAvg: 'average {n}/5', evalAt: 'after {h} h',
   bFillPlanned: 'Fill as planned', bPrintSheet: 'Print worksheet', errCas: 'This CAS number is not valid (check digit).',
+
+  dropsUnit: 'drops', diffTitle: 'Compare with an earlier version', diffHelp: 'Difference in grams and share per material. Only lines that change.', diffPick: 'Compare with', diffNone: 'No earlier version to compare with yet.', diffDelta: 'Difference (g)', diffTotal: 'Total',
+  matrixTitle: 'All IFRA categories', matrixHelp: 'The same formula, every category. Tap a category to use it as the product type.', matrixOver: '{n} over the limit', matrixWarn: '{n} close to the limit', matrixUnknown: '{n} unknown', matrixOk: 'within the limit',
+  ifraRefTitle: 'IFRA reference table', ifraRefHelp: 'Paste the official IFRA table as CSV with the columns cas, name, amendment, category, limit. The limits are applied to your materials by CAS. No data is bundled: which edition and values apply is your call.',
+  ifraRefPaste: 'Paste the CSV or choose a file', ifraRefFile: 'Choose a file', ifraRefOverwrite: 'Overwrite existing limits', ifraRefApply: 'Apply to my materials', ifraRefDone: '{n} rows read, {m} materials updated.', ifraRefBad: 'No usable rows. Check the columns cas, category and limit.',
+  stockPageHelp: 'The sum of your lots per material, next to what your planned batches need.', stockNeed: 'Needed (planned)', stockShortCol: 'Short', stockValue: 'Value', stockStatus: 'Status',
+  stockEmptyLabel: 'empty', stockLowLabel: 'short', stockOkLabel: 'ok', stockUntracked: 'not tracked',
+  stockShopTitle: 'Shopping list', stockShopHelp: 'What to buy for your planned batches, with an estimate of the cost.', stockShopNone: 'Nothing short for your planned batches.', stockShopTotal: 'Estimated cost', stockShopUnknownPrice: 'The price of some materials is unknown.', stockNoLots: 'You are not tracking stock yet. Add lots to a material to see shortages.', stockGoMaterials: 'Go to materials',
+  stockDeductShort: 'Not enough stock for {n} material(s); the weighing was saved.', draftRestored: 'Draft restored from this browser. Not saved yet.',
 };
 export const nl = { ...nlBase, ...nlMore } as const;
 type Dict = Record<keyof typeof nl, string>;

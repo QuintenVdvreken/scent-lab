@@ -3,26 +3,41 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { analyse, resolveMaterials, type Line, type MaterialRow } from '@/lib/calc/atelier';
-import { scaleFormula, type FormulaLine } from '@/lib/calc/formula';
+import { scaleFormula, diffItems, type FormulaLine } from '@/lib/calc/formula';
+import { ifraMatrix, type IfraLine } from '@/lib/calc/ifra';
 import type { AllergenRef } from '@/lib/calc/allergens';
 import { IFRA_CATS, num } from '@/lib/materials';
 import { COLORS } from '@/lib/types';
 import { saveVersion, newVersion, setFormulaStatus } from '@/app/actions/atelier';
 import { createBatch } from '@/app/actions/batches';
 import { useToast } from './useToast';
+import MaterialPicker from './MaterialPicker';
 interface Row { key: string; material_id: string; grams: string; flag: 'strong' | 'weak' | null }
+/** Klein lijntje met de intensiteit per tijdstip, zodat je versies in één oogopslag vergelijkt. */
+function Spark({ pts }: { pts: { t: number; i: number }[] }) {
+  const maxT = Math.max(24, ...pts.map((p) => p.t));
+  const x = (t: number) => 4 + (t / maxT) * 72;
+  const y = (i: number) => 20 - (i / 5) * 16;
+  return <svg viewBox="0 0 80 24" width="80" height="24" aria-hidden="true" style={{ display: 'block', marginTop: 4 }}>
+    <polyline points={pts.map((p) => `${x(p.t)},${y(p.i)}`).join(' ')} fill="none" stroke="var(--blue)" strokeWidth="1.6" strokeLinejoin="round" strokeLinecap="round" />
+    {pts.map((p, k) => <circle key={k} cx={x(p.t)} cy={y(p.i)} r="1.7" fill="var(--blue)" />)}
+  </svg>;
+}
 export interface EditorProps {
   formula: { id: string; code: string; name: string; status: string }; versions: { id: string; version: number }[]; version: { id: string; version: number; notes: string | null; ifra_category: string };
-  items: { material_id: string; grams: number; flag: 'strong' | 'weak' | null }[]; materials: MaterialRow[]; refs: AllergenRef[]; stock: Record<string, number>; evals: { version: number; timepoint_min: number; intensity: number | null; notes: string | null; created_at: string }[]; decimals: number; currency: string; locale: string; L: Record<string, string>;
+  items: { material_id: string; grams: number; flag: 'strong' | 'weak' | null }[]; materials: MaterialRow[]; refs: AllergenRef[]; stock: Record<string, number>; evals: { version: number; timepoint_min: number; intensity: number | null; notes: string | null; created_at: string }[];
+  history: { version: number; items: { material_id: string; grams: number }[] }[]; dropsPerMl: number; weighMode: string;
+  decimals: number; currency: string; locale: string; L: Record<string, string>;
 }
 let seq = 0; const nk = () => `n${++seq}`;
-export default function FormulaEditor({ formula, versions, version, items, materials, refs, stock, evals, decimals, currency, locale, L }: EditorProps) {
+export default function FormulaEditor({ formula, versions, version, items, materials, refs, stock, evals, history, dropsPerMl, weighMode, decimals, currency, locale, L }: EditorProps) {
   const router = useRouter(); const { flash, node } = useToast();
   const mats = useMemo(() => resolveMaterials(materials), [materials]); const by = useMemo(() => new Map(mats.map((m) => [m.id, m])), [mats]);
   const [rows, setRows] = useState<Row[]>(() => items.map((i, n) => ({ key: `i${n}`, material_id: i.material_id, grams: String(i.grams), flag: i.flag })));
   const [notes, setNotes] = useState(version.notes ?? ''); const [cat, setCat] = useState(version.ifra_category); const [status, setStatus] = useState(formula.status);
   const [dirty, setDirty] = useState(false); const [saving, setSaving] = useState(false); const [errs, setErrs] = useState<Record<string, string>>({}); const summary = useRef<HTMLDivElement>(null);
   const [sMode, setSMode] = useState<'factor' | 'total' | 'conc'>('factor'); const [sVal, setSVal] = useState(''); const [sErr, setSErr] = useState('');
+  const [cmpV, setCmpV] = useState<number | null>(null);
   const loc = locale === 'nl' ? 'nl-BE' : 'en-GB'; const fmt = (n: number, d = 2) => n.toLocaleString(loc, { minimumFractionDigits: d, maximumFractionDigits: d });
   const money = (n: number, d = 2) => { try { return new Intl.NumberFormat(loc, { style: 'currency', currency, minimumFractionDigits: d, maximumFractionDigits: d }).format(n); } catch { return fmt(n, d); } };
   useEffect(() => { if (!dirty) return; const h = (e: BeforeUnloadEvent) => e.preventDefault(); window.addEventListener('beforeunload', h); return () => window.removeEventListener('beforeunload', h); }, [dirty]);
@@ -57,6 +72,15 @@ export default function FormulaEditor({ formula, versions, version, items, mater
   const shorts = tracked.filter((r) => (num(r.grams) ?? 0) > (stock[r.material_id] ?? 0));
   const evalBy = new Map<number, typeof evals>();
   for (const e of evals) evalBy.set(e.version, [...(evalBy.get(e.version) ?? []), e]);
+  /* Alle categorieën in een keer, zodat je ziet welk producttype kan. */
+  const matrix = useMemo(() => ifraMatrix(lines.map((l): IfraLine => ({ id: l.key, grams: l.grams, dilutionPct: l.material.dilutionPct, isSolvent: l.material.isSolvent, name: l.material.name, limits: l.material.ifra })), IFRA_CATS), [rows, by]); // eslint-disable-line react-hooks/exhaustive-deps
+  const pickOptions = useMemo(() => mats.map((m) => ({ id: m.id, name: m.name, dilutionPct: m.dilutionPct })), [mats]);
+  const prevVersions = versions.filter((v) => v.version < version.version).sort((x, y) => y.version - x.version);
+  const cmpVersion = cmpV ?? prevVersions[0]?.version ?? null;
+  const diff = cmpVersion != null
+    ? diffItems((history.find((h) => h.version === cmpVersion)?.items ?? []).map((i) => ({ id: i.material_id, grams: i.grams })), rows.map((r) => ({ id: r.material_id, grams: num(r.grams) ?? 0 })))
+    : null;
+  const changed = diff?.rows.filter((r) => Math.abs(r.delta) > 0.0005 || Math.abs(r.pctB - r.pctA) > 0.01) ?? [];
   const badge: Record<string, [string, string]> = { ok: ['✓', L.ifraOk], warn: ['!', L.ifraWarn], over: ['✕', L.ifraOver], unknown: ['?', L.ifraUnknown] };
   const bad = a.ifra.results.filter((r) => r.status !== 'ok').length;
   const errList = Object.entries(errs);
@@ -77,14 +101,38 @@ export default function FormulaEditor({ formula, versions, version, items, mater
             <thead><tr><th scope="col">{L.colMaterial}</th><th scope="col">{L.colGrams}</th><th scope="col" className="hide-sm">{L.colPure}</th><th scope="col" className="hide-sm">{L.colStock}</th><th scope="col" className="hide-md">{L.flagStrong} / {L.flagWeak}</th><th scope="col"><span className="sr">{L.removeLine}</span></th></tr></thead>
             <tbody>{rows.map((r) => { const m = by.get(r.material_id); const pure = t.perLine.find((p) => p.id === r.key)?.purePct; return (
               <tr key={r.key}>
-                <td><label className="sr" htmlFor={`m-${r.key}`}>{L.colMaterial}</label><select id={`m-${r.key}`} value={r.material_id} aria-invalid={!r.material_id && !!errs[r.key]} onChange={(e) => setRow(r.key, { material_id: e.target.value })}><option value="">{L.pickMaterial}</option>{mats.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select>{m && m.dilutionPct < 100 && <small>{m.dilutionPct}%</small>}</td>
-                <td><label className="sr" htmlFor={`g-${r.key}`}>{L.colGrams}</label><input id={`g-${r.key}`} type="text" inputMode="decimal" value={r.grams} style={{ width: 110 }} aria-invalid={!!errs[r.key] && !!r.material_id} onChange={(e) => { setRow(r.key, { grams: e.target.value }); if (errs[r.key]) setErrs((x) => { const n = { ...x }; delete n[r.key]; return n; }); }} onBlur={() => { const mm = rowErr(r); setErrs((x) => { const n = { ...x }; if (mm && r.material_id) n[r.key] = mm; else delete n[r.key]; return n; }); }} />{errs[r.key] && r.material_id && <p className="err">{errs[r.key]}</p>}</td>
+                <td><label className="sr" htmlFor={`m-${r.key}`}>{L.colMaterial}</label><MaterialPicker id={`m-${r.key}`} value={r.material_id} options={pickOptions} onChange={(id) => setRow(r.key, { material_id: id })} placeholder={L.pickMaterial} empty={L.matNoResults.replace('{q}', '…')} />{m && m.dilutionPct < 100 && <small>{m.dilutionPct}%</small>}</td>
+                <td><label className="sr" htmlFor={`g-${r.key}`}>{L.colGrams}</label><input id={`g-${r.key}`} type="text" inputMode="decimal" value={r.grams} style={{ width: 110 }} aria-invalid={!!errs[r.key] && !!r.material_id} onChange={(e) => { setRow(r.key, { grams: e.target.value }); if (errs[r.key]) setErrs((x) => { const n = { ...x }; delete n[r.key]; return n; }); }} onBlur={() => { const mm = rowErr(r); setErrs((x) => { const n = { ...x }; if (mm && r.material_id) n[r.key] = mm; else delete n[r.key]; return n; }); }} />{weighMode === 'drops' && m && (num(r.grams) ?? 0) > 0 && <small className="slate" style={{ display: 'block', marginTop: 2 }}>≈ {Math.round(((num(r.grams) ?? 0) / (m.density ?? 1)) * dropsPerMl)} {L.dropsUnit}</small>}{errs[r.key] && r.material_id && <p className="err">{errs[r.key]}</p>}</td>
                 <td className="hide-sm">{pure != null && m && !m.isSolvent ? `${fmt(pure, 3)}%` : <span className="slate">-</span>}</td>
                 <td className="hide-sm">{!m ? null : stock[m.id] == null ? <span className="slate">{L.stockNotTracked}</span> : (num(r.grams) ?? 0) > stock[m.id] ? <span className="stock-short">{fmt(stock[m.id], decimals)} g<small style={{ display: 'block' }}>{L.stockShort.replace('{n}', fmt((num(r.grams) ?? 0) - stock[m.id], decimals))}</small></span> : `${fmt(stock[m.id], decimals)} g`}</td>
                 <td className="hide-md"><div className="seg"><button type="button" aria-pressed={r.flag === 'strong'} onClick={() => setRow(r.key, { flag: r.flag === 'strong' ? null : 'strong' })}>{L.flagStrong}</button><button type="button" aria-pressed={r.flag === 'weak'} onClick={() => setRow(r.key, { flag: r.flag === 'weak' ? null : 'weak' })}>{L.flagWeak}</button></div></td>
                 <td className="acts"><button className="btn sm bad" onClick={() => { setRows((rs) => rs.filter((x) => x.key !== r.key)); touch(); }} aria-label={`${L.removeLine}: ${m?.name ?? ''}`}>{L.del}</button></td></tr>); })}</tbody></table></div>
         ) : <div className="empty"><p>{L.emptyFormula}</p></div>}
         <div style={{ display: 'flex', gap: 8, margin: '12px 0 24px' }}><button className="btn" onClick={() => addRow()}>{L.addLine}</button><button className="btn" onClick={() => addRow(true)}>{L.addSolvent}</button></div>
+        {prevVersions.length > 0 && (
+          <details className="section" style={{ padding: 16 }}>
+            <summary>{L.diffTitle}</summary>
+            <div className="toolbar" style={{ marginTop: 12 }}>
+              <label className="sr" htmlFor="cmp">{L.diffPick}</label>
+              <select id="cmp" value={cmpVersion ?? ''} onChange={(e) => setCmpV(Number(e.target.value))} style={{ width: 'auto' }}>
+                {prevVersions.map((v) => <option key={v.id} value={v.version}>{L.version} {v.version}</option>)}
+              </select>
+            </div>
+            {diff && changed.length ? (
+              <table className="mini">
+                <thead><tr><th>{L.colMaterial}</th><th>{L.version} {cmpVersion}</th><th>{L.version} {version.version}</th><th>{L.diffDelta}</th></tr></thead>
+                <tbody>{changed.map((d) => <tr key={d.id}>
+                  <td>{by.get(d.id)?.name ?? '—'}</td>
+                  <td>{fmt(d.gramsA, decimals)} g <span className="slate">({fmt(d.pctA, 1)}%)</span></td>
+                  <td>{fmt(d.gramsB, decimals)} g <span className="slate">({fmt(d.pctB, 1)}%)</span></td>
+                  <td className={d.delta > 0 ? 'st-warn' : 'st-ok'}>{d.delta > 0 ? '+' : ''}{fmt(d.delta, decimals)} g</td>
+                </tr>)}</tbody>
+                <tfoot><tr><td>{L.diffTotal}</td><td>{fmt(diff.totalA, decimals)} g</td><td>{fmt(diff.totalB, decimals)} g</td><td className={diff.totalB - diff.totalA > 0 ? 'st-warn' : 'st-ok'}>{diff.totalB - diff.totalA > 0 ? '+' : ''}{fmt(diff.totalB - diff.totalA, decimals)} g</td></tr></tfoot>
+              </table>
+            ) : <p className="slate" style={{ margin: '8px 0 0' }}>{L.diffNone}</p>}
+            <p className="help">{L.diffHelp}</p>
+          </details>
+        )}
         <div className="two">
           <div className="field"><label htmlFor="vn">{L.vNotes}</label><textarea id="vn" value={notes} rows={3} onChange={(e) => { setNotes(e.target.value); touch(); }} style={{ fontFamily: 'inherit', fontSize: 'inherit' }} /></div>
           <div className="field"><label htmlFor="cat">{L.ifraCategory}</label><select id="cat" value={cat} onChange={(e) => { setCat(e.target.value); touch(); }}>{IFRA_CATS.map((c) => <option key={c}>{c}</option>)}</select></div></div>
@@ -110,6 +158,15 @@ export default function FormulaEditor({ formula, versions, version, items, mater
           {a.ifra.results.length ? <><p role="status" className={bad ? 'err' : 'help'} style={{ marginTop: 0 }}>{bad ? L.ifraSummaryBad.replace('{n}', String(bad)).replace('{cat}', cat) : L.ifraSummaryOk.replace('{cat}', cat)}</p>
             <table className="mini"><tbody>{a.ifra.results.map((r) => <tr key={r.id}><td>{r.name}</td><td>{fmt(r.actualPct, 3)}%{r.limitPct != null ? ` / ${r.limitPct}%` : ''}</td><td className={`st-${r.status}`}><span aria-hidden="true">{badge[r.status][0]}</span> {badge[r.status][1]}</td></tr>)}</tbody></table></> : <p className="slate">{L.ifraNone}</p>}
           <p className="help">{L.ifraNote}</p></section>
+        <section className="section"><h2>{L.matrixTitle}</h2>
+          <p className="help" style={{ marginTop: 0 }}>{L.matrixHelp}</p>
+          <table className="mini"><tbody>{matrix.map((mx) => (
+            <tr key={mx.category}>
+              <td><button type="button" className="linklike" aria-pressed={cat === mx.category} onClick={() => { setCat(mx.category); touch(); }}>{mx.category}</button></td>
+              <td className={`st-${mx.worst}`}><span aria-hidden="true">{badge[mx.worst][0]}</span> {mx.worst === 'over' ? L.matrixOver.replace('{n}', String(mx.over)) : mx.worst === 'warn' ? L.matrixWarn.replace('{n}', String(mx.warn)) : mx.worst === 'unknown' ? L.matrixUnknown.replace('{n}', String(mx.unknown)) : L.matrixOk}</td>
+            </tr>
+          ))}</tbody></table>
+        </section>
         <section className="section"><h2>{L.allergenTitle}</h2>
           {!refs.length ? <p className="slate">{L.allergenNoRefs} <Link href="/app/atelier">{L.allergenStarter}</Link></p> : a.allergens.declared.length ? <p style={{ margin: 0 }}>{a.allergens.declared.map((d, i) => <span key={d.cas}>{i ? ', ' : ''}<strong>{d.inci}</strong> <span className="slate">({fmt(d.pct, 4)}%)</span></span>)}</p> : <p className="slate">{L.allergenNone}</p>}
           {a.allergens.missing.length > 0 && <p className="help">{L.allergenMissing.replace('{names}', a.allergens.missing.join(', '))}</p>}</section>
@@ -119,6 +176,7 @@ export default function FormulaEditor({ formula, versions, version, items, mater
             const avg = rated.length ? rated.reduce((sum, x) => sum + (x.intensity ?? 0), 0) / rated.length : null;
             return <div key={v} style={{ marginBottom: 12 }}>
               <p style={{ margin: 0 }}><strong>{L.version} {v}</strong> <span className="slate">· {L.evalCount.replace('{n}', String(list.length))}{avg != null ? ` · ${L.evalAvg.replace('{n}', fmt(avg, 1))}` : ''}</span></p>
+              {rated.length >= 2 && <Spark pts={rated.slice().sort((x, y) => x.timepoint_min - y.timepoint_min).map((x) => ({ t: x.timepoint_min / 60, i: x.intensity ?? 0 }))} />}
               {list.slice(0, 3).map((x, n) => <p key={n} className="eval-line" style={{ margin: 0 }}><span className="slate">{L.evalAt.replace('{h}', String(Math.round((x.timepoint_min / 60) * 10) / 10))}</span>{x.intensity != null ? <strong>{x.intensity}/5</strong> : null}{x.notes ? <span>{x.notes}</span> : null}</p>)}
             </div>;
           })}<p className="help">{L.evalHelp}</p></> : <p className="slate">{L.evalEmpty}</p>}

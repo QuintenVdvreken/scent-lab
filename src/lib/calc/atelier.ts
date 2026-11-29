@@ -8,7 +8,7 @@ export interface MaterialRow {
   ifra: Record<string, number> | null; allergens: { cas: string; name: string; pct: number }[] | null;
 }
 export const MATERIAL_COLS = 'id,name,inci,cas,supplier_name,parent_id,dilution_pct,solvent,is_solvent,price,pack_g,density,odor_desc,family,note_position,tenacity_hours,strength,ifra,allergens';
-export interface Mat { id: string; name: string; dilutionPct: number; isSolvent: boolean; pricePerG: number | null; notePosition: Tier | null; strength: number | null; tenacityHours: number | null; ifra: Record<string, number> | null; allergens: { cas: string; name: string; pct: number }[] | null }
+export interface Mat { id: string; name: string; dilutionPct: number; isSolvent: boolean; pricePerG: number | null; density: number | null; notePosition: Tier | null; strength: number | null; tenacityHours: number | null; ifra: Record<string, number> | null; allergens: { cas: string; name: string; pct: number }[] | null }
 /** Een verdunning erft beperkingen, allergenen, positie en sterkte van het moedermateriaal. IFRA en allergenen gaan over de pure stof. */
 export function resolveMaterials(rows: MaterialRow[]): Mat[] {
   const by = new Map(rows.map((r) => [r.id, r]));
@@ -17,7 +17,7 @@ export function resolveMaterials(rows: MaterialRow[]): Mat[] {
     const p = r.parent_id ? by.get(r.parent_id) : undefined;
     const parentPpg = p ? ppg(p) : null;
     return {
-      id: r.id, name: r.name, dilutionPct: r.dilution_pct, isSolvent: r.is_solvent, pricePerG: ppg(r) ?? (parentPpg != null ? (parentPpg * r.dilution_pct) / 100 : null),
+      id: r.id, name: r.name, dilutionPct: r.dilution_pct, isSolvent: r.is_solvent, pricePerG: ppg(r) ?? (parentPpg != null ? (parentPpg * r.dilution_pct) / 100 : null), density: r.density ?? p?.density ?? null,
       notePosition: r.note_position ?? p?.note_position ?? null, strength: r.strength ?? p?.strength ?? null, tenacityHours: r.tenacity_hours ?? p?.tenacity_hours ?? null,
       ifra: r.ifra ?? p?.ifra ?? null, allergens: r.allergens ?? p?.allergens ?? null,
     };
