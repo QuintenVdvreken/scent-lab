@@ -280,7 +280,7 @@ export default function FormulaEditor({ formula, versions, version, items, mater
           <p className="help">{L.ifraNote}</p>
         </section>
         <section className="section"><h2>{L.allergenTitle}</h2>
-          {!refs.length ? <p className="slate">{L.allergenNoRefs} <Link href="/app/atelier">{L.allergenStarter}</Link></p> : a.allergens.declared.length ? <p style={{ margin: 0 }}>{a.allergens.declared.map((d, i) => <span key={d.cas}>{i ? ', ' : ''}<strong>{d.inci}</strong> <span className="slate">({fmt(d.pct, 4)}%)</span></span>)}</p> : <p className="slate">{L.allergenNone}</p>}
+          {!refs.length ? <p className="slate">{L.allergenNoRefs} <Link href="/app/materials#bibliotheken">{L.allergenStarter}</Link></p> : a.allergens.declared.length ? <p style={{ margin: 0 }}>{a.allergens.declared.map((d, i) => <span key={d.cas}>{i ? ', ' : ''}<strong>{d.inci}</strong> <span className="slate">({fmt(d.pct, 4)}%)</span></span>)}</p> : <p className="slate">{L.allergenNone}</p>}
           {a.allergens.missing.length > 0 && <p className="help">{L.allergenMissing.replace('{names}', a.allergens.missing.join(', '))}</p>}</section>
         <section className="section"><h2>{L.evalTitle}</h2>
           {evalBy.size ? <>{[...evalBy.entries()].sort((x, y) => y[0] - x[0]).map(([v, list]) => {

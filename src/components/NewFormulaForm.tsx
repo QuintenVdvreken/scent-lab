@@ -1,16 +1,16 @@
 'use client';
 import { useActionState, useRef, useState } from 'react';
 import { createFormula, type FormulaState } from '@/app/actions/atelier';
-export default function NewFormulaForm({ L }: { L: Record<string, string> }) {
+export default function NewFormulaForm({ L, scents }: { L: Record<string, string>; scents: { key: string; label: string }[] }) {
   const [state, action, pending] = useActionState<FormulaState, FormData>(createFormula, {});
-  const scents = (L.scentOptions ?? '').split(',').map((s) => s.trim()).filter(Boolean);
+  const labels = scents.map((s) => s.label);
   const [scent, setScent] = useState(''); const [name, setName] = useState(''); const [code, setCode] = useState('');
   const [errs, setErrs] = useState<{ code?: string; name?: string }>({});
   const summary = useRef<HTMLDivElement>(null); const e = { ...errs, ...state.errors };
   /* Eén klik op een geur vult de naam; typ je zelf een naam, dan blijft die staan. */
   const pick = (s: string) => {
     setScent(s);
-    setName((n) => (!n.trim() || scents.includes(n.trim()) ? s : n));
+    setName((n) => (!n.trim() || labels.includes(n.trim()) ? s : n));
     setErrs((x) => ({ ...x, name: undefined }));
   };
   const chkCode = (v: string) => (!v.trim() || /^[A-Za-z0-9]{2,8}$/.test(v.trim()) ? undefined : L.errFCode);
@@ -27,7 +27,7 @@ export default function NewFormulaForm({ L }: { L: Record<string, string> }) {
       <div className="field">
         <span className="lbl">{L.fScent}</span>
         <div className="scent-chips" role="group" aria-label={L.fScent}>
-          {scents.map((s) => <button key={s} type="button" className="chip" aria-pressed={scent === s} onClick={() => pick(s)}>{s}</button>)}
+          {scents.map((s) => <button key={s.key} type="button" className="chip" aria-pressed={scent === s.label} onClick={() => pick(s.label)}>{s.label}</button>)}
         </div>
         <p className="help">{L.fScentHelp}</p>
       </div>

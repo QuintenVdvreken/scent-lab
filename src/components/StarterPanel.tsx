@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { loadStarterMaterials } from '@/app/actions/atelier';
-export default function StarterPanel({ L, total, prominent }: { L: Record<string, string>; total?: number; prominent?: boolean }) {
+export default function StarterPanel({ L, total, have, prominent }: { L: Record<string, string>; total: number; have?: number; prominent?: boolean }) {
   const router = useRouter(); const [busy, setBusy] = useState(false); const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null);
   const run = async () => {
     setBusy(true); setMsg(null);
@@ -14,8 +14,15 @@ export default function StarterPanel({ L, total, prominent }: { L: Record<string
     setBusy(false);
   };
   const body = (<>
-    <p className="help" style={{ marginTop: 0 }}>{L.starterHelp.replace('{n}', String(total ?? ''))}</p>
+    <p className="help" style={{ marginTop: 0 }}>{L.starterHelp.replace('{n}', String(total))}</p>
     <div role="status">{msg && <div className={msg.ok ? 'note-ok' : 'note-bad'}>{msg.t}</div>}</div>
     <button className="btn primary" onClick={run} aria-busy={busy}>{busy ? L.loading : L.starterLoad}</button></>);
-  return prominent ? <div className="empty">{body}</div> : <details className="section" style={{ padding: 16 }}><summary>{L.starterTitle}</summary><div style={{ marginTop: 12 }}>{body}</div></details>;
+  if (prominent) return <div className="empty">{body}</div>;
+  return (
+    <section className="lib-card" aria-labelledby="lib-starter">
+      <h3 id="lib-starter">{L.starterTitle}</h3>
+      <p className="lib-status">{have != null ? L.libStarterHave.replace('{n}', String(have)).replace('{total}', String(total)) : L.libNotLoaded}</p>
+      {body}
+    </section>
+  );
 }

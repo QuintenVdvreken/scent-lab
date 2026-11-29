@@ -17,6 +17,6 @@ export default async function EditMaterial({ params }: { params: Promise<{ id: s
     s.from('materials').select('id,name').is('parent_id', null).order('name'),
     initial ? s.from('material_lots').select('id,qty_g,lot_code,received_on,opened_on,expires_on').eq('material_id', initial.id).order('expires_on', { ascending: true, nullsFirst: false }) : Promise.resolve({ data: [] as Lot[] }),
   ]);
-  return (<><div className="head"><h1>{initial ? t('matEdit') : t('matNew')}</h1></div><MaterialForm L={dict[l]} initial={initial} parents={(parents ?? []).filter((p) => p.id !== initial?.id) as { id: string; name: string }[]} />
+  return (<><div className="head"><h1>{initial ? t('matEdit') : t('matNew')}</h1></div><MaterialForm L={dict[l]} locale={l} initial={initial} parents={(parents ?? []).filter((p) => p.id !== initial?.id) as { id: string; name: string }[]} />
     {initial && <div style={{ maxWidth: 600, marginTop: 24 }}><MaterialStock materialId={initial.id} lots={(lots ?? []) as unknown as Lot[]} L={dict[l]} locale={l} /></div>}</>);
 }

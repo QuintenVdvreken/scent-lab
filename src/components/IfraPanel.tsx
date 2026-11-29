@@ -3,7 +3,7 @@ import { useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { applyIfraStandards, loadIfraTable } from '@/app/actions/atelier';
 
-export default function IfraPanel({ L }: { L: Record<string, string> }) {
+export default function IfraPanel({ L, n, total }: { L: Record<string, string>; n: number; total: number }) {
   const router = useRouter();
   const [text, setText] = useState(''); const [overwrite, setOverwrite] = useState(false);
   const [busy, setBusy] = useState(false); const [auto, setAuto] = useState<'idle' | 'busy'>('idle');
@@ -32,9 +32,10 @@ export default function IfraPanel({ L }: { L: Record<string, string> }) {
   };
 
   return (
-    <details className="section" style={{ padding: 16 }}>
-      <summary>{L.ifraRefTitle}</summary>
-      <p className="help">{L.ifraAutoHelp}</p>
+    <section className="lib-card" aria-labelledby="lib-ifra">
+      <h3 id="lib-ifra">{L.ifraRefTitle}</h3>
+      <p className="lib-status">{total ? L.libIfraCount.replace('{n}', String(n)).replace('{total}', String(total)) : L.libNotLoaded}</p>
+      <p className="help" style={{ marginTop: 0 }}>{L.ifraAutoHelp}</p>
       <div role="status">{msg && <div className={msg.ok ? 'note-ok' : 'note-bad'}>{msg.t}</div>}</div>
       <div className="check"><input id="ifra-over" type="checkbox" checked={overwrite} onChange={(e) => setOverwrite(e.target.checked)} /><label htmlFor="ifra-over">{L.ifraRefOverwrite}</label></div>
       <div style={{ display: 'flex', gap: 8, marginTop: 8, flexWrap: 'wrap' }}>
@@ -53,6 +54,6 @@ export default function IfraPanel({ L }: { L: Record<string, string> }) {
           <button type="button" className="btn" onClick={run} aria-busy={busy} disabled={!text.trim() || busy}>{L.ifraRefApply}</button>
         </div>
       </details>
-    </details>
+    </section>
   );
 }

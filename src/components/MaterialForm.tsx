@@ -4,12 +4,14 @@ import Link from 'next/link';
 import { saveMaterial, type MatState } from '@/app/actions/atelier';
 import { lookupMaterial } from '@/app/actions/lookup';
 import { isValidCas } from '@/lib/starter';
+import { SCENT_FAMILIES, scentLabel } from '@/lib/scentFamilies';
+import type { Locale } from '@/lib/i18n/dict';
 import { allergensToText, ifraToText, num } from '@/lib/materials';
 import type { MaterialRow } from '@/lib/calc/atelier';
-export default function MaterialForm({ L, initial, parents }: { L: Record<string, string>; initial: MaterialRow | null; parents: { id: string; name: string }[] }) {
+export default function MaterialForm({ L, initial, parents, locale }: { L: Record<string, string>; initial: MaterialRow | null; parents: { id: string; name: string }[]; locale: Locale }) {
   const [state, action, pending] = useActionState<MatState, FormData>(saveMaterial, {});
   const s = (x: unknown) => (x == null ? '' : String(x));
-  const [v, setV] = useState({ name: s(initial?.name), inci: s(initial?.inci), cas: s(initial?.cas), supplier_name: s(initial?.supplier_name), price: s(initial?.price), pack_g: s(initial?.pack_g), density: s(initial?.density), family: s(initial?.family), note_position: s(initial?.note_position), strength: s(initial?.strength), tenacity_hours: s(initial?.tenacity_hours), odor_desc: s(initial?.odor_desc), ifra: ifraToText(initial?.ifra ?? null), allergens: allergensToText(initial?.allergens ?? null), is_solvent: initial?.is_solvent ?? false, dilution_pct: s(initial?.dilution_pct ?? 100), parent_id: s(initial?.parent_id), solvent: s(initial?.solvent) });
+  const [v, setV] = useState({ name: s(initial?.name), inci: s(initial?.inci), cas: s(initial?.cas), supplier_name: s(initial?.supplier_name), price: s(initial?.price), pack_g: s(initial?.pack_g), density: s(initial?.density), family: initial?.family ? scentLabel(initial.family, locale) : '', note_position: s(initial?.note_position), strength: s(initial?.strength), tenacity_hours: s(initial?.tenacity_hours), odor_desc: s(initial?.odor_desc), ifra: ifraToText(initial?.ifra ?? null), allergens: allergensToText(initial?.allergens ?? null), is_solvent: initial?.is_solvent ?? false, dilution_pct: s(initial?.dilution_pct ?? 100), parent_id: s(initial?.parent_id), solvent: s(initial?.solvent) });
   const [errs, setErrs] = useState<Record<string, string>>({}); const [dirty, setDirty] = useState(false); const [leave, setLeave] = useState(false);
   const [look, setLook] = useState(''); const [lookBusy, setLookBusy] = useState(false); const [lookMsg, setLookMsg] = useState<{ ok: boolean; t: string } | null>(null);
   const summary = useRef<HTMLDivElement>(null); const e = { ...errs, ...state.errors };
@@ -71,7 +73,10 @@ export default function MaterialForm({ L, initial, parents }: { L: Record<string
       <div className="two">
         <div className="field"><label htmlFor="m-note_position">{L.mPos}</label><select id="m-note_position" name="note_position" value={v.note_position} onChange={set('note_position')}><option value="">{L.unknown}</option><option value="top">{L.noteTop}</option><option value="heart">{L.noteHeart}</option><option value="base">{L.noteBase}</option></select></div>
         <div className="field"><label htmlFor="m-strength">{L.mStrength}</label><select id="m-strength" name="strength" value={v.strength} onChange={set('strength')}><option value="">{L.unknown}</option>{[1, 2, 3, 4].map((n) => <option key={n} value={n}>{L[`strength${n}`]}</option>)}</select></div></div>
-      <div className="two">{field('family', L.mFamily)}{field('odor_desc', L.mOdor)}</div>
+      <div className="two">
+        <div className="field"><label htmlFor="m-family">{L.mFamily}</label><input id="m-family" name="family" type="text" list="scent-families" value={v.family} onChange={set('family')} autoComplete="off" aria-describedby="m-family-h" /><datalist id="scent-families">{SCENT_FAMILIES.map((f) => <option key={f.key} value={locale === 'nl' ? f.nl : f.en} />)}</datalist><p className="help" id="m-family-h">{L.mFamilyHelp}</p></div>
+        {field('odor_desc', L.mOdor)}
+      </div>
       <div className="field"><label htmlFor="m-ifra">{L.mIfra}</label><textarea id="m-ifra" name="ifra" value={v.ifra} onChange={set('ifra')} rows={2} aria-describedby="m-ifra-h" /><p className="help" id="m-ifra-h">{L.mIfraHelp}</p></div>
       <div className="field"><label htmlFor="m-allergens">{L.mAllergens}</label><textarea id="m-allergens" name="allergens" value={v.allergens} onChange={set('allergens')} rows={3} aria-describedby="m-allergens-h" /><p className="help" id="m-allergens-h">{L.mAllergensHelp}</p></div>
       {dirty && !leave && <p className="help" role="status">{L.unsaved}</p>}
