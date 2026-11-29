@@ -60,19 +60,32 @@ export async function importAllergens(text: string): Promise<{ n: number } | { e
 }
 
 export interface FormulaState { errors?: { code?: string; name?: string }; error?: string }
+/** Korte code uit de naam, zodat je er zelf geen hoeft te verzinnen. */
+const autoCode = (name: string) => {
+  const s = name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  return (s.slice(0, 5) || 'FORM').padEnd(2, 'X');
+};
 export async function createFormula(_: FormulaState, fd: FormData): Promise<FormulaState> {
   const { t } = await getT(); const s = await auth();
-  const code = String(fd.get('code') ?? '').trim().toUpperCase(), name = String(fd.get('name') ?? '').trim();
+  const rawCode = String(fd.get('code') ?? '').trim().toUpperCase();
+  const scent = String(fd.get('scent') ?? '').trim();
+  const name = String(fd.get('name') ?? '').trim() || scent;
   const errors: FormulaState['errors'] = {};
-  if (!/^[A-Z0-9]{2,8}$/.test(code)) errors.code = t('errFCode'); if (!name) errors.name = t('errFName');
+  if (rawCode && !/^[A-Z0-9]{2,8}$/.test(rawCode)) errors.code = t('errFCode'); if (!name) errors.name = t('errFName');
   if (errors.code || errors.name) return { errors };
   const { data: prof } = await s.from('profiles').select('ifra_category,solvent').single();
-  const { data: f, error } = await s.from('formulas').insert({ code, name: name.slice(0, 120) }).select('id').single();
-  if (error?.code === '23505') return { errors: { code: t('errFExists') } };
-  if (error || !f) return { error: t('errSave') };
-  const { error: e2 } = await s.from('formula_versions').insert({ formula_id: f.id, version: 1, ifra_category: prof?.ifra_category ?? '4', solvent: prof?.solvent ?? null });
-  if (e2) return { error: t('errSave') };
-  refresh(); redirect(`/app/atelier/${f.id}`);
+  const base = rawCode || autoCode(name);
+  /* Zonder eigen code zoeken we zelf een vrije; met eigen code blijft een botsing een fout. */
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const code = attempt === 0 ? base : `${base.slice(0, 6)}${attempt + 1}`.slice(0, 8);
+    const { data: f, error } = await s.from('formulas').insert({ code, name: name.slice(0, 120) }).select('id').single();
+    if (error?.code === '23505') { if (rawCode) return { errors: { code: t('errFExists') } }; continue; }
+    if (error || !f) return { error: t('errSave') };
+    const { error: e2 } = await s.from('formula_versions').insert({ formula_id: f.id, version: 1, ifra_category: prof?.ifra_category ?? '4', solvent: prof?.solvent ?? null });
+    if (e2) return { error: t('errSave') };
+    refresh(); redirect(`/app/atelier/${f.id}/edit`);
+  }
+  return { errors: { code: t('errFExists') } };
 }
 const Save = z.object({ notes: z.string().max(2000), ifra_category: z.enum(IFRA_CATS as [string, ...string[]]), items: z.array(z.object({ material_id: z.string().uuid(), grams: z.number().min(0).max(1_000_000), flag: z.enum(['strong', 'weak']).nullable() })).max(80) });
 export async function saveVersion(versionId: string, payload: z.input<typeof Save>): Promise<{ ok: boolean }> {

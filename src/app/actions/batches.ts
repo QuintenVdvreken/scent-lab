@@ -17,10 +17,14 @@ const round3 = (n: number) => Math.round(n * 1000) / 1000;
  * Maakt een batch met automatisch batchnummer, met een onveranderlijke kopie van de formule.
  * Bewust zonder databasefunctie: die ontbrak op omgevingen waar migratie 0003 niet was toegepast.
  */
-export async function createBatch(versionId: string, targetG: number): Promise<CreateBatchResult> {
+export async function createBatch(versionId: string, targetG: number, pack?: { bottles?: number; bottle_ml?: number }): Promise<CreateBatchResult> {
   try {
   const s = await auth();
   if (!uuid.safeParse(versionId).success || !(targetG > 0 && targetG <= 1_000_000)) return { ok: false, reason: 'db', detail: 'ongeldige invoer' };
+  /* De verpakking die je bij "batch maken" koos, gaat meteen mee: op de batchpagina word je niet opnieuw gevraagd. */
+  const packCols = pack && Number.isInteger(pack.bottles) && (pack.bottles ?? 0) >= 1 && (pack.bottle_ml ?? 0) > 0
+    ? { bottles: pack.bottles as number, bottle_ml: Math.round((pack.bottle_ml as number) * 100) / 100 }
+    : {};
   const { data: v } = await s.from('formula_versions').select('formula_id,version,ifra_category,notes').eq('id', versionId).single();
   if (!v) return { ok: false, reason: 'db', detail: 'versie niet gevonden' };
   const { data: f } = await s.from('formulas').select('code,name').eq('id', v.formula_id).single();
@@ -41,7 +45,7 @@ export async function createBatch(versionId: string, targetG: number): Promise<C
   const taken = new Set((existing ?? []).map((r) => String(r.number)));
   for (let attempt = 0; attempt < 3; attempt++) {
     const number = nextBatchNumber(prof?.batch_format ?? 'GL-{YY}{MM}{DD}-{CODE}-{NN}', new Date(), String(f.code), taken);
-    const { data: b, error } = await s.from('batches').insert({ number, formula_version_id: versionId, product_name: f.name, ifra_category: v.ifra_category, snapshot, target_g: round3(targetG) }).select('id').single();
+    const { data: b, error } = await s.from('batches').insert({ number, formula_version_id: versionId, product_name: f.name, ifra_category: v.ifra_category, snapshot, target_g: round3(targetG), ...packCols }).select('id').single();
     if (error || !b) {
       if (error?.code === '23505') { taken.add(number); continue; }
       return { ok: false, reason: 'db', detail: `${error?.code ?? ''} ${error?.message ?? ''}`.trim().slice(0, 180) };

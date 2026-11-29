@@ -17,6 +17,10 @@ export default function BatchActions({ batch, suggestion, L }: { batch: BatchInf
   const idx = stage ? STAGES.indexOf(stage) : -1;
   const [days, setDays] = useState('28'); const [busy, setBusy] = useState(false); const [rejecting, setRejecting] = useState(false);
   const [bottles, setBottles] = useState(String(batch.bottles ?? '')); const [ml, setMl] = useState(String(batch.bottle_ml ?? ''));
+  /* Kwam de verpakking al mee uit "batch maken"? Dan tonen we ze in plaats van ze opnieuw te vragen. */
+  const [editPack, setEditPack] = useState(batch.bottles == null || batch.bottle_ml == null);
+  const packReady = !editPack && num(bottles) != null && num(ml) != null;
+  const packTotalMl = Math.round((num(bottles) ?? 0) * (num(ml) ?? 0) * 10) / 10;
   const initialIngredients = batch.label?.ingredients?.length ? batch.label.ingredients : (suggestion?.ingredients ?? []);
   const [ingr, setIngr] = useState(initialIngredients.join(', '));
   const [hasLabel, setHasLabel] = useState(!!batch.label?.ingredients?.length);
@@ -46,7 +50,7 @@ export default function BatchActions({ batch, suggestion, L }: { batch: BatchInf
     const r = await saveLabel(batch.id, { bottles: b as number, bottle_ml: v as number, ingredients: list, allergens: list.filter((x) => (suggestion?.allergens ?? batch.label?.allergens ?? []).includes(x)) });
     setBusy(false);
     if (!r.ok) return flash(L.labelFail);
-    setHasLabel(true); flash(L.labelSaved); router.refresh();
+    setHasLabel(true); setEditPack(false); flash(L.labelSaved); router.refresh();
   }
 
   return (
@@ -58,6 +62,7 @@ export default function BatchActions({ batch, suggestion, L }: { batch: BatchInf
       {stage === 'weighed' && <div><p className="slate">{L.stageBottleHelp}</p><button className="btn primary" onClick={() => move('bottled')} aria-busy={busy}>{L.toBottled}</button></div>}
       {stage === 'bottled' && (
         <div>
+          {packReady && <p className="help">{L.batchPack.replace('{n}', bottles).replace('{ml}', ml)}</p>}
           <div className="field"><label htmlFor="md">{L.matDays}</label>
             <div style={{ display: 'flex', gap: 8 }}><input id="md" type="text" inputMode="numeric" value={days} onChange={(e) => setDays(e.target.value)} style={{ width: 110 }} /><button className="btn primary" onClick={() => move('macerating')} aria-busy={busy}>{L.toMacerating}</button></div></div>
         </div>
@@ -68,10 +73,17 @@ export default function BatchActions({ batch, suggestion, L }: { batch: BatchInf
       {idx >= 2 && (
         <div style={{ marginTop: 20 }}>
           <h3 style={{ margin: '8px 0 12px' }}>{L.labelTitle}</h3>
-          <div className="two">
-            <div className="field"><label htmlFor="rb">{L.bBottles}</label><input id="rb" type="text" inputMode="numeric" value={bottles} disabled={batch.locked} aria-invalid={!!errs.bottles} onChange={(e) => setBottles(e.target.value)} /><p className="err">{errs.bottles}</p></div>
-            <div className="field"><label htmlFor="rm">{L.bBottleMl}</label><input id="rm" type="text" inputMode="decimal" value={ml} disabled={batch.locked} aria-invalid={!!errs.ml} onChange={(e) => setMl(e.target.value)} /><p className="err">{errs.ml}</p></div>
-          </div>
+          {packReady ? (
+            <div className="pack-summary">
+              <p><strong>{bottles} × {ml} ml</strong> <span className="slate">{L.packTotal.replace('{n}', String(packTotalMl))}</span></p>
+              {!batch.locked && <button className="btn sm" onClick={() => setEditPack(true)}>{L.packEdit}</button>}
+            </div>
+          ) : (
+            <div className="two">
+              <div className="field"><label htmlFor="rb">{L.bBottles}</label><input id="rb" type="text" inputMode="numeric" value={bottles} disabled={batch.locked} aria-invalid={!!errs.bottles} onChange={(e) => setBottles(e.target.value)} /><p className="err">{errs.bottles}</p></div>
+              <div className="field"><label htmlFor="rm">{L.bBottleMl}</label><input id="rm" type="text" inputMode="decimal" value={ml} disabled={batch.locked} aria-invalid={!!errs.ml} onChange={(e) => setMl(e.target.value)} /><p className="err">{errs.ml}</p></div>
+            </div>
+          )}
           <div className="field"><label htmlFor="ri">{L.labelIngr}</label><textarea id="ri" value={ingr} rows={3} disabled={batch.locked} aria-invalid={!!errs.ingr} aria-describedby="ri-h" style={{ fontFamily: 'inherit', fontSize: 'inherit' }} onChange={(e) => { setIngr(e.target.value); setHasLabel(false); }} /><p className="help" id="ri-h">{L.labelHelp}</p>{!!suggestion?.missing.length && <p className="help">{L.labelMissing.replace('{names}', suggestion.missing.join(', '))}</p>}<p className="err">{errs.ingr}</p></div>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
             {!batch.locked && <button className="btn primary" onClick={saveTheLabel} aria-busy={busy}>{L.labelSave}</button>}

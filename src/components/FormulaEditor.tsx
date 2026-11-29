@@ -46,7 +46,8 @@ export default function FormulaEditor({ formula, versions, version, items, mater
   useEffect(() => { if (!dirty) return; const h = (e: BeforeUnloadEvent) => e.preventDefault(); window.addEventListener('beforeunload', h); return () => window.removeEventListener('beforeunload', h); }, [dirty]);
   const touch = () => setDirty(true);
   const [bTarget, setBTarget] = useState(''); const [bErr, setBErr] = useState(''); const [bBusy, setBBusy] = useState(false);
-  const [bMode, setBMode] = useState<'g' | 'flessen'>('g'); const [bBottles, setBBottles] = useState(''); const [bMl, setBMl] = useState('');
+  /* Denk je in flessen, dan vragen we dat hier meteen: de batchpagina vraagt het niet opnieuw. */
+  const [bMode, setBMode] = useState<'g' | 'flessen'>('flessen'); const [bBottles, setBBottles] = useState(''); const [bMl, setBMl] = useState('');
   /* Je denkt in flessen, de weegschaal in grammen: beide mogen, de rest schaalt mee. */
   function targetGrams(): number | null {
     if (bMode === 'g') { const g = num(bTarget); return g != null && g > 0 ? g : null; }
@@ -57,7 +58,10 @@ export default function FormulaEditor({ formula, versions, version, items, mater
     const g = targetGrams(); if (g == null) return setBErr(L.errBatchTarget);
     setBErr(''); setBBusy(true);
     if (dirty && !(await save())) return setBBusy(false);
-    const r = await createBatch(version.id, g); setBBusy(false);
+    /* Koos je flessen, dan gaan aantal en inhoud mee naar de batch. */
+    const n = num(bBottles), v = num(bMl);
+    const pack = bMode === 'flessen' && n != null && Number.isInteger(n) && n >= 1 && v != null && v > 0 ? { bottles: n, bottle_ml: v } : undefined;
+    const r = await createBatch(version.id, g, pack); setBBusy(false);
     if (!r.ok) return setBErr(r.reason === 'empty' ? L.batchCreateFail : r.reason === 'schema' ? L.batchCreateSchema : L.batchCreateDb.replace('{detail}', r.detail ?? ''));
     router.push(`/app/batches/${r.id}`);
   }
@@ -97,7 +101,8 @@ export default function FormulaEditor({ formula, versions, version, items, mater
   for (const e of evals) evalBy.set(e.version, [...(evalBy.get(e.version) ?? []), e]);
   /* Alle categorieën in een keer, zodat je ziet welk producttype kan. */
   const matrix = useMemo(() => ifraMatrix(lines.map((l): IfraLine => ({ id: l.key, grams: l.grams, dilutionPct: l.material.dilutionPct, isSolvent: l.material.isSolvent, name: l.material.name, limits: l.material.ifra, noStandard: l.material.noStandard })), IFRA_CATS), [rows, by]); // eslint-disable-line react-hooks/exhaustive-deps
-  const pickOptions = useMemo(() => mats.map((m) => ({ id: m.id, name: m.name, dilutionPct: m.dilutionPct })), [mats]);
+  /* Ook de geur gaat mee, zodat je een grondstof op haar geur kan zoeken. */
+  const pickOptions = useMemo(() => materials.map((m) => ({ id: m.id, name: m.name, dilutionPct: m.dilution_pct, odor: m.odor_desc, family: m.family })), [materials]);
   const prevVersions = versions.filter((v) => v.version < version.version).sort((x, y) => y.version - x.version);
   const cmpVersion = cmpV ?? prevVersions[0]?.version ?? null;
   const diff = cmpVersion != null
@@ -141,7 +146,7 @@ export default function FormulaEditor({ formula, versions, version, items, mater
             <thead><tr><th scope="col">{L.colMaterial}</th><th scope="col">{L.colGrams}</th><th scope="col" className="hide-sm">{L.colPure}</th><th scope="col" className="hide-sm">{L.colStock}</th><th scope="col"><span className="sr">{L.removeLine}</span></th></tr></thead>
             <tbody>{rows.map((r) => { const m = by.get(r.material_id); const pure = t.perLine.find((p) => p.id === r.key)?.purePct; return (
               <tr key={r.key}>
-                <td><label className="sr" htmlFor={`m-${r.key}`}>{L.colMaterial}</label><MaterialPicker id={`m-${r.key}`} value={r.material_id} options={pickOptions} onChange={(id) => setRow(r.key, { material_id: id })} placeholder={L.pickMaterial} empty={L.matNoResults.replace('{q}', '…')} />{m && m.dilutionPct < 100 && <small>{m.dilutionPct}%</small>}</td>
+                <td><label className="sr" htmlFor={`m-${r.key}`}>{L.colMaterial}</label><MaterialPicker id={`m-${r.key}`} value={r.material_id} options={pickOptions} onChange={(id) => setRow(r.key, { material_id: id })} placeholder={L.pickMaterial} empty={L.matNoResults.replace('{q}', '…')} nameLabel={L.pickByName} scentLabel={L.pickByScent} />{m && m.dilutionPct < 100 && <small>{m.dilutionPct}%</small>}</td>
                 <td><label className="sr" htmlFor={`g-${r.key}`}>{L.colGrams}</label><input id={`g-${r.key}`} type="text" inputMode="decimal" value={r.grams} style={{ width: 110 }} aria-invalid={!!errs[r.key] && !!r.material_id} onChange={(e) => { setRow(r.key, { grams: e.target.value }); if (errs[r.key]) setErrs((x) => { const n = { ...x }; delete n[r.key]; return n; }); }} onBlur={() => { const mm = rowErr(r); setErrs((x) => { const n = { ...x }; if (mm && r.material_id) n[r.key] = mm; else delete n[r.key]; return n; }); }} />{weighMode === 'drops' && m && (num(r.grams) ?? 0) > 0 && <small className="slate" style={{ display: 'block', marginTop: 2 }}>≈ {Math.round(((num(r.grams) ?? 0) / (m.density ?? 1)) * dropsPerMl)} {L.dropsUnit}</small>}{errs[r.key] && r.material_id && <p className="err">{errs[r.key]}</p>}</td>
                 <td className="hide-sm">{pure != null && m && !m.isSolvent ? `${fmt(pure, 3)}%` : <span className="slate">-</span>}</td>
                 <td className="hide-sm">{!m ? null : stock[m.id] == null ? <span className="slate">{L.stockNotTracked}</span> : (num(r.grams) ?? 0) > stock[m.id] ? <span className="stock-short">{fmt(stock[m.id], decimals)} g<small style={{ display: 'block' }}>{L.stockShort.replace('{n}', fmt((num(r.grams) ?? 0) - stock[m.id], decimals))}</small></span> : `${fmt(stock[m.id], decimals)} g`}</td>
@@ -191,7 +196,9 @@ export default function FormulaEditor({ formula, versions, version, items, mater
             <div className="target-row">
               <div className="field" style={{ margin: 0 }}><label htmlFor="rb">{L.bottles}</label><input id="rb" type="text" inputMode="numeric" placeholder="30" value={bBottles} onChange={(e) => { setBBottles(e.target.value); setBErr(''); }} /></div>
               <div className="field" style={{ margin: 0 }}><label htmlFor="rm">{L.bottleMl}</label><input id="rm" type="text" inputMode="decimal" placeholder="50" value={bMl} onChange={(e) => { setBMl(e.target.value); setBErr(''); }} /></div>
+              <div className="chips" style={{ alignSelf: 'center' }}>{([['6', '50'], ['12', '30'], ['4', '100'], ['24', '30']] as const).map(([n, m]) => <button key={`${n}x${m}`} type="button" className="chip" aria-pressed={bBottles === n && bMl === m} onClick={() => { setBBottles(n); setBMl(m); setBErr(''); }}>{n} × {m} ml</button>)}</div>
               {volumeMl != null && <p className="help" style={{ margin: '0 0 10px' }}>{L.volume.replace('{n}', fmt(volumeMl, 0))}</p>}
+              <p className="help" style={{ flexBasis: '100%', margin: '0 0 10px' }}>{L.composerPack}</p>
             </div>
           )}
           {bErr && <p className="err" role="alert">{bErr}</p>}

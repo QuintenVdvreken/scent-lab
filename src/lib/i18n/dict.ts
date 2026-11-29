@@ -154,6 +154,10 @@ const nlMore = {
   toMacerating: 'Naar macereren', toReview: 'Naar review', moveFilled: '{n} regels aangevuld volgens plan.',
   labelTitle: 'Etiket', labelSave: 'Etiket bewaren', labelSaved: 'Etiket bewaard.', labelNeedSave: 'Bewaar de etiketgegevens om het etiket en de QR-code te openen.', labelFail: 'Etiket bewaren mislukt. Controleer de velden.', labeledOn: 'Etiket gemaakt op',
   bAdded: 'Toegevoegd', bAddedHelp: 'Vink een regel aan zodra je hem in het potje hebt gedaan. Het gewicht wordt op het plan gezet en blijft aanpasbaar.',
+  packEdit: 'Aanpassen', packTotal: '≈ {n} ml in totaal', batchPack: 'Verpakking: {n} × {ml} ml', composerPack: 'Flessen en ml gaan mee naar de batch; daar hoef je ze niet opnieuw in te vullen.',
+  pickByName: 'Naam', pickByScent: 'Geur',
+  scentOptions: 'Vanille,Citrus,Houtachtig,Bloemig,Amber,Fris,Gourmand,Kruidig,Musk,Fruitig,Groen,Leer',
+  fScent: 'Geur', fScentHelp: 'Kies waar de formule naar ruikt. De naam vult zich mee; je mag hem altijd aanpassen.', fNamePh: 'Bijv. Vanille No. 7', fNameHelp: 'Laat leeg om de geur als naam te gebruiken.', fCodeAdv: 'Technische code', fCodeAuto: 'Wordt automatisch uit de naam gemaakt en gebruikt in batchnummers.',
   dashActionBottle: 'Klaar om te bottelen', dashActionMacerate: 'Starten met macereren', dashActionReview: 'Klaar voor review',
   sBoard: 'Productiebord', sBoardHelp: 'Bepaal je eigen kolommen en volgorde. Standaard: gepland, gewogen, gebotteld, macererend en review.', sBoardShow: 'Tonen', sBoardHideHelp: 'Een verborgen fase blijft bestaan; de batch staat dan in de vorige zichtbare kolom.', sBoardOrderHelp: 'Gebruik de pijlen om de volgorde te wijzigen. Eigen labels zijn optioneel.', sBoardReset: 'Standaard herstellen', sBoardUp: 'Omhoog', sBoardDown: 'Omlaag',
 } as const;
@@ -242,6 +246,10 @@ const enMore: Record<keyof typeof nlMore, string> = {
   toMacerating: 'To macerating', toReview: 'To review', moveFilled: '{n} lines filled as planned.',
   labelTitle: 'Label', labelSave: 'Save label', labelSaved: 'Label saved.', labelNeedSave: 'Save the label details to open the label and QR code.', labelFail: 'Saving the label failed. Check the fields.', labeledOn: 'Label created on',
   bAdded: 'Added', bAddedHelp: 'Tick a line once it is in the pot. The weight is set to the plan and stays editable.',
+  packEdit: 'Change', packTotal: '≈ {n} ml total', batchPack: 'Packaging: {n} × {ml} ml', composerPack: 'Bottles and ml travel with the batch; you will not be asked again on the batch page.',
+  pickByName: 'Name', pickByScent: 'Scent',
+  scentOptions: 'Vanilla,Citrus,Woody,Floral,Amber,Fresh,Gourmand,Spicy,Musk,Fruity,Green,Leather',
+  fScent: 'Scent', fScentHelp: 'Pick what the formula smells of. The name follows; you can always change it.', fNamePh: 'E.g. Vanilla No. 7', fNameHelp: 'Leave empty to use the scent as the name.', fCodeAdv: 'Technical code', fCodeAuto: 'Made automatically from the name and used in batch numbers.',
   dashActionBottle: 'Ready to bottle', dashActionMacerate: 'Start macerating', dashActionReview: 'Ready for review',
   sBoard: 'Production board', sBoardHelp: 'Choose your own columns and order. Default: planned, weighed, bottled, macerating and review.', sBoardShow: 'Show', sBoardHideHelp: 'A hidden stage still exists; its batch appears in the previous visible column.', sBoardOrderHelp: 'Use the arrows to change the order. Custom labels are optional.', sBoardReset: 'Restore defaults', sBoardUp: 'Up', sBoardDown: 'Down',
 };
