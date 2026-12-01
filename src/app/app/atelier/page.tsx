@@ -1,8 +1,7 @@
 import Link from 'next/link';
 import { getT } from '@/lib/i18n';
 import { createClient } from '@/lib/supabase/server';
-import { STARTER } from '@/lib/starter';
-import { ButtonLink, Empty, PageHeader, Pill, libraryCard, libraryList, meta } from '@/components/ui';
+import { ButtonLink, Empty, PageHeader, Pill, meta } from '@/components/ui';
 
 interface Formula {
   id: string;
@@ -26,12 +25,10 @@ export default async function Atelier() {
   const { t } = await getT();
   const supabase = await createClient();
 
-  const [{ data }, { data: itemRows }, { data: batchRows }, { data: matRows }, { count: allergenCount }] = await Promise.all([
+  const [{ data }, { data: itemRows }, { data: batchRows }] = await Promise.all([
     supabase.from('formulas').select('id,code,name,status,formula_versions(id,version)').order('created_at', { ascending: false }),
     supabase.from('formula_items').select('version_id'),
     supabase.from('batches').select('id,formula_version_id'),
-    supabase.from('materials').select('cas,ifra'),
-    supabase.from('allergen_refs').select('id', { count: 'exact', head: true }),
   ]);
 
   const rows = (data ?? []) as unknown as Formula[];
@@ -44,24 +41,12 @@ export default async function Atelier() {
     if (versionId) batchesPer.set(versionId, (batchesPer.get(versionId) ?? 0) + 1);
   }
 
-  /* De bibliotheken horen bij de grondstoffen, maar hun status hoort hier zichtbaar te zijn. */
-  const materials = (matRows ?? []) as { cas: string | null; ifra: Record<string, number> | null }[];
-  const casSet = new Set(materials.map((material) => String(material.cas ?? '').trim()).filter(Boolean));
-  const starterHave = STARTER.filter((material) => casSet.has(material.cas)).length;
-  const ifraHave = materials.filter((material) => material.ifra && Object.keys(material.ifra).length).length;
-
   const statusLabel: Record<string, string> = {
     draft: t('stDraft'),
     testing: t('stTesting'),
     approved: t('stApproved'),
     archived: t('stArchived'),
   };
-
-  const library = [
-    [t('starterTitle'), starterHave ? t('libStarterHave').replace('{n}', String(starterHave)).replace('{total}', String(STARTER.length)) : t('libNotLoaded')],
-    [t('ifraRefTitle'), materials.length ? t('libIfraCount').replace('{n}', String(ifraHave)).replace('{total}', String(materials.length)) : t('libNotLoaded')],
-    [t('allergenLibTitle'), allergenCount ? t('allergenCount').replace('{n}', String(allergenCount)) : t('libNotLoaded')],
-  ];
 
   return (
     <>
@@ -75,70 +60,49 @@ export default async function Atelier() {
         }
       />
 
-      <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_380px]">
-        <div>
-          {rows.length ? (
-            <div className="flex flex-col gap-6">
-              {GROUPS.map(([key, labelKey]) => {
-                const list = rows.filter((formula) => formula.status === key);
-                if (!list.length) return null;
-                return (
-                  <section key={key} aria-label={t(labelKey)}>
-                    <div className={stageHead}>
-                      <h2 className="text-[1.02rem]">{t(labelKey)}</h2>
-                      <span className="text-[13px] text-muted">{list.length}</span>
-                    </div>
-                    <div className="grid gap-3 [grid-template-columns:repeat(auto-fill,minmax(250px,1fr))]">
-                      {list.map((formula) => {
-                        const latest = formula.formula_versions.slice().sort((a, b) => b.version - a.version)[0];
-                        const ingredientCount = latest ? (itemsPer.get(latest.id) ?? 0) : 0;
-                        const batchCount = formula.formula_versions.reduce((total, version) => total + (batchesPer.get(version.id) ?? 0), 0);
-                        return (
-                          <Link className={card} href={`/app/atelier/${formula.id}`} key={formula.id}>
-                            <div className="flex items-center justify-between gap-2">
-                              <span className={meta}>{formula.code}</span>
-                              <Pill>{statusLabel[formula.status] ?? formula.status}</Pill>
-                            </div>
-                            <strong className="text-base leading-snug">{formula.name}</strong>
-                            <span className="text-[12px] text-muted">
-                              {t('version')} {latest?.version ?? 1} · {ingredientCount} {t('materials').toLowerCase()} · {batchCount} {t('batches').toLowerCase()}
-                            </span>
-                          </Link>
-                        );
-                      })}
-                    </div>
-                  </section>
-                );
-              })}
-            </div>
-          ) : (
-            <Empty className="max-w-[520px]">
-              <p>{t('fEmpty')}</p>
-              <ButtonLink href="/app/atelier/new" variant="primary" className="mt-3">
-                {t('ideaNew')}
-              </ButtonLink>
-            </Empty>
-          )}
+      {rows.length ? (
+        <div className="flex flex-col gap-6">
+          {GROUPS.map(([key, labelKey]) => {
+            const list = rows.filter((formula) => formula.status === key);
+            if (!list.length) return null;
+            return (
+              <section key={key} aria-label={t(labelKey)}>
+                <div className={stageHead}>
+                  <h2 className="text-[1.02rem]">{t(labelKey)}</h2>
+                  <span className="text-[13px] text-muted">{list.length}</span>
+                </div>
+                <div className="grid gap-3 [grid-template-columns:repeat(auto-fill,minmax(250px,1fr))]">
+                  {list.map((formula) => {
+                    const latest = formula.formula_versions.slice().sort((a, b) => b.version - a.version)[0];
+                    const ingredientCount = latest ? (itemsPer.get(latest.id) ?? 0) : 0;
+                    const batchCount = formula.formula_versions.reduce((total, version) => total + (batchesPer.get(version.id) ?? 0), 0);
+                    return (
+                      <Link className={card} href={`/app/atelier/${formula.id}`} key={formula.id}>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className={meta}>{formula.code}</span>
+                          <Pill>{statusLabel[formula.status] ?? formula.status}</Pill>
+                        </div>
+                        <strong className="text-base leading-snug">{formula.name}</strong>
+                        <span className="text-[12px] text-muted">
+                          {t('version')} {latest?.version ?? 1} · {ingredientCount} {t('materials').toLowerCase()} · {batchCount} {t('batches').toLowerCase()}
+                        </span>
+                      </Link>
+                    );
+                  })}
+                </div>
+              </section>
+            );
+          })}
         </div>
-
-        <aside className="grid gap-4">
-          <section className={libraryCard} aria-labelledby="libs">
-            <h2 id="libs" className="text-base">{t('sLibraries')}</h2>
-            <p className="mt-0 text-[12px] text-muted">{t('sLibrariesHelp')}</p>
-            <ul className={libraryList}>
-              {library.map(([name, status]) => (
-                <li key={name}>
-                  <strong className="text-[13px] font-semibold">{name}</strong>
-                  <span className="text-[12px] leading-snug text-muted">{status}</span>
-                </li>
-              ))}
-            </ul>
-            <ButtonLink href="/app/materials#bibliotheken" size="sm" className="mt-1.5 self-start">
-              {t('libManage')}
-            </ButtonLink>
-          </section>
-        </aside>
-      </div>
+      ) : (
+        <Empty className="max-w-[560px]">
+          <h2 className="text-ink">{t('fEmptyTitle')}</h2>
+          <p className="mt-1.5 text-muted">{t('fEmpty')}</p>
+          <ButtonLink href="/app/atelier/new" variant="primary" className="mt-4">
+            {t('startFormula')}
+          </ButtonLink>
+        </Empty>
+      )}
     </>
   );
 }

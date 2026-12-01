@@ -217,6 +217,18 @@ export default async function Home() {
         </Empty>
       ) : (
         <>
+          {!formulaCount && (
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-card border border-line bg-surface p-4 shadow-soft backdrop-blur-xl">
+              <div>
+                <p className="m-0 text-[13px] font-medium">{t('fEmptyTitle')}</p>
+                <p className="m-0 text-[12px] text-muted">{t('fEmpty')}</p>
+              </div>
+              <ButtonLink href="/app/atelier/new" variant="primary">
+                {t('startFormula')}
+              </ButtonLink>
+            </div>
+          )}
+
           <div className="my-4 grid grid-cols-[repeat(auto-fit,minmax(150px,1fr))] gap-4">
             {STATS.map((key, index) => (
               <div

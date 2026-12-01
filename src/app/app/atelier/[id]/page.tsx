@@ -7,6 +7,7 @@ import { MATERIAL_COLS, analyse, resolveMaterials, type Line, type MaterialRow }
 import { COLORS } from '@/lib/types';
 import IdeaBrief from '@/components/IdeaBrief';
 import IdeaBoard, { type IdeaBoardData } from '@/components/IdeaBoard';
+import ScentIdeas, { type ScentIdeaData } from '@/components/ScentIdeas';
 import BatchBoard, { type BoardItem } from '@/components/BatchBoard';
 import { parseBoard } from '@/lib/batchcalc';
 import { ButtonLink, Empty, PageHeader, Pill, cx, listCard, table, td, th } from '@/components/ui';
@@ -28,7 +29,7 @@ export default async function IdeaPage({ params, searchParams }: { params: Promi
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
 
   const supabase = await createClient();
-  const { data: formula } = await supabase.from('formulas').select('id,code,name,status,created_at,board').eq('id', id).single();
+  const { data: formula } = await supabase.from('formulas').select('id,code,name,status,created_at,board,scent_ideas').eq('id', id).single();
   if (!formula) notFound();
 
   const { data: versionRows } = await supabase
@@ -162,7 +163,16 @@ export default async function IdeaPage({ params, searchParams }: { params: Promi
 
       <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_380px]">
         <div className="min-w-0">
-          <IdeaBrief versionId={version.id} initial={version.notes ?? ''} L={dict[l]} />
+          {/* Inspiratie en de geuren die je voor ogen hebt, naast elkaar: tekst links, noten rechts. */}
+          <div className="grid items-stretch gap-4 md:grid-cols-2">
+            <IdeaBrief versionId={version.id} initial={version.notes ?? ''} L={dict[l]} />
+            <ScentIdeas
+              formulaId={formula.id as string}
+              initial={(formula.scent_ideas as ScentIdeaData | null) ?? { items: [] }}
+              materials={(materials ?? []).map((material) => ({ name: String(material.name), position: (material.note_position as string | null) ?? null }))}
+              L={dict[l]}
+            />
+          </div>
 
           <IdeaBoard formulaId={formula.id as string} initial={(formula.board as IdeaBoardData | null) ?? { notes: [] }} L={dict[l]} />
 

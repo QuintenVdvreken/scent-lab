@@ -134,6 +134,22 @@ export async function saveBoard(formulaId: string, board: z.input<typeof Board>)
   return { ok: !error };
 }
 
+/** Geuren die je bij een idee wilt gebruiken, per notenpositie. Nog geen recept, wel richting. */
+const ScentIdea = z.object({
+  id: z.string().min(1).max(64),
+  name: z.string().trim().min(1).max(80),
+  position: z.enum(['top', 'heart', 'base']),
+});
+const ScentIdeas = z.object({ items: z.array(ScentIdea).max(60) });
+export async function saveScentIdeas(formulaId: string, data: z.input<typeof ScentIdeas>): Promise<{ ok: boolean }> {
+  const s = await auth();
+  if (!z.string().uuid().safeParse(formulaId).success) return { ok: false };
+  const parsed = ScentIdeas.safeParse(data);
+  if (!parsed.success) return { ok: false };
+  const { error } = await s.from('formulas').update({ scent_ideas: parsed.data }).eq('id', formulaId);
+  return { ok: !error };
+}
+
 /** Alleen de idee-tekst van een versie bewaren, zodat het atelier-overzicht een werkplek is en niet alleen een samenvatting. */
 export async function saveVersionNotes(versionId: string, notes: string): Promise<{ ok: boolean }> {
   const s = await auth(); if (!z.string().uuid().safeParse(versionId).success) return { ok: false };
