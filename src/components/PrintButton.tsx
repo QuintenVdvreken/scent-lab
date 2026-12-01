@@ -1,2 +1,11 @@
 'use client';
-export default function PrintButton({ label }: { label: string }) { return <button className="btn primary noprint" onClick={() => window.print()}>{label}</button>; }
+
+import { Button } from './ui';
+
+export default function PrintButton({ label }: { label: string }) {
+  return (
+    <Button variant="primary" className="print:hidden" onClick={() => window.print()}>
+      {label}
+    </Button>
+  );
+}

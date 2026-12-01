@@ -5,18 +5,46 @@ import { createClient } from '@/lib/supabase/server';
 import { MATERIAL_COLS, type MaterialRow } from '@/lib/calc/atelier';
 import MaterialForm from '@/components/MaterialForm';
 import MaterialStock, { type Lot } from '@/components/MaterialStock';
+import { PageHeader } from '@/components/ui';
+
 export default async function EditMaterial({ params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params; const { t, l } = await getT(); const s = await createClient();
+  const { id } = await params;
+  const { t, l } = await getT();
+  const supabase = await createClient();
+
   let initial: MaterialRow | null = null;
   if (id !== 'new') {
     if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
-    const { data } = await s.from('materials').select(MATERIAL_COLS).eq('id', id).single();
-    if (!data) notFound(); initial = data as unknown as MaterialRow;
+    const { data } = await supabase.from('materials').select(MATERIAL_COLS).eq('id', id).single();
+    if (!data) notFound();
+    initial = data as unknown as MaterialRow;
   }
+
   const [{ data: parents }, { data: lots }] = await Promise.all([
-    s.from('materials').select('id,name').is('parent_id', null).order('name'),
-    initial ? s.from('material_lots').select('id,qty_g,lot_code,received_on,opened_on,expires_on').eq('material_id', initial.id).order('expires_on', { ascending: true, nullsFirst: false }) : Promise.resolve({ data: [] as Lot[] }),
+    supabase.from('materials').select('id,name').is('parent_id', null).order('name'),
+    initial
+      ? supabase
+          .from('material_lots')
+          .select('id,qty_g,lot_code,received_on,opened_on,expires_on')
+          .eq('material_id', initial.id)
+          .order('expires_on', { ascending: true, nullsFirst: false })
+      : Promise.resolve({ data: [] as Lot[] }),
   ]);
-  return (<><div className="head"><h1>{initial ? t('matEdit') : t('matNew')}</h1></div><MaterialForm L={dict[l]} locale={l} initial={initial} parents={(parents ?? []).filter((p) => p.id !== initial?.id) as { id: string; name: string }[]} />
-    {initial && <div style={{ maxWidth: 600, marginTop: 24 }}><MaterialStock materialId={initial.id} lots={(lots ?? []) as unknown as Lot[]} L={dict[l]} locale={l} /></div>}</>);
+
+  return (
+    <>
+      <PageHeader title={initial ? t('matEdit') : t('matNew')} />
+      <MaterialForm
+        L={dict[l]}
+        locale={l}
+        initial={initial}
+        parents={(parents ?? []).filter((parent) => parent.id !== initial?.id) as { id: string; name: string }[]}
+      />
+      {initial && (
+        <div className="mt-6 max-w-[600px]">
+          <MaterialStock materialId={initial.id} lots={(lots ?? []) as unknown as Lot[]} L={dict[l]} locale={l} />
+        </div>
+      )}
+    </>
+  );
 }

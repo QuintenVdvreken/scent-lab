@@ -1,58 +1,169 @@
 'use client';
+
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { addEvaluation, deleteEvaluation } from '@/app/actions/evaluations';
 import { num } from '@/lib/materials';
 import { useToast } from './useToast';
+import { Button, Field, Input, Select, Textarea, cx, table, td, th } from './ui';
 
-export interface EvalRow { id: string; timepoint_min: number; intensity: number | null; notes: string | null; created_at: string }
+export interface EvalRow {
+  id: string;
+  timepoint_min: number;
+  intensity: number | null;
+  notes: string | null;
+  created_at: string;
+}
+
 const CHIPS = [1, 4, 8, 24];
-const MATURE = [{ h: 168, n: 1 }, { h: 336, n: 2 }, { h: 672, n: 4 }];
+const MATURE = [
+  { hours: 168, weeks: 1 },
+  { hours: 336, weeks: 2 },
+  { hours: 672, weeks: 4 },
+];
 
 export default function BatchEvaluations({ batchId, rows, L, locale }: { batchId: string; rows: EvalRow[]; L: Record<string, string>; locale: string }) {
-  const router = useRouter(); const { flash, node } = useToast();
-  const [hours, setHours] = useState(''); const [intensity, setIntensity] = useState('3'); const [notes, setNotes] = useState('');
-  const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
+  const router = useRouter();
+  const { flash, node } = useToast();
+  const [hours, setHours] = useState('');
+  const [intensity, setIntensity] = useState('3');
+  const [notes, setNotes] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
   const loc = locale === 'nl' ? 'nl-BE' : 'en-GB';
+
   /* Na een dag leest niemand nog "168 uur": rijping denk je in dagen en weken. */
-  const when = (min: number) => { const h = min / 60; if (h >= 24) { const d = Math.round((h / 24) * 10) / 10; return `${d} ${d === 1 ? L.day : L.days}`; } const n = Math.round(h * 10) / 10; return `${n} ${L.hours}`; };
+  const when = (minutes: number) => {
+    const value = minutes / 60;
+    if (value >= 24) {
+      const days = Math.round((value / 24) * 10) / 10;
+      return `${days} ${days === 1 ? L.day : L.days}`;
+    }
+    return `${Math.round(value * 10) / 10} ${L.hours}`;
+  };
+
   const add = async () => {
-    const h = num(hours);
-    if (h == null || h < 0) return setErr(L.evalErr);
-    setErr(''); setBusy(true);
-    const r = await addEvaluation(batchId, { timepoint_min: Math.round(h * 60), intensity: Number(intensity), notes });
+    const value = num(hours);
+    if (value == null || value < 0) {
+      setError(L.evalErr);
+      return;
+    }
+    setError('');
+    setBusy(true);
+    const result = await addEvaluation(batchId, { timepoint_min: Math.round(value * 60), intensity: Number(intensity), notes });
     setBusy(false);
-    if (!r.ok) return setErr(L.evalErr);
-    setHours(''); setNotes(''); flash(L.evalSaved); router.refresh();
+    if (!result.ok) {
+      setError(L.evalErr);
+      return;
+    }
+    setHours('');
+    setNotes('');
+    flash(L.evalSaved);
+    router.refresh();
   };
+
   const remove = async (id: string) => {
-    if (!(await deleteEvaluation(id)).ok) return flash(L.errSave);
-    flash(L.evalDeleted); router.refresh();
+    if (!(await deleteEvaluation(id)).ok) {
+      flash(L.errSave);
+      return;
+    }
+    flash(L.evalDeleted);
+    router.refresh();
   };
+
   return (
-    <section className="section" aria-labelledby="ev">
-      <h2 id="ev">{L.evalTitle}</h2>
-      <p className="help" style={{ marginTop: 0 }}>{L.evalHelp}</p>
-      {rows.length ? <div className="tbl"><table>
-        <thead><tr><th scope="col">{L.evalWhen}</th><th scope="col">{L.evalIntensity}</th><th scope="col">{L.evalNotes}</th><th scope="col"><span className="sr">{L.del}</span></th></tr></thead>
-        <tbody>{rows.map((e) => <tr key={e.id}>
-          <td><strong>{when(e.timepoint_min)}</strong><small>{new Date(e.created_at).toLocaleDateString(loc)}</small></td>
-          <td>{e.intensity != null ? `${e.intensity}/5` : <span className="slate">—</span>}</td>
-          <td>{e.notes || <span className="slate">—</span>}</td>
-          <td className="acts"><button className="btn sm bad" onClick={() => remove(e.id)}>{L.del}</button></td>
-        </tr>)}</tbody></table></div> : <p className="slate" style={{ margin: 0 }}>{L.evalEmpty}</p>}
-      <div className="two" style={{ marginTop: 16 }}>
-        <div className="field"><label htmlFor="ev-h">{L.evalWhen}</label>
-          <input id="ev-h" type="text" inputMode="decimal" value={hours} onChange={(e) => { setHours(e.target.value); if (err) setErr(''); }} aria-invalid={!!err} placeholder={L.hours} />
-          <div className="chips" style={{ marginTop: 8 }}>{CHIPS.map((h) => <button key={h} type="button" className="btn sm" onClick={() => setHours(String(h))}>{when(h * 60)}</button>)}</div>
-          <div className="chips" style={{ marginTop: 6 }}>{MATURE.map((x) => <button key={x.h} type="button" className="btn sm" onClick={() => setHours(String(x.h))}>{x.n} {x.n === 1 ? L.week : L.weeks}</button>)}</div>
-          <p className="help" style={{ margin: '8px 0 0' }}>{L.evalMatureHelp}</p>
-          {err && <p className="err" role="alert">{err}</p>}</div>
-        <div className="field"><label htmlFor="ev-i">{L.evalIntensity}</label>
-          <select id="ev-i" value={intensity} onChange={(e) => setIntensity(e.target.value)}>{[0, 1, 2, 3, 4, 5].map((n) => <option key={n} value={n}>{n} / 5</option>)}</select></div>
+    <section className="rounded-card border border-line bg-surface p-5 backdrop-blur-xl" aria-labelledby="ev">
+      <h2 id="ev" className="mb-1">{L.evalTitle}</h2>
+      <p className="mt-0 text-[12px] text-muted">{L.evalHelp}</p>
+
+      {rows.length ? (
+        <div className="mb-4 overflow-hidden rounded-card border border-line">
+          <table className={table}>
+            <thead>
+              <tr>
+                <th scope="col" className={th}>{L.evalWhen}</th>
+                <th scope="col" className={th}>{L.evalIntensity}</th>
+                <th scope="col" className={th}>{L.evalNotes}</th>
+                <th scope="col" className={th}><span className="sr-only">{L.del}</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((evaluation) => (
+                <tr key={evaluation.id}>
+                  <td className={td}>
+                    <strong>{when(evaluation.timepoint_min)}</strong>
+                    <small className="block text-[12px] text-muted">{new Date(evaluation.created_at).toLocaleDateString(loc)}</small>
+                  </td>
+                  <td className={td}>{evaluation.intensity != null ? `${evaluation.intensity}/5` : <span className="text-muted">—</span>}</td>
+                  <td className={td}>{evaluation.notes || <span className="text-muted">—</span>}</td>
+                  <td className={cx(td, 'text-right')}>
+                    <Button size="sm" variant="danger" onClick={() => remove(evaluation.id)}>
+                      {L.del}
+                    </Button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <p className="m-0 mb-4 text-muted">{L.evalEmpty}</p>
+      )}
+
+      <div className="grid gap-x-4 md:grid-cols-2">
+        <Field label={L.evalWhen} htmlFor="ev-h" error={error} help={L.evalMatureHelp}>
+          <Input
+            id="ev-h"
+            type="text"
+            inputMode="decimal"
+            value={hours}
+            onChange={(event) => {
+              setHours(event.target.value);
+              if (error) setError('');
+            }}
+            aria-invalid={Boolean(error)}
+            placeholder={L.hours}
+          />
+          <div className="mt-2 flex flex-wrap gap-2">
+            {CHIPS.map((value) => (
+              <Button key={value} size="sm" onClick={() => setHours(String(value))}>
+                {when(value * 60)}
+              </Button>
+            ))}
+          </div>
+          <div className="mt-1.5 flex flex-wrap gap-2">
+            {MATURE.map((entry) => (
+              <Button key={entry.hours} size="sm" onClick={() => setHours(String(entry.hours))}>
+                {entry.weeks} {entry.weeks === 1 ? L.week : L.weeks}
+              </Button>
+            ))}
+          </div>
+        </Field>
+        <Field label={L.evalIntensity} htmlFor="ev-i">
+          <Select id="ev-i" value={intensity} onChange={(event) => setIntensity(event.target.value)}>
+            {[0, 1, 2, 3, 4, 5].map((value) => (
+              <option key={value} value={value}>
+                {value} / 5
+              </option>
+            ))}
+          </Select>
+        </Field>
       </div>
-      <div className="field"><label htmlFor="ev-n">{L.evalNotes}</label><textarea id="ev-n" value={notes} maxLength={500} rows={3} style={{ fontFamily: 'inherit', fontSize: 'inherit' }} onChange={(e) => setNotes(e.target.value)} /></div>
-      <button className="btn primary" onClick={add} aria-busy={busy}>{L.evalAdd}</button>
+
+      <Field label={L.evalNotes} htmlFor="ev-n">
+        <Textarea
+          id="ev-n"
+          value={notes}
+          maxLength={500}
+          rows={3}
+          className="font-sans text-sm"
+          onChange={(event) => setNotes(event.target.value)}
+        />
+      </Field>
+
+      <Button variant="primary" onClick={add} aria-busy={busy}>
+        {L.evalAdd}
+      </Button>
       {node}
     </section>
   );

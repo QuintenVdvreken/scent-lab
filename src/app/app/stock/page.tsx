@@ -2,82 +2,178 @@ import Link from 'next/link';
 import { getT } from '@/lib/i18n';
 import { createClient } from '@/lib/supabase/server';
 import { stockOverview } from '@/lib/calc/stock';
+import { ButtonLink, Empty, PageHeader, Pill, cx, listCard, table, td, th, tabBar, tabItem } from '@/components/ui';
+
+const HIDE_MD = 'max-md:hidden';
 
 export default async function StockPage() {
   const { t, l } = await getT();
-  const s = await createClient();
-  const [{ data: mats }, { data: lots }, { data: planned }, { data: prof }] = await Promise.all([
-    s.from('materials').select('id,name,cas,price,pack_g').order('name'),
-    s.from('material_lots').select('material_id,qty_g'),
-    s.from('batches').select('id').eq('status', 'planned'),
-    s.from('profiles').select('currency').single(),
+  const supabase = await createClient();
+
+  const [{ data: materials }, { data: lots }, { data: planned }, { data: profile }] = await Promise.all([
+    supabase.from('materials').select('id,name,cas,price,pack_g').order('name'),
+    supabase.from('material_lots').select('material_id,qty_g'),
+    supabase.from('batches').select('id').eq('status', 'planned'),
+    supabase.from('profiles').select('currency').single(),
   ]);
-  const plannedIds = (planned ?? []).map((b) => b.id as string);
+
+  const plannedIds = (planned ?? []).map((batch) => batch.id as string);
   const { data: items } = plannedIds.length
-    ? await s.from('batch_items').select('material_id,planned_g').in('batch_id', plannedIds)
+    ? await supabase.from('batch_items').select('material_id,planned_g').in('batch_id', plannedIds)
     : { data: [] as { material_id: string; planned_g: number }[] };
+
   const stock: Record<string, number> = {};
   for (const lot of lots ?? []) stock[lot.material_id as string] = (stock[lot.material_id as string] ?? 0) + Number(lot.qty_g ?? 0);
-  const lines = (mats ?? []).map((m) => ({
-    id: m.id as string,
-    name: m.name as string,
-    pricePerG: m.price != null && m.pack_g ? Number(m.price) / Number(m.pack_g) : null,
+
+  const lines = (materials ?? []).map((material) => ({
+    id: material.id as string,
+    name: material.name as string,
+    pricePerG: material.price != null && material.pack_g ? Number(material.price) / Number(material.pack_g) : null,
   }));
-  const o = stockOverview(lines, stock, (items ?? []).map((i) => ({ material_id: i.material_id as string, grams: Number(i.planned_g) })));
+
+  const overview = stockOverview(
+    lines,
+    stock,
+    (items ?? []).map((item) => ({ material_id: item.material_id as string, grams: Number(item.planned_g) })),
+  );
   const loc = l === 'nl' ? 'nl-BE' : 'en-GB';
-  const money = (n: number, d = 2) => {
-    try { return new Intl.NumberFormat(loc, { style: 'currency', currency: String(prof?.currency ?? 'EUR'), minimumFractionDigits: d, maximumFractionDigits: d }).format(n); }
-    catch { return n.toFixed(d); }
+  const money = (value: number, digits = 2) => {
+    try {
+      return new Intl.NumberFormat(loc, {
+        style: 'currency',
+        currency: String(profile?.currency ?? 'EUR'),
+        minimumFractionDigits: digits,
+        maximumFractionDigits: digits,
+      }).format(value);
+    } catch {
+      return value.toFixed(digits);
+    }
   };
-  const qty = (n: number) => (Math.round(n * 1000) / 1000).toLocaleString(loc, { maximumFractionDigits: 3 });
-  const shown = o.rows.filter((r) => r.tracked || r.need > 0);
-  const totalValue = o.rows.reduce((sum, r) => sum + (r.value ?? 0), 0);
+  const qty = (value: number) => (Math.round(value * 1000) / 1000).toLocaleString(loc, { maximumFractionDigits: 3 });
+  const shown = overview.rows.filter((row) => row.tracked || row.need > 0);
+  const totalValue = overview.rows.reduce((total, row) => total + (row.value ?? 0), 0);
+  const stats = [
+    [overview.rows.filter((row) => row.tracked).length, t('colStock')],
+    [`${qty(overview.rows.reduce((total, row) => total + row.stock, 0))} g`, t('stockTotal')],
+    [money(totalValue), t('stockValue')],
+    [overview.shopping.length, t('stockLowLabel')],
+  ] as const;
 
   return (
     <>
-      <div className="tabs"><Link href="/app/materials">{t('matTab')}</Link><Link href="/app/stock" aria-current="page" className="on">{t('stockTab')}</Link></div>
-      <div className="head"><div><h1>{t('stock')}</h1><p className="slate" style={{ margin: '4px 0 0' }}>{t('stockPageHelp')}</p></div>
-        <Link className="btn" href="/app/materials">{t('stockGoMaterials')}</Link></div>
+      <div className={tabBar}>
+        <Link href="/app/materials" className={tabItem(false)}>
+          {t('matTab')}
+        </Link>
+        <Link href="/app/stock" aria-current="page" className={tabItem(true)}>
+          {t('stockTab')}
+        </Link>
+      </div>
+
+      <PageHeader
+        title={t('stock')}
+        sub={t('stockPageHelp')}
+        actions={<ButtonLink href="/app/materials">{t('stockGoMaterials')}</ButtonLink>}
+      />
 
       {!(lots ?? []).length ? (
-        <div className="empty"><p>{t('stockNoLots')}</p><Link className="btn primary" href="/app/materials">{t('stockGoMaterials')}</Link></div>
+        <Empty>
+          <p>{t('stockNoLots')}</p>
+          <ButtonLink href="/app/materials" variant="primary" className="mt-3">
+            {t('stockGoMaterials')}
+          </ButtonLink>
+        </Empty>
       ) : (
         <>
-          <div className="stats">
-            <div><b>{o.rows.filter((r) => r.tracked).length}</b><span className="slate">{t('colStock')}</span></div>
-            <div><b>{qty(o.rows.reduce((sum, r) => sum + r.stock, 0))} g</b><span className="slate">{t('stockTotal')}</span></div>
-            <div><b>{money(totalValue)}</b><span className="slate">{t('stockValue')}</span></div>
-            <div><b>{o.shopping.length}</b><span className="slate">{t('stockLowLabel')}</span></div>
+          <div className="my-4 grid grid-cols-[repeat(auto-fit,minmax(130px,1fr))] gap-5">
+            {stats.map(([value, label]) => (
+              <div key={label}>
+                <b className="block text-[1.6rem] font-bold tracking-tight">{value}</b>
+                <span className="text-[13px] text-muted">{label}</span>
+              </div>
+            ))}
           </div>
 
           {shown.length ? (
-            <div className="list tbl"><table>
-              <thead><tr><th scope="col">{t('colName')}</th><th scope="col">{t('colStock')}</th><th scope="col">{t('stockNeed')}</th><th scope="col">{t('stockShortCol')}</th><th scope="col" className="hide-md">{t('stockValue')}</th><th scope="col">{t('stockStatus')}</th></tr></thead>
-              <tbody>{shown.map((r) => (
-                <tr key={r.id}>
-                  <td><Link href={`/app/materials/edit/${r.id}`}><strong>{r.name}</strong></Link></td>
-                  <td>{r.tracked ? `${qty(r.stock)} g` : <span className="slate">{t('stockUntracked')}</span>}</td>
-                  <td>{r.need > 0 ? `${qty(r.need)} g` : <span className="slate">—</span>}</td>
-                  <td className={r.short > 0 ? 'stock-short' : undefined}>{r.short > 0 ? `${qty(r.short)} g` : '—'}</td>
-                  <td className="hide-md">{r.value != null ? money(r.value) : <span className="slate">—</span>}</td>
-                  <td>{r.short > 0 ? <span className="dev dev-over">{t('stockLowLabel')}</span> : !r.tracked ? <span className="slate">{t('stockUntracked')}</span> : r.stock <= 0 ? <span className="dev dev-warn">{t('stockEmptyLabel')}</span> : <span className="dev dev-ok">{t('stockOkLabel')}</span>}</td>
-                </tr>
-              ))}</tbody></table></div>
-          ) : <p className="slate">{t('stockNoLots')}</p>}
+            <div className={listCard}>
+              <table className={table}>
+                <thead>
+                  <tr>
+                    <th scope="col" className={th}>{t('colName')}</th>
+                    <th scope="col" className={th}>{t('colStock')}</th>
+                    <th scope="col" className={th}>{t('stockNeed')}</th>
+                    <th scope="col" className={th}>{t('stockShortCol')}</th>
+                    <th scope="col" className={cx(th, HIDE_MD)}>{t('stockValue')}</th>
+                    <th scope="col" className={th}>{t('stockStatus')}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {shown.map((row) => (
+                    <tr key={row.id}>
+                      <td className={td}>
+                        <Link href={`/app/materials/edit/${row.id}`}>
+                          <strong>{row.name}</strong>
+                        </Link>
+                      </td>
+                      <td className={td}>{row.tracked ? `${qty(row.stock)} g` : <span className="text-muted">{t('stockUntracked')}</span>}</td>
+                      <td className={td}>{row.need > 0 ? `${qty(row.need)} g` : <span className="text-muted">—</span>}</td>
+                      <td className={cx(td, row.short > 0 && 'font-medium text-danger')}>{row.short > 0 ? `${qty(row.short)} g` : '—'}</td>
+                      <td className={cx(td, HIDE_MD)}>{row.value != null ? money(row.value) : <span className="text-muted">—</span>}</td>
+                      <td className={td}>
+                        {row.short > 0 ? (
+                          <Pill tone="bad">{t('stockLowLabel')}</Pill>
+                        ) : !row.tracked ? (
+                          <span className="text-muted">{t('stockUntracked')}</span>
+                        ) : row.stock <= 0 ? (
+                          <Pill tone="warn">{t('stockEmptyLabel')}</Pill>
+                        ) : (
+                          <Pill tone="ok">{t('stockOkLabel')}</Pill>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <p className="text-muted">{t('stockNoLots')}</p>
+          )}
 
-          <section className="section" style={{ marginTop: 24 }} aria-labelledby="shop">
-            <h2 id="shop">{t('stockShopTitle')}</h2>
-            <p className="help" style={{ marginTop: 0 }}>{t('stockShopHelp')}</p>
-            {o.shopping.length ? (
+          <section className="mt-6 rounded-card border border-line bg-surface p-5 backdrop-blur-xl" aria-labelledby="shop">
+            <h2 id="shop" className="mb-1">{t('stockShopTitle')}</h2>
+            <p className="mt-0 text-[12px] text-muted">{t('stockShopHelp')}</p>
+            {overview.shopping.length ? (
               <>
-                <table className="mini">
-                  <thead><tr><th>{t('colName')}</th><th>{t('stockShortCol')}</th><th>{t('stockValue')}</th></tr></thead>
-                  <tbody>{o.shopping.map((r) => <tr key={r.id}><td>{r.name}</td><td>{qty(r.short)} g</td><td>{r.cost != null ? money(r.cost) : <span className="slate">—</span>}</td></tr>)}</tbody>
-                  <tfoot><tr><td>{t('stockShopTotal')}</td><td /><td><strong>{money(o.totalCost)}</strong></td></tr></tfoot>
+                <table className={cx(table, 'text-[13px]')}>
+                  <thead>
+                    <tr>
+                      <th className={th}>{t('colName')}</th>
+                      <th className={th}>{t('stockShortCol')}</th>
+                      <th className={th}>{t('stockValue')}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {overview.shopping.map((row) => (
+                      <tr key={row.id}>
+                        <td className={td}>{row.name}</td>
+                        <td className={td}>{qty(row.short)} g</td>
+                        <td className={td}>{row.cost != null ? money(row.cost) : <span className="text-muted">—</span>}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                  <tfoot>
+                    <tr>
+                      <td className={td}>{t('stockShopTotal')}</td>
+                      <td className={td} />
+                      <td className={td}><strong>{money(overview.totalCost)}</strong></td>
+                    </tr>
+                  </tfoot>
                 </table>
-                {o.unknownPrice && <p className="help">{t('stockShopUnknownPrice')}</p>}
+                {overview.unknownPrice && <p className="text-[12px] text-muted">{t('stockShopUnknownPrice')}</p>}
               </>
-            ) : <p className="slate" style={{ margin: 0 }}>{t('stockShopNone')}</p>}
+            ) : (
+              <p className="m-0 text-muted">{t('stockShopNone')}</p>
+            )}
           </section>
         </>
       )}

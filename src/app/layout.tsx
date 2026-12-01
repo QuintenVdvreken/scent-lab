@@ -2,7 +2,12 @@ import type { Metadata } from 'next';
 import { cookies } from 'next/headers';
 import { getT } from '@/lib/i18n';
 import './globals.css';
-export async function generateMetadata(): Promise<Metadata> { const { t } = await getT(); return { title: t('title') }; }
+
+export async function generateMetadata(): Promise<Metadata> {
+  const { t } = await getT();
+  return { title: t('title') };
+}
+
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const { l } = await getT();
   const theme = (await cookies()).get('theme')?.value;

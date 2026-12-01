@@ -6,36 +6,71 @@ import { getUser, createClient } from '@/lib/supabase/server';
 import UserMenu from '@/components/UserMenu';
 import { NavLink } from '@/components/NavLink';
 import { Tile, NAV_TINTS } from '@/components/Tile';
+import { LogoMark } from '@/components/Logo';
+
+const NAV = [
+  { label: 'dashboard', tint: 'dashboard', href: '/app', icon: 'grid', exact: true },
+  { label: 'atelier', tint: 'atelier', href: '/app/atelier', icon: 'beaker' },
+  { label: 'materials', tint: 'materials', href: '/app/materials', icon: 'flask' },
+  { label: 'batches', tint: 'batches', href: '/app/batches', icon: 'scale' },
+  { label: 'collection', tint: 'collection', href: '/app/collection', icon: 'bottle' },
+  { label: 'logTitle', tint: 'log', href: '/app/log', icon: 'list' },
+] as const;
+
+const tile = (key: string, icon: string) => <Tile icon={icon} from={NAV_TINTS[key][0]} to={NAV_TINTS[key][1]} />;
+
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const user = await getUser();
   if (!user) redirect('/login');
+
   const { t, l } = await getT();
-  const s = await createClient();
-  const { data: prof } = await s.from('profiles').select('layout,display_name').single();
+  const supabase = await createClient();
+  const { data: profile } = await supabase.from('profiles').select('layout,display_name').single();
+
   /* Na social login of e-mailbevestiging vult de accountmetadata de profielnaam aan. */
   const meta = (user.user_metadata ?? {}) as { display_name?: unknown; full_name?: unknown; name?: unknown };
-  const rawName = [meta.display_name, meta.full_name, meta.name].find((v): v is string => typeof v === 'string' && v.trim().length > 0);
-  const metaName = rawName ? rawName.trim().slice(0, 80) : '';
-  let displayName = String(prof?.display_name ?? '');
-  if (!displayName && metaName) { await s.from('profiles').update({ display_name: metaName }).eq('id', user.id); displayName = metaName; }
-  const mixlabOn = (prof?.layout as Record<string, unknown> | null)?.mixlab === true;
-  const soon = [['journal', 'book']] as const;
-  const tile = (k: string, icon: string) => <Tile icon={icon} from={NAV_TINTS[k][0]} to={NAV_TINTS[k][1]} />;
+  const metaName = [meta.display_name, meta.full_name, meta.name].find(
+    (value): value is string => typeof value === 'string' && value.trim().length > 0,
+  );
+  let displayName = String(profile?.display_name ?? '');
+  if (!displayName && metaName) {
+    const trimmed = metaName.trim().slice(0, 80);
+    await supabase.from('profiles').update({ display_name: trimmed }).eq('id', user.id);
+    displayName = trimmed;
+  }
+
+  const layout = profile?.layout as Record<string, unknown> | null;
+  const mixlabOn = layout?.mixlab === true;
+
   return (
-    <div className="shell">
-      <aside className="side">
-        <Link href="/app" className="brand">{t('brand')}</Link>
-        <NavLink href="/app" label={t('dashboard')} icon={tile('dashboard', 'grid')} exact />
-        <NavLink href="/app/atelier" label={t('atelier')} icon={tile('atelier', 'beaker')} />
-        <NavLink href="/app/materials" label={t('materials')} icon={tile('materials', 'flask')} />
-        <NavLink href="/app/batches" label={t('batches')} icon={tile('batches', 'scale')} />
+    <div className="flex min-h-dvh flex-col lg:grid lg:grid-cols-[216px_minmax(0,1fr)]">
+      <aside className="sticky top-0 z-30 flex flex-wrap gap-0.5 border-b border-line bg-surface p-3 backdrop-blur-xl lg:h-dvh lg:flex-col lg:border-r lg:border-b-0">
+        <Link href="/app" className="flex items-center gap-2 px-2 pt-1 pb-2 text-[15px] font-semibold tracking-[-.02em] text-ink hover:no-underline lg:pt-2 lg:pb-4">
+          <LogoMark size={20} />
+          {t('brand')}
+        </Link>
+
+        {NAV.map((item) => (
+          <NavLink
+            key={item.href}
+            href={item.href}
+            label={t(item.label)}
+            exact={'exact' in item ? item.exact : undefined}
+            icon={tile(item.tint, item.icon)}
+          />
+        ))}
         {mixlabOn && <NavLink href="/app/mixlab" label={t('mixlab')} icon={tile('mixlab', 'flask')} />}
-        <NavLink href="/app/collection" label={t('collection')} icon={tile('collection', 'bottle')} />
-        <NavLink href="/app/log" label={t('logTitle')} icon={tile('log', 'list')} />
-        {soon.map(([k, ic]) => <span key={k} className="off" aria-disabled="true"><Tile icon={ic} from="#ccc" to="#aaa" />{t(k)}<span className="sr"> ({t('soon')})</span></span>)}
+
+        <span className="flex h-8 items-center gap-3 rounded-control px-2 whitespace-nowrap text-muted opacity-55" aria-disabled="true">
+          <Tile icon="book" from="#ccc" to="#aaa" />
+          {t('journal')}
+          <span className="sr-only"> ({t('soon')})</span>
+        </span>
+
         <UserMenu name={displayName} email={user.email ?? ''} locale={l} L={dict[l]} />
       </aside>
-      <div className="main">{children}</div>
+
+      <div className="min-w-0 max-w-[1560px] px-[clamp(16px,3.5vw,32px)] pt-5 pb-16">{children}</div>
     </div>
   );
 }

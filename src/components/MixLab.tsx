@@ -1,6 +1,6 @@
 'use client';
-import { useEffect, useMemo, useRef, useState, useTransition } from 'react';
-import Link from 'next/link';
+
+import { useEffect, useMemo, useRef, useState, useTransition, type CSSProperties } from 'react';
 import { useRouter } from 'next/navigation';
 import { blendMix, type Perfume } from '@/lib/calc/blend';
 import { Beaker, BottleSvg } from './Beaker';
@@ -8,156 +8,635 @@ import { useToast } from './useToast';
 import { saveMix, deleteMix, patchPerfume, type PerfumePatch } from '@/app/actions/perfumes';
 import type { JarvisAction } from '@/lib/jarvis';
 import type { PerfumeRow } from '@/lib/types';
+import { Button, ButtonLink, Empty, Input, Segmented, cx } from './ui';
+
 const MAX = 12;
+const HOT = 'outline-2 outline-offset-8 outline-dashed outline-accent rounded-shell';
+const GHOST = 'pointer-events-none fixed top-0 left-0 z-[60] w-[78px] origin-[50%_85%]';
+
 type Mix = Record<string, number>;
-interface Msg { r: 'u' | 'a'; t: string; err?: boolean; acts?: string[]; undo?: () => Promise<void> | void; rev?: boolean }
-const asPerfume = (p: PerfumeRow): Perfume => ({ id: p.id, name: p.name, house: p.house, color: p.color, profile: p.profile, projection: p.projection, longevity: p.longevity, pyramid: p.pyramid });
-export default function MixLab({ perfumes, initialMix, initialMsgs, aiEnabled, L, axes }: { perfumes: PerfumeRow[]; initialMix: Mix; initialMsgs: { r: 'u' | 'a'; t: string }[]; aiEnabled: boolean; L: Record<string, string>; axes: string[] }) {
-  const router = useRouter(); const { flash, node } = useToast();
+
+interface Message {
+  r: 'u' | 'a';
+  t: string;
+  err?: boolean;
+  acts?: string[];
+  undo?: () => Promise<void> | void;
+  rev?: boolean;
+}
+
+const asPerfume = (perfume: PerfumeRow): Perfume => ({
+  id: perfume.id,
+  name: perfume.name,
+  house: perfume.house,
+  color: perfume.color,
+  profile: perfume.profile,
+  projection: perfume.projection,
+  longevity: perfume.longevity,
+  pyramid: perfume.pyramid,
+});
+
+const TIERS = [
+  ['top', 'noteTop'],
+  ['heart', 'noteHeart'],
+  ['base', 'noteBase'],
+] as const;
+
+export default function MixLab({
+  perfumes,
+  initialMix,
+  initialMsgs,
+  aiEnabled,
+  L,
+  axes,
+}: {
+  perfumes: PerfumeRow[];
+  initialMix: Mix;
+  initialMsgs: { r: 'u' | 'a'; t: string }[];
+  aiEnabled: boolean;
+  L: Record<string, string>;
+  axes: string[];
+}) {
+  const router = useRouter();
+  const { flash, node } = useToast();
   const [mix, setMix] = useState<Mix>(initialMix);
   const [past, setPast] = useState<{ mix: Mix; label: string }[]>([]);
   const [future, setFuture] = useState<{ mix: Mix; label: string }[]>([]);
   const last = useRef({ label: '', t: 0 });
-  const [tab, setTab] = useState<'main' | 'test'>('main'); const [q, setQ] = useState(''); const [focus, setFocus] = useState<string | null>(null);
-  const [pulse, setPulse] = useState(0); const [mixName, setMixName] = useState(''); const [saving, startSave] = useTransition();
-  const [msgs, setMsgs] = useState<Msg[]>(initialMsgs); const [busy, setBusy] = useState(false); const [open, setOpen] = useState(false); const [input, setInput] = useState('');
-  const beakerRef = useRef<HTMLDivElement>(null); const chatRef = useRef<HTMLDivElement>(null); const lastDrag = useRef(0);
-  const total = Object.values(mix).reduce((a, b) => a + b, 0);
+  const [tab, setTab] = useState<'main' | 'test'>('main');
+  const [query, setQuery] = useState('');
+  const [focus, setFocus] = useState<string | null>(null);
+  const [pulse, setPulse] = useState(0);
+  const [mixName, setMixName] = useState('');
+  const [saving, startSave] = useTransition();
+  const [messages, setMessages] = useState<Message[]>(initialMsgs);
+  const [busy, setBusy] = useState(false);
+  const [open, setOpen] = useState(false);
+  const [input, setInput] = useState('');
+  const beaker = useRef<HTMLDivElement>(null);
+  const chat = useRef<HTMLDivElement>(null);
+  const lastDrag = useRef(0);
+  const total = Object.values(mix).reduce((sum, sprays) => sum + sprays, 0);
 
   function commit(label: string, next: Mix, coalesce = false) {
     const now = Date.now();
-    if (!(coalesce && last.current.label === label && now - last.current.t < 1500)) setPast((p) => [...p.slice(-49), { mix, label }]);
-    last.current = { label, t: now }; setFuture([]); setMix(next);
+    if (!(coalesce && last.current.label === label && now - last.current.t < 1500)) {
+      setPast((current) => [...current.slice(-49), { mix, label }]);
+    }
+    last.current = { label, t: now };
+    setFuture([]);
+    setMix(next);
   }
-  const undo = () => { const h = past[past.length - 1]; if (!h) return; setPast(past.slice(0, -1)); setFuture([...future, { mix, label: h.label }]); setMix(h.mix); };
-  const redo = () => { const h = future[future.length - 1]; if (!h) return; setFuture(future.slice(0, -1)); setPast([...past, { mix, label: h.label }]); setMix(h.mix); };
-  const add = (id: string) => { if (total >= MAX) return flash(L.beakerFull); commit('sprays', { ...mix, [id]: (mix[id] ?? 0) + 1 }, true); setPulse((p) => p + 1); };
-  const sub = (id: string) => { const n = mix[id] ?? 0; if (!n) return; const m = { ...mix }; if (n > 1) m[id] = n - 1; else delete m[id]; commit('sprays', m, true); };
-  const addRef = useRef(add); addRef.current = add;
+
+  const undo = () => {
+    const entry = past[past.length - 1];
+    if (!entry) return;
+    setPast(past.slice(0, -1));
+    setFuture([...future, { mix, label: entry.label }]);
+    setMix(entry.mix);
+  };
+  const redo = () => {
+    const entry = future[future.length - 1];
+    if (!entry) return;
+    setFuture(future.slice(0, -1));
+    setPast([...past, { mix, label: entry.label }]);
+    setMix(entry.mix);
+  };
+
+  const add = (id: string) => {
+    if (total >= MAX) {
+      flash(L.beakerFull);
+      return;
+    }
+    commit('sprays', { ...mix, [id]: (mix[id] ?? 0) + 1 }, true);
+    setPulse((value) => value + 1);
+  };
+  const sub = (id: string) => {
+    const count = mix[id] ?? 0;
+    if (!count) return;
+    const next = { ...mix };
+    if (count > 1) next[id] = count - 1;
+    else delete next[id];
+    commit('sprays', next, true);
+  };
+  const addRef = useRef(add);
+  addRef.current = add;
 
   // Concept bewaren zodat een refresh je mix niet kwijtraakt
-  useEffect(() => { if (Object.keys(initialMix).length) return; try { const d = JSON.parse(localStorage.getItem('geurlab.draft') ?? '{}') as Mix; const ok = Object.fromEntries(Object.entries(d).filter(([k, n]) => perfumes.some((p) => p.id === k) && n > 0)); if (Object.keys(ok).length) setMix(ok); } catch { /* geen concept */ } }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { try { localStorage.setItem('geurlab.draft', JSON.stringify(mix)); } catch { /* vol of geblokkeerd */ } }, [mix]);
-  useEffect(() => { const k = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !/INPUT|TEXTAREA/.test((e.target as HTMLElement).tagName)) { e.preventDefault(); e.shiftKey ? redo() : undo(); } }; document.addEventListener('keydown', k); return () => document.removeEventListener('keydown', k); });
-  useEffect(() => { const c = chatRef.current; if (c) c.scrollTop = c.scrollHeight; }, [msgs, busy, open]);
+  useEffect(() => {
+    if (Object.keys(initialMix).length) return;
+    try {
+      const draft = JSON.parse(localStorage.getItem('geurlab.draft') ?? '{}') as Mix;
+      const valid = Object.fromEntries(
+        Object.entries(draft).filter(([id, count]) => perfumes.some((perfume) => perfume.id === id) && count > 0),
+      );
+      if (Object.keys(valid).length) setMix(valid);
+    } catch {
+      /* geen concept */
+    }
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('geurlab.draft', JSON.stringify(mix));
+    } catch {
+      /* vol of geblokkeerd */
+    }
+  }, [mix]);
+
+  useEffect(() => {
+    const keydown = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'z' && !/INPUT|TEXTAREA/.test((event.target as HTMLElement).tagName)) {
+        event.preventDefault();
+        if (event.shiftKey) redo();
+        else undo();
+      }
+    };
+    document.addEventListener('keydown', keydown);
+    return () => document.removeEventListener('keydown', keydown);
+  });
+
+  useEffect(() => {
+    const element = chat.current;
+    if (element) element.scrollTop = element.scrollHeight;
+  }, [messages, busy, open]);
 
   // Slepen: pak een flesje en laat het boven de beaker los
   useEffect(() => {
-    let dr: { id: string; x: number; y: number; g?: HTMLElement; el: HTMLElement } | null = null;
-    const over = (e: PointerEvent) => { const r = beakerRef.current?.getBoundingClientRect(); return !!r && e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom; };
-    const down = (e: PointerEvent) => { const el = (e.target as HTMLElement).closest<HTMLElement>('.bt[data-pid]'); if (el && e.button <= 0) dr = { id: el.dataset.pid!, x: e.clientX, y: e.clientY, el }; };
-    const move = (e: PointerEvent) => {
-      if (!dr) return;
-      if (!dr.g) { if (Math.hypot(e.clientX - dr.x, e.clientY - dr.y) < 10) return; const g = dr.el.cloneNode(true) as HTMLElement; g.className = 'ghost'; g.removeAttribute('data-pid'); document.body.appendChild(g); dr.g = g; dr.el.style.opacity = '.3'; }
-      dr.g.style.transform = `translate(${e.clientX - 46}px,${e.clientY - 80}px) rotate(${over(e) ? -35 : 0}deg)`; beakerRef.current?.classList.toggle('hot', over(e));
+    let drag: { id: string; x: number; y: number; ghost?: HTMLElement; el: HTMLElement } | null = null;
+    const over = (event: PointerEvent) => {
+      const rect = beaker.current?.getBoundingClientRect();
+      return Boolean(rect && event.clientX >= rect.left && event.clientX <= rect.right && event.clientY >= rect.top && event.clientY <= rect.bottom);
     };
-    const up = (e: PointerEvent) => { if (!dr) return; const d = dr; dr = null; if (!d.g) return; d.g.remove(); d.el.style.opacity = ''; beakerRef.current?.classList.remove('hot'); lastDrag.current = Date.now(); if (over(e)) addRef.current(d.id); };
-    document.addEventListener('pointerdown', down); document.addEventListener('pointermove', move); document.addEventListener('pointerup', up); document.addEventListener('pointercancel', up);
-    return () => { document.removeEventListener('pointerdown', down); document.removeEventListener('pointermove', move); document.removeEventListener('pointerup', up); document.removeEventListener('pointercancel', up); };
+    const down = (event: PointerEvent) => {
+      const element = (event.target as HTMLElement).closest<HTMLElement>('[data-pid]');
+      if (element && event.button <= 0) drag = { id: element.dataset.pid!, x: event.clientX, y: event.clientY, el: element };
+    };
+    const move = (event: PointerEvent) => {
+      if (!drag) return;
+      if (!drag.ghost) {
+        if (Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < 10) return;
+        const ghost = drag.el.cloneNode(true) as HTMLElement;
+        ghost.className = GHOST;
+        ghost.removeAttribute('data-pid');
+        document.body.appendChild(ghost);
+        drag.ghost = ghost;
+        drag.el.style.opacity = '.3';
+      }
+      drag.ghost.style.transform = `translate(${event.clientX - 46}px,${event.clientY - 80}px) rotate(${over(event) ? -35 : 0}deg)`;
+      beaker.current?.classList.toggle(HOT, over(event));
+    };
+    const up = (event: PointerEvent) => {
+      if (!drag) return;
+      const current = drag;
+      drag = null;
+      if (!current.ghost) return;
+      current.ghost.remove();
+      current.el.style.opacity = '';
+      beaker.current?.classList.remove(...HOT.split(' '));
+      lastDrag.current = Date.now();
+      if (over(event)) addRef.current(current.id);
+    };
+    document.addEventListener('pointerdown', down);
+    document.addEventListener('pointermove', move);
+    document.addEventListener('pointerup', up);
+    document.addEventListener('pointercancel', up);
+    return () => {
+      document.removeEventListener('pointerdown', down);
+      document.removeEventListener('pointermove', move);
+      document.removeEventListener('pointerup', up);
+      document.removeEventListener('pointercancel', up);
+    };
   }, []);
 
-  const blend = useMemo(() => blendMix(perfumes.map((p) => ({ perfume: asPerfume(p), sprays: mix[p.id] ?? 0 }))), [perfumes, mix]);
+  const blend = useMemo(() => blendMix(perfumes.map((perfume) => ({ perfume: asPerfume(perfume), sprays: mix[perfume.id] ?? 0 }))), [perfumes, mix]);
   const lead = blend && [...blend.lines].sort((a, b) => b.dominance - a.dominance)[0];
-  const f = focus && blend?.lines.some((l) => l.perfume.id === focus) ? focus : null;
-  const shown = perfumes.filter((p) => p.is_tester === (tab === 'test') && (!q || `${p.name} ${p.house}`.toLowerCase().includes(q.toLowerCase())));
-  const items = (m: Mix) => Object.entries(m).filter(([, n]) => n > 0).map(([perfume_id, sprays]) => ({ perfume_id, sprays }));
-  const nameFor = (m: Mix) => Object.keys(m).map((id) => perfumes.find((p) => p.id === id)?.name).filter(Boolean).join(' × ');
+  const focused = focus && blend?.lines.some((line) => line.perfume.id === focus) ? focus : null;
+  const shown = perfumes.filter(
+    (perfume) => perfume.is_tester === (tab === 'test') && (!query || `${perfume.name} ${perfume.house}`.toLowerCase().includes(query.toLowerCase())),
+  );
 
-  const onSave = () => startSave(async () => {
-    const name = mixName.trim() || nameFor(mix); const r = await saveMix(name, items(mix), blend ? axes[blend.topAxes[0]] : undefined);
-    if ('error' in r) return flash(L.saveFailed);
-    setMixName(''); flash(L.mixSaved.replace('{name}', name), { label: L.undoAction, run: () => { void deleteMix(r.id); } });
-  });
+  const items = (value: Mix) =>
+    Object.entries(value)
+      .filter(([, sprays]) => sprays > 0)
+      .map(([perfume_id, sprays]) => ({ perfume_id, sprays }));
+  const nameFor = (value: Mix) =>
+    Object.keys(value)
+      .map((id) => perfumes.find((perfume) => perfume.id === id)?.name)
+      .filter(Boolean)
+      .join(' × ');
+
+  const onSave = () =>
+    startSave(async () => {
+      const name = mixName.trim() || nameFor(mix);
+      const result = await saveMix(name, items(mix), blend ? axes[blend.topAxes[0]] : undefined);
+      if ('error' in result) {
+        flash(L.saveFailed);
+        return;
+      }
+      setMixName('');
+      flash(L.mixSaved.replace('{name}', name), {
+        label: L.undoAction,
+        run: () => {
+          void deleteMix(result.id);
+        },
+      });
+    });
 
   async function ask(text: string) {
-    text = text.trim(); if (!text || busy) return;
-    setOpen(true); setInput(''); setMsgs((m) => [...m, { r: 'u', t: text }]); setBusy(true);
+    const question = text.trim();
+    if (!question || busy) return;
+    setOpen(true);
+    setInput('');
+    setMessages((current) => [...current, { r: 'u', t: question }]);
+    setBusy(true);
     try {
-      const res = await fetch('/api/jarvis', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message: text, mix, history: msgs.slice(-8).map((m) => ({ role: m.r === 'u' ? 'user' : 'assistant', content: m.t })) }) });
-      if (res.status === 429) throw new Error(L.jarvisLimit); if (res.status === 403) throw new Error(L.jarvisOff); if (!res.ok) throw new Error(L.jarvisError);
-      const data = (await res.json()) as { say: string; actions: JarvisAction[] };
-      const acts: string[] = [], undos: (() => Promise<unknown> | void)[] = []; let next = mix, mixed = false;
-      for (const a of data.actions) {
-        if (a.t === 'mix') { next = a.mix; mixed = true; acts.push(L.actMix); }
-        else if (a.t === 'clear') { next = {}; mixed = true; acts.push(L.actClear); }
-        else if (a.t === 'save') { const r = await saveMix(a.name || nameFor(next), items(next)); if (!('error' in r)) { acts.push(L.actSave); undos.push(() => deleteMix(r.id)); } }
-        else if (a.t === 'edit') { const r = await patchPerfume(a.id, a.patch as PerfumePatch); if (r.ok && r.before) { acts.push(L.actEdit.replace('{name}', perfumes.find((p) => p.id === a.id)?.name ?? '')); undos.push(() => patchPerfume(a.id, r.before!)); } }
+      const response = await fetch('/api/jarvis', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          message: question,
+          mix,
+          history: messages.slice(-8).map((message) => ({ role: message.r === 'u' ? 'user' : 'assistant', content: message.t })),
+        }),
+      });
+      if (response.status === 429) throw new Error(L.jarvisLimit);
+      if (response.status === 403) throw new Error(L.jarvisOff);
+      if (!response.ok) throw new Error(L.jarvisError);
+      const data = (await response.json()) as { say: string; actions: JarvisAction[] };
+      const acts: string[] = [];
+      const undos: (() => Promise<unknown> | void)[] = [];
+      let next = mix;
+      let mixed = false;
+
+      for (const action of data.actions) {
+        if (action.t === 'mix') {
+          next = action.mix;
+          mixed = true;
+          acts.push(L.actMix);
+        } else if (action.t === 'clear') {
+          next = {};
+          mixed = true;
+          acts.push(L.actClear);
+        } else if (action.t === 'save') {
+          const result = await saveMix(action.name || nameFor(next), items(next));
+          if (!('error' in result)) {
+            acts.push(L.actSave);
+            undos.push(() => deleteMix(result.id));
+          }
+        } else if (action.t === 'edit') {
+          const result = await patchPerfume(action.id, action.patch as PerfumePatch);
+          if (result.ok && result.before) {
+            acts.push(L.actEdit.replace('{name}', perfumes.find((perfume) => perfume.id === action.id)?.name ?? ''));
+            undos.push(() => patchPerfume(action.id, result.before!));
+          }
+        }
       }
-      if (mixed) { const before = mix; commit('JARVIS', next); undos.push(() => setMix(before)); setPulse((p) => p + 1); }
+
+      if (mixed) {
+        const before = mix;
+        commit('JARVIS', next);
+        undos.push(() => setMix(before));
+        setPulse((value) => value + 1);
+      }
       if (acts.length) router.refresh();
-      setMsgs((m) => [...m, { r: 'a', t: data.say, acts, undo: acts.length ? async () => { for (const u of undos.reverse()) await u(); router.refresh(); } : undefined }]);
-    } catch (e) { setMsgs((m) => [...m, { r: 'a', t: e instanceof Error ? e.message : L.jarvisError, err: true }]); }
+      setMessages((current) => [
+        ...current,
+        {
+          r: 'a',
+          t: data.say,
+          acts,
+          undo: acts.length
+            ? async () => {
+                for (const undoAction of undos.reverse()) await undoAction();
+                router.refresh();
+              }
+            : undefined,
+        },
+      ]);
+    } catch (error) {
+      setMessages((current) => [...current, { r: 'a', t: error instanceof Error ? error.message : L.jarvisError, err: true }]);
+    }
     setBusy(false);
   }
 
-  if (!perfumes.length) return <div className="empty"><p>{L.emptyShelf}</p><Link className="btn primary" href="/app/collection/edit/new">{L.addPerfume}</Link></div>;
+  if (!perfumes.length) {
+    return (
+      <Empty>
+        <p>{L.emptyShelf}</p>
+        <ButtonLink href="/app/collection/edit/new" variant="primary" className="mt-3">
+          {L.addPerfume}
+        </ButtonLink>
+      </Empty>
+    );
+  }
+
   const chips = total ? [L.chip3, L.chip4, L.chip5] : [L.chip1, L.chip2];
+
   return (
     <>
-      <div className="bench">
-        <div className="head" style={{ marginBottom: 8 }}>
-          <div className="seg" role="group"><button aria-pressed={tab === 'main'} onClick={() => setTab('main')}>{L.tabCollection}</button><button aria-pressed={tab === 'test'} onClick={() => setTab('test')}>{L.tabTesters}</button></div>
-          <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}><label className="sr" htmlFor="q">{L.searchPerfume}</label><input id="q" type="text" placeholder={L.searchPerfume} value={q} onChange={(e) => setQ(e.target.value)} style={{ maxWidth: 220 }} /><Link className="btn sm" href="/app/collection/edit/new">{L.addPerfume}</Link></div>
+      <div className="rounded-shell border border-line bg-surface px-5 pt-4 pb-2 shadow-lift backdrop-blur-xl">
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-3">
+          <Segmented
+            value={tab}
+            onChange={setTab}
+            options={[
+              { value: 'main', label: L.tabCollection },
+              { value: 'test', label: L.tabTesters },
+            ]}
+          />
+          <div className="flex items-center gap-2">
+            <label className="sr-only" htmlFor="q">{L.searchPerfume}</label>
+            <Input
+              id="q"
+              type="text"
+              placeholder={L.searchPerfume}
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              className="max-w-[220px]"
+            />
+            <ButtonLink href="/app/collection/edit/new" size="sm">
+              {L.addPerfume}
+            </ButtonLink>
+          </div>
         </div>
-        <div className="rack" role="group" aria-label={L.tabCollection}>
-          {shown.length ? shown.map((p) => (
-            <button key={p.id} data-pid={p.id} className={`bt${mix[p.id] ? ' on' : ''}`} style={{ '--c': p.color } as React.CSSProperties} aria-label={`${p.name}, ${mix[p.id] ?? 0} ${L.sprays}. +1`} onClick={() => { if (Date.now() - lastDrag.current > 400) add(p.id); }}>
-              {mix[p.id] ? <span className="bdg">{mix[p.id]}</span> : null}<BottleSvg color={p.color} seed={p.id} /><span className="bl">{p.name}<small>{p.house}</small></span>
-            </button>
-          )) : <p className="slate" style={{ padding: 16 }}>{L.noResults}</p>}
+
+        <div
+          className="flex gap-0.5 overflow-x-auto border-b border-line px-1 pt-3 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          role="group"
+          aria-label={L.tabCollection}
+        >
+          {shown.length ? (
+            shown.map((perfume) => (
+              <button
+                key={perfume.id}
+                data-pid={perfume.id}
+                className="relative flex w-[84px] shrink-0 touch-pan-x flex-col items-center pb-2 transition-transform duration-300 hover:-translate-y-1 active:scale-[.97]"
+                style={{ '--c': perfume.color } as CSSProperties}
+                aria-label={`${perfume.name}, ${mix[perfume.id] ?? 0} ${L.sprays}. +1`}
+                onClick={() => {
+                  if (Date.now() - lastDrag.current > 400) add(perfume.id);
+                }}
+              >
+                {mix[perfume.id] ? (
+                  <span className="absolute top-0 right-2.5 min-w-5 animate-pop rounded-full bg-accent text-center text-[11px] leading-5 font-semibold text-white">
+                    {mix[perfume.id]}
+                  </span>
+                ) : null}
+                <span className={cx('w-[52px] [filter:drop-shadow(0_5px_4px_rgba(0,0,0,.2))]', mix[perfume.id] ? '[filter:drop-shadow(0_0_9px_var(--c))]' : undefined)}>
+                  <BottleSvg color={perfume.color} seed={perfume.id} />
+                </span>
+                <span className="mt-1 line-clamp-2 max-w-[74px] text-center text-[12px] leading-tight">
+                  {perfume.name}
+                  <small className="block truncate text-[11px] text-muted">{perfume.house}</small>
+                </span>
+              </button>
+            ))
+          ) : (
+            <p className="p-4 text-muted">{L.noResults}</p>
+          )}
         </div>
       </div>
-      <div className="stage">
-        <section className="sheet" aria-labelledby="sh">
-          <div className="head" style={{ marginBottom: 8 }}><h2 id="sh">{L.sheetTitle}</h2><div style={{ display: 'flex', gap: 4 }}><button className="btn quiet sm" onClick={undo} disabled={!past.length}>{L.undo}</button><button className="btn quiet sm" onClick={redo} disabled={!future.length}>{L.redo}</button></div></div>
-          <table><thead><tr><th>{L.colIngredient}</th><th>{L.colSprays}</th><th>{L.colShare}</th></tr></thead>
-            <tbody>{blend ? blend.lines.map((x) => <tr key={x.perfume.id}><td><span className="dot" style={{ background: x.perfume.color }} />{x.perfume.name}<small>{x.perfume.house}</small></td><td className="st"><button aria-label={`- ${x.perfume.name}`} onClick={() => sub(x.perfume.id)}>−</button><b>{x.sprays}</b><button aria-label={`+ ${x.perfume.name}`} onClick={() => add(x.perfume.id)} disabled={total >= MAX}>+</button></td><td>{Math.round(x.share * 100)}%</td></tr>) : <tr><td colSpan={3} className="slate" style={{ padding: '24px 0' }}>{L.emptySheet}</td></tr>}</tbody>
-            <tfoot><tr><td>{L.total}</td><td>{total} / {MAX}</td><td /></tr></tfoot></table>
-          {blend && lead && <p style={{ marginTop: 16 }}><strong>{L.conclusion}.</strong> {L.mainly} {axes[blend.topAxes[0]]}, {L.withA} {axes[blend.topAxes[1]]} {L.side}.{blend.lines.length > 1 && ` ${lead.perfume.name} ${L.dominant} ${Math.round(lead.dominance * 100)}%.`}</p>}
-          <div className="field" style={{ marginTop: 16, marginBottom: 12 }}><label htmlFor="mn">{L.mixName}</label><input id="mn" type="text" value={mixName} placeholder={nameFor(mix)} onChange={(e) => setMixName(e.target.value)} /></div>
-          <div style={{ display: 'flex', gap: 8 }}><button className="btn primary sm" onClick={onSave} disabled={!total} aria-busy={saving}>{L.saveMix}</button><button className="btn sm" onClick={() => commit('clear', {})} disabled={!total}>{L.clearMix}</button></div>
+
+      <div className="mt-5 grid items-start gap-5 lg:grid-cols-[minmax(230px,285px)_minmax(200px,1fr)_minmax(230px,300px)] max-[1060px]:grid-cols-1">
+        <section className="rounded-card border border-line bg-solid p-4 shadow-soft" aria-labelledby="sh">
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <h2 id="sh">{L.sheetTitle}</h2>
+            <div className="flex gap-1">
+              <Button variant="quiet" size="sm" onClick={undo} disabled={!past.length}>
+                {L.undo}
+              </Button>
+              <Button variant="quiet" size="sm" onClick={redo} disabled={!future.length}>
+                {L.redo}
+              </Button>
+            </div>
+          </div>
+
+          <table className="w-full border-collapse">
+            <thead>
+              <tr>
+                <th className="pb-2 text-left text-[12px] font-medium text-muted">{L.colIngredient}</th>
+                <th className="pb-2 text-left text-[12px] font-medium text-muted">{L.colSprays}</th>
+                <th className="pb-2 text-left text-[12px] font-medium text-muted">{L.colShare}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {blend ? (
+                blend.lines.map((line) => (
+                  <tr key={line.perfume.id}>
+                    <td className="border-t border-line py-2">
+                      <span className="mr-2 inline-block size-[9px] rounded-full align-middle" style={{ background: line.perfume.color }} />
+                      {line.perfume.name}
+                      <small className="block text-[12px] text-muted">{line.perfume.house}</small>
+                    </td>
+                    <td className="border-t border-line py-2 whitespace-nowrap">
+                      <button
+                        className="size-6 rounded-full text-[13px] transition-colors hover:bg-tint hover:text-accent-ink active:scale-90"
+                        aria-label={`- ${line.perfume.name}`}
+                        onClick={() => sub(line.perfume.id)}
+                      >
+                        −
+                      </button>
+                      <b className="inline-block min-w-[2.2ch] text-center">{line.sprays}</b>
+                      <button
+                        className="size-6 rounded-full text-[13px] transition-colors hover:bg-tint hover:text-accent-ink active:scale-90 disabled:opacity-35"
+                        aria-label={`+ ${line.perfume.name}`}
+                        onClick={() => add(line.perfume.id)}
+                        disabled={total >= MAX}
+                      >
+                        +
+                      </button>
+                    </td>
+                    <td className="border-t border-line py-2">{Math.round(line.share * 100)}%</td>
+                  </tr>
+                ))
+              ) : (
+                <tr>
+                  <td colSpan={3} className="border-t border-line py-6 text-muted">{L.emptySheet}</td>
+                </tr>
+              )}
+            </tbody>
+            <tfoot>
+              <tr>
+                <td className="border-t border-line pt-2 font-semibold">{L.total}</td>
+                <td className="border-t border-line pt-2 font-semibold">{total} / {MAX}</td>
+                <td className="border-t border-line pt-2" />
+              </tr>
+            </tfoot>
+          </table>
+
+          {blend && lead && (
+            <p className="mt-4">
+              <strong>{L.conclusion}.</strong> {L.mainly} {axes[blend.topAxes[0]]}, {L.withA} {axes[blend.topAxes[1]]} {L.side}.
+              {blend.lines.length > 1 && ` ${lead.perfume.name} ${L.dominant} ${Math.round(lead.dominance * 100)}%.`}
+            </p>
+          )}
+
+          <div className="mt-4 mb-3">
+            <label htmlFor="mn" className="mb-1 block text-[13px] font-medium">{L.mixName}</label>
+            <Input id="mn" type="text" value={mixName} placeholder={nameFor(mix)} onChange={(event) => setMixName(event.target.value)} />
+          </div>
+          <div className="flex gap-2">
+            <Button variant="primary" size="sm" onClick={onSave} disabled={!total} aria-busy={saving}>
+              {L.saveMix}
+            </Button>
+            <Button size="sm" onClick={() => commit('clear', {})} disabled={!total}>
+              {L.clearMix}
+            </Button>
+          </div>
         </section>
-        <div ref={beakerRef} style={{ position: 'relative' }}>
-          <Beaker layers={perfumes.map((p) => ({ id: p.id, color: p.color, n: mix[p.id] ?? 0 }))} label={`${total} / ${MAX} ${L.sprays}`} pulse={pulse} />
+
+        <div ref={beaker} className="relative">
+          <Beaker layers={perfumes.map((perfume) => ({ id: perfume.id, color: perfume.color, n: mix[perfume.id] ?? 0 }))} label={`${total} / ${MAX} ${L.sprays}`} pulse={pulse} />
         </div>
+
         <section aria-labelledby="nt">
-          <h2 id="nt" style={{ marginBottom: 12 }}>{L.notesTitle}</h2>
-          {blend ? <>
-            <div>{blend.lines.map((x) => <button key={x.perfume.id} className="pf" style={{ '--c': x.perfume.color } as React.CSSProperties} aria-pressed={f === x.perfume.id} onClick={() => setFocus(f === x.perfume.id ? null : x.perfume.id)}><i />{x.perfume.name}</button>)}</div>
-            {(['top', 'heart', 'base'] as const).map((tier, i) => (
-              <div key={tier} className={`tier${i < 2 ? ` t${i}` : ''}`}><small>{L[tier === 'top' ? 'noteTop' : tier === 'heart' ? 'noteHeart' : 'noteBase']}</small>
-                {blend.notes[tier].length ? blend.notes[tier].map((n) => <button key={n.note} className={`note${f && !n.perfumeIds.includes(f) ? ' dim' : ''}`} style={{ borderColor: perfumes.find((p) => p.id === n.perfumeIds[0])?.color, fontSize: `${0.88 + Math.min(n.weight, 1) * 0.35}rem` }} onClick={() => setFocus(f === n.perfumeIds[0] ? null : n.perfumeIds[0])}>{n.note}</button>) : <span className="slate" style={{ fontSize: '.85rem' }}>{L.noNotes}</span>}
+          <h2 id="nt" className="mb-3">{L.notesTitle}</h2>
+          {blend ? (
+            <>
+              <div>
+                {blend.lines.map((line) => (
+                  <button
+                    key={line.perfume.id}
+                    className="mr-2 mb-2 inline-flex items-center gap-2 rounded-full bg-fill px-3 py-0.5 text-[13px] transition-colors aria-pressed:bg-solid aria-pressed:shadow-[0_0_0_1.5px_var(--c)]"
+                    style={{ '--c': line.perfume.color } as CSSProperties}
+                    aria-pressed={focused === line.perfume.id}
+                    onClick={() => setFocus(focused === line.perfume.id ? null : line.perfume.id)}
+                  >
+                    <i className="size-2.5 rounded-full" style={{ background: line.perfume.color }} />
+                    {line.perfume.name}
+                  </button>
+                ))}
               </div>
-            ))}
-            <h3 style={{ margin: '24px 0 8px' }}>{L.strengthTitle}</h3>
-            <div className="meter"><span>{L.projection}</span><i><b style={{ width: `${(blend.projection / 5) * 100}%` }} /></i></div>
-            <div className="meter"><span>{L.longevity}</span><i><b style={{ width: `${(blend.longevity / 5) * 100}%` }} /></i></div>
-            <p className="help">{L.focusHint} {L.estimateNote}</p>
-          </> : <p className="slate">{L.emptySheet}</p>}
-        </section>
-      </div>
-      {aiEnabled ? (
-        <div className={`dock${open ? ' open' : ''}`}>
-          <div className="dock-in">
-            <div className="chat" ref={chatRef} role="log" aria-live="polite" aria-label={L.jarvis}>
-              {!msgs.length && <p className="slate msg">{L.jarvisIntro}</p>}
-              {msgs.map((m, i) => (
-                <div key={i} className={`msg ${m.r}`} style={m.err ? { color: 'var(--bad)' } : undefined}>{m.t}
-                  {!!m.acts?.length && <div className="did">{m.acts.map((a) => <span key={a}>{a}</span>)}{m.undo && !m.rev ? <button className="btn quiet sm" onClick={async () => { await m.undo!(); setMsgs((x) => x.map((y, j) => (j === i ? { ...y, rev: true } : y))); }}>{L.revert}</button> : null}{m.rev && <em className="slate">{L.reverted}</em>}</div>}
+              {TIERS.map(([tier, label], index) => (
+                <div key={tier} className={cx('mx-auto mb-2 rounded-card bg-fill px-3 py-2', index === 0 && 'w-2/3', index === 1 && 'w-5/6')}>
+                  <small className="block text-[12px] font-medium text-muted">{L[label]}</small>
+                  {blend.notes[tier].length ? (
+                    blend.notes[tier].map((note) => (
+                      <button
+                        key={note.note}
+                        className={cx(
+                          'mr-1 inline-block rounded-full border-[1.5px] bg-solid px-3 leading-[1.7] transition-[opacity,font-size] duration-300',
+                          focused && !note.perfumeIds.includes(focused) && 'opacity-20',
+                        )}
+                        style={{
+                          borderColor: perfumes.find((perfume) => perfume.id === note.perfumeIds[0])?.color,
+                          fontSize: `${0.88 + Math.min(note.weight, 1) * 0.35}rem`,
+                        }}
+                        onClick={() => setFocus(focused === note.perfumeIds[0] ? null : note.perfumeIds[0])}
+                      >
+                        {note.note}
+                      </button>
+                    ))
+                  ) : (
+                    <span className="text-[12px] text-muted">{L.noNotes}</span>
+                  )}
                 </div>
               ))}
-              {busy && <p className="slate msg" role="status">{L.jarvisBusy}...</p>}
+              <h3 className="mt-6 mb-2">{L.strengthTitle}</h3>
+              {[
+                [L.projection, blend.projection],
+                [L.longevity, blend.longevity],
+              ].map(([title, value]) => (
+                <div key={String(title)} className="my-2 grid grid-cols-[96px_1fr] items-center gap-3 text-[13px]">
+                  <span>{title}</span>
+                  <i className="relative block h-1.5 overflow-hidden rounded-[3px] bg-fill">
+                    <b
+                      className="absolute inset-y-0 left-0 rounded-[3px] bg-[linear-gradient(90deg,var(--blue),#5E5CE6)] transition-[width] duration-300"
+                      style={{ width: `${(Number(value) / 5) * 100}%` }}
+                    />
+                  </i>
+                </div>
+              ))}
+              <p className="text-[12px] text-muted">{L.focusHint} {L.estimateNote}</p>
+            </>
+          ) : (
+            <p className="text-muted">{L.emptySheet}</p>
+          )}
+        </section>
+      </div>
+
+      {aiEnabled ? (
+        <div className="sticky bottom-4 z-10 mx-auto mt-6 max-w-[720px]">
+          <div className="rounded-shell border border-line bg-surface p-2 shadow-lift backdrop-blur-xl">
+            <div
+              ref={chat}
+              role="log"
+              aria-live="polite"
+              aria-label={L.jarvis}
+              className={cx('overflow-auto transition-[max-height] duration-300', open ? 'mb-2 max-h-[30vh]' : 'max-h-0')}
+            >
+              {!messages.length && <p className="px-3 py-2 text-muted">{L.jarvisIntro}</p>}
+              {messages.map((message, index) => (
+                <div key={index} className={cx('max-w-[74ch] px-3 py-2', message.r === 'u' ? 'ml-auto w-fit rounded-[16px_16px_4px_16px] bg-[#0A66C2] text-white' : 'my-1 w-fit rounded-[16px_16px_16px_4px] bg-fill')} style={message.err ? { color: 'var(--red)' } : undefined}>
+                  {message.t}
+                  {Boolean(message.acts?.length) && (
+                    <div className="mt-2 flex flex-wrap items-center gap-2 text-[12px]">
+                      {message.acts!.map((act) => (
+                        <span key={act} className="rounded-full bg-solid px-3 text-muted">{act}</span>
+                      ))}
+                      {message.undo && !message.rev ? (
+                        <Button
+                          variant="quiet"
+                          size="sm"
+                          onClick={async () => {
+                            await message.undo!();
+                            setMessages((current) => current.map((entry, position) => (position === index ? { ...entry, rev: true } : entry)));
+                          }}
+                        >
+                          {L.revert}
+                        </Button>
+                      ) : null}
+                      {message.rev && <em className="text-muted">{L.reverted}</em>}
+                    </div>
+                  )}
+                </div>
+              ))}
+              {busy && <p className="px-3 py-2 text-muted" role="status">{L.jarvisBusy}...</p>}
             </div>
-            {open && <div className="chips">{chips.map((c) => <button key={c} className="btn sm" onClick={() => ask(c)} disabled={busy}>{c}</button>)}</div>}
-            <form className="say" onSubmit={(e) => { e.preventDefault(); void ask(input); }}>
-              <label className="sr" htmlFor="jin">{L.jarvis}</label>
-              <input id="jin" type="text" value={input} placeholder={L.jarvisPlaceholder} onChange={(e) => setInput(e.target.value)} onFocus={() => setOpen(true)} autoComplete="off" />
-              <button className="btn primary" aria-busy={busy}>{L.send}</button>
-              {open && <button type="button" className="btn quiet" onClick={() => setOpen(false)} aria-label="−">−</button>}
+
+            {open && (
+              <div className="mx-1 mb-2 flex flex-wrap gap-2">
+                {chips.map((chip) => (
+                  <Button key={chip} size="sm" onClick={() => ask(chip)} disabled={busy}>
+                    {chip}
+                  </Button>
+                ))}
+              </div>
+            )}
+
+            <form
+              className="flex items-center gap-2"
+              onSubmit={(event) => {
+                event.preventDefault();
+                void ask(input);
+              }}
+            >
+              <label className="sr-only" htmlFor="jin">{L.jarvis}</label>
+              <Input
+                id="jin"
+                type="text"
+                value={input}
+                placeholder={L.jarvisPlaceholder}
+                onChange={(event) => setInput(event.target.value)}
+                onFocus={() => setOpen(true)}
+                autoComplete="off"
+                className="rounded-full px-4"
+              />
+              <Button type="submit" variant="primary" className="rounded-full" aria-busy={busy}>
+                {L.send}
+              </Button>
+              {open && (
+                <Button variant="quiet" className="rounded-full" onClick={() => setOpen(false)} aria-label="−">
+                  −
+                </Button>
+              )}
             </form>
           </div>
         </div>
-      ) : <p className="help" style={{ marginTop: 24 }}>{L.jarvisOff}</p>}
+      ) : (
+        <p className="mt-6 text-[12px] text-muted">{L.jarvisOff}</p>
+      )}
       {node}
     </>
   );

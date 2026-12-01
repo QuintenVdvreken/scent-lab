@@ -4,50 +4,114 @@ import { dict } from '@/lib/i18n/dict';
 import { createClient } from '@/lib/supabase/server';
 import BatchBoard, { type BoardItem } from '@/components/BatchBoard';
 import { parseBoard } from '@/lib/batchcalc';
+import { ButtonLink, Empty, PageHeader, Pill, listCard } from '@/components/ui';
 
-interface B { id: string; number: string; product_name: string | null; status: string; target_g: number | null; snapshot: { formula_name?: string; version?: number } | null }
+interface Batch {
+  id: string;
+  number: string;
+  product_name: string | null;
+  status: string;
+  target_g: number | null;
+  snapshot: { formula_name?: string; version?: number } | null;
+}
+
+const STEPS = [
+  ['1', 'batchEmptyList'],
+  ['2', 'bWeighTitle'],
+  ['3', 'batchEmptyFlow'],
+] as const;
 
 export default async function BatchesPage() {
-  const { t, l } = await getT(); const s = await createClient();
-  const [{ data }, { data: prof }] = await Promise.all([
-    s.from('batches').select('id,number,product_name,status,target_g,snapshot').order('created_at', { ascending: false }),
-    s.from('profiles').select('layout').single(),
+  const { t, l } = await getT();
+  const supabase = await createClient();
+
+  const [{ data }, { data: profile }] = await Promise.all([
+    supabase.from('batches').select('id,number,product_name,status,target_g,snapshot').order('created_at', { ascending: false }),
+    supabase.from('profiles').select('layout').single(),
   ]);
-  const rows = (data ?? []) as unknown as B[];
-  const ids = rows.map((b) => b.id);
-  const { data: lineData } = ids.length ? await s.from('batch_items').select('batch_id,actual_g').in('batch_id', ids) : { data: [] as { batch_id: string; actual_g: number | null }[] };
+
+  const rows = (data ?? []) as unknown as Batch[];
+  const ids = rows.map((batch) => batch.id);
+  const { data: lineData } = ids.length
+    ? await supabase.from('batch_items').select('batch_id,actual_g').in('batch_id', ids)
+    : { data: [] as { batch_id: string; actual_g: number | null }[] };
+
   const progress = new Map<string, { done: number; total: number }>();
-  for (const x of (lineData ?? []) as unknown as { batch_id: string; actual_g: number | null }[]) {
-    const p = progress.get(x.batch_id) ?? { done: 0, total: 0 };
-    p.total += 1; if (x.actual_g != null) p.done += 1; progress.set(x.batch_id, p);
+  for (const line of (lineData ?? []) as unknown as { batch_id: string; actual_g: number | null }[]) {
+    const entry = progress.get(line.batch_id) ?? { done: 0, total: 0 };
+    entry.total += 1;
+    if (line.actual_g != null) entry.done += 1;
+    progress.set(line.batch_id, entry);
   }
-  const items: BoardItem[] = rows.filter((b) => b.status !== 'rejected').map((b) => {
-    const p = progress.get(b.id);
-    return { id: b.id, number: b.number, name: b.snapshot?.formula_name ?? b.product_name ?? b.number, version: b.snapshot?.version, status: b.status, target: b.target_g == null ? null : Number(b.target_g), done: p?.done ?? 0, total: p?.total ?? 0 };
-  });
-  const rejected = rows.filter((b) => b.status === 'rejected');
+
+  const items: BoardItem[] = rows
+    .filter((batch) => batch.status !== 'rejected')
+    .map((batch) => {
+      const entry = progress.get(batch.id);
+      return {
+        id: batch.id,
+        number: batch.number,
+        name: batch.snapshot?.formula_name ?? batch.product_name ?? batch.number,
+        version: batch.snapshot?.version,
+        status: batch.status,
+        target: batch.target_g == null ? null : Number(batch.target_g),
+        done: entry?.done ?? 0,
+        total: entry?.total ?? 0,
+      };
+    });
+
+  const rejected = rows.filter((batch) => batch.status === 'rejected');
 
   return (
     <>
-      <div className="head">
-        <div><h1>{t('batchesTitle')}</h1><p className="slate" style={{ margin: '4px 0 0' }}>{t('boardHelp')}</p></div>
-        <Link className="btn primary" href="/app/atelier">{t('newBatch')}</Link>
-      </div>
-      {items.length ? <BatchBoard items={items} L={dict[l]} loc={l === 'nl' ? 'nl-BE' : 'en-GB'} board={parseBoard(prof?.layout)} /> : (
-        <div className="empty board-empty">
+      <PageHeader
+        title={t('batchesTitle')}
+        sub={t('boardHelp')}
+        actions={
+          <ButtonLink href="/app/atelier" variant="primary">
+            {t('newBatch')}
+          </ButtonLink>
+        }
+      />
+
+      {items.length ? (
+        <BatchBoard items={items} L={dict[l]} loc={l === 'nl' ? 'nl-BE' : 'en-GB'} board={parseBoard(profile?.layout)} />
+      ) : (
+        <Empty className="max-w-[520px]">
           <p>{t('boardEmpty')}</p>
-          <div className="steps-intro">
-            <div><b>1</b><span>{t('batchEmptyList')}</span></div>
-            <div><b>2</b><span>{t('bWeighTitle')}</span></div>
-            <div><b>3</b><span>{t('bsBottled')} → {t('bsMacerating')} → {t('bsReview')}</span></div>
+          <div className="my-4 grid gap-2.5">
+            {STEPS.map(([number, key]) => (
+              <div key={number} className="flex items-start gap-2.5 text-[13px]">
+                <b className="grid size-[22px] shrink-0 place-items-center rounded-full bg-tint text-[11px] font-semibold text-accent-ink">{number}</b>
+                <span>{key === 'batchEmptyFlow' ? `${t('bsBottled')} → ${t('bsMacerating')} → ${t('bsReview')}` : t(key)}</span>
+              </div>
+            ))}
           </div>
-          <Link className="btn primary" href="/app/atelier">{t('batchGoAtelier')}</Link>
-        </div>
+          <ButtonLink href="/app/atelier" variant="primary">
+            {t('batchGoAtelier')}
+          </ButtonLink>
+        </Empty>
       )}
-      {rejected.length > 0 && <section className="section" style={{ marginTop: 'var(--s5)' }}>
-        <div className="rail-head"><h2>{t('bsRejected')}</h2><span className="pill">{rejected.length}</span></div>
-        <ul className="rows">{rejected.map((b) => <li key={b.id}><Link href={`/app/batches/${b.id}`}><span className="bno">{b.number}</span><span className="grow">{b.snapshot?.formula_name ?? b.product_name ?? ''}</span><span className="slate">{t('bsRejected')}</span></Link></li>)}</ul>
-      </section>}
+
+      {rejected.length > 0 && (
+        <section className="mt-6 rounded-card border border-line bg-surface p-5 backdrop-blur-xl">
+          <div className="mb-3 flex items-center justify-between gap-2">
+            <h2>{t('bsRejected')}</h2>
+            <Pill>{rejected.length}</Pill>
+          </div>
+          <ul className={`m-0 list-none p-0 ${listCard}`}>
+            {rejected.map((batch) => (
+              <li key={batch.id} className="border-b border-line last:border-0">
+                <Link href={`/app/batches/${batch.id}`} className="flex items-center gap-3 px-3 py-2 no-underline hover:bg-fill">
+                  <span className="font-mono text-[13px] text-accent-ink">{batch.number}</span>
+                  <span className="min-w-0 flex-1">{batch.snapshot?.formula_name ?? batch.product_name ?? ''}</span>
+                  <span className="text-[12px] text-muted">{t('bsRejected')}</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
     </>
   );
 }

@@ -8,115 +8,310 @@ import { COLORS } from '@/lib/types';
 import IdeaBrief from '@/components/IdeaBrief';
 import BatchBoard, { type BoardItem } from '@/components/BatchBoard';
 import { parseBoard } from '@/lib/batchcalc';
+import { ButtonLink, Empty, PageHeader, Pill, cx, listCard, table, td, th } from '@/components/ui';
+
+interface Version {
+  id: string;
+  version: number;
+  notes: string | null;
+  ifra_category: string;
+  created_at: string;
+}
+
+const FLEX_HIDE = 'max-md:hidden';
 
 export default async function IdeaPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ v?: string }> }) {
-  const { id } = await params; const sp = await searchParams; const { t, l } = await getT();
+  const { id } = await params;
+  const sp = await searchParams;
+  const { t, l } = await getT();
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
-  const s = await createClient();
-  const { data: f } = await s.from('formulas').select('id,code,name,status,created_at').eq('id', id).single(); if (!f) notFound();
-  const { data: vs } = await s.from('formula_versions').select('id,version,notes,ifra_category,created_at').eq('formula_id', id).order('version');
-  const versions = (vs ?? []) as { id: string; version: number; notes: string | null; ifra_category: string; created_at: string }[];
+
+  const supabase = await createClient();
+  const { data: formula } = await supabase.from('formulas').select('id,code,name,status,created_at').eq('id', id).single();
+  if (!formula) notFound();
+
+  const { data: versionRows } = await supabase
+    .from('formula_versions')
+    .select('id,version,notes,ifra_category,created_at')
+    .eq('formula_id', id)
+    .order('version');
+  const versions = (versionRows ?? []) as Version[];
   if (!versions.length) notFound();
-  const want = Number(sp.v); const v = versions.find((x) => x.version === want) ?? versions[versions.length - 1];
-  const versionIds = versions.map((x) => x.id);
-  const [{ data: items }, { data: mats }, { data: refs }, { data: batchRows }, { data: evalRows }, { data: prof }] = await Promise.all([
-    s.from('formula_items').select('material_id,grams,flag').eq('version_id', v.id).order('position'),
-    s.from('materials').select(MATERIAL_COLS),
-    s.from('allergen_refs').select('cas,inci,threshold_leave_on,threshold_rinse_off'),
-    s.from('batches').select('id,number,status,target_g,created_at,snapshot').in('formula_version_id', versionIds).order('created_at', { ascending: false }).limit(40),
-    s.from('evaluations').select('timepoint_min,intensity,notes,created_at').in('formula_version_id', versionIds).order('created_at', { ascending: false }).limit(3),
-    s.from('profiles').select('currency,layout').single(),
+
+  const wanted = Number(sp.v);
+  const version = versions.find((item) => item.version === wanted) ?? versions[versions.length - 1];
+  const versionIds = versions.map((item) => item.id);
+
+  const [{ data: items }, { data: materials }, { data: refs }, { data: batchRows }, { data: evalRows }, { data: profile }] = await Promise.all([
+    supabase.from('formula_items').select('material_id,grams,flag').eq('version_id', version.id).order('position'),
+    supabase.from('materials').select(MATERIAL_COLS),
+    supabase.from('allergen_refs').select('cas,inci,threshold_leave_on,threshold_rinse_off'),
+    supabase
+      .from('batches')
+      .select('id,number,status,target_g,created_at,snapshot')
+      .in('formula_version_id', versionIds)
+      .order('created_at', { ascending: false })
+      .limit(40),
+    supabase.from('evaluations').select('timepoint_min,intensity,notes,created_at').in('formula_version_id', versionIds).order('created_at', { ascending: false }).limit(3),
+    supabase.from('profiles').select('currency,layout').single(),
   ]);
-  const by = new Map(resolveMaterials((mats ?? []) as unknown as MaterialRow[]).map((m) => [m.id, m]));
-  const lines: Line[] = (items ?? []).flatMap((i) => {
-    const m = by.get(i.material_id as string);
-    return m ? [{ key: i.material_id as string, material: m, grams: Number(i.grams), flag: (i.flag as 'strong' | 'weak' | null) ?? null }] : [];
+
+  const by = new Map(resolveMaterials((materials ?? []) as unknown as MaterialRow[]).map((material) => [material.id, material]));
+  const lines: Line[] = (items ?? []).flatMap((item) => {
+    const material = by.get(item.material_id as string);
+    return material
+      ? [{ key: item.material_id as string, material, grams: Number(item.grams), flag: (item.flag as 'strong' | 'weak' | null) ?? null }]
+      : [];
   });
-  const a = analyse(lines, v.ifra_category, (refs ?? []).map((r) => ({ cas: r.cas as string, inci: r.inci as string, thresholdLeaveOn: Number(r.threshold_leave_on), thresholdRinseOff: Number(r.threshold_rinse_off) })));
-  const t2 = a.totals; const loc = l === 'nl' ? 'nl-BE' : 'en-GB';
-  const fmt = (n: number, d = 2) => n.toLocaleString(loc, { minimumFractionDigits: d, maximumFractionDigits: d });
-  const when = (min: number) => { const h = min / 60; if (h >= 24) { const d = Math.round((h / 24) * 10) / 10; return `${d} ${d === 1 ? t('day') : t('days')}`; } return `${Math.round(h * 10) / 10} ${t('hours')}`; };
-  const money = (n: number, d = 2) => { try { return new Intl.NumberFormat(loc, { style: 'currency', currency: (prof?.currency as string) ?? 'EUR', minimumFractionDigits: d, maximumFractionDigits: d }).format(n); } catch { return fmt(n, d); } };
-  const over = a.ifra.results.filter((r) => r.status === 'over').length;
-  const warn = a.ifra.results.filter((r) => r.status === 'warn').length;
-  const unknown = a.ifra.results.filter((r) => r.status === 'unknown').length;
+
+  const analysis = analyse(
+    lines,
+    version.ifra_category,
+    (refs ?? []).map((reference) => ({
+      cas: reference.cas as string,
+      inci: reference.inci as string,
+      thresholdLeaveOn: Number(reference.threshold_leave_on),
+      thresholdRinseOff: Number(reference.threshold_rinse_off),
+    })),
+  );
+
+  const totals = analysis.totals;
+  const loc = l === 'nl' ? 'nl-BE' : 'en-GB';
+  const fmt = (value: number, digits = 2) => value.toLocaleString(loc, { minimumFractionDigits: digits, maximumFractionDigits: digits });
+  const when = (minutes: number) => {
+    const hours = minutes / 60;
+    if (hours >= 24) {
+      const days = Math.round((hours / 24) * 10) / 10;
+      return `${days} ${days === 1 ? t('day') : t('days')}`;
+    }
+    return `${Math.round(hours * 10) / 10} ${t('hours')}`;
+  };
+  const money = (value: number, digits = 2) => {
+    try {
+      return new Intl.NumberFormat(loc, {
+        style: 'currency',
+        currency: (profile?.currency as string) ?? 'EUR',
+        minimumFractionDigits: digits,
+        maximumFractionDigits: digits,
+      }).format(value);
+    } catch {
+      return fmt(value, digits);
+    }
+  };
+
+  const over = analysis.ifra.results.filter((result) => result.status === 'over').length;
+  const warn = analysis.ifra.results.filter((result) => result.status === 'warn').length;
+  const unknown = analysis.ifra.results.filter((result) => result.status === 'unknown').length;
   const statusLabel: Record<string, string> = { draft: t('stDraft'), testing: t('stTesting'), approved: t('stApproved'), archived: t('stArchived') };
-  const tiers = [['top', 'noteTop'], ['heart', 'noteHeart'], ['base', 'noteBase']] as const;
-  const sorted = lines.filter((x) => x.grams > 0).sort((x, y) => y.grams - x.grams);
-  const color = (k: string) => COLORS[Math.max(0, sorted.findIndex((x) => x.key === k)) % COLORS.length];
+  const tiers = [
+    ['top', 'noteTop'],
+    ['heart', 'noteHeart'],
+    ['base', 'noteBase'],
+  ] as const;
+  const sorted = lines.filter((line) => line.grams > 0).sort((a, b) => b.grams - a.grams);
+  const color = (key: string) => COLORS[Math.max(0, sorted.findIndex((line) => line.key === key)) % COLORS.length];
+
   const batches = (batchRows ?? []) as { id: string; number: string; status: string; target_g: number | null; created_at: string; snapshot: { version?: number } | null }[];
-  const batchIds = batches.map((b) => b.id);
-  const { data: biData } = batchIds.length ? await s.from('batch_items').select('batch_id,actual_g').in('batch_id', batchIds) : { data: [] as { batch_id: string; actual_g: number | null }[] };
-  const batchProgress = new Map<string, { done: number; total: number }>();
-  for (const x of (biData ?? []) as unknown as { batch_id: string; actual_g: number | null }[]) {
-    const p = batchProgress.get(x.batch_id) ?? { done: 0, total: 0 };
-    p.total += 1; if (x.actual_g != null) p.done += 1; batchProgress.set(x.batch_id, p);
+  const batchIds = batches.map((batch) => batch.id);
+  const { data: batchItems } = batchIds.length
+    ? await supabase.from('batch_items').select('batch_id,actual_g').in('batch_id', batchIds)
+    : { data: [] as { batch_id: string; actual_g: number | null }[] };
+
+  const progress = new Map<string, { done: number; total: number }>();
+  for (const item of (batchItems ?? []) as unknown as { batch_id: string; actual_g: number | null }[]) {
+    const entry = progress.get(item.batch_id) ?? { done: 0, total: 0 };
+    entry.total += 1;
+    if (item.actual_g != null) entry.done += 1;
+    progress.set(item.batch_id, entry);
   }
-  const boardItems: BoardItem[] = batches.filter((b) => b.status !== 'rejected').map((b) => {
-    const p = batchProgress.get(b.id);
-    return { id: b.id, number: b.number, name: f.name, version: b.snapshot?.version, status: b.status, target: b.target_g == null ? null : Number(b.target_g), done: p?.done ?? 0, total: p?.total ?? 0 };
-  });
-  const evals = (evalRows ?? []) as { timepoint_min: number; intensity: number | null; notes: string | null; created_at: string }[];
+
+  const boardItems: BoardItem[] = batches
+    .filter((batch) => batch.status !== 'rejected')
+    .map((batch) => {
+      const entry = progress.get(batch.id);
+      return {
+        id: batch.id,
+        number: batch.number,
+        name: formula.name,
+        version: batch.snapshot?.version,
+        status: batch.status,
+        target: batch.target_g == null ? null : Number(batch.target_g),
+        done: entry?.done ?? 0,
+        total: entry?.total ?? 0,
+      };
+    });
+
+  const evaluations = (evalRows ?? []) as { timepoint_min: number; intensity: number | null; notes: string | null; created_at: string }[];
 
   return (
     <>
-      <div className="head">
-        <div><p className="slate" style={{ margin: 0 }}><Link href="/app/atelier">{t('atTitle')}</Link></p>
-          <h1>{f.name} <span className="tag">{f.code}</span></h1>
-          <p className="slate" style={{ margin: '4px 0 0' }}>{statusLabel[f.status] ?? f.status} · {t('version')} {v.version} · {new Date(v.created_at).toLocaleDateString(loc)}</p></div>
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          <Link className="btn" href={`/app/atelier/${f.id}/edit?v=${v.version}#make-batch`}>{t('batchNew')}</Link>
-          <Link className="btn primary" href={`/app/atelier/${f.id}/edit?v=${v.version}`}>{t('openEditor')}</Link>
-        </div>
-      </div>
-      <div className="idea-grid">
-        <div>
-          <IdeaBrief versionId={v.id} initial={v.notes ?? ''} L={dict[l]} />
-          <section className="section" aria-labelledby="sc">
-            <div className="rail-head"><h2 id="sc">{t('scentsTitle')}</h2><span className="pill">{lines.length}</span></div>
-            {lines.length ? <>
-              <div className="pyramid">
-                {tiers.map(([k, lab]) => <div className={`tier ${k}`} key={k}><small>{t(lab)}</small>{a.pyramid[k].length ? a.pyramid[k].map((n) => <span key={n.key} className="note" style={{ borderColor: color(n.key) }}>{n.name}</span>) : <span className="slate" style={{ fontSize: '.86rem' }}>{t('noNotes')}</span>}</div>)}
-              </div>
-              <table className="mini scent-table">
-                <thead><tr><th>{t('colMaterial')}</th><th>{t('colGrams')}</th><th>{t('concentrate')}</th></tr></thead>
-                <tbody>{sorted.slice(0, 10).map((x) => <tr key={x.key}>
-                  <td><span className="dot" style={{ background: color(x.key) }} aria-hidden="true" />{x.material.name}{x.material.dilutionPct < 100 && <span className="slate"> · {x.material.dilutionPct}%</span>}</td>
-                  <td>{fmt(x.grams, 2)} g</td>
-                  <td>{t2.totalGrams > 0 ? `${fmt((x.grams / t2.totalGrams) * 100, 1)}%` : '—'}</td>
-                </tr>)}</tbody>
-              </table>
-              {sorted.length > 10 && <p className="help">+{sorted.length - 10} · <Link href={`/app/atelier/${f.id}/edit?v=${v.version}`}>{t('openEditor')}</Link></p>}
-            </> : <div className="empty"><p>{t('noScents')}</p><Link className="btn primary" href={`/app/atelier/${f.id}/edit`}>{t('openEditor')}</Link></div>}
+      <PageHeader
+        title={<>{formula.name} <Pill>{formula.code}</Pill></>}
+        children={<p className="text-[13px] text-muted"><Link href="/app/atelier">{t('atTitle')}</Link></p>}
+        sub={`${statusLabel[formula.status] ?? formula.status} · ${t('version')} ${version.version} · ${new Date(version.created_at).toLocaleDateString(loc)}`}
+        actions={
+          <>
+            <ButtonLink href={`/app/atelier/${formula.id}/edit?v=${version.version}#make-batch`}>{t('batchNew')}</ButtonLink>
+            <ButtonLink href={`/app/atelier/${formula.id}/edit?v=${version.version}`} variant="primary">
+              {t('openEditor')}
+            </ButtonLink>
+          </>
+        }
+      />
+
+      <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_380px]">
+        <div className="min-w-0">
+          <IdeaBrief versionId={version.id} initial={version.notes ?? ''} L={dict[l]} />
+
+          <section className="mb-4 rounded-card border border-line bg-surface p-5 backdrop-blur-xl" aria-labelledby="sc">
+            <div className="flex items-center justify-between gap-2">
+              <h2 id="sc">{t('scentsTitle')}</h2>
+              <Pill>{lines.length}</Pill>
+            </div>
+
+            {lines.length ? (
+              <>
+                <div className="mt-4 mb-4 grid gap-1.5">
+                  {tiers.map(([tier, label]) => (
+                    <div key={tier} className="mx-auto mb-2 w-full rounded-card bg-[linear-gradient(90deg,var(--fill),transparent)] px-3 py-2">
+                      <small className="block text-[12px] font-medium text-muted">{t(label)}</small>
+                      {analysis.pyramid[tier].length ? (
+                        analysis.pyramid[tier].map((note) => (
+                          <span key={note.key} className="mr-1 inline-block rounded-full border-[1.5px] bg-solid px-3 leading-[1.7]" style={{ borderColor: color(note.key) }}>
+                            {note.name}
+                          </span>
+                        ))
+                      ) : (
+                        <span className="text-[12px] text-muted">{t('noNotes')}</span>
+                      )}
+                    </div>
+                  ))}
+                </div>
+
+                <table className={cx(table, 'text-[13px]')}>
+                  <thead>
+                    <tr>
+                      <th className={th}>{t('colMaterial')}</th>
+                      <th className={th}>{t('colGrams')}</th>
+                      <th className={th}>{t('concentrate')}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {sorted.slice(0, 10).map((line) => (
+                      <tr key={line.key}>
+                        <td className={td}>
+                          <span className="mr-2 inline-block size-2 rounded-full align-middle" style={{ background: color(line.key) }} aria-hidden="true" />
+                          {line.material.name}
+                          {line.material.dilutionPct < 100 && <span className="text-muted"> · {line.material.dilutionPct}%</span>}
+                        </td>
+                        <td className={td}>{fmt(line.grams, 2)} g</td>
+                        <td className={td}>{totals.totalGrams > 0 ? `${fmt((line.grams / totals.totalGrams) * 100, 1)}%` : '—'}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                {sorted.length > 10 && (
+                  <p className="text-[12px] text-muted">
+                    +{sorted.length - 10} · <Link href={`/app/atelier/${formula.id}/edit?v=${version.version}`}>{t('openEditor')}</Link>
+                  </p>
+                )}
+              </>
+            ) : (
+              <Empty className="mt-4">
+                <p>{t('noScents')}</p>
+                <ButtonLink href={`/app/atelier/${formula.id}/edit`} variant="primary" className="mt-3">
+                  {t('openEditor')}
+                </ButtonLink>
+              </Empty>
+            )}
           </section>
         </div>
-        <aside>
-          <section className="section"><h2>{t('factsTitle')}</h2>
-            <dl className="facts">
-              <div><dt>{t('concentrate')}</dt><dd>{fmt(t2.concentratePct, 1)}%</dd></div>
-              <div><dt>{t('totalGrams')}</dt><dd>{fmt(t2.totalGrams, 1)} g</dd></div>
-              <div><dt>{t('costPerMl')}</dt><dd>{a.cost.perMl != null ? money(a.cost.perMl, 3) : '—'}</dd></div>
-              <div><dt>{t('costTitle')}</dt><dd>{money(a.cost.total)}</dd></div>
+
+        <aside className="grid gap-4">
+          <section className="rounded-card border border-line bg-surface p-5 backdrop-blur-xl">
+            <h2 className="mb-3">{t('factsTitle')}</h2>
+            <dl className="m-0">
+              {[
+                [t('concentrate'), `${fmt(totals.concentratePct, 1)}%`],
+                [t('totalGrams'), `${fmt(totals.totalGrams, 1)} g`],
+                [t('costPerMl'), analysis.cost.perMl != null ? money(analysis.cost.perMl, 3) : '—'],
+                [t('costTitle'), money(analysis.cost.total)],
+              ].map(([label, value], index) => (
+                <div key={label} className={cx('flex justify-between gap-2 py-1.5', index < 3 && 'border-b border-line')}>
+                  <dt className="m-0 text-[13px] text-muted">{label}</dt>
+                  <dd className="m-0 font-semibold tabular-nums">{value}</dd>
+                </div>
+              ))}
             </dl>
-            <div className="ifra-mini">
-              <p style={{ margin: '12px 0 6px' }}><strong>{t('ifraTitle')}</strong> <span className="pill">{v.ifra_category}</span></p>
-              {a.ifra.results.length ? <p className={over ? 'err' : warn ? 'st-warn' : 'slate'} style={{ margin: 0 }}>
-                {over ? `${over} ${t('ifraOver').toLowerCase()}` : warn ? `${warn} ${t('ifraWarn').toLowerCase()}` : unknown ? `${unknown} ?` : '✓'} · <Link href={`/app/atelier/${f.id}/edit?v=${v.version}`}>{t('openEditor')}</Link>
-              </p> : <p className="slate" style={{ margin: 0 }}>{t('ifraNone')}</p>}
+            <div className="mt-3">
+              <p className="mt-3 mb-1.5">
+                <strong>{t('ifraTitle')}</strong> <Pill>{version.ifra_category}</Pill>
+              </p>
+              {analysis.ifra.results.length ? (
+                <p className={cx('m-0', over ? 'text-danger' : warn ? 'text-[#B25E00]' : 'text-muted')}>
+                  {over ? `${over} ${t('ifraOver').toLowerCase()}` : warn ? `${warn} ${t('ifraWarn').toLowerCase()}` : unknown ? `${unknown} ?` : '✓'}
+                  {' · '}
+                  <Link href={`/app/atelier/${formula.id}/edit?v=${version.version}`}>{t('openEditor')}</Link>
+                </p>
+              ) : (
+                <p className="m-0 text-muted">{t('ifraNone')}</p>
+              )}
             </div>
           </section>
-          <section className="section"><h2>{t('evalTitle')}</h2>
-            {evals.length ? <ul className="rows">{evals.map((e, i) => <li key={i}><div className="grow"><span>{when(e.timepoint_min)}</span>{e.notes && <small className="slate" style={{ display: 'block' }}>{e.notes}</small>}</div>{e.intensity != null && <strong>{e.intensity}/5</strong>}</li>)}</ul> : <p className="slate">{t('evalEmpty')}</p>}
+
+          <section className="rounded-card border border-line bg-surface p-5 backdrop-blur-xl">
+            <h2 className="mb-3">{t('evalTitle')}</h2>
+            {evaluations.length ? (
+              <ul className={`m-0 list-none p-0 ${listCard}`}>
+                {evaluations.map((evaluation, index) => (
+                  <li key={index} className="flex items-center justify-between gap-3 border-b border-line px-3 py-2 text-[13px] last:border-0">
+                    <div className="min-w-0 flex-1">
+                      <span>{when(evaluation.timepoint_min)}</span>
+                      {evaluation.notes && <small className="block text-muted">{evaluation.notes}</small>}
+                    </div>
+                    {evaluation.intensity != null && <strong>{evaluation.intensity}/5</strong>}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-muted">{t('evalEmpty')}</p>
+            )}
           </section>
-          {versions.length > 1 && <section className="section"><h2>{t('version')}</h2>
-            <ul className="rows">{versions.slice().reverse().map((x) => <li key={x.id}><Link href={`/app/atelier/${f.id}?v=${x.version}`} className="grow">{t('version')} {x.version}</Link>{x.id === v.id && <span className="pill">●</span>}</li>)}</ul>
-          </section>}
+
+          {versions.length > 1 && (
+            <section className="rounded-card border border-line bg-surface p-5 backdrop-blur-xl">
+              <h2 className="mb-3">{t('version')}</h2>
+              <ul className={`m-0 list-none p-0 ${listCard}`}>
+                {versions
+                  .slice()
+                  .reverse()
+                  .map((item) => (
+                    <li key={item.id} className="flex items-center justify-between gap-3 border-b border-line px-3 py-2 text-[13px] last:border-0">
+                      <Link href={`/app/atelier/${formula.id}?v=${item.version}`} className="flex-1">
+                        {t('version')} {item.version}
+                      </Link>
+                      {item.id === version.id && <Pill>●</Pill>}
+                    </li>
+                  ))}
+              </ul>
+            </section>
+          )}
         </aside>
       </div>
-      <section className="section" style={{ marginTop: 'var(--s5)' }} aria-labelledby="bf">
-        <div className="rail-head"><h2 id="bf">{t('iterations')}</h2><Link className="btn sm" href="/app/batches">{t('batchesTitle')}</Link></div>
-        <p className="help" style={{ marginTop: 0 }}>{t('iterationsHelp')}</p>
-        {boardItems.length ? <BatchBoard items={boardItems} L={dict[l]} loc={loc} variant="idea" board={parseBoard(prof?.layout)} /> : <p className="slate">{t('noBatchesFormula')}</p>}
+
+      <section className="mt-6 rounded-card border border-line bg-surface p-5 backdrop-blur-xl" aria-labelledby="bf">
+        <div className="flex items-center justify-between gap-2">
+          <h2 id="bf">{t('iterations')}</h2>
+          <ButtonLink href="/app/batches" size="sm">
+            {t('batchesTitle')}
+          </ButtonLink>
+        </div>
+        <p className="mt-1 mb-3 text-[12px] text-muted">{t('iterationsHelp')}</p>
+        {boardItems.length ? (
+          <BatchBoard items={boardItems} L={dict[l]} loc={loc} variant="idea" board={parseBoard(profile?.layout)} />
+        ) : (
+          <p className="text-muted">{t('noBatchesFormula')}</p>
+        )}
       </section>
     </>
   );

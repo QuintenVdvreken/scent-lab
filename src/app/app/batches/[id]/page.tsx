@@ -10,48 +10,190 @@ import BatchEvaluations from '@/components/BatchEvaluations';
 import PrintButton from '@/components/PrintButton';
 import { batchSchema } from '@/lib/batchSchema';
 import BatchStepper from '@/components/BatchStepper';
-interface Item { id: string; planned_g: number; actual_g: number | null; lot_code?: string | null; materials: { name: string; inci: string | null; dilution_pct: number; is_solvent: boolean; allergens: { cas: string; name: string; pct: number }[] | null } }
-interface BatchRow { id: string; number: string; product_name: string | null; status: string; locked: boolean; target_g: number | null; notes?: string | null; maturation_until: string | null; bottles: number | null; bottle_ml: number | null; label: { ingredients?: string[]; allergens?: string[] } | null; ifra_category: string; snapshot: unknown; public_token: string; created_at: string; formula_version_id: string | null }
+import { ButtonLink, PageHeader, cx } from '@/components/ui';
+
+interface Item {
+  id: string;
+  planned_g: number;
+  actual_g: number | null;
+  lot_code?: string | null;
+  materials: {
+    name: string;
+    inci: string | null;
+    dilution_pct: number;
+    is_solvent: boolean;
+    allergens: { cas: string; name: string; pct: number }[] | null;
+  };
+}
+
+interface BatchRow {
+  id: string;
+  number: string;
+  product_name: string | null;
+  status: string;
+  locked: boolean;
+  target_g: number | null;
+  notes?: string | null;
+  maturation_until: string | null;
+  bottles: number | null;
+  bottle_ml: number | null;
+  label: { ingredients?: string[]; allergens?: string[] } | null;
+  ifra_category: string;
+  snapshot: unknown;
+  public_token: string;
+  created_at: string;
+  formula_version_id: string | null;
+}
+
 export default async function BatchPage({ params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params; const { t, l } = await getT();
+  const { id } = await params;
+  const { t, l } = await getT();
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
-  const s = await createClient();
-  const schema = await batchSchema(s);
+
+  const supabase = await createClient();
+  const schema = await batchSchema(supabase);
   const batchCols = `id,number,product_name,status,locked,target_g,${schema.notes ? 'notes,' : ''}maturation_until,bottles,bottle_ml,label,ifra_category,snapshot,public_token,created_at,formula_version_id`;
-  const { data: bRaw } = await s.from('batches').select(batchCols).eq('id', id).single();
-  const b = bRaw as unknown as BatchRow | null;
-  if (!b) notFound();
+  const { data: batchRaw } = await supabase.from('batches').select(batchCols).eq('id', id).single();
+  const batch = batchRaw as unknown as BatchRow | null;
+  if (!batch) notFound();
+
   const itemCols = `id,planned_g,actual_g,${schema.lotCode ? 'lot_code,' : ''}materials(name,inci,dilution_pct,is_solvent,allergens)`;
-  const itemQuery = s.from('batch_items').select(itemCols).eq('batch_id', id);
-  const [{ data: it }, { data: refs }, { data: prof }, { data: evals }] = await Promise.all([
+  const itemQuery = supabase.from('batch_items').select(itemCols).eq('batch_id', id);
+  const [{ data: itemRows }, { data: refs }, { data: profile }, { data: evals }] = await Promise.all([
     schema.position ? itemQuery.order('position') : itemQuery,
-    s.from('allergen_refs').select('inci,cas,threshold_leave_on,threshold_rinse_off'),
-    s.from('profiles').select('weigh_mode').single(),
-    s.from('evaluations').select('id,timepoint_min,intensity,notes,created_at').eq('batch_id', id).order('timepoint_min'),
+    supabase.from('allergen_refs').select('inci,cas,threshold_leave_on,threshold_rinse_off'),
+    supabase.from('profiles').select('weigh_mode').single(),
+    supabase.from('evaluations').select('id,timepoint_min,intensity,notes,created_at').eq('batch_id', id).order('timepoint_min'),
   ]);
-  const items = (it ?? []) as unknown as Item[];
-  const weigh: WeighItem[] = items.map((i) => ({ id: i.id, name: i.materials.name, dilution: i.materials.dilution_pct, isSolvent: i.materials.is_solvent, planned: Number(i.planned_g), actual: i.actual_g == null ? null : Number(i.actual_g), lot: i.lot_code ?? null }));
-  const label: LabelItem[] = items.map((i) => ({ name: i.materials.name, inci: i.materials.inci, dilutionPct: i.materials.dilution_pct, isSolvent: i.materials.is_solvent, grams: Number(i.actual_g ?? i.planned_g), composition: i.materials.allergens ? i.materials.allergens.map((a) => ({ cas: a.cas, pct: a.pct })) : null }));
-  const sug = stageIndex(b.status) >= 2 ? suggestLabel(label, (refs ?? []).map((r) => ({ cas: r.cas as string, inci: r.inci as string, thresholdLeaveOn: Number(r.threshold_leave_on), thresholdRinseOff: Number(r.threshold_rinse_off) }))) : null;
-  const snap = b.snapshot as { formula_name?: string; version?: number };
-  const weighed = items.filter((i) => i.actual_g != null).length;
-  const { data: fv } = b.formula_version_id ? await s.from('formula_versions').select('formula_id').eq('id', b.formula_version_id).single() : { data: null as { formula_id: string } | null };
-  const ideaHref = fv?.formula_id ? `/app/atelier/${fv.formula_id as string}` : null;
+
+  const items = (itemRows ?? []) as unknown as Item[];
+  const weigh: WeighItem[] = items.map((item) => ({
+    id: item.id,
+    name: item.materials.name,
+    dilution: item.materials.dilution_pct,
+    isSolvent: item.materials.is_solvent,
+    planned: Number(item.planned_g),
+    actual: item.actual_g == null ? null : Number(item.actual_g),
+    lot: item.lot_code ?? null,
+  }));
+
+  const label: LabelItem[] = items.map((item) => ({
+    name: item.materials.name,
+    inci: item.materials.inci,
+    dilutionPct: item.materials.dilution_pct,
+    isSolvent: item.materials.is_solvent,
+    grams: Number(item.actual_g ?? item.planned_g),
+    composition: item.materials.allergens ? item.materials.allergens.map((allergen) => ({ cas: allergen.cas, pct: allergen.pct })) : null,
+  }));
+
+  const suggestion =
+    stageIndex(batch.status) >= 2
+      ? suggestLabel(
+          label,
+          (refs ?? []).map((reference) => ({
+            cas: reference.cas as string,
+            inci: reference.inci as string,
+            thresholdLeaveOn: Number(reference.threshold_leave_on),
+            thresholdRinseOff: Number(reference.threshold_rinse_off),
+          })),
+        )
+      : null;
+
+  const snapshot = batch.snapshot as { formula_name?: string; version?: number };
+  const weighed = items.filter((item) => item.actual_g != null).length;
+  const { data: formulaVersion } = batch.formula_version_id
+    ? await supabase.from('formula_versions').select('formula_id').eq('id', batch.formula_version_id).single()
+    : { data: null as { formula_id: string } | null };
+  const ideaHref = formulaVersion?.formula_id ? `/app/atelier/${formulaVersion.formula_id as string}` : null;
+  const locale = l === 'nl' ? 'nl-BE' : 'en-GB';
+
+  const stats = [
+    [batch.target_g ? `${Number(batch.target_g).toLocaleString(locale)} g` : '—', t('summaryTarget')],
+    [`${weighed} / ${items.length}`, t('summaryWeighed')],
+    [
+      batch.bottles ? `${batch.bottles} × ${batch.bottle_ml} ml` : new Date(batch.created_at).toLocaleDateString(locale),
+      batch.bottles ? t('bBottles') : t('createdOn'),
+    ],
+  ] as const;
+
   return (
     <>
-      <div className="head"><div><p className="slate" style={{ margin: 0 }}><a href="/app/batches">{t('batchesTitle')}</a>{ideaHref && <> / <a href={ideaHref}>{snap.formula_name ?? b.product_name ?? t('factsTitle')}</a></>}</p><h1 className="mono" style={{ fontSize: '1.7rem', background: 'none', padding: 0 }}>{b.number}</h1><p className="slate" style={{ margin: '2px 0 0' }}>{t('bSnapshot').replace('{name}', snap.formula_name ?? b.product_name ?? '').replace('{v}', String(snap.version ?? '')).replace('{cat}', String(b.ifra_category))}</p></div><div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>{ideaHref && <Link className="btn" href={`${ideaHref}/edit#make-batch`}>{t('batchNew')}</Link>}<PrintButton label={t('bPrintSheet')} /></div></div>
-      <BatchStepper status={b.status} L={dict[l]} />
-      <div className="batch-stats">
-        <div><b>{b.target_g ? `${Number(b.target_g).toLocaleString(l === 'nl' ? 'nl-BE' : 'en-GB')} g` : '—'}</b><span>{t('summaryTarget')}</span></div>
-        <div><b>{weighed} / {items.length}</b><span>{t('summaryWeighed')}</span></div>
-        <div><b>{b.bottles ? `${b.bottles} × ${b.bottle_ml} ml` : new Date(b.created_at).toLocaleDateString(l === 'nl' ? 'nl-BE' : 'en-GB')}</b><span>{b.bottles ? t('bBottles') : t('createdOn')}</span></div>
+      <PageHeader
+        title={<span className="font-mono text-[1.7rem]">{batch.number}</span>}
+        children={
+          <p className="text-[13px] text-muted">
+            <Link href="/app/batches">{t('batchesTitle')}</Link>
+            {ideaHref && (
+              <>
+                {' / '}
+                <Link href={ideaHref}>{snapshot.formula_name ?? batch.product_name ?? t('factsTitle')}</Link>
+              </>
+            )}
+          </p>
+        }
+        sub={t('bSnapshot')
+          .replace('{name}', snapshot.formula_name ?? batch.product_name ?? '')
+          .replace('{v}', String(snapshot.version ?? ''))
+          .replace('{cat}', String(batch.ifra_category))}
+        actions={
+          <>
+            {ideaHref && (
+              <ButtonLink href={`${ideaHref}/edit#make-batch`}>{t('batchNew')}</ButtonLink>
+            )}
+            <PrintButton label={t('bPrintSheet')} />
+          </>
+        }
+      />
+
+      <BatchStepper status={batch.status} L={dict[l]} />
+
+      <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
+        {stats.map(([value, label]) => (
+          <div key={label} className="rounded-card border border-line bg-surface px-4 py-3 backdrop-blur-xl">
+            <b className="block text-[1.25rem] leading-tight">{value}</b>
+            <span className="text-[12px] text-muted">{label}</span>
+          </div>
+        ))}
       </div>
-      <div className="batch-grid">
-        <BatchWeigh batchId={b.id} items={weigh} notes={b.notes ?? ''} locked={!!b.locked} L={dict[l]} decimals={prof?.weigh_mode === 'g2' ? 2 : 3} locale={l} />
-        <BatchActions batch={{ id: b.id, status: b.status, locked: !!b.locked, maturation_until: b.maturation_until, bottles: b.bottles, bottle_ml: b.bottle_ml, label: b.label }} suggestion={sug ? { ingredients: sug.ingredients, allergens: sug.allergens, missing: sug.missing } : null} L={dict[l]} />
+
+      <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_380px]">
+        <BatchWeigh
+          batchId={batch.id}
+          items={weigh}
+          notes={batch.notes ?? ''}
+          locked={Boolean(batch.locked)}
+          L={dict[l]}
+          decimals={profile?.weigh_mode === 'g2' ? 2 : 3}
+          locale={l}
+        />
+        <BatchActions
+          batch={{
+            id: batch.id,
+            status: batch.status,
+            locked: Boolean(batch.locked),
+            maturation_until: batch.maturation_until,
+            bottles: batch.bottles,
+            bottle_ml: batch.bottle_ml,
+            label: batch.label,
+          }}
+          suggestion={suggestion ? { ingredients: suggestion.ingredients, allergens: suggestion.allergens, missing: suggestion.missing } : null}
+          L={dict[l]}
+        />
       </div>
-      <div className="noprint" style={{ marginTop: 24 }}>
-        <BatchEvaluations batchId={b.id} rows={(evals ?? []).map((e) => ({ id: e.id as string, timepoint_min: Number(e.timepoint_min), intensity: e.intensity == null ? null : Number(e.intensity), notes: e.notes as string | null, created_at: e.created_at as string }))} L={dict[l]} locale={l} />
+
+      <div className="mt-6 print:hidden">
+        <BatchEvaluations
+          batchId={batch.id}
+          rows={(evals ?? []).map((evaluation) => ({
+            id: evaluation.id as string,
+            timepoint_min: Number(evaluation.timepoint_min),
+            intensity: evaluation.intensity == null ? null : Number(evaluation.intensity),
+            notes: evaluation.notes as string | null,
+            created_at: evaluation.created_at as string,
+          }))}
+          L={dict[l]}
+          locale={l}
+        />
       </div>
     </>
   );
