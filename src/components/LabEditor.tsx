@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect, useId, useMemo, useState } from 'react';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { analyse, resolveMaterials, type Line, type MaterialRow } from '@/lib/calc/atelier';
 import type { AllergenRef } from '@/lib/calc/allergens';
