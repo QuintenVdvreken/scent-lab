@@ -181,7 +181,9 @@ export default async function IdeaPage({ params, searchParams }: { params: Promi
             />
           </div>
 
-          <IdeaBoard formulaId={formula.id as string} initial={(formula.board as IdeaBoardData | null) ?? { notes: [] }} L={dict[l]} />
+          <div className="mt-4">
+            <IdeaBoard formulaId={formula.id as string} initial={(formula.board as IdeaBoardData | null) ?? { notes: [] }} L={dict[l]} />
+          </div>
 
           <section className="mb-4 rounded-card border border-line bg-surface p-5 backdrop-blur-xl" aria-labelledby="sc">
             <div className="flex items-center justify-between gap-2">
