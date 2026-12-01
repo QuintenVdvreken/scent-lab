@@ -299,6 +299,16 @@ html[data-theme="dark"] .auth-card{box-shadow:0 24px 60px rgba(0,0,0,.55),0 1px 
 .pw-btn{position:absolute;top:6px;right:6px;height:32px;padding:0 10px;border:0;border-radius:8px;background:none;color:var(--slate);font-size:.82rem;font-weight:500;cursor:pointer;transition:background var(--t1),color var(--t1)}
 .pw-btn:hover{background:var(--fill);color:var(--ink)}
 .auth-submit{width:100%;height:46px;border-radius:12px;font-size:1rem;font-weight:600;margin-top:var(--s2)}
+.auth-steps{list-style:none;display:flex;flex-wrap:wrap;gap:6px;padding:0;margin:0 0 var(--s5)}
+.auth-steps li{display:flex;align-items:center;gap:6px;padding:3px 10px 3px 3px;border-radius:999px;background:var(--fill);color:var(--slate);font-size:.8rem}
+.auth-steps b{flex:none;width:18px;height:18px;border-radius:50%;display:grid;place-items:center;background:var(--solid);color:var(--slate);font-size:.72rem;font-weight:600}
+.auth-steps li.on{background:var(--tint);color:var(--blue-ink);font-weight:600}
+.auth-steps li.on b{background:var(--blue);color:#fff}
+.auth-steps li.done b{background:color-mix(in srgb,var(--green) 18%,transparent);color:var(--green)}
+.auth-stepnav{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:var(--s2)}
+.auth-stepnav .btn.quiet{height:32px;padding:0 8px;color:var(--slate)}
+.auth-stepnav .btn.quiet:hover{color:var(--ink)}
+.auth-card [hidden]{display:none!important}
 .auth-alt{display:flex;justify-content:center;gap:6px;flex-wrap:wrap;margin:var(--s5) 0 0;color:var(--slate);font-size:.93rem}
 .auth-note{margin:var(--s4) 0 0;color:var(--slate);font-size:.82rem;line-height:1.5}
 .auth-card fieldset.auth-group{background:none;border:0;border-radius:0;padding:0;margin:var(--s5) 0 0}

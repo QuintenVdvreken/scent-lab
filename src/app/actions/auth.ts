@@ -24,8 +24,10 @@ export async function signup(_: FormState, fd: FormData): Promise<FormState> {
   const p = creds.safeParse({ email: fd.get('email'), password: fd.get('password') });
   if (!p.success) return { error: t('errValid') };
   const name = String(fd.get('name') ?? '').trim().slice(0, 80);
-  const experience = isLevel(fd.get('experience')) ? String(fd.get('experience')) : null;
-  const intent = isIntent(fd.get('intent')) ? String(fd.get('intent')) : null;
+  /* Wie de laatste stap overslaat, krijgt geen niveau of doel mee. */
+  const skipped = fd.get('skip') === '1';
+  const experience = !skipped && isLevel(fd.get('experience')) ? String(fd.get('experience')) : null;
+  const intent = !skipped && isIntent(fd.get('intent')) ? String(fd.get('intent')) : null;
   /* Niveau en doel leven in de accountmetadata: geen migratie nodig en meteen beschikbaar na bevestiging. */
   const meta = { ...(name ? { display_name: name } : {}), ...(experience ? { experience } : {}), ...(intent ? { intent } : {}) };
   const supabase = await createClient();
