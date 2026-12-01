@@ -45,8 +45,8 @@ export const nextStage = (status: string): Stage | null => {
 export interface BoardStage { key: Stage; label?: string; hidden?: boolean }
 export const DEFAULT_BOARD: BoardStage[] = STAGES.map((key) => ({ key }));
 
-export function parseBoard(layout: unknown): BoardStage[] {
-  const raw = layout && typeof layout === 'object' ? (layout as { board?: unknown }).board : null;
+/** Leest een bordconfiguratie: eigen labels, verborgen fasen en volgorde. Ontbrekende fasen vullen we aan. */
+export function parseStages(raw: unknown): BoardStage[] {
   const out: BoardStage[] = [];
   const seen = new Set<Stage>();
   if (Array.isArray(raw)) {
@@ -70,6 +70,11 @@ export function parseBoard(layout: unknown): BoardStage[] {
     if (first) first.hidden = false;
   }
   return out;
+}
+
+export function parseBoard(layout: unknown): BoardStage[] {
+  const raw = layout && typeof layout === 'object' ? (layout as { board?: unknown }).board : null;
+  return parseStages(raw);
 }
 
 /** Afwijking in procent tegenover het plan. */

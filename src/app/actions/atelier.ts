@@ -6,6 +6,7 @@ import { createClient } from '@/lib/supabase/server';
 import { getT } from '@/lib/i18n';
 import { MATERIAL_COLS, type MaterialRow } from '@/lib/calc/atelier';
 import { STARTER, starterRows } from '@/lib/starter';
+import { STAGES, parseStages } from '@/lib/batchcalc';
 import { IFRA_CATS, num, parseAllergens, parseCsv, parseIfra, parseIfraStandardsCsv, materialFromRow, allergenFromRow, STARTER_ALLERGENS, type IfraStandardRow } from '@/lib/materials';
 import { IFRA_OVERVIEW_URL, ifraLimitsByCas, normName, parseIfraOverview } from '@/lib/calc/ifraTable';
 async function auth() { const s = await createClient(); const { data: { user } } = await s.auth.getUser(); if (!user) redirect('/login'); return s; }
@@ -133,6 +134,27 @@ export async function saveBoard(formulaId: string, board: z.input<typeof Board>)
   if (!parsed.success) return { ok: false };
   const { error } = await s.from('formulas').update({ board: parsed.data }).eq('id', formulaId);
   return { ok: !error };
+}
+
+/** Het productiebord per idee: volgorde, eigen labels en tonen/verbergen. */
+const StageSpec = z.object({
+  key: z.enum(STAGES),
+  label: z.string().trim().max(24).optional(),
+  hidden: z.boolean().optional(),
+});
+const IdeaStages = z.array(StageSpec).min(1).max(STAGES.length);
+export async function saveIdeaBoard(formulaId: string, stages: z.input<typeof IdeaStages> | null): Promise<{ ok: boolean }> {
+  const s = await auth();
+  if (!z.string().uuid().safeParse(formulaId).success) return { ok: false };
+  if (stages == null) {
+    const { error } = await s.from('formulas').update({ board_stages: null }).eq('id', formulaId);
+    refresh(); return { ok: !error };
+  }
+  const parsed = IdeaStages.safeParse(stages);
+  if (!parsed.success) return { ok: false };
+  if (new Set(parsed.data.map((stage) => stage.key)).size !== parsed.data.length) return { ok: false };
+  const { error } = await s.from('formulas').update({ board_stages: parseStages(parsed.data) }).eq('id', formulaId);
+  refresh(); return { ok: !error };
 }
 
 /** Geuren die je bij een idee wilt gebruiken, per notenpositie. Nog geen recept, wel richting. */

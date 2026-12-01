@@ -54,6 +54,16 @@ export async function saveSettings(_: FormState, fd: FormData): Promise<FormStat
   revalidatePath('/', 'layout');
   return { info: t('saved') };
 }
+/** Onthoudt of het lab als mengbord of als tabel opent, over al je toestellen heen. */
+export async function setLabMode(mode: string): Promise<{ ok: boolean }> {
+  if (mode !== 'board' && mode !== 'table') return { ok: false };
+  const { s, user } = await me();
+  const { data: cur } = await s.from('profiles').select('layout').eq('id', user.id).single();
+  const layout = { ...((cur?.layout as Record<string, unknown> | null) ?? {}), lab_mode: mode };
+  const { error } = await s.from('profiles').update({ layout }).eq('id', user.id);
+  return { ok: !error };
+}
+
 export async function updatePassword(_: FormState, fd: FormData): Promise<FormState> {
   const { t } = await getT(); const { s } = await me();
   const pw = z.string().min(8).safeParse(fd.get('password'));
