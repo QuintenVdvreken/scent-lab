@@ -1,9 +1,6 @@
 import Link from 'next/link';
 import { getT } from '@/lib/i18n';
-import { dict } from '@/lib/i18n/dict';
 import { createClient } from '@/lib/supabase/server';
-import NewFormulaForm from '@/components/NewFormulaForm';
-import { scentChoices } from '@/lib/scentFamilies';
 import { STARTER } from '@/lib/starter';
 import { ButtonLink, Empty, PageHeader, Pill, libraryCard, libraryList, meta } from '@/components/ui';
 
@@ -26,7 +23,7 @@ const card = 'flex flex-col gap-1.5 rounded-card border border-line bg-surface p
 const stageHead = 'mb-3 flex items-baseline gap-2.5';
 
 export default async function Atelier() {
-  const { t, l } = await getT();
+  const { t } = await getT();
   const supabase = await createClient();
 
   const [{ data }, { data: itemRows }, { data: batchRows }, { data: matRows }, { count: allergenCount }] = await Promise.all([
@@ -72,7 +69,7 @@ export default async function Atelier() {
         title={t('atTitle')}
         sub={t('atelierHelp')}
         actions={
-          <ButtonLink href="#new" variant="primary">
+          <ButtonLink href="/app/atelier/new" variant="primary">
             {t('ideaNew')}
           </ButtonLink>
         }
@@ -117,14 +114,14 @@ export default async function Atelier() {
           ) : (
             <Empty className="max-w-[520px]">
               <p>{t('fEmpty')}</p>
+              <ButtonLink href="/app/atelier/new" variant="primary" className="mt-3">
+                {t('ideaNew')}
+              </ButtonLink>
             </Empty>
           )}
         </div>
 
         <aside className="grid gap-4">
-          <div id="new">
-            <NewFormulaForm L={dict[l]} scents={scentChoices(l)} />
-          </div>
           <section className={libraryCard} aria-labelledby="libs">
             <h2 id="libs" className="text-base">{t('sLibraries')}</h2>
             <p className="mt-0 text-[12px] text-muted">{t('sLibrariesHelp')}</p>

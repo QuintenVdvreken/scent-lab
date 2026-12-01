@@ -6,6 +6,7 @@ import { createClient } from '@/lib/supabase/server';
 import { MATERIAL_COLS, analyse, resolveMaterials, type Line, type MaterialRow } from '@/lib/calc/atelier';
 import { COLORS } from '@/lib/types';
 import IdeaBrief from '@/components/IdeaBrief';
+import IdeaBoard, { type IdeaBoardData } from '@/components/IdeaBoard';
 import BatchBoard, { type BoardItem } from '@/components/BatchBoard';
 import { parseBoard } from '@/lib/batchcalc';
 import { ButtonLink, Empty, PageHeader, Pill, cx, listCard, table, td, th } from '@/components/ui';
@@ -27,7 +28,7 @@ export default async function IdeaPage({ params, searchParams }: { params: Promi
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
 
   const supabase = await createClient();
-  const { data: formula } = await supabase.from('formulas').select('id,code,name,status,created_at').eq('id', id).single();
+  const { data: formula } = await supabase.from('formulas').select('id,code,name,status,created_at,board').eq('id', id).single();
   if (!formula) notFound();
 
   const { data: versionRows } = await supabase
@@ -162,6 +163,8 @@ export default async function IdeaPage({ params, searchParams }: { params: Promi
       <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_380px]">
         <div className="min-w-0">
           <IdeaBrief versionId={version.id} initial={version.notes ?? ''} L={dict[l]} />
+
+          <IdeaBoard formulaId={formula.id as string} initial={(formula.board as IdeaBoardData | null) ?? { notes: [] }} L={dict[l]} />
 
           <section className="mb-4 rounded-card border border-line bg-surface p-5 backdrop-blur-xl" aria-labelledby="sc">
             <div className="flex items-center justify-between gap-2">

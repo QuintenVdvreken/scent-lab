@@ -22,6 +22,7 @@ interface AppSidebarProps {
   groups: { label: string; items: NavItem[] }[];
   account: { name: string; email: string; locale: 'nl' | 'en'; L: Record<string, string> };
   newLabel: string;
+  searchLabel: string;
 }
 
 function Icon({ name }: { name: string }) {
@@ -77,8 +78,9 @@ function Navigation({ groups, onNavigate }: {
   );
 }
 
-export default function AppSidebar({ brand, groups, account, newLabel }: AppSidebarProps) {
+export default function AppSidebar({ brand, groups, account, newLabel, searchLabel }: AppSidebarProps) {
   const [open, setOpen] = useState(false);
+  const openSearch = () => window.dispatchEvent(new Event('scentlab:search'));
 
   useEffect(() => {
     if (!open) return;
@@ -98,6 +100,18 @@ export default function AppSidebar({ brand, groups, account, newLabel }: AppSide
           {brand}
         </Link>
         <span className="flex-1" />
+        <button
+          type="button"
+          onClick={openSearch}
+          aria-label={searchLabel}
+          title={searchLabel}
+          className="grid size-9 place-items-center rounded-control text-ink transition-colors hover:bg-fill"
+        >
+          <svg viewBox="0 0 24 24" className="size-[18px] fill-none stroke-current stroke-[1.8] [stroke-linecap:round]" aria-hidden="true">
+            <circle cx="11" cy="11" r="6.5" />
+            <path d="m16 16 4.5 4.5" />
+          </svg>
+        </button>
         <button
           type="button"
           onClick={() => setOpen(true)}
@@ -133,7 +147,7 @@ export default function AppSidebar({ brand, groups, account, newLabel }: AppSide
               </button>
             </div>
             <Link
-              href="/app/atelier"
+              href="/app/atelier/new"
               onClick={() => setOpen(false)}
               className="mb-4 flex h-9 items-center justify-center gap-1.5 rounded-control bg-accent text-[13px] font-medium text-white shadow-soft transition-all hover:brightness-110 active:scale-[.98] hover:no-underline"
             >
@@ -160,7 +174,7 @@ export default function AppSidebar({ brand, groups, account, newLabel }: AppSide
             {brand}
           </Link>
           <Link
-            href="/app/atelier"
+            href="/app/atelier/new"
             className="mt-3 flex h-9 items-center justify-center gap-1.5 rounded-control bg-accent text-[13px] font-medium text-white shadow-soft transition-all hover:brightness-110 active:scale-[.98] hover:no-underline"
           >
             <svg viewBox="0 0 20 20" className="size-4 fill-none stroke-current stroke-[1.8] [stroke-linecap:round]" aria-hidden="true">
@@ -168,6 +182,18 @@ export default function AppSidebar({ brand, groups, account, newLabel }: AppSide
             </svg>
             {newLabel}
           </Link>
+          <button
+            type="button"
+            onClick={openSearch}
+            className="mt-2 flex h-8 w-full items-center gap-2 rounded-control border border-line bg-fill/50 px-2.5 text-[12px] text-muted transition-colors hover:bg-fill hover:text-ink"
+          >
+            <svg viewBox="0 0 24 24" className="size-4 shrink-0 fill-none stroke-current stroke-[1.8] [stroke-linecap:round]" aria-hidden="true">
+              <circle cx="11" cy="11" r="6.5" />
+              <path d="m16 16 4.5 4.5" />
+            </svg>
+            <span className="flex-1 text-left">{searchLabel}</span>
+            <kbd className="rounded border border-line bg-solid px-1 py-px font-sans text-[10px] text-muted">⌘K</kbd>
+          </button>
         </div>
         <div className="flex-1 overflow-y-auto px-3 pb-4">
           <Navigation groups={groups} />

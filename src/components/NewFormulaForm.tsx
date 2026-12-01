@@ -2,15 +2,19 @@
 
 import { useActionState, useRef, useState } from 'react';
 import { createFormula, type FormulaState } from '@/app/actions/atelier';
-import { Button, Card, ErrorSummary, Field, Input, chipClass, cx } from './ui';
+import { Button, Card, ErrorSummary, Field, Input, Textarea, chipClass, cx } from './ui';
 
+/**
+ * Een idee begint klein: kies een geurfamilie, geeft het een naam en schrijft op wat je voor ogen hebt.
+ * De technische code maken we zelf; die hoort niet in dit gesprek.
+ */
 export default function NewFormulaForm({ L, scents }: { L: Record<string, string>; scents: { key: string; label: string }[] }) {
   const [state, action, pending] = useActionState<FormulaState, FormData>(createFormula, {});
   const labels = scents.map((scent) => scent.label);
   const [scent, setScent] = useState('');
   const [name, setName] = useState('');
-  const [code, setCode] = useState('');
-  const [errors, setErrors] = useState<{ code?: string; name?: string }>({});
+  const [inspiration, setInspiration] = useState('');
+  const [errors, setErrors] = useState<{ name?: string }>({});
   const summary = useRef<HTMLDivElement>(null);
   const allErrors = { ...errors, ...state.errors };
 
@@ -21,12 +25,10 @@ export default function NewFormulaForm({ L, scents }: { L: Record<string, string
     setErrors((current) => ({ ...current, name: undefined }));
   };
 
-  const checkCode = (value: string) => (!value.trim() || /^[A-Za-z0-9]{2,8}$/.test(value.trim()) ? undefined : L.errFCode);
-
   const submit = (event: React.FormEvent<HTMLFormElement>) => {
-    const next = { code: checkCode(code), name: name.trim() || scent ? undefined : L.errFName };
+    const next = { name: name.trim() || scent ? undefined : L.errFName };
     setErrors(next);
-    if (next.code || next.name) {
+    if (next.name) {
       event.preventDefault();
       setTimeout(() => summary.current?.focus(), 0);
     }
@@ -34,7 +36,7 @@ export default function NewFormulaForm({ L, scents }: { L: Record<string, string
 
   return (
     <form action={action} onSubmit={submit} noValidate>
-      <Card title={L.fNew}>
+      <Card title={L.newIdeaTitle}>
         <ErrorSummary ref={summary} title={state.error ?? L.summaryTitle} errors={allErrors} prefix="nf-" />
 
         <Field label={L.fScent} help={L.fScentHelp}>
@@ -65,31 +67,21 @@ export default function NewFormulaForm({ L, scents }: { L: Record<string, string
         </Field>
         <input type="hidden" name="scent" value={scent} />
 
-        <details className="mb-4">
-          <summary className="py-1.5 text-[13px] font-semibold text-muted">{L.fCodeAdv}</summary>
-          <div className="mt-2">
-            <Field label={L.fCode} htmlFor="nf-code" help={L.fCodeAuto} error={allErrors.code}>
-              <Input
-                id="nf-code"
-                name="code"
-                type="text"
-                value={code}
-                maxLength={8}
-                autoComplete="off"
-                aria-invalid={Boolean(allErrors.code)}
-                aria-describedby="nf-code-h nf-code-e"
-                onChange={(event) => {
-                  setCode(event.target.value.toUpperCase());
-                  if (errors.code) setErrors((current) => ({ ...current, code: checkCode(event.target.value) }));
-                }}
-                onBlur={(event) => setErrors((current) => ({ ...current, code: checkCode(event.target.value) }))}
-              />
-            </Field>
-          </div>
-        </details>
+        <Field label={L.fInspiration} htmlFor="nf-inspiration" help={L.fInspirationHelp}>
+          <Textarea
+            id="nf-inspiration"
+            name="inspiration"
+            rows={4}
+            maxLength={2000}
+            value={inspiration}
+            placeholder={L.fInspirationPh}
+            className="resize-y"
+            onChange={(event) => setInspiration(event.target.value)}
+          />
+        </Field>
 
         <Button type="submit" variant="primary" aria-busy={pending} className={cx(pending && 'opacity-60')}>
-          {pending ? L.loading : L.fCreate}
+          {pending ? L.loading : L.fCreateIdea}
         </Button>
       </Card>
     </form>

@@ -70,6 +70,7 @@ export async function createFormula(_: FormulaState, fd: FormData): Promise<Form
   const rawCode = String(fd.get('code') ?? '').trim().toUpperCase();
   const scent = String(fd.get('scent') ?? '').trim();
   const name = String(fd.get('name') ?? '').trim() || scent;
+  const inspiration = String(fd.get('inspiration') ?? '').trim().slice(0, 2000);
   const errors: FormulaState['errors'] = {};
   if (rawCode && !/^[A-Z0-9]{2,8}$/.test(rawCode)) errors.code = t('errFCode'); if (!name) errors.name = t('errFName');
   if (errors.code || errors.name) return { errors };
@@ -81,9 +82,11 @@ export async function createFormula(_: FormulaState, fd: FormData): Promise<Form
     const { data: f, error } = await s.from('formulas').insert({ code, name: name.slice(0, 120) }).select('id').single();
     if (error?.code === '23505') { if (rawCode) return { errors: { code: t('errFExists') } }; continue; }
     if (error || !f) return { error: t('errSave') };
-    const { error: e2 } = await s.from('formula_versions').insert({ formula_id: f.id, version: 1, ifra_category: prof?.ifra_category ?? '4', solvent: prof?.solvent ?? null });
+    const { error: e2 } = await s.from('formula_versions').insert({ formula_id: f.id, version: 1, ifra_category: prof?.ifra_category ?? '4', solvent: prof?.solvent ?? null, notes: inspiration || null });
     if (e2) return { error: t('errSave') };
-    refresh(); redirect(`/app/atelier/${f.id}/edit`);
+    refresh();
+    /* Een idee is een werkplek, geen editor: je landt op het overzicht met je inspiratie en bord. */
+    redirect(`/app/atelier/${f.id}`);
   }
   return { errors: { code: t('errFExists') } };
 }
@@ -113,6 +116,24 @@ export async function loadStarterMaterials(): Promise<{ n: number; s: number; ok
   for (let i = 0; i < rows.length; i += 50) { const { error } = await s.from('materials').insert(rows.slice(i, i + 50)); if (error) return { n: i, s: STARTER.length - rows.length, ok: false }; }
   refresh(); return { n: rows.length, s: STARTER.length - rows.length, ok: true };
 }
+/** Brainstormbord per formule: vrije kaartjes met een positie, kleur en tekst. */
+const Note = z.object({
+  id: z.string().min(1).max(64),
+  text: z.string().max(600),
+  x: z.number().min(0).max(100),
+  y: z.number().min(0).max(100),
+  color: z.enum(['sun', 'rose', 'mint', 'sky', 'lilac']),
+});
+const Board = z.object({ notes: z.array(Note).max(50) });
+export async function saveBoard(formulaId: string, board: z.input<typeof Board>): Promise<{ ok: boolean }> {
+  const s = await auth();
+  if (!z.string().uuid().safeParse(formulaId).success) return { ok: false };
+  const parsed = Board.safeParse(board);
+  if (!parsed.success) return { ok: false };
+  const { error } = await s.from('formulas').update({ board: parsed.data }).eq('id', formulaId);
+  return { ok: !error };
+}
+
 /** Alleen de idee-tekst van een versie bewaren, zodat het atelier-overzicht een werkplek is en niet alleen een samenvatting. */
 export async function saveVersionNotes(versionId: string, notes: string): Promise<{ ok: boolean }> {
   const s = await auth(); if (!z.string().uuid().safeParse(versionId).success) return { ok: false };

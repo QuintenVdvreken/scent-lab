@@ -3,6 +3,7 @@ import { getT } from '@/lib/i18n';
 import { dict } from '@/lib/i18n/dict';
 import { getUser, createClient } from '@/lib/supabase/server';
 import AppSidebar, { type NavItem } from '@/components/AppSidebar';
+import CommandPalette from '@/components/CommandPalette';
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const user = await getUser();
@@ -51,7 +52,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         groups={groups}
         account={{ name: displayName, email: user.email ?? '', locale: l, L: dict[l] }}
         newLabel={t('newFormula')}
+        searchLabel={t('searchOpen')}
       />
+      <CommandPalette L={dict[l]} />
       <div className="min-w-0 max-w-[1560px] px-[clamp(16px,3.5vw,32px)] pt-5 pb-16 lg:pt-7">{children}</div>
     </div>
   );
