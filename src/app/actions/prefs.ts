@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { createClient } from '@/lib/supabase/server';
 import { getT } from '@/lib/i18n';
 import { parseBoard } from '@/lib/batchcalc';
+import { isLevel } from '@/lib/experience';
 import type { FormState } from './auth';
 
 const CATS = ['1', '2', '3', '4', '5A', '5B', '5C', '5D', '6', '7A', '7B', '8', '9', '10A', '10B', '11A', '11B', '12'] as const;
@@ -45,6 +46,8 @@ export async function saveSettings(_: FormState, fd: FormData): Promise<FormStat
   };
   const { error } = await s.from('profiles').update({ ...p.data, currency: p.data.currency.toUpperCase(), ai_enabled: fd.get('ai_enabled') === 'on', ai_voice: fd.get('ai_voice') === 'on', layout }).eq('id', user.id);
   if (error) return { error: t('errSettings') };
+  const experience = fd.get('experience');
+  if (isLevel(experience)) await s.auth.updateUser({ data: { experience } });
   const c = await cookies();
   c.set('locale', p.data.locale, { path: '/', maxAge: year }); c.set('theme', p.data.theme, { path: '/', maxAge: year });
   revalidatePath('/', 'layout');

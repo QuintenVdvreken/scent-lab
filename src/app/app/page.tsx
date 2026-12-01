@@ -3,6 +3,7 @@ import { getT } from '@/lib/i18n';
 import type { Key } from '@/lib/i18n/dict';
 import { createClient } from '@/lib/supabase/server';
 import { stageOf } from '@/lib/batchcalc';
+import { LEVEL_LABEL, isLevel } from '@/lib/experience';
 
 interface B { id: string; number: string; product_name: string | null; status: string; target_g: number | null; maturation_until: string | null; created_at: string }
 interface F { id: string; code: string; name: string; status: string; created_at: string }
@@ -13,6 +14,8 @@ export default async function Home() {
   const { t, l } = await getT();
   const s = await createClient();
   const loc = l === 'nl' ? 'nl-BE' : 'en-GB';
+  const { data: { user } } = await s.auth.getUser();
+  const level = isLevel(user?.user_metadata?.experience) ? user.user_metadata.experience : null;
   const [{ data: prof }, { count: matCount }, { count: fCount }, { data: formulas }, { data: batches }, { data: evals }] = await Promise.all([
     s.from('profiles').select('display_name').single(),
     s.from('materials').select('id', { count: 'exact', head: true }),
@@ -43,7 +46,7 @@ export default async function Home() {
       <div className="head">
         <div>
           <h1>{t('dashboard')}</h1>
-          <p className="slate" style={{ margin: '4px 0 0' }}>{prof?.display_name ? `${t('welcome')}, ${prof.display_name}` : t('welcome')}</p>
+          <p className="slate" style={{ margin: '4px 0 0', display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>{prof?.display_name ? `${t('welcome')}, ${prof.display_name}` : t('welcome')}{level && <span className="pill">{t(LEVEL_LABEL[level])}</span>}</p>
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <Link className="btn primary" href="/app/atelier">{t('dashQuickAtelier')}</Link>

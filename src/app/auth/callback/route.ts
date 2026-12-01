@@ -5,5 +5,5 @@ export async function GET(req: NextRequest) {
   const code = searchParams.get('code'); const next = searchParams.get('next') ?? '/app';
   const safe = next.startsWith('/') && !next.startsWith('//') ? next : '/app';
   if (code) { const { error } = await (await createClient()).auth.exchangeCodeForSession(code); if (!error) return NextResponse.redirect(`${origin}${safe}`); }
-  return NextResponse.redirect(`${origin}/login`);
+  return NextResponse.redirect(`${origin}/login?error=oauth`);
 }
