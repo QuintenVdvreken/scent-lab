@@ -1,37 +1,21 @@
 import { cx } from './ui';
 
+/**
+ * Het merkteken: een paars vlak met een beker erin. Eén effen kleur, zodat hij op elke
+ * achtergrond hetzelfde leest en niet afhankelijk is van een gradient-definitie.
+ */
 export function LogoMark({ size = 24, className }: { size?: number; className?: string }) {
   return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 32 32"
-      role="img"
-      aria-label="Scent Lab"
-      className={cx('shrink-0', className)}
-    >
-      <defs>
-        <linearGradient id="sl-mark" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="#0071E3" />
-          <stop offset="1" stopColor="#AF52DE" />
-        </linearGradient>
-        <linearGradient id="sl-liquid" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="#FFFFFF" stopOpacity="0.55" />
-          <stop offset="1" stopColor="#FFFFFF" stopOpacity="0.15" />
-        </linearGradient>
-      </defs>
-      <rect width="32" height="32" rx="9" fill="url(#sl-mark)" />
+    <svg width={size} height={size} viewBox="0 0 32 32" role="img" aria-label="Scent Lab" className={cx('shrink-0', className)}>
+      <rect width="32" height="32" rx="9" fill="#7C3AED" />
       <path
         d="M10.5 9h11v2.2l-1.6 2.6v8.4a2.2 2.2 0 0 1-2.2 2.2h-3.4a2.2 2.2 0 0 1-2.2-2.2v-8.4L10.5 11.2Z"
         fill="none"
-        stroke="white"
-        strokeWidth="1.5"
+        stroke="#fff"
+        strokeWidth="1.6"
         strokeLinejoin="round"
       />
-      <path
-        d="M11.2 16.5h9.6v5.1a1.5 1.5 0 0 1-1.5 1.5h-6.6a1.5 1.5 0 0 1-1.5-1.5Z"
-        fill="url(#sl-liquid)"
-      />
+      <path d="M11.2 16.5h9.6v5.1a1.5 1.5 0 0 1-1.5 1.5h-6.6a1.5 1.5 0 0 1-1.5-1.5Z" fill="#fff" fillOpacity="0.32" />
     </svg>
   );
 }
