@@ -1,4 +1,4 @@
-export interface StockLine { id: string; name: string; pricePerG: number | null }
+export interface StockLine { id: string; name: string; pricePerG: number | null; /** Eigen drempel; leeg = de drempel uit de instellingen. */ limit?: number | null }
 export interface StockNeed { material_id: string; grams: number }
 export interface StockRow {
   id: string; name: string; tracked: boolean; stock: number; need: number; short: number;
@@ -22,7 +22,8 @@ export function lowStock(lines: StockLine[], stock: Record<string, number>, need
     const have = stock[line.id];
     if (have == null) return [];
     const want = need.get(line.id) ?? 0;
-    const reason: LowStockReason | null = have <= 0 ? 'out' : want > have ? 'short' : have < limit ? 'low' : null;
+    const own = line.limit != null && line.limit >= 0 ? line.limit : limit;
+    const reason: LowStockReason | null = have <= 0 ? 'out' : want > have ? 'short' : have < own ? 'low' : null;
     return reason ? [{ id: line.id, name: line.name, stock: have, need: want, reason }] : [];
   }).sort((a, b) => rank[a.reason] - rank[b.reason] || a.name.localeCompare(b.name));
 }

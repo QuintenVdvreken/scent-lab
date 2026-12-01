@@ -18,7 +18,7 @@ export async function saveMaterial(_: MatState, fd: FormData): Promise<MatState>
   const numF = (k: string, min = 0, max = 1e9) => { const raw = String(fd.get(k) ?? '').trim(); if (!raw) return null; const n = num(raw); if (n == null || n < min || n > max) { errors[k] = t('errMatNum'); return null; } return n; };
   const name = String(fd.get('name') ?? '').trim(); if (!name) errors.name = t('errMatName');
   const dilRaw = String(fd.get('dilution_pct') ?? '100').trim(); const dil = num(dilRaw) ?? 100; if (!(dil > 0 && dil <= 100)) errors.dilution_pct = t('errMatPct');
-  const price = numF('price'), pack = numF('pack_g'), density = numF('density', 0.01, 5), tenacity = numF('tenacity_hours', 0, 1000);
+  const price = numF('price'), pack = numF('pack_g'), density = numF('density', 0.01, 5), tenacity = numF('tenacity_hours', 0, 1000), lowStockG = numF('low_stock_g', 0, 1e9);
   if (Object.keys(errors).length) return { errors };
   const st = num(String(fd.get('strength') ?? ''));
   const pos = String(fd.get('note_position') ?? '');
@@ -26,6 +26,7 @@ export async function saveMaterial(_: MatState, fd: FormData): Promise<MatState>
     name: name.slice(0, 160), inci: txt('inci'), cas: txt('cas'), supplier_name: txt('supplier_name'), parent_id: txt('parent_id'), dilution_pct: dil, solvent: txt('solvent'), is_solvent: fd.get('is_solvent') === 'on',
     price, pack_g: pack, density, odor_desc: txt('odor_desc'), family: txt('family'), note_position: ['top', 'heart', 'base'].includes(pos) ? pos : null, tenacity_hours: tenacity,
     strength: st && st >= 1 && st <= 4 ? Math.round(st) : null, ifra: parseIfra(String(fd.get('ifra') ?? '')), allergens: parseAllergens(String(fd.get('allergens') ?? '')),
+    low_stock_g: lowStockG,
   };
   const id = String(fd.get('id') ?? '');
   const { error } = id ? await s.from('materials').update(row).eq('id', id) : await s.from('materials').insert(row);

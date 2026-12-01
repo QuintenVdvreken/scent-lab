@@ -1,10 +1,11 @@
 import Link from 'next/link';
 import { getT } from '@/lib/i18n';
-import type { Key } from '@/lib/i18n/dict';
+import { dict, type Key } from '@/lib/i18n/dict';
 import { createClient } from '@/lib/supabase/server';
 import { stageOf } from '@/lib/batchcalc';
 import { lowStock } from '@/lib/calc/stock';
 import { LEVEL_LABEL, isLevel } from '@/lib/experience';
+import Notifications, { type AppNotification } from '@/components/Notifications';
 import { ButtonLink, Card, Empty, PageHeader, Pill, listCard, listRow, muted } from '@/components/ui';
 
 interface Batch {
@@ -95,7 +96,7 @@ export default async function Home() {
         .select('id,timepoint_min,intensity,notes,created_at,batches(id,number,product_name)')
         .order('created_at', { ascending: false })
         .limit(4),
-      supabase.from('materials').select('id,name').order('name'),
+      supabase.from('materials').select('id,name,low_stock_g').order('name'),
       supabase.from('material_lots').select('material_id,qty_g'),
     ]);
 
@@ -123,11 +124,35 @@ export default async function Home() {
     stockByMaterial[key] = (stockByMaterial[key] ?? 0) + Number(lot.qty_g ?? 0);
   }
   const alerts = lowStock(
-    (matRows ?? []).map((material) => ({ id: material.id as string, name: material.name as string, pricePerG: null })),
+    (matRows ?? []).map((material) => ({ id: material.id as string, name: material.name as string, pricePerG: null, limit: material.low_stock_g == null ? null : Number(material.low_stock_g) })),
     stockByMaterial,
     (plannedItems ?? []).map((item) => ({ material_id: item.material_id as string, grams: Number(item.planned_g) })),
   );
   const grams = (value: number) => (Math.round(value * 100) / 100).toLocaleString(locale, { maximumFractionDigits: 2 });
+
+  /* Meldingen rechtsonder: voorraad die aandacht vraagt en rijping die bijna klaar is. */
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const daysLeft = (date: string) => Math.round((new Date(`${date.slice(0, 10)}T00:00:00`).getTime() - today.getTime()) / 86400000);
+  const notifications: AppNotification[] = alerts.slice(0, 8).map((alert) => ({
+    id: `stock-${alert.id}-${alert.reason}`,
+    title: alert.name,
+    body: `${t('notifStockLeft').replace('{n}', grams(alert.stock))} · ${alert.reason === 'out' ? t('stockAlertOut') : alert.reason === 'short' ? t('stockAlertShort') : t('stockAlertLow')}`,
+    href: `/app/materials/edit/${alert.id}`,
+    tone: alert.reason === 'low' ? 'warn' : 'bad',
+  }));
+  for (const batch of rows) {
+    if (batch.status !== 'maturing' || !batch.maturation_until) continue;
+    const left = daysLeft(batch.maturation_until);
+    if (left > 3) continue;
+    notifications.push({
+      id: `mature-${batch.id}-${batch.maturation_until}`,
+      title: t('notifMatureTitle'),
+      body: [batch.number, batch.product_name, left <= 0 ? t('notifMatureReady') : t('notifMatureDays').replace('{n}', String(left))].filter(Boolean).join(' · '),
+      href: `/app/batches/${batch.id}`,
+      tone: 'info',
+    });
+  }
 
   return (
     <>
@@ -143,51 +168,11 @@ export default async function Home() {
         }
       />
 
-      {!isEmpty && alerts.length > 0 && (
-        <section
-          aria-labelledby="stock-alerts"
-          className="mb-5 rounded-card border border-[#FF9F0A]/30 bg-[#FF9F0A]/[.07] p-4 shadow-soft backdrop-blur-xl"
-        >
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2.5">
-              <span className="grid size-8 shrink-0 place-items-center rounded-full bg-[#FF9F0A]/15 text-[#B25E00]" aria-hidden="true">
-                <svg viewBox="0 0 24 24" className="size-4 fill-none stroke-current stroke-[1.9] [stroke-linecap:round] [stroke-linejoin:round]">
-                  <path d="M12 8.5v5M12 16.6v.1" />
-                  <path d="M10.3 3.9 2.6 17.2a2 2 0 0 0 1.7 3h15.4a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z" />
-                </svg>
-              </span>
-              <div>
-                <h2 id="stock-alerts" className="text-[1rem]">{t('stockAlertsTitle')}</h2>
-                <p className="mt-0.5 text-[12px] text-muted">{t('stockAlertsHelp')}</p>
-              </div>
-            </div>
-            <ButtonLink href="/app/stock" size="sm">
-              {t('stockAlertsOpen')}
-            </ButtonLink>
-          </div>
-
-          <ul className="m-0 mt-3 grid list-none gap-1.5 p-0 sm:grid-cols-2">
-            {alerts.slice(0, 6).map((alert) => (
-              <li key={alert.id} className="flex items-center justify-between gap-2 rounded-control bg-solid/75 px-3 py-1.5 text-[13px]">
-                <Link href={`/app/materials/edit/${alert.id}`} className="min-w-0 flex-1 truncate text-ink">
-                  {alert.name}
-                </Link>
-                <span className="shrink-0 tabular-nums text-[12px] text-muted">{grams(alert.stock)} g</span>
-                <Pill tone={alert.reason === 'low' ? 'warn' : 'bad'}>
-                  {alert.reason === 'out' ? t('stockAlertOut') : alert.reason === 'short' ? t('stockAlertShort') : t('stockAlertLow')}
-                </Pill>
-              </li>
-            ))}
-          </ul>
-          {alerts.length > 6 && <p className="mt-2 text-[12px] text-muted">{t('stockAlertsMore').replace('{n}', String(alerts.length - 6))}</p>}
-        </section>
-      )}
-
       {!isEmpty && (
         <div className="mb-6 overflow-hidden rounded-shell border border-line bg-surface p-5 shadow-soft backdrop-blur-xl">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <p className="text-[13px] font-medium text-muted">{t('welcome')}</p>
+              <p className="text-[13px] font-medium text-muted">{t('welcomeKicker')}</p>
               <h2 className="mt-0.5 flex flex-wrap items-center gap-2 text-[1.25rem]">
                 {profile?.display_name ? `${profile.display_name}` : t('welcome')}
                 {level ? <Pill tone="accent">{t(LEVEL_LABEL[level])}</Pill> : null}
@@ -338,6 +323,8 @@ export default async function Home() {
           </Card>
         </>
       )}
+
+      <Notifications items={notifications} L={dict[l]} footHref="/app/stock" footLabel={t('stockAlertsOpen')} />
     </>
   );
 }

@@ -46,6 +46,7 @@ export default function MaterialForm({
     dilution_pct: text(initial?.dilution_pct ?? 100),
     parent_id: text(initial?.parent_id),
     solvent: text(initial?.solvent),
+    low_stock_g: text(initial?.low_stock_g),
   });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [dirty, setDirty] = useState(false);
@@ -258,6 +259,7 @@ export default function MaterialForm({
         {textField('pack_g', L.mPack, { inputMode: 'decimal' }, undefined, checkNumber('pack_g'))}
         {textField('density', L.mDensity, { inputMode: 'decimal' }, undefined, checkNumber('density', 0.01, 5))}
         {textField('tenacity_hours', L.mTenacity, { inputMode: 'decimal' }, undefined, checkNumber('tenacity_hours', 0, 1000))}
+        {textField('low_stock_g', L.mLowStock, { inputMode: 'decimal' }, L.mLowStockHelp, checkNumber('low_stock_g'))}
       </div>
 
       <div className="grid gap-x-4 md:grid-cols-2">

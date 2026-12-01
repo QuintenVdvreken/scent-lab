@@ -30,6 +30,7 @@ export interface ProfileData {
   solvent: string;
   drops_per_ml: number;
   ml_per_spray: number;
+  low_stock_g: number;
   batch_format: string;
   ai_enabled: boolean;
   ai_voice: boolean;
@@ -167,6 +168,14 @@ export function SettingsForm({
           </Field>
           <Field label={L.sCurrency} htmlFor="currency">
             <Input id="currency" name="currency" type="text" maxLength={3} defaultValue={p.currency} />
+          </Field>
+        </div>
+      </Card>
+
+      <Card title={L.stockTitle}>
+        <div className="grid gap-x-4 md:grid-cols-2">
+          <Field label={L.sLowStock} htmlFor="low_stock_g" help={L.sLowStockHelp}>
+            <Input id="low_stock_g" name="low_stock_g" type="number" min={0} step="0.5" defaultValue={p.low_stock_g ?? 5} />
           </Field>
         </div>
       </Card>

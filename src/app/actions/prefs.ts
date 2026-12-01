@@ -25,6 +25,7 @@ const Settings = z.object({
   display_name: z.string().max(80).optional(), locale: z.enum(['nl', 'en']), theme: z.enum(['system', 'light', 'dark']),
   weigh_mode: z.enum(['g3', 'g2', 'drops']), currency: z.string().length(3), ifra_category: z.enum(CATS), solvent: z.string().min(1).max(40),
   drops_per_ml: z.coerce.number().min(5).max(60), ml_per_spray: z.coerce.number().min(0.01).max(1),
+  low_stock_g: z.coerce.number().min(0).max(100000),
   batch_format: z.string().min(3).max(60).refine((s) => /\{(NN|NNN)\}/.test(s)),
 });
 export async function saveSettings(_: FormState, fd: FormData): Promise<FormState> {
