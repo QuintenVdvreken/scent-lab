@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { getT } from '@/lib/i18n';
 import { dict } from '@/lib/i18n/dict';
+import { scentChoices } from '@/lib/scentFamilies';
 import { createClient } from '@/lib/supabase/server';
 import { MATERIAL_COLS, analyse, resolveMaterials, type Line, type MaterialRow } from '@/lib/calc/atelier';
 import { COLORS } from '@/lib/types';
@@ -169,8 +170,14 @@ export default async function IdeaPage({ params, searchParams }: { params: Promi
             <ScentIdeas
               formulaId={formula.id as string}
               initial={(formula.scent_ideas as ScentIdeaData | null) ?? { items: [] }}
-              materials={(materials ?? []).map((material) => ({ name: String(material.name), position: (material.note_position as string | null) ?? null }))}
+              materials={(materials ?? []).map((material) => ({
+                name: String(material.name),
+                position: (material.note_position as string | null) ?? null,
+                family: (material.family as string | null) ?? null,
+              }))}
               L={dict[l]}
+              locale={l}
+              families={scentChoices(l)}
             />
           </div>
 

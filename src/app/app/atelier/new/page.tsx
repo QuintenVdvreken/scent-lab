@@ -1,7 +1,6 @@
 import Link from 'next/link';
 import { getT } from '@/lib/i18n';
 import { dict } from '@/lib/i18n/dict';
-import { scentChoices } from '@/lib/scentFamilies';
 import NewFormulaForm from '@/components/NewFormulaForm';
 import { PageHeader } from '@/components/ui';
 
@@ -20,7 +19,7 @@ export default async function NewIdeaPage() {
         }
       />
       <div className="max-w-[620px]">
-        <NewFormulaForm L={dict[l]} scents={scentChoices(l)} />
+        <NewFormulaForm L={dict[l]} />
       </div>
     </>
   );

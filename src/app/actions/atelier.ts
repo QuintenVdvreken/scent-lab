@@ -139,6 +139,7 @@ const ScentIdea = z.object({
   id: z.string().min(1).max(64),
   name: z.string().trim().min(1).max(80),
   position: z.enum(['top', 'heart', 'base']),
+  family: z.string().trim().max(40).nullable().optional(),
 });
 const ScentIdeas = z.object({ items: z.array(ScentIdea).max(60) });
 export async function saveScentIdeas(formulaId: string, data: z.input<typeof ScentIdeas>): Promise<{ ok: boolean }> {
