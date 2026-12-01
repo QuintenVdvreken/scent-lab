@@ -47,13 +47,13 @@ export default function UserMenu({ name, email, locale, L }: UserMenuProps) {
     <div className="relative mt-2 w-full p-1 lg:mt-auto" ref={box}>
       <button
         type="button"
-        className="group flex w-full items-center gap-3 rounded-card border border-line bg-fill/60 p-2.5 text-left backdrop-blur transition-all hover:border-accent/40 hover:bg-tint"
+        className="group flex w-full items-center gap-2.5 rounded-control px-2 py-2 text-left transition-colors hover:bg-fill"
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
       >
         <span
-          className="grid size-9 shrink-0 place-items-center rounded-full bg-[linear-gradient(135deg,var(--blue),#8B5CF6)] text-[14px] font-semibold text-white shadow-soft ring-2 ring-white/40"
+          className="grid size-8 shrink-0 place-items-center rounded-full bg-[linear-gradient(135deg,var(--blue),#8B5CF6)] text-[13px] font-semibold text-white shadow-soft"
           aria-hidden="true"
         >
           {initial}
@@ -63,7 +63,7 @@ export default function UserMenu({ name, email, locale, L }: UserMenuProps) {
           {name.trim() ? <small className="block truncate text-[11px] leading-tight text-muted">{email}</small> : null}
         </span>
         <svg
-          className={cx('size-4 shrink-0 text-muted transition-transform duration-200', open && 'rotate-180')}
+          className={cx('size-3.5 shrink-0 text-muted transition-transform duration-200', open && 'rotate-180')}
           viewBox="0 0 20 20"
           fill="none"
           aria-hidden="true"

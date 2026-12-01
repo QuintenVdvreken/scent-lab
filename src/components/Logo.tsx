@@ -32,22 +32,6 @@ export function LogoMark({ size = 24, className }: { size?: number; className?: 
         d="M11.2 16.5h9.6v5.1a1.5 1.5 0 0 1-1.5 1.5h-6.6a1.5 1.5 0 0 1-1.5-1.5Z"
         fill="url(#sl-liquid)"
       />
-      <path
-        d="M16 7.2c-1.4-1.6-3-3.4-1.2-5.4"
-        fill="none"
-        stroke="white"
-        strokeWidth="1.3"
-        strokeLinecap="round"
-        opacity="0.9"
-      />
-      <path
-        d="M19.6 8c1.2-1.4 2.6-2.8 0.9-4.6"
-        fill="none"
-        stroke="white"
-        strokeWidth="1.1"
-        strokeLinecap="round"
-        opacity="0.7"
-      />
     </svg>
   );
 }

@@ -44,30 +44,34 @@ export default async function AppLayout({ children }: { children: React.ReactNod
 
   return (
     <div className="flex min-h-dvh flex-col lg:grid lg:grid-cols-[216px_minmax(0,1fr)]">
-      <aside className="sticky top-0 z-30 flex flex-wrap gap-0.5 border-b border-line bg-surface p-3 backdrop-blur-xl lg:h-dvh lg:flex-col lg:border-r lg:border-b-0">
-        <Link href="/app" className="flex items-center gap-2 px-2 pt-1 pb-2 text-[15px] font-semibold tracking-[-.02em] text-ink hover:no-underline lg:pt-2 lg:pb-4">
-          <LogoMark size={20} />
+      <aside className="sticky top-0 z-30 flex flex-col gap-1 border-b border-line bg-surface/80 p-3 backdrop-blur-xl lg:h-dvh lg:border-r lg:border-b-0">
+        <Link href="/app" className="mb-2 flex items-center gap-2.5 rounded-control px-2 py-1.5 text-[15px] font-semibold tracking-[-.02em] text-ink hover:bg-fill hover:no-underline">
+          <LogoMark size={22} />
           {t('brand')}
         </Link>
 
-        {NAV.map((item) => (
-          <NavLink
-            key={item.href}
-            href={item.href}
-            label={t(item.label)}
-            exact={'exact' in item ? item.exact : undefined}
-            icon={tile(item.tint, item.icon)}
-          />
-        ))}
-        {mixlabOn && <NavLink href="/app/mixlab" label={t('mixlab')} icon={tile('mixlab', 'flask')} />}
+        <nav className="flex flex-col gap-0.5" aria-label={t('brand')}>
+          {NAV.map((item) => (
+            <NavLink
+              key={item.href}
+              href={item.href}
+              label={t(item.label)}
+              exact={'exact' in item ? item.exact : undefined}
+              icon={tile(item.tint, item.icon)}
+            />
+          ))}
+          {mixlabOn && <NavLink href="/app/mixlab" label={t('mixlab')} icon={tile('mixlab', 'flask')} />}
 
-        <span className="flex h-8 items-center gap-3 rounded-control px-2 whitespace-nowrap text-muted opacity-55" aria-disabled="true">
-          <Tile icon="book" from="#ccc" to="#aaa" />
-          {t('journal')}
-          <span className="sr-only"> ({t('soon')})</span>
-        </span>
+          <span className="flex h-9 items-center gap-3 rounded-control px-2 whitespace-nowrap text-muted opacity-50" aria-disabled="true">
+            <Tile icon="book" from="#c7c7cc" to="#aeaeb2" />
+            <span className="text-[13px]">{t('journal')}</span>
+            <span className="ml-auto rounded-full bg-fill px-1.5 py-0.5 text-[10px] font-medium">{t('soon')}</span>
+          </span>
+        </nav>
 
-        <UserMenu name={displayName} email={user.email ?? ''} locale={l} L={dict[l]} />
+        <div className="mt-auto">
+          <UserMenu name={displayName} email={user.email ?? ''} locale={l} L={dict[l]} />
+        </div>
       </aside>
 
       <div className="min-w-0 max-w-[1560px] px-[clamp(16px,3.5vw,32px)] pt-5 pb-16">{children}</div>
