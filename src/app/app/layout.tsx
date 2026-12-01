@@ -1,23 +1,8 @@
-import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { getT } from '@/lib/i18n';
 import { dict } from '@/lib/i18n/dict';
 import { getUser, createClient } from '@/lib/supabase/server';
-import UserMenu from '@/components/UserMenu';
-import { NavLink } from '@/components/NavLink';
-import { Tile, NAV_TINTS } from '@/components/Tile';
-import { LogoMark } from '@/components/Logo';
-
-const NAV = [
-  { label: 'dashboard', tint: 'dashboard', href: '/app', icon: 'grid', exact: true },
-  { label: 'atelier', tint: 'atelier', href: '/app/atelier', icon: 'beaker' },
-  { label: 'materials', tint: 'materials', href: '/app/materials', icon: 'flask' },
-  { label: 'batches', tint: 'batches', href: '/app/batches', icon: 'scale' },
-  { label: 'collection', tint: 'collection', href: '/app/collection', icon: 'bottle' },
-  { label: 'logTitle', tint: 'log', href: '/app/log', icon: 'list' },
-] as const;
-
-const tile = (key: string, icon: string) => <Tile icon={icon} from={NAV_TINTS[key][0]} to={NAV_TINTS[key][1]} />;
+import AppSidebar, { type NavItem } from '@/components/AppSidebar';
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const user = await getUser();
@@ -42,39 +27,32 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const layout = profile?.layout as Record<string, unknown> | null;
   const mixlabOn = layout?.mixlab === true;
 
+  const lab: NavItem[] = [
+    { href: '/app', label: t('dashboard'), icon: 'grid', exact: true },
+    { href: '/app/atelier', label: t('atelier'), icon: 'beaker' },
+    { href: '/app/materials', label: t('materials'), icon: 'flask' },
+    { href: '/app/batches', label: t('batches'), icon: 'scale' },
+  ];
+  const collection: NavItem[] = [
+    { href: '/app/collection', label: t('collection'), icon: 'bottle' },
+    ...(mixlabOn ? [{ href: '/app/mixlab', label: t('mixlab'), icon: 'spark' }] : []),
+    { href: '/app/log', label: t('logTitle'), icon: 'list' },
+  ];
+  const groups = [
+    { label: 'Lab', items: lab },
+    { label: l === 'nl' ? 'Collectie' : 'Collection', items: collection },
+  ];
+
   return (
-    <div className="flex min-h-dvh flex-col lg:grid lg:grid-cols-[216px_minmax(0,1fr)]">
-      <aside className="sticky top-0 z-30 flex flex-col gap-1 border-b border-line bg-surface/80 p-3 backdrop-blur-xl lg:h-dvh lg:border-r lg:border-b-0">
-        <Link href="/app" className="mb-2 flex items-center gap-2.5 rounded-control px-2 py-1.5 text-[15px] font-semibold tracking-[-.02em] text-ink hover:bg-fill hover:no-underline">
-          <LogoMark size={22} />
-          {t('brand')}
-        </Link>
-
-        <nav className="flex flex-col gap-0.5" aria-label={t('brand')}>
-          {NAV.map((item) => (
-            <NavLink
-              key={item.href}
-              href={item.href}
-              label={t(item.label)}
-              exact={'exact' in item ? item.exact : undefined}
-              icon={tile(item.tint, item.icon)}
-            />
-          ))}
-          {mixlabOn && <NavLink href="/app/mixlab" label={t('mixlab')} icon={tile('mixlab', 'flask')} />}
-
-          <span className="flex h-9 items-center gap-3 rounded-control px-2 whitespace-nowrap text-muted opacity-50" aria-disabled="true">
-            <Tile icon="book" from="#c7c7cc" to="#aeaeb2" />
-            <span className="text-[13px]">{t('journal')}</span>
-            <span className="ml-auto rounded-full bg-fill px-1.5 py-0.5 text-[10px] font-medium">{t('soon')}</span>
-          </span>
-        </nav>
-
-        <div className="mt-auto">
-          <UserMenu name={displayName} email={user.email ?? ''} locale={l} L={dict[l]} />
-        </div>
-      </aside>
-
-      <div className="min-w-0 max-w-[1560px] px-[clamp(16px,3.5vw,32px)] pt-5 pb-16">{children}</div>
+    <div className="relative isolate min-h-dvh lg:grid lg:grid-cols-[236px_minmax(0,1fr)]">
+      <div className="pointer-events-none fixed inset-0 -z-10 bg-app/70" aria-hidden="true" />
+      <AppSidebar
+        brand={t('brand')}
+        groups={groups}
+        account={{ name: displayName, email: user.email ?? '', locale: l, L: dict[l] }}
+        newLabel={t('newFormula')}
+      />
+      <div className="min-w-0 max-w-[1560px] px-[clamp(16px,3.5vw,32px)] pt-5 pb-16 lg:pt-7">{children}</div>
     </div>
   );
 }

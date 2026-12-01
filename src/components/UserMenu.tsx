@@ -26,7 +26,7 @@ export default function UserMenu({ name, email, L }: UserMenuProps) {
         </span>
         <span className="min-w-0 flex-1">
           <strong className="block truncate text-[13px] leading-tight text-ink">{label}</strong>
-          {name.trim() ? <small className="block truncate text-[11px] leading-tight text-muted">{email}</small> : null}
+          {name.trim() ? <small title={email} className="block truncate text-[11px] leading-tight text-muted">{email}</small> : null}
         </span>
       </div>
       <div className="mt-2 flex gap-1.5">

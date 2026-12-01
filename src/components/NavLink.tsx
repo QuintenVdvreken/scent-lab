@@ -10,18 +10,20 @@ interface NavLinkProps {
   label: string;
   exact?: boolean;
   icon?: ReactNode;
+  onNavigate?: () => void;
 }
 
-export function NavLink({ href, label, exact, icon }: NavLinkProps) {
+export function NavLink({ href, label, exact, icon, onNavigate }: NavLinkProps) {
   const pathname = usePathname();
   const active = exact ? pathname === href : pathname.startsWith(href);
   return (
     <Link
       href={href}
+      onClick={onNavigate}
       aria-current={active ? 'page' : undefined}
       className={cx(
-        'flex h-8 items-center gap-3 rounded-control px-2 whitespace-nowrap text-ink transition-colors hover:bg-fill hover:no-underline',
-        'aria-[current=page]:bg-tint aria-[current=page]:font-medium aria-[current=page]:text-accent-ink',
+        'flex h-9 items-center gap-2.5 rounded-control border-l-2 border-transparent px-2.5 text-[13px] whitespace-nowrap text-muted transition-colors hover:bg-fill hover:text-ink hover:no-underline',
+        'aria-[current=page]:border-accent aria-[current=page]:bg-accent/10 aria-[current=page]:font-medium aria-[current=page]:text-accent-ink',
       )}
     >
       {icon}

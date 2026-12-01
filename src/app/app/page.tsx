@@ -120,9 +120,9 @@ export default async function Home() {
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <p className="text-[13px] font-medium text-muted">{t('welcome')}</p>
-              <h2 className="mt-0.5 text-[1.25rem]">
+              <h2 className="mt-0.5 flex flex-wrap items-center gap-2 text-[1.25rem]">
                 {profile?.display_name ? `${profile.display_name}` : t('welcome')}
-                {level ? <span className="ml-2 align-middle"><Pill tone="accent">{t(LEVEL_LABEL[level])}</Pill></span> : null}
+                {level ? <Pill tone="accent">{t(LEVEL_LABEL[level])}</Pill> : null}
               </h2>
               <p className={`mt-1 text-[13px] ${muted}`}>{t('welcomeSub')}</p>
             </div>

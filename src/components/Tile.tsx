@@ -1,4 +1,4 @@
-const ICONS: Record<string, string> = {
+export const ICONS: Record<string, string> = {
   flask: 'M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.8 3h10.4A2 2 0 0 0 19 18l-5-9V3M7.5 14h9',
   bottle: 'M10 3h4v3h-4zM8.5 8h7v12.5a.5.5 0 0 1-.5.5H9a.5.5 0 0 1-.5-.5z',
   list: 'M6 4h12v16H6zM9 8.5h6M9 12h6M9 15.5h4',
