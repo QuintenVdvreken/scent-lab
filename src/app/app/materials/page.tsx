@@ -1,14 +1,15 @@
 import Link from 'next/link';
 import { getT } from '@/lib/i18n';
 import { dict } from '@/lib/i18n/dict';
-import { createClient } from '@/lib/supabase/server';
-import { MATERIAL_COLS, type MaterialRow } from '@/lib/calc/atelier';
-import MaterialsTable from '@/components/MaterialsTable';
-import CsvImport from '@/components/CsvImport';
-import StarterPanel from '@/components/StarterPanel';
-import IfraPanel from '@/components/IfraPanel';
-import AllergenPanel from '@/components/AllergenPanel';
-import { STARTER } from '@/lib/starter';
+import { createClient } from '@/lib/db/server';
+import { MATERIAL_COLS } from '@/lib/types/materials';
+import type { MaterialRow } from '@/lib/types/materials';
+import MaterialsTable from '@/components/materials/MaterialsTable';
+import CsvImport from '@/components/materials/CsvImport';
+import StarterPanel from '@/components/atelier/StarterPanel';
+import IfraPanel from '@/components/materials/IfraPanel';
+import AllergenPanel from '@/components/common/AllergenPanel';
+import { STARTER } from '@/lib/materials/starter';
 import { ButtonLink, Card, Notice, PageHeader, tabBar, tabItem } from '@/components/ui';
 
 export default async function MaterialsPage({

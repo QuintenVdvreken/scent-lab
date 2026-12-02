@@ -1,9 +1,9 @@
 import Link from 'next/link';
 import { getT } from '@/lib/i18n';
 import { dict } from '@/lib/i18n/dict';
-import { createClient } from '@/lib/supabase/server';
-import BatchBoard, { type BoardItem } from '@/components/BatchBoard';
-import { parseBoard } from '@/lib/batchcalc';
+import { createClient } from '@/lib/db/server';
+import BatchBoard, { type BoardItem } from '@/components/batches/BatchBoard';
+import { parseBoard } from '@/lib/batches/calc';
 import { ButtonLink, Empty, PageHeader, Pill, listCard } from '@/components/ui';
 
 interface Batch {

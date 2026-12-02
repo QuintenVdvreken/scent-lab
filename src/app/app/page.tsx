@@ -1,9 +1,9 @@
 import Link from 'next/link';
 import { getT } from '@/lib/i18n';
 import { dict, type Key } from '@/lib/i18n/dict';
-import { createClient } from '@/lib/supabase/server';
-import { stageOf } from '@/lib/batchcalc';
-import { lowStock } from '@/lib/calc/stock';
+import { createClient } from '@/lib/db/server';
+import { stageOf } from '@/lib/batches/calc';
+import { lowStock } from '@/lib/formulas/stock';
 import { LEVEL_LABEL, isLevel } from '@/lib/experience';
 import Notifications, { type AppNotification } from '@/components/Notifications';
 import { ButtonLink, Card, Empty, PageHeader, Pill, listCard, listRow, muted } from '@/components/ui';

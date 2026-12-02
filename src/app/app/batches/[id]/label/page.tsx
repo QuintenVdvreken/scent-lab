@@ -2,9 +2,9 @@ import { notFound } from 'next/navigation';
 import { headers } from 'next/headers';
 import QRCode from 'qrcode';
 import { getT } from '@/lib/i18n';
-import { createClient } from '@/lib/supabase/server';
-import PrintButton from '@/components/PrintButton';
-import { stageIndex } from '@/lib/batchcalc';
+import { createClient } from '@/lib/db/server';
+import PrintButton from '@/components/ui/PrintButton';
+import { stageIndex } from '@/lib/batches/calc';
 import { PageHeader } from '@/components/ui';
 
 export default async function LabelPage({ params }: { params: Promise<{ id: string }> }) {

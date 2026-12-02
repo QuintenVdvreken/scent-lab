@@ -25,6 +25,114 @@
     "paths": {
       "@/*": [
         "./src/*"
+      ],
+      "@/lib/i18n/*": [
+        "./src/lib/utils/i18n/*"
+      ],
+      "@/lib/i18n": [
+        "./src/lib/utils/i18n"
+      ],
+      "@/components/AuthShell": [
+        "./src/components/auth/AuthShell"
+      ],
+      "@/components/AuthForm": [
+        "./src/components/auth/AuthForm"
+      ],
+      "@/components/SiteHeader": [
+        "./src/components/layout/SiteHeader"
+      ],
+      "@/components/MixLab": [
+        "./src/components/mixlab/MixLab"
+      ],
+      "@/components/Skeleton": [
+        "./src/components/ui/Skeleton"
+      ],
+      "@/components/AppSidebar": [
+        "./src/components/layout/AppSidebar"
+      ],
+      "@/components/CommandPalette": [
+        "./src/components/ui/CommandPalette"
+      ],
+      "@/components/CollectionList": [
+        "./src/components/perfumes/CollectionList"
+      ],
+      "@/components/SettingsForms": [
+        "./src/components/common/SettingsForms"
+      ],
+      "@/components/PerfumeForm": [
+        "./src/components/perfumes/PerfumeForm"
+      ],
+      "@/components/NewFormulaForm": [
+        "./src/components/formulas/NewFormulaForm"
+      ],
+      "@/components/FormulaEditor": [
+        "./src/components/formulas/FormulaEditor"
+      ],
+      "@/components/LabEditor": [
+        "./src/components/formulas/LabEditor"
+      ],
+      "@/components/IdeaBrief": [
+        "./src/components/atelier/IdeaBrief"
+      ],
+      "@/components/IdeaBoard": [
+        "./src/components/atelier/IdeaBoard"
+      ],
+      "@/components/ScentIdeas": [
+        "./src/components/atelier/ScentIdeas"
+      ],
+      "@/components/BatchBoard": [
+        "./src/components/batches/BatchBoard"
+      ],
+      "@/components/BatchWeigh": [
+        "./src/components/batches/BatchWeigh"
+      ],
+      "@/components/BatchActions": [
+        "./src/components/batches/BatchActions"
+      ],
+      "@/components/BatchEvaluations": [
+        "./src/components/batches/BatchEvaluations"
+      ],
+      "@/components/BatchStepper": [
+        "./src/components/batches/BatchStepper"
+      ],
+      "@/components/PrintButton": [
+        "./src/components/ui/PrintButton"
+      ],
+      "@/components/LogList": [
+        "./src/components/batches/LogList"
+      ],
+      "@/components/MaterialForm": [
+        "./src/components/materials/MaterialForm"
+      ],
+      "@/components/MaterialStock": [
+        "./src/components/materials/MaterialStock"
+      ],
+      "@/components/MaterialsTable": [
+        "./src/components/materials/MaterialsTable"
+      ],
+      "@/components/CsvImport": [
+        "./src/components/materials/CsvImport"
+      ],
+      "@/components/StarterPanel": [
+        "./src/components/atelier/StarterPanel"
+      ],
+      "@/components/IfraPanel": [
+        "./src/components/materials/IfraPanel"
+      ],
+      "@/components/AllergenPanel": [
+        "./src/components/common/AllergenPanel"
+      ],
+      "@/components/DemoLab": [
+        "./src/components/mixlab/DemoLab"
+      ],
+      "@/components/Tile": [
+        "./src/components/ui/Tile"
+      ],
+      "@/components/Reveal": [
+        "./src/components/ui/Reveal"
+      ],
+      "@/components/Notifications": [
+        "./src/components/layout/Notifications"
       ]
     },
     "baseUrl": "."

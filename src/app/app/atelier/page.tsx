@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { getT } from '@/lib/i18n';
-import { createClient } from '@/lib/supabase/server';
+import { createClient } from '@/lib/db/server';
 import { ButtonLink, Empty, PageHeader, Pill, meta } from '@/components/ui';
 
 interface Formula {

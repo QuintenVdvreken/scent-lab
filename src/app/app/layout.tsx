@@ -1,7 +1,7 @@
 import { redirect } from 'next/navigation';
 import { getT } from '@/lib/i18n';
 import { dict } from '@/lib/i18n/dict';
-import { getUser, createClient } from '@/lib/supabase/server';
+import { getUser, createClient } from '@/lib/db/server';
 import AppSidebar, { type NavItem } from '@/components/AppSidebar';
 import CommandPalette from '@/components/CommandPalette';
 

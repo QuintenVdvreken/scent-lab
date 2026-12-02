@@ -1,7 +1,7 @@
 import { notFound } from 'next/navigation';
 import { createClient as createAdmin } from '@supabase/supabase-js';
 import { getT } from '@/lib/i18n';
-import { createClient } from '@/lib/supabase/server';
+import { createClient } from '@/lib/db/server';
 import { SiteHeader } from '@/components/SiteHeader';
 
 // Publieke batchpagina voor de QR-code op het etiket. Toont nooit de formule.

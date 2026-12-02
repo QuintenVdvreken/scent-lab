@@ -1,10 +1,11 @@
 import { notFound } from 'next/navigation';
 import { getT } from '@/lib/i18n';
 import { dict } from '@/lib/i18n/dict';
-import { createClient } from '@/lib/supabase/server';
-import { MATERIAL_COLS, type MaterialRow } from '@/lib/calc/atelier';
-import MaterialForm from '@/components/MaterialForm';
-import MaterialStock, { type Lot } from '@/components/MaterialStock';
+import { createClient } from '@/lib/db/server';
+import { MATERIAL_COLS } from '@/lib/types/materials';
+import type { MaterialRow } from '@/lib/types/materials';
+import MaterialForm from '@/components/materials/MaterialForm';
+import MaterialStock, { type Lot } from '@/components/materials/MaterialStock';
 import { PageHeader } from '@/components/ui';
 
 export default async function EditMaterial({ params }: { params: Promise<{ id: string }> }) {

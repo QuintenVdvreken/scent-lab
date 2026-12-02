@@ -1,10 +1,11 @@
 import { notFound } from 'next/navigation';
 import { getT } from '@/lib/i18n';
 import { dict } from '@/lib/i18n/dict';
-import { createClient } from '@/lib/supabase/server';
-import { getIfraIndex } from '@/lib/ifraData';
-import { MATERIAL_COLS, type MaterialRow } from '@/lib/calc/atelier';
-import FormulaEditor from '@/components/FormulaEditor';
+import { createClient } from '@/lib/db/server';
+import { getIfraIndex } from '@/lib/ifra';
+import { MATERIAL_COLS } from '@/lib/types/materials';
+import type { MaterialRow } from '@/lib/types/materials';
+import FormulaEditor from '@/components/formulas/FormulaEditor';
 export default async function FormulaPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ v?: string }> }) {
   const { id } = await params; const sp = await searchParams; const { l } = await getT();
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();

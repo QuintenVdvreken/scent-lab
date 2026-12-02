@@ -2,16 +2,17 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { getT } from '@/lib/i18n';
 import { dict } from '@/lib/i18n/dict';
-import { scentChoices } from '@/lib/scentFamilies';
-import { createClient } from '@/lib/supabase/server';
-import { MATERIAL_COLS, type MaterialRow } from '@/lib/calc/atelier';
-import IdeaBrief from '@/components/IdeaBrief';
-import IdeaBoard, { type IdeaBoardData } from '@/components/IdeaBoard';
-import ScentIdeas, { type ScentIdeaData } from '@/components/ScentIdeas';
-import BatchBoard, { type BoardItem } from '@/components/BatchBoard';
-import LabEditor from '@/components/LabEditor';
-import IdeaBoardSettings from '@/components/IdeaBoardSettings';
-import { parseBoard, parseStages } from '@/lib/batchcalc';
+import { scentChoices } from '@/lib/materials/families';
+import { createClient } from '@/lib/db/server';
+import { MATERIAL_COLS } from '@/lib/types/materials';
+import type { MaterialRow } from '@/lib/types/materials';
+import IdeaBrief from '@/components/atelier/IdeaBrief';
+import IdeaBoard, { type IdeaBoardData } from '@/components/atelier/IdeaBoard';
+import ScentIdeas, { type ScentIdeaData } from '@/components/atelier/ScentIdeas';
+import BatchBoard, { type BoardItem } from '@/components/batches/BatchBoard';
+import LabEditor from '@/components/formulas/LabEditor';
+import IdeaBoardSettings from '@/components/atelier/IdeaBoardSettings';
+import { parseBoard, parseStages } from '@/lib/batches/calc';
 import { ButtonLink, PageHeader, Pill, listCard, tabBar, tabItem } from '@/components/ui';
 
 interface Version {

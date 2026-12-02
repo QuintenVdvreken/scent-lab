@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { getT } from '@/lib/i18n';
-import { createClient } from '@/lib/supabase/server';
-import { stockOverview } from '@/lib/calc/stock';
+import { createClient } from '@/lib/db/server';
+import { stockOverview } from '@/lib/formulas/stock';
 import { ButtonLink, Empty, PageHeader, Pill, cx, listCard, table, td, th, tabBar, tabItem } from '@/components/ui';
 
 const HIDE_MD = 'max-md:hidden';

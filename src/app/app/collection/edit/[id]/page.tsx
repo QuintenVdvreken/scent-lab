@@ -1,7 +1,7 @@
 import { notFound } from 'next/navigation';
 import { getT } from '@/lib/i18n';
 import { dict, AXES_NAMES } from '@/lib/i18n/dict';
-import { createClient } from '@/lib/supabase/server';
+import { createClient } from '@/lib/db/server';
 import { COLORS, PERFUME_COLS, type PerfumeRow } from '@/lib/types';
 import PerfumeForm from '@/components/PerfumeForm';
 import { PageHeader } from '@/components/ui';

@@ -2,14 +2,14 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { getT } from '@/lib/i18n';
 import { dict } from '@/lib/i18n/dict';
-import { createClient } from '@/lib/supabase/server';
-import { suggestLabel, stageIndex, type LabelItem } from '@/lib/batchcalc';
-import BatchWeigh, { type WeighItem } from '@/components/BatchWeigh';
-import BatchActions from '@/components/BatchActions';
-import BatchEvaluations from '@/components/BatchEvaluations';
-import PrintButton from '@/components/PrintButton';
-import { batchSchema } from '@/lib/batchSchema';
-import BatchStepper from '@/components/BatchStepper';
+import { createClient } from '@/lib/db/server';
+import { suggestLabel, stageIndex, type LabelItem } from '@/lib/batches/calc';
+import BatchWeigh, { type WeighItem } from '@/components/batches/BatchWeigh';
+import BatchActions from '@/components/batches/BatchActions';
+import BatchEvaluations from '@/components/batches/BatchEvaluations';
+import PrintButton from '@/components/ui/PrintButton';
+import { batchSchema } from '@/lib/batches/schema';
+import BatchStepper from '@/components/batches/BatchStepper';
 import { ButtonLink, PageHeader, cx } from '@/components/ui';
 
 interface Item {

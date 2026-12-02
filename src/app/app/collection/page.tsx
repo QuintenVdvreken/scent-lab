@@ -1,6 +1,6 @@
 import { getT } from '@/lib/i18n';
 import { dict } from '@/lib/i18n/dict';
-import { createClient } from '@/lib/supabase/server';
+import { createClient } from '@/lib/db/server';
 import { PERFUME_COLS, type PerfumeRow } from '@/lib/types';
 import CollectionList from '@/components/CollectionList';
 import { ButtonLink, Notice, PageHeader } from '@/components/ui';

@@ -2,9 +2,9 @@ import { redirect } from 'next/navigation';
 import { headers } from 'next/headers';
 import { getT } from '@/lib/i18n';
 import { dict } from '@/lib/i18n/dict';
-import { createClient } from '@/lib/supabase/server';
-import { formatBatchNumber } from '@/lib/calc/batch';
-import { SettingsForm, PasswordForm, ImportForm, DeleteForm, type ProfileData } from '@/components/SettingsForms';
+import { createClient } from '@/lib/db/server';
+import { formatBatchNumber } from '@/lib/batches/batch';
+import { SettingsForm, PasswordForm, ImportForm, DeleteForm, type ProfileData } from '@/components/common/SettingsForms';
 import { isLevel } from '@/lib/experience';
 import { PageHeader } from '@/components/ui';
 

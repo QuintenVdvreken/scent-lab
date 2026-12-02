@@ -1,5 +1,5 @@
 import { writeFileSync } from 'node:fs';
-import { STARTER } from '../src/lib/starter';
+import { STARTER } from '@/lib/materials/starter';
 import { parseCsv, materialFromRow } from '../src/lib/materials';
 const q = (v: unknown) => { const s = v == null ? '' : String(v); return /[",;\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
 const head = ['name', 'cas', 'inci', 'family', 'note_position', 'strength', 'odor_desc', 'is_solvent', 'allergens'];

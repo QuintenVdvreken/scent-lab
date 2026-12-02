@@ -1,6 +1,6 @@
 import { getT } from '@/lib/i18n';
 import { dict } from '@/lib/i18n/dict';
-import { createClient } from '@/lib/supabase/server';
+import { createClient } from '@/lib/db/server';
 import LogList, { type MixRow } from '@/components/LogList';
 import { PageHeader } from '@/components/ui';
 
