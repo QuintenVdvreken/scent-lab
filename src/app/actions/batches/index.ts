@@ -101,14 +101,24 @@ async function adjustStock(
 }
 export async function saveWeights(batchId: string, payload: z.input<typeof Weights>): Promise<{ ok: boolean; status?: string; short?: number; detail?: string }> {
   const s = await auth(); const p = Weights.safeParse(payload); if (!p.success || !uuid.safeParse(batchId).success) return { ok: false };
-  const { data: b } = await s.from('batches').select('status,locked').eq('id', batchId).single();
+  const { data: b } = await s.from('batches').select('status,locked,label').eq('id', batchId).single();
   if (!b || b.locked) return { ok: false, detail: 'vergrendeld' };
+  const curStage = stageIndex(String(b.status), b.label as { finished_at?: string | null } | null);
+  /* Zodra een batch gebotteld is of verder, zitten alle grondstoffen vast in de fles. */
+  if (curStage >= 2) return { ok: false, detail: 'vergrendeld' };
   const { data: before } = await s.from('batch_items').select('id,material_id,actual_g').eq('batch_id', batchId);
   if (!before?.length) return { ok: false, detail: 'geen regels' };
-  const allowed = new Set(before.map((x) => x.id));
+  const beforeMap = new Map(before.map((x) => [x.id, x]));
   const schema = await batchSchema(s);
-  for (const it of p.data.items) {
-    if (!allowed.has(it.id)) continue;
+  const effectiveItems = p.data.items.filter((it) => beforeMap.has(it.id)).map((it) => {
+    const prevRow = beforeMap.get(it.id)!;
+    /* Zodra de batch gewogen is, mag een al afgewogen regel niet meer terug op leeg gezet worden. */
+    const nextActual = it.actual_g == null && curStage >= 1 && prevRow.actual_g != null
+      ? Number(prevRow.actual_g)
+      : it.actual_g;
+    return { ...it, actual_g: nextActual };
+  });
+  for (const it of effectiveItems) {
     const patch: Record<string, unknown> = { actual_g: it.actual_g == null ? null : Math.round(it.actual_g * 1000) / 1000 };
     if (schema.lotCode) patch.lot_code = it.lot_code.trim() || null;
     const { error } = await s.from('batch_items').update(patch).eq('id', it.id).eq('batch_id', batchId);
@@ -118,13 +128,23 @@ export async function saveWeights(batchId: string, payload: z.input<typeof Weigh
   const missing = (rows ?? []).filter((r) => r.actual_g == null).length;
   let st = String(b.status);
   if (!missing && b.status === 'planned') st = 'weighed';
-  else if (missing && b.status === 'weighed') st = 'planned';
   const patch: Record<string, unknown> = { status: st };
   if (schema.notes) patch.notes = p.data.notes;
   const { error } = await s.from('batches').update(patch).eq('id', batchId);
   if (error) return { ok: false, detail: `${error.code ?? ''} ${error.message ?? ''}`.trim().slice(0, 180) };
-  const short = await adjustStock(s, (before ?? []) as unknown as { id: string; material_id: string; actual_g: number | null }[], p.data.items);
+  const short = await adjustStock(s, (before ?? []) as unknown as { id: string; material_id: string; actual_g: number | null }[], effectiveItems);
   refresh(); return { ok: true, status: st, short };
+}
+
+export async function saveBatchNotes(batchId: string, notes: string): Promise<{ ok: boolean }> {
+  const s = await auth();
+  if (!uuid.safeParse(batchId).success) return { ok: false };
+  const { data: b } = await s.from('batches').select('locked').eq('id', batchId).single();
+  if (!b || b.locked) return { ok: false };
+  const schema = await batchSchema(s);
+  if (!schema.notes) return { ok: true };
+  const { error } = await s.from('batches').update({ notes: String(notes ?? '').slice(0, 2000) }).eq('id', batchId);
+  refresh(); return { ok: !error };
 }
 
 export type MoveResult = { ok: true; filled?: number; short?: number } | { ok: false; reason: 'locked' | 'db' };
@@ -159,13 +179,10 @@ export async function moveBatch(batchId: string, to: string, maturationDays?: nu
     }
   }
   const patch: Record<string, unknown> = { status: DB_STATUS[to] };
+  const prevLabel = (b.label && typeof b.label === 'object' ? { ...(b.label as Record<string, unknown>) } : null) as Record<string, unknown> | null;
+  let nextLabel: Record<string, unknown> | null = prevLabel;
+
   if (stageIndex(to) >= 2) {
-    const prevLabel = (b.label && typeof b.label === 'object' ? b.label : null) as {
-      ingredients?: string[];
-      allergens?: string[];
-      concentrate_pct?: number;
-      pyramid?: unknown;
-    } | null;
     const needsEnrich = !prevLabel || prevLabel.concentrate_pct == null || !prevLabel.pyramid;
     if (needsEnrich || b.bottles == null || b.bottle_ml == null) {
       const [{ data: bItems }, { data: refs }] = await Promise.all([
@@ -216,7 +233,7 @@ export async function moveBatch(batchId: string, to: string, maturationDays?: nu
         },
       );
       if (needsEnrich) {
-        patch.label = prevLabel ? { ...summary.payload, ...prevLabel } : summary.payload;
+        nextLabel = prevLabel ? { ...summary.payload, ...prevLabel } : { ...summary.payload };
       }
       if (b.bottles == null || b.bottle_ml == null) {
         const split = defaultBottleSplitFromGrams(summary.totalGrams);
@@ -225,14 +242,38 @@ export async function moveBatch(batchId: string, to: string, maturationDays?: nu
       }
     }
   }
+
+  let labelChanged = false;
+  if (to === 'finished') {
+    nextLabel = { ...(nextLabel ?? {}), finished_at: new Date().toISOString() };
+    labelChanged = true;
+  } else if (nextLabel && 'finished_at' in nextLabel) {
+    delete nextLabel.finished_at;
+    labelChanged = true;
+  }
+  if (nextLabel && (labelChanged || nextLabel !== prevLabel)) {
+    patch.label = nextLabel;
+  }
+
   if (to === 'macerating') {
     const days = Math.round(Number(maturationDays));
     const d = new Date(); d.setDate(d.getDate() + (days >= 1 && days <= 365 ? days : 28));
     patch.maturation_until = d.toISOString().slice(0, 10);
   } else if (stageIndex(to) < 2) patch.maturation_until = null;
-  if (to === 'review' && !b.released_at) patch.released_at = new Date().toISOString();
+  if ((to === 'review' || to === 'finished') && !b.released_at) patch.released_at = new Date().toISOString();
   const { error } = await s.from('batches').update(patch).eq('id', batchId); refresh();
   return error ? { ok: false, reason: 'db' } : { ok: true, filled, short };
+}
+
+export async function reopenBatch(batchId: string): Promise<{ ok: boolean }> {
+  const s = await auth();
+  if (!uuid.safeParse(batchId).success) return { ok: false };
+  const { data: b } = await s.from('batches').select('status,locked,label').eq('id', batchId).single();
+  if (!b || b.locked || b.status === 'rejected') return { ok: false };
+  const nextLabel = b.label && typeof b.label === 'object' ? { ...(b.label as Record<string, unknown>) } : {};
+  delete nextLabel.finished_at;
+  const { error } = await s.from('batches').update({ status: 'released', label: nextLabel }).eq('id', batchId);
+  refresh(); return { ok: !error };
 }
 
 export async function rejectBatch(batchId: string): Promise<{ ok: boolean }> {
@@ -255,7 +296,7 @@ export async function saveLabel(batchId: string, payload: z.input<typeof Label>)
   const s = await auth(); const p = Label.safeParse(payload);
   if (!p.success || !uuid.safeParse(batchId).success) return { ok: false };
   const { data: b } = await s.from('batches').select('status,locked,released_at,label,snapshot,created_at').eq('id', batchId).single();
-  if (!b || b.locked || stageIndex(String(b.status)) < 2) return { ok: false };
+  if (!b || b.locked || stageIndex(String(b.status), b.label as { finished_at?: string | null } | null) < 2) return { ok: false };
   let prev = (b.label && typeof b.label === 'object' ? b.label : {}) as Record<string, unknown>;
   if (prev.concentrate_pct == null || !prev.pyramid) {
     const [{ data: bItems }, { data: refs }] = await Promise.all([

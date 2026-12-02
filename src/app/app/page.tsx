@@ -16,6 +16,7 @@ interface Batch {
   target_g: number | null;
   maturation_until: string | null;
   created_at: string;
+  label?: { finished_at?: string | null } | null;
 }
 interface Formula {
   id: string;
@@ -45,6 +46,7 @@ const STATUS_KEY: Record<string, Key> = {
   filtered: 'bsBottled',
   bottled: 'bsBottled',
   released: 'bsReview',
+  finished: 'bsFinished',
   rejected: 'bsRejected',
 };
 
@@ -89,7 +91,7 @@ export default async function Home() {
       supabase.from('formulas').select('id,code,name,status,created_at').order('created_at', { ascending: false }).limit(4),
       supabase
         .from('batches')
-        .select('id,number,product_name,status,target_g,maturation_until,created_at')
+        .select('id,number,product_name,status,target_g,maturation_until,created_at,label')
         .order('created_at', { ascending: false }),
       supabase
         .from('evaluations')
@@ -102,12 +104,15 @@ export default async function Home() {
 
   const rows = (batches ?? []) as unknown as Batch[];
   const active = rows.filter((batch) => ACTIVE.includes(batch.status));
-  const released = rows.filter((batch) => stageOf(batch.status) === 'review');
+  const released = rows.filter((batch) => {
+    const st = stageOf(batch.status, batch.label);
+    return st === 'review' || st === 'finished';
+  });
   const isEmpty = !materialCount && !formulaCount && !rows.length;
 
   /* Wat vraagt nu een handeling? Een batch staat op de eerste stap die nog open is. */
   const next = rows.flatMap((batch): { batch: Batch; key: Key }[] => {
-    const key = NEXT_ACTION[stageOf(batch.status) ?? ''];
+    const key = NEXT_ACTION[stageOf(batch.status, batch.label) ?? ''];
     return key ? [{ batch, key }] : [];
   }).slice(0, 6);
 
@@ -273,15 +278,19 @@ export default async function Home() {
             <Card title={t('dashRecentBatches')} labelledBy="rb">
               {rows.length ? (
                 <ul className={`m-0 ${listCard}`}>
-                  {rows.slice(0, 4).map((batch) => (
-                    <li key={batch.id} className={listRow}>
-                      <Link href={`/app/batches/${batch.id}`}>
-                        <strong className="font-mono">{batch.number}</strong>
-                        {batch.product_name ? <span className={muted}> · {batch.product_name}</span> : null}
-                      </Link>
-                      <Pill>{t(STATUS_KEY[batch.status] ?? 'bsPlanned')}</Pill>
-                    </li>
-                  ))}
+                  {rows.slice(0, 4).map((batch) => {
+                    const st = stageOf(batch.status, batch.label);
+                    const badgeKey = st === 'finished' ? 'bsFinished' : (STATUS_KEY[batch.status] ?? 'bsPlanned');
+                    return (
+                      <li key={batch.id} className={listRow}>
+                        <Link href={`/app/batches/${batch.id}`}>
+                          <strong className="font-mono">{batch.number}</strong>
+                          {batch.product_name ? <span className={muted}> · {batch.product_name}</span> : null}
+                        </Link>
+                        <Pill>{t(badgeKey)}</Pill>
+                      </li>
+                    );
+                  })}
                 </ul>
               ) : (
                 <p className={`m-0 ${muted}`}>{t('dashNoBatches')}</p>

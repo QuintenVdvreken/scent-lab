@@ -1,9 +1,9 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { DEFAULT_BOARD, DB_STATUS, stageOf, type BoardStage, type Stage } from '@/lib/batches/calc';
+import { DEFAULT_BOARD, DB_STATUS, stageOf, type BatchStageLabelHint, type BoardStage, type Stage } from '@/lib/batches/calc';
 import { moveBatch } from '@/app/actions/batches';
 import { useToast } from '@/components/common/useToast';
 import { Pill, cx } from '@/components/ui';
@@ -14,6 +14,7 @@ export interface BoardItem {
   name: string;
   version?: number;
   status: string;
+  label?: BatchStageLabelHint | null;
   target: number | null;
   done: number;
   total: number;
@@ -25,6 +26,7 @@ const KEY: Record<string, string> = {
   bottled: 'bsBottled',
   macerating: 'bsMacerating',
   review: 'bsReview',
+  finished: 'bsFinished',
 };
 
 const select = 'mt-0.5 h-7 w-full rounded-control border-0 bg-fill px-2 text-[12px] text-muted';
@@ -48,11 +50,17 @@ export default function BatchBoard({
   const router = useRouter();
   const { flash, node } = useToast();
 
+  const itemsSig = items.map((i) => `${i.id}:${i.status}:${i.label?.finished_at ?? ''}:${i.done}`).join('|');
+  useEffect(() => {
+    setList(items);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [itemsSig]);
+
   const config = board?.length ? board : DEFAULT_BOARD;
   const visible = config.filter((stage) => !stage.hidden);
   const columns = visible.length ? visible : config.slice(0, 1);
   const label = (stage: BoardStage) => stage.label || L[KEY[stage.key]] || stage.key;
-  const stageOfItem = (item: BoardItem): Stage => stageOf(item.status) ?? 'planned';
+  const stageOfItem = (item: BoardItem): Stage => stageOf(item.status, item.label) ?? 'planned';
 
   /* Een verborgen fase blijft bestaan: de kaart staat dan in de vorige zichtbare kolom. */
   const columnFor = (stage: Stage) => {
@@ -75,7 +83,17 @@ export default function BatchBoard({
       flash(result.reason === 'locked' ? L.moveLocked : L.errSave);
       return;
     }
-    setList((items) => items.map((item) => (item.id === id ? { ...item, status: DB_STATUS[to] } : item)));
+    setList((curr) =>
+      curr.map((item) =>
+        item.id === id
+          ? {
+              ...item,
+              status: DB_STATUS[to],
+              label: to === 'finished' ? { finished_at: new Date().toISOString() } : { finished_at: null },
+            }
+          : item,
+      ),
+    );
     if (result.filled) flash((L.moveFilled ?? '').replace('{n}', String(result.filled)));
     router.refresh();
   };

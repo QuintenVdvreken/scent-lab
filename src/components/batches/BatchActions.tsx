@@ -2,9 +2,28 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { ArrowRight, Calendar, Check, Loader2, Package, Pencil, QrCode, Sparkles } from 'lucide-react';
-import { moveBatch, rejectBatch, saveLabel } from '@/app/actions/batches';
-import { STAGES, stageOf } from '@/lib/batches/calc';
+import {
+  ArrowRight,
+  Calendar,
+  Check,
+  CheckCircle2,
+  Loader2,
+  Package,
+  Pencil,
+  QrCode,
+  RotateCcw,
+  Sparkles,
+} from 'lucide-react';
+import { moveBatch, rejectBatch, reopenBatch, saveLabel } from '@/app/actions/batches';
+import { setFormulaStatus } from '@/app/actions/formulas';
+import {
+  DEFAULT_BOARD,
+  nextActiveStage,
+  stageIndex,
+  stageOf,
+  type BoardStage,
+  type Stage,
+} from '@/lib/batches/calc';
 import { num } from '@/lib/materials';
 import { useToast } from '@/components/common/useToast';
 import { Button, Field, Input, Notice, Pill, Textarea, chipClass, cx } from '@/components/ui';
@@ -17,7 +36,17 @@ const KEY: Record<string, string> = {
   bottled: 'bsBottled',
   macerating: 'bsMacerating',
   review: 'bsReview',
+  finished: 'bsFinished',
   rejected: 'bsRejected',
+};
+
+const ACTION_LABEL: Record<Stage, string> = {
+  planned: 'bMarkWeighed',
+  weighed: 'bMarkWeighed',
+  bottled: 'toBottled',
+  macerating: 'toMacerating',
+  review: 'toReview',
+  finished: 'toFinished',
 };
 
 const MATURATION_PRESETS = ['14', '28', '42', '60'] as const;
@@ -25,6 +54,7 @@ const MATURATION_PRESETS = ['14', '28', '42', '60'] as const;
 interface SavedLabel {
   ingredients?: string[];
   allergens?: string[];
+  finished_at?: string | null;
 }
 
 interface BatchInfo {
@@ -46,6 +76,9 @@ export default function BatchActions({
   totalGrams = 0,
   estimatedMl = 0,
   labelModal,
+  board,
+  showPackaging = true,
+  formula = null,
   locale = 'nl',
   L,
 }: {
@@ -55,18 +88,25 @@ export default function BatchActions({
   totalGrams?: number;
   estimatedMl?: number;
   labelModal?: { title: string; studio: Omit<BottleLabelStudioProps, 'embedded' | 'bottleMl'> };
+  board?: BoardStage[];
+  showPackaging?: boolean;
+  formula?: { id: string; status: string } | null;
   locale?: string;
   L: Record<string, string>;
 }) {
   const router = useRouter();
   const { flash, node } = useToast();
-  const stage = stageOf(batch.status);
-  const index = stage ? STAGES.indexOf(stage) : -1;
+  const stage = stageOf(batch.status, batch.label);
+  const index = stageIndex(batch.status, batch.label);
+  const activeBoard = board?.length ? board : DEFAULT_BOARD;
+  const nextStageInFlow = stage ? nextActiveStage(stage, activeBoard) : null;
   const loc = locale === 'nl' ? 'nl-BE' : 'en-GB';
 
   const defaultMl = estimatedMl > 0 ? Math.max(1, Math.round(estimatedMl)) : 10;
   const [days, setDays] = useState('28');
   const [busy, setBusy] = useState(false);
+  const [ideaBusy, setIdeaBusy] = useState(false);
+  const [closeIdeaOnFinish, setCloseIdeaOnFinish] = useState(false);
   const [rejecting, setRejecting] = useState(false);
 
   const [bottles, setBottles] = useState(() => String(batch.bottles ?? 1));
@@ -86,6 +126,7 @@ export default function BatchActions({
   const [packAutoState, setPackAutoState] = useState<'idle' | 'saving' | 'saved'>('idle');
   const [labelOpen, setLabelOpen] = useState(false);
   const rejected = batch.status === 'rejected';
+  const ideaClosed = formula?.status === 'approved' || formula?.status === 'archived';
 
   const packRef = useRef({ bottles, ml, ingredients });
   const packTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -176,10 +217,13 @@ export default function BatchActions({
     schedulePackSave({ bottles: val, ml: nextMl, ingredients });
   };
 
-  async function move(to: string) {
+  async function move(to: Stage, opts?: { closeIdea?: boolean }) {
     setBusy(true);
     const duration = num(days);
     const result = await moveBatch(batch.id, to, to === 'macerating' ? (duration ?? undefined) : undefined);
+    if (result.ok && opts?.closeIdea && formula && !ideaClosed) {
+      await setFormulaStatus(formula.id, 'approved');
+    }
     setBusy(false);
     if (!result.ok) {
       flash(L.stepFail);
@@ -188,6 +232,32 @@ export default function BatchActions({
     if (result.filled) flash(L.moveFilled.replace('{n}', String(result.filled)));
     else flash(L.stepDone.replace('{s}', L[KEY[to]]));
     setRejecting(false);
+    router.refresh();
+  }
+
+  async function handleReopenBatch() {
+    setBusy(true);
+    const result = await reopenBatch(batch.id);
+    setBusy(false);
+    if (!result.ok) {
+      flash(L.stepFail);
+      return;
+    }
+    flash(L.stepDone.replace('{s}', L.bsReview));
+    router.refresh();
+  }
+
+  async function handleToggleIdea() {
+    if (!formula) return;
+    setIdeaBusy(true);
+    const next = ideaClosed ? 'testing' : 'approved';
+    const res = await setFormulaStatus(formula.id, next);
+    setIdeaBusy(false);
+    if (!res.ok) {
+      flash(L.errSave);
+      return;
+    }
+    flash(ideaClosed ? L.bReopenIdea : L.bIdeaClosed);
     router.refresh();
   }
 
@@ -224,6 +294,8 @@ export default function BatchActions({
   const weighedItems = weighProgress?.weighed ?? 0;
   const progressPct = totalItems > 0 ? Math.round((weighedItems / totalItems) * 100) : 0;
   const liveBottleMl = num(ml) ?? batch.bottle_ml ?? defaultMl;
+  const customStageLabel = activeBoard.find((s) => s.key === stage)?.label?.trim();
+  const nextCustomLabel = nextStageInFlow ? activeBoard.find((s) => s.key === nextStageInFlow)?.label?.trim() : null;
 
   return (
     <aside className="space-y-4 print:hidden">
@@ -233,8 +305,8 @@ export default function BatchActions({
           <h2 id="ba" className="text-[15px] font-semibold">
             {L.nextStep}
           </h2>
-          <Pill tone={stage === 'review' ? 'ok' : rejected ? 'bad' : 'accent'}>
-            {rejected ? L.bsRejected : L[KEY[stage ?? 'planned'] ?? 'bsPlanned']}
+          <Pill tone={stage === 'review' || stage === 'finished' ? 'ok' : rejected ? 'bad' : 'accent'}>
+            {rejected ? L.bsRejected : (customStageLabel || L[KEY[stage ?? 'planned'] ?? 'bsPlanned'])}
           </Pill>
         </div>
 
@@ -259,18 +331,22 @@ export default function BatchActions({
               </div>
             )}
             <p className="m-0 text-[13px] leading-relaxed text-muted">{L.stageWeighHelp}</p>
-            {weighedItems < totalItems && (
+            {(weighedItems < totalItems || (nextStageInFlow && nextStageInFlow !== 'weighed')) && (
               <div className="space-y-1.5 pt-1">
                 <Button
                   variant="tinted"
-                  onClick={() => move('weighed')}
+                  onClick={() => move(nextStageInFlow ?? 'weighed')}
                   aria-busy={busy}
                   className="w-full"
                 >
-                  {L.bMarkWeighed}
+                  {nextStageInFlow && nextStageInFlow !== 'weighed'
+                    ? (nextCustomLabel || L[ACTION_LABEL[nextStageInFlow]])
+                    : L.bMarkWeighed}
                   <ArrowRight className="size-4" aria-hidden="true" />
                 </Button>
-                <p className="m-0 text-[11px] leading-snug text-muted">{L.bMarkWeighedHint}</p>
+                {(!nextStageInFlow || nextStageInFlow === 'weighed') && (
+                  <p className="m-0 text-[11px] leading-snug text-muted">{L.bMarkWeighedHint}</p>
+                )}
               </div>
             )}
           </div>
@@ -279,8 +355,13 @@ export default function BatchActions({
         {stage === 'weighed' && (
           <div className="space-y-3">
             <p className="m-0 text-[13px] leading-relaxed text-muted">{L.stageBottleHelp}</p>
-            <Button variant="primary" onClick={() => move('bottled')} aria-busy={busy} className="w-full">
-              {L.toBottled}
+            <Button
+              variant="primary"
+              onClick={() => move(nextStageInFlow ?? 'bottled')}
+              aria-busy={busy}
+              className="w-full"
+            >
+              {nextStageInFlow ? (nextCustomLabel || L[ACTION_LABEL[nextStageInFlow]]) : L.toBottled}
               <ArrowRight className="size-4" aria-hidden="true" />
             </Button>
           </div>
@@ -288,35 +369,42 @@ export default function BatchActions({
 
         {stage === 'bottled' && (
           <div className="space-y-3">
-            <Field label={L.matDays} htmlFor="md" className="mb-0">
-              <div className="mb-2 flex flex-wrap gap-1.5">
-                {MATURATION_PRESETS.map((preset) => (
-                  <button
-                    key={preset}
-                    type="button"
-                    onClick={() => setDays(preset)}
-                    aria-pressed={days === preset}
-                    className={chipClass(days === preset)}
-                  >
-                    {preset}d
-                  </button>
-                ))}
-              </div>
-              <div className="flex gap-2">
-                <Input
-                  id="md"
-                  type="text"
-                  inputMode="numeric"
-                  value={days}
-                  onChange={(event) => setDays(event.target.value)}
-                  className="max-w-[90px] text-right font-mono tabular-nums"
-                />
-                <Button variant="primary" onClick={() => move('macerating')} aria-busy={busy} className="flex-1">
-                  {L.toMacerating}
-                  <ArrowRight className="size-4" aria-hidden="true" />
-                </Button>
-              </div>
-            </Field>
+            {nextStageInFlow === 'macerating' || !nextStageInFlow ? (
+              <Field label={L.matDays} htmlFor="md" className="mb-0">
+                <div className="mb-2 flex flex-wrap gap-1.5">
+                  {MATURATION_PRESETS.map((preset) => (
+                    <button
+                      key={preset}
+                      type="button"
+                      onClick={() => setDays(preset)}
+                      aria-pressed={days === preset}
+                      className={chipClass(days === preset)}
+                    >
+                      {preset}d
+                    </button>
+                  ))}
+                </div>
+                <div className="flex gap-2">
+                  <Input
+                    id="md"
+                    type="text"
+                    inputMode="numeric"
+                    value={days}
+                    onChange={(event) => setDays(event.target.value)}
+                    className="max-w-[90px] text-right font-mono tabular-nums"
+                  />
+                  <Button variant="primary" onClick={() => move('macerating')} aria-busy={busy} className="flex-1">
+                    {nextCustomLabel || L.toMacerating}
+                    <ArrowRight className="size-4" aria-hidden="true" />
+                  </Button>
+                </div>
+              </Field>
+            ) : (
+              <Button variant="primary" onClick={() => move(nextStageInFlow)} aria-busy={busy} className="w-full">
+                {nextCustomLabel || L[ACTION_LABEL[nextStageInFlow]]}
+                <ArrowRight className="size-4" aria-hidden="true" />
+              </Button>
+            )}
           </div>
         )}
 
@@ -338,17 +426,81 @@ export default function BatchActions({
               </div>
             )}
             <p className="m-0 text-[13px] leading-relaxed text-muted">{L.stageReviewHelp}</p>
-            <Button variant="primary" onClick={() => move('review')} aria-busy={busy} className="w-full">
-              {L.toReview}
+            <Button
+              variant="primary"
+              onClick={() => move(nextStageInFlow ?? 'review')}
+              aria-busy={busy}
+              className="w-full"
+            >
+              {nextStageInFlow ? (nextCustomLabel || L[ACTION_LABEL[nextStageInFlow]]) : L.toReview}
               <ArrowRight className="size-4" aria-hidden="true" />
             </Button>
           </div>
         )}
 
         {stage === 'review' && (
-          <Notice tone="ok" role="status">
-            {L.reviewHelp}
-          </Notice>
+          <div className="space-y-3">
+            <Notice tone="ok" role="status" >
+              {L.reviewHelp}
+            </Notice>
+            {formula && !ideaClosed && (
+              <label className="flex cursor-pointer items-start gap-2.5 rounded-control border border-line/70 bg-fill/30 px-3 py-2.5 text-[13px]">
+                <input
+                  type="checkbox"
+                  checked={closeIdeaOnFinish}
+                  onChange={(e) => setCloseIdeaOnFinish(e.target.checked)}
+                  className="mt-0.5 size-4 shrink-0 accent-[var(--blue)]"
+                />
+                <span>
+                  <span className="block font-medium text-ink">{L.bCloseIdea}</span>
+                  <small className="block text-[11px] leading-snug text-muted">{L.bCloseIdeaHint}</small>
+                </span>
+              </label>
+            )}
+            <Button
+              variant="primary"
+              onClick={() => move('finished', { closeIdea: closeIdeaOnFinish })}
+              aria-busy={busy}
+              className="w-full"
+            >
+              <CheckCircle2 className="size-4" aria-hidden="true" />
+              {L.toFinished}
+            </Button>
+          </div>
+        )}
+
+        {stage === 'finished' && (
+          <div className="space-y-3">
+            <Notice tone="ok" role="status">
+              {L.finishedHelp}
+            </Notice>
+            {!batch.locked && (
+              <Button variant="outline" onClick={() => void handleReopenBatch()} aria-busy={busy} className="w-full">
+                <RotateCcw className="size-4" aria-hidden="true" />
+                {L.reopenBatch}
+              </Button>
+            )}
+            {formula && (
+              <Button
+                variant={ideaClosed ? 'quiet' : 'tinted'}
+                onClick={() => void handleToggleIdea()}
+                aria-busy={ideaBusy}
+                className="w-full"
+              >
+                {ideaClosed ? (
+                  <>
+                    <RotateCcw className="size-4" aria-hidden="true" />
+                    {L.bReopenIdea}
+                  </>
+                ) : (
+                  <>
+                    <CheckCircle2 className="size-4" aria-hidden="true" />
+                    {L.ideaCloseBtn}
+                  </>
+                )}
+              </Button>
+            )}
+          </div>
         )}
       </section>
 
@@ -368,7 +520,7 @@ export default function BatchActions({
       )}
 
       {/* Card 2: Flacon, Etiket & QR (automatisch berekend en automatisch opgeslagen) */}
-      {index >= 2 && (
+      {index >= 2 && showPackaging && (
         <section className={panel} aria-labelledby="lbl-card">
           <div className="mb-3 flex items-center justify-between gap-2">
             <h2 id="lbl-card" className="text-[15px] font-semibold">

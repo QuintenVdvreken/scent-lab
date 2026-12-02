@@ -16,6 +16,7 @@ export interface BatchLabelPayload {
   projection?: number | null;
   longevity_hours?: number | null;
   created_on?: string;
+  finished_at?: string | null;
 }
 
 export interface EnrichedLabelMaterial extends LabelItem {

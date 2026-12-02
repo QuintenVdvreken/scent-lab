@@ -13,7 +13,8 @@ import BatchBoard, { type BoardItem } from '@/components/batches/BatchBoard';
 import LabEditor from '@/components/formulas/LabEditor';
 import BatchDialogButton from '@/components/formulas/BatchDialogButton';
 import IdeaBoardSettings from '@/components/atelier/IdeaBoardSettings';
-import { parseBoard, parseStages } from '@/lib/batches/calc';
+import { IdeaCloseButton, IdeaClosedBanner } from '@/components/atelier/IdeaCloseControl';
+import { parseBoard, parseStages, type BatchStageLabelHint } from '@/lib/batches/calc';
 import { ButtonLink, PageHeader, Pill, listCard, tabBar, tabItem } from '@/components/ui';
 
 interface Version {
@@ -59,7 +60,7 @@ export default async function IdeaPage({ params, searchParams }: { params: Promi
     supabase.from('allergen_refs').select('cas,inci,threshold_leave_on,threshold_rinse_off'),
     supabase
       .from('batches')
-      .select('id,number,status,target_g,created_at,snapshot')
+      .select('id,number,status,target_g,created_at,snapshot,label')
       .in('formula_version_id', versionIds)
       .order('created_at', { ascending: false })
       .limit(40),
@@ -89,7 +90,7 @@ export default async function IdeaPage({ params, searchParams }: { params: Promi
 
   const statusLabel: Record<string, string> = { draft: t('stDraft'), testing: t('stTesting'), approved: t('stApproved'), archived: t('stArchived') };
 
-  const batches = (batchRows ?? []) as { id: string; number: string; status: string; target_g: number | null; created_at: string; snapshot: { version?: number } | null }[];
+  const batches = (batchRows ?? []) as { id: string; number: string; status: string; target_g: number | null; created_at: string; snapshot: { version?: number } | null; label: BatchStageLabelHint | null }[];
   const batchIds = batches.map((batch) => batch.id);
   const { data: batchItems } = batchIds.length
     ? await supabase.from('batch_items').select('batch_id,actual_g').in('batch_id', batchIds)
@@ -113,6 +114,7 @@ export default async function IdeaPage({ params, searchParams }: { params: Promi
         name: formula.name,
         version: batch.snapshot?.version,
         status: batch.status,
+        label: batch.label,
         target: batch.target_g == null ? null : Number(batch.target_g),
         done: entry?.done ?? 0,
         total: entry?.total ?? 0,
@@ -135,15 +137,22 @@ export default async function IdeaPage({ params, searchParams }: { params: Promi
         children={<p className="text-[13px] text-muted"><Link href="/app/atelier">{t('atTitle')}</Link></p>}
         sub={`${statusLabel[formula.status] ?? formula.status} · ${t('version')} ${version.version} · ${new Date(version.created_at).toLocaleDateString(loc)}`}
         actions={
-          tab === 'lab' ? (
-            <BatchDialogButton label={t('batchNew')} />
-          ) : (
-            <ButtonLink href={`/app/atelier/${formula.id}?tab=lab&v=${version.version}#make-batch`} variant="primary">
-              {t('batchNew')}
-            </ButtonLink>
-          )
+          <>
+            <IdeaCloseButton formulaId={formula.id as string} status={String(formula.status)} L={dict[l]} />
+            {tab === 'lab' ? (
+              <BatchDialogButton label={t('batchNew')} />
+            ) : (
+              <ButtonLink href={`/app/atelier/${formula.id}?tab=lab&v=${version.version}#make-batch`} variant="primary">
+                {t('batchNew')}
+              </ButtonLink>
+            )}
+          </>
         }
       />
+
+      {(formula.status === 'approved' || formula.status === 'archived') && (
+        <IdeaClosedBanner formulaId={formula.id as string} L={dict[l]} />
+      )}
 
       <nav className={tabBar} aria-label={t('atelier')}>
         <Link

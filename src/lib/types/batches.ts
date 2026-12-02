@@ -1,5 +1,5 @@
 /** Fasen zoals een parfum echt gemaakt wordt. */
-export const STAGES = ['planned', 'weighed', 'bottled', 'macerating', 'review'] as const;
+export const STAGES = ['planned', 'weighed', 'bottled', 'macerating', 'review', 'finished'] as const;
 export type Stage = (typeof STAGES)[number];
 
 export interface BoardStage {
@@ -32,7 +32,7 @@ export interface BatchRow {
   released_at: string | null;
   bottles?: number;
   bottle_ml?: number;
-  label?: { ingredients: string[]; allergens: string[] } | null;
+  label?: { ingredients?: string[]; allergens?: string[]; finished_at?: string | null } | null;
   notes?: string | null;
 }
 

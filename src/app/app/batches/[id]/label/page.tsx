@@ -25,7 +25,7 @@ export default async function LabelPage({ params }: { params: Promise<{ id: stri
     .select('id,number,product_name,status,target_g,bottle_ml,bottles,released_at,ifra_category,label,public_token,snapshot,created_at')
     .eq('id', id)
     .single();
-  if (!batch || stageIndex(String(batch.status)) < 2) notFound();
+  if (!batch || stageIndex(String(batch.status), batch.label as { finished_at?: string | null } | null) < 2) notFound();
 
   const snapshot = (batch.snapshot ?? {}) as { formula_name?: string; version?: number; notes?: string | null };
   let labelData = (batch.label ?? null) as BatchLabelPayload | null;

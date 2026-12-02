@@ -13,6 +13,7 @@ const STAGE_LABEL: Record<Stage, string> = {
   bottled: 'bsBottled',
   macerating: 'bsMacerating',
   review: 'bsReview',
+  finished: 'bsFinished',
 };
 
 const checkbox = 'mb-0 flex items-center gap-2 text-[13px]';

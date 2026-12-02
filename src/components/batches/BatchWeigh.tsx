@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Check, CheckCheck, Loader2, Maximize2, Minimize2, RotateCcw, Tag } from 'lucide-react';
+import { Check, CheckCheck, Loader2, Lock, RotateCcw } from 'lucide-react';
 import { saveWeights } from '@/app/actions/batches';
 import { deviationPct, devLevel } from '@/lib/batches/calc';
 import { num } from '@/lib/materials';
@@ -30,9 +30,12 @@ const isTrailingDecimal = (v: string) => /[.,]$/.test(v.trim());
 export default function BatchWeigh({
   batchId,
   initialStatus,
+  stageNum = 0,
   items,
   notes,
   locked,
+  showLotNumbers = false,
+  showNotes = true,
   L,
   decimals,
   locale,
@@ -40,9 +43,12 @@ export default function BatchWeigh({
 }: {
   batchId: string;
   initialStatus: string;
+  stageNum?: number;
   items: WeighItem[];
   notes: string;
   locked: boolean;
+  showLotNumbers?: boolean;
+  showNotes?: boolean;
   L: Record<string, string>;
   decimals: number;
   locale: string;
@@ -58,8 +64,6 @@ export default function BatchWeigh({
     })),
   );
   const [note, setNote] = useState(notes);
-  const [big, setBig] = useState(false);
-  const [showLot, setShowLot] = useState(() => items.some((item) => Boolean(item.lot?.trim())));
   const [autoState, setAutoState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const [errors, setErrors] = useState<Record<string, string>>({});
 
@@ -70,6 +74,7 @@ export default function BatchWeigh({
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const statusRef = useRef(initialStatus);
 
+  const weightsLocked = locked || stageNum >= 2;
   const loc = locale === 'nl' ? 'nl-BE' : 'en-GB';
   const fmt = (value: number, digits = decimals) =>
     value.toLocaleString(loc, { minimumFractionDigits: digits, maximumFractionDigits: digits });
@@ -89,7 +94,7 @@ export default function BatchWeigh({
   );
 
   const runSave = useCallback(async () => {
-    if (locked) return;
+    if (weightsLocked) return;
     if (savingRef.current) {
       queuedRef.current = true;
       return;
@@ -100,7 +105,6 @@ export default function BatchWeigh({
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length > 0) return;
 
-    // Wacht heel even als de gebruiker net een decimaalpunt ("12.") aan het typen is.
     if (snap.rows.some((r) => isTrailingDecimal(r.actual))) return;
 
     savingRef.current = true;
@@ -133,12 +137,12 @@ export default function BatchWeigh({
       statusRef.current = result.status;
     }
     router.refresh();
-  }, [batchId, flash, locked, L.stockDeductShort, router, validateRows]);
+  }, [batchId, flash, weightsLocked, L.stockDeductShort, router, validateRows]);
 
   const scheduleSave = useCallback(
     (nextRows: { id: string; actual: string; lot: string }[], nextNote: string, delay = 600) => {
       latestRef.current = { rows: nextRows, note: nextNote };
-      if (locked) return;
+      if (weightsLocked) return;
       dirtyRef.current = true;
       setAutoState('saving');
       if (timerRef.current) clearTimeout(timerRef.current);
@@ -147,7 +151,7 @@ export default function BatchWeigh({
         void runSave();
       }, delay);
     },
-    [locked, runSave],
+    [weightsLocked, runSave],
   );
 
   useEffect(() => {
@@ -175,7 +179,7 @@ export default function BatchWeigh({
   };
 
   const flushOnBlur = () => {
-    if (locked || !dirtyRef.current) return;
+    if (weightsLocked || !dirtyRef.current) return;
     if (timerRef.current) {
       clearTimeout(timerRef.current);
       timerRef.current = null;
@@ -195,8 +199,8 @@ export default function BatchWeigh({
     }
   };
 
-  /* Bij een exacte weging is dit één klik in plaats van elke regel overtypen. */
   const fillPlanned = () => {
+    if (weightsLocked) return;
     setErrors({});
     setRows((current) => {
       const next = current.map((row, index) =>
@@ -207,17 +211,20 @@ export default function BatchWeigh({
     });
   };
 
-  /* Afvinken = toegevoegd. Het plan wordt ingevuld en blijft aanpasbaar. */
   const toggleAdded = (index: number, on: boolean) => {
+    if (weightsLocked) return;
+    const item = items[index];
+    const currentVal = num(rows[index]?.actual ?? '');
+    if (!on && stageNum >= 1 && (item.actual != null || currentVal != null)) return;
     setErrors((current) => {
       const next = { ...current };
-      delete next[items[index].id];
+      delete next[item.id];
       return next;
     });
     setRows((current) => {
       const next = current.map((row, position) =>
         position === index
-          ? { ...row, actual: on ? (num(row.actual) != null ? row.actual : String(items[index].planned)) : '' }
+          ? { ...row, actual: on ? (num(row.actual) != null ? row.actual : String(item.planned)) : '' }
           : row,
       );
       scheduleSave(next, latestRef.current.note, 150);
@@ -227,7 +234,6 @@ export default function BatchWeigh({
 
   const totalDeviation = plannedTotal > 0 ? ((actualTotal - plannedTotal) / plannedTotal) * 100 : null;
   const totalLevel = totalDeviation == null ? null : devLevel(totalDeviation, tolerance);
-  const inputSize = big ? '!h-12 !w-[140px] !text-xl' : '!h-8 !w-[104px] text-[13px]';
 
   return (
     <section aria-labelledby="wh" className="min-w-0 space-y-4">
@@ -247,7 +253,7 @@ export default function BatchWeigh({
             </span>
             <span className="hidden text-[12px] text-muted sm:inline">· ±{tolerance}%</span>
 
-            {!locked && autoState !== 'idle' && (
+            {!weightsLocked && autoState !== 'idle' && (
               <span
                 role="status"
                 className={cx(
@@ -282,34 +288,22 @@ export default function BatchWeigh({
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5 print:hidden">
-            <Button
-              size="sm"
-              variant={showLot ? 'tinted' : 'quiet'}
-              aria-pressed={showLot}
-              onClick={() => setShowLot((v) => !v)}
-            >
-              <Tag className="size-3.5" aria-hidden="true" />
-              {L.bLotToggle}
-            </Button>
-            {!locked && remainingCount > 0 && (
+            {!weightsLocked && remainingCount > 0 && (
               <Button size="sm" variant="outline" onClick={fillPlanned}>
                 <CheckCheck className="size-3.5" aria-hidden="true" />
                 {L.bFillPlanned}
               </Button>
             )}
-            <Button
-              size="sm"
-              variant={big ? 'tinted' : 'outline'}
-              aria-pressed={big}
-              onClick={() => setBig(!big)}
-            >
-              {big ? <Minimize2 className="size-3.5" aria-hidden="true" /> : <Maximize2 className="size-3.5" aria-hidden="true" />}
-              {big ? L.weighModeOff : L.weighMode}
-            </Button>
+            {weightsLocked && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-fill px-2.5 py-1 text-[11px] font-medium text-muted">
+                <Lock className="size-3" aria-hidden="true" />
+                {L.bItemsLocked}
+              </span>
+            )}
           </div>
         </div>
 
-        <div className={cx('overflow-x-auto', big && '[&_td]:py-3.5 [&_th]:py-3')}>
+        <div className="overflow-x-auto">
           <table className={table}>
             <thead>
               <tr className="bg-fill/40">
@@ -317,7 +311,7 @@ export default function BatchWeigh({
                 <th scope="col" className={cx(th, 'text-right')}>{L.bPlanned}</th>
                 <th scope="col" className={cx(th, 'text-right')}>{L.bActual}</th>
                 <th scope="col" className={cx(th, 'text-right')}>{L.bDeviation}</th>
-                {showLot && <th scope="col" className={th}>{L.bLot}</th>}
+                {showLotNumbers && <th scope="col" className={th}>{L.bLot}</th>}
                 <th scope="col" className={cx(th, 'text-center')}>{L.bAdded}</th>
               </tr>
             </thead>
@@ -327,15 +321,16 @@ export default function BatchWeigh({
                 const actual = num(row.actual);
                 const deviation = deviationPct(item.planned, actual);
                 const level = deviation == null ? null : devLevel(deviation, tolerance);
+                const checkLocked = weightsLocked || (stageNum >= 1 && (item.actual != null || actual != null));
                 return (
                   <tr key={item.id} className={cx('transition-colors hover:bg-fill/30', actual != null && 'bg-success/[0.03]')}>
-                    <td className={cx(td, big && 'text-base')}>
+                    <td className={td}>
                       <span className="font-medium text-ink">{item.name}</span>
                       {item.dilution < 100 && (
                         <small className="block font-mono text-[11px] text-muted tabular-nums">{item.dilution}%</small>
                       )}
                     </td>
-                    <td className={cx(td, 'text-right font-mono text-[13px] text-muted tabular-nums', big && '!text-lg font-semibold text-ink')}>
+                    <td className={cx(td, 'text-right font-mono text-[13px] text-muted tabular-nums')}>
                       {fmt(item.planned)}
                     </td>
                     <td className={cx(td, 'text-right')}>
@@ -348,11 +343,11 @@ export default function BatchWeigh({
                           type="text"
                           inputMode="decimal"
                           value={row.actual}
-                          disabled={locked}
+                          disabled={weightsLocked}
                           placeholder={fmt(item.planned)}
                           aria-invalid={Boolean(errors[item.id])}
                           aria-describedby={errors[item.id] ? `e-${item.id}` : undefined}
-                          className={cx(inputSize, 'px-2 text-right font-mono tabular-nums')}
+                          className="!h-8 !w-[104px] px-2 text-right font-mono text-[13px] tabular-nums"
                           onChange={(event) => {
                             set(item.id, { actual: event.target.value });
                             if (errors[item.id]) check(item.id, event.target.value);
@@ -384,7 +379,7 @@ export default function BatchWeigh({
                         <span className="text-muted">—</span>
                       )}
                     </td>
-                    {showLot && (
+                    {showLotNumbers && (
                       <td className={td}>
                         <label className="sr-only" htmlFor={`l-${item.id}`}>
                           {L.bLot}: {item.name}
@@ -393,7 +388,7 @@ export default function BatchWeigh({
                           id={`l-${item.id}`}
                           type="text"
                           value={row.lot}
-                          disabled={locked}
+                          disabled={weightsLocked}
                           placeholder="—"
                           maxLength={60}
                           className="!h-8 !w-[110px] px-2 font-mono text-[12px]"
@@ -403,11 +398,12 @@ export default function BatchWeigh({
                       </td>
                     )}
                     <td className={cx(td, 'text-center')}>
-                      <label className="inline-flex cursor-pointer items-center justify-center p-1">
+                      <label className={cx('inline-flex items-center justify-center p-1', checkLocked ? 'cursor-not-allowed opacity-70' : 'cursor-pointer')}>
                         <input
                           type="checkbox"
                           checked={actual != null}
-                          disabled={locked}
+                          disabled={checkLocked}
+                          title={checkLocked ? L.bItemsLocked : undefined}
                           onChange={(event) => toggleAdded(index, event.target.checked)}
                           className="size-[18px] accent-[var(--blue)]"
                         />
@@ -433,7 +429,7 @@ export default function BatchWeigh({
                     <span className="text-muted">—</span>
                   )}
                 </td>
-                {showLot && <td className={cx(td, 'border-b-0')} />}
+                {showLotNumbers && <td className={cx(td, 'border-b-0')} />}
                 <td className={cx(td, 'border-b-0 text-center font-mono text-[12px] text-muted tabular-nums')}>
                   {filled}/{items.length}
                 </td>
@@ -442,23 +438,25 @@ export default function BatchWeigh({
           </table>
         </div>
 
-        <div className="border-t border-line bg-fill/20 px-4 py-3.5">
-          <Field label={L.bNotes} htmlFor="bn" className="mb-0">
-            <Textarea
-              id="bn"
-              value={note}
-              disabled={locked}
-              rows={2}
-              className="min-h-[68px] border border-line/60 bg-solid/80 font-sans text-sm focus:bg-solid"
-              onChange={(event) => {
-                const v = event.target.value;
-                setNote(v);
-                scheduleSave(latestRef.current.rows, v, 700);
-              }}
-              onBlur={flushOnBlur}
-            />
-          </Field>
-        </div>
+        {showNotes && (
+          <div className="border-t border-line bg-fill/20 px-4 py-3.5">
+            <Field label={L.bNotes} htmlFor="bn" className="mb-0">
+              <Textarea
+                id="bn"
+                value={note}
+                disabled={weightsLocked}
+                rows={2}
+                className="min-h-[68px] border border-line/60 bg-solid/80 font-sans text-sm focus:bg-solid"
+                onChange={(event) => {
+                  const v = event.target.value;
+                  setNote(v);
+                  scheduleSave(latestRef.current.rows, v, 700);
+                }}
+                onBlur={flushOnBlur}
+              />
+            </Field>
+          </div>
+        )}
       </div>
 
       {locked && (

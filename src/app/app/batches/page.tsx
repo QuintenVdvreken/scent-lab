@@ -3,7 +3,8 @@ import { getT } from '@/lib/i18n';
 import { dict } from '@/lib/i18n/dict';
 import { createClient } from '@/lib/db/server';
 import BatchBoard, { type BoardItem } from '@/components/batches/BatchBoard';
-import { parseBoard } from '@/lib/batches/calc';
+import { BatchWorkflowButton } from '@/components/batches/BatchWorkflowDialog';
+import { parseBoard, parseStageModules, type BatchStageLabelHint } from '@/lib/batches/calc';
 import { ButtonLink, Empty, PageHeader, Pill, listCard } from '@/components/ui';
 
 interface Batch {
@@ -13,6 +14,7 @@ interface Batch {
   status: string;
   target_g: number | null;
   snapshot: { formula_name?: string; version?: number } | null;
+  label: BatchStageLabelHint | null;
 }
 
 const STEPS = [
@@ -26,7 +28,7 @@ export default async function BatchesPage() {
   const supabase = await createClient();
 
   const [{ data }, { data: profile }] = await Promise.all([
-    supabase.from('batches').select('id,number,product_name,status,target_g,snapshot').order('created_at', { ascending: false }),
+    supabase.from('batches').select('id,number,product_name,status,target_g,snapshot,label').order('created_at', { ascending: false }),
     supabase.from('profiles').select('layout').single(),
   ]);
 
@@ -54,12 +56,15 @@ export default async function BatchesPage() {
         name: batch.snapshot?.formula_name ?? batch.product_name ?? batch.number,
         version: batch.snapshot?.version,
         status: batch.status,
+        label: batch.label,
         target: batch.target_g == null ? null : Number(batch.target_g),
         done: entry?.done ?? 0,
         total: entry?.total ?? 0,
       };
     });
 
+  const board = parseBoard(profile?.layout);
+  const stageModules = parseStageModules(profile?.layout);
   const rejected = rows.filter((batch) => batch.status === 'rejected');
 
   return (
@@ -68,14 +73,17 @@ export default async function BatchesPage() {
         title={t('batchesTitle')}
         sub={t('boardHelp')}
         actions={
-          <ButtonLink href="/app/atelier" variant="primary">
-            {t('newBatch')}
-          </ButtonLink>
+          <>
+            <BatchWorkflowButton stages={board} modules={stageModules} L={dict[l]} />
+            <ButtonLink href="/app/atelier" variant="primary">
+              {t('newBatch')}
+            </ButtonLink>
+          </>
         }
       />
 
       {items.length ? (
-        <BatchBoard items={items} L={dict[l]} loc={l === 'nl' ? 'nl-BE' : 'en-GB'} board={parseBoard(profile?.layout)} />
+        <BatchBoard items={items} L={dict[l]} loc={l === 'nl' ? 'nl-BE' : 'en-GB'} board={board} />
       ) : (
         <Empty className="max-w-[520px]">
           <p>{t('boardEmpty')}</p>
@@ -83,7 +91,7 @@ export default async function BatchesPage() {
             {STEPS.map(([number, key]) => (
               <div key={number} className="flex items-start gap-2.5 text-[13px]">
                 <b className="grid size-[22px] shrink-0 place-items-center rounded-full bg-tint text-[11px] font-semibold text-accent-ink">{number}</b>
-                <span>{key === 'batchEmptyFlow' ? `${t('bsBottled')} → ${t('bsMacerating')} → ${t('bsReview')}` : t(key)}</span>
+                <span>{key === 'batchEmptyFlow' ? `${t('bsBottled')} → ${t('bsMacerating')} → ${t('bsReview')} → ${t('bsFinished')}` : t(key)}</span>
               </div>
             ))}
           </div>

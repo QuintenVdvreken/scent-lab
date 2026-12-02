@@ -211,6 +211,15 @@ const nlMore = {
   bVolumeEstHint: '{g} g parfum ≈ {ml} ml (dichtheid 0,9 g/ml)', bIngrAutoBadge: 'Automatisch uit batch', bIngrEdit: 'Aanpassen', bIngrEditDone: 'Klaar', bPackSave: 'Verpakking bewaren',
   lblFormatBottle: 'Flacon', lblFormatMini: 'Tester / Mini', lblThemeLight: 'Papier (licht)', lblThemeDark: 'Atelier (donker)', lblShowConc: 'Concentratie tonen', lblShowBatch: 'Batchcode tonen', lblDownloadPng: 'Download PNG', lblDownloadSvg: 'Download SVG', lblViewQr: 'Open QR-pagina',
   pubStory: 'Inspiratie', pubPyramid: 'Geurpiramide', pubProfile: 'Karakter & draagprofiel', pubSafety: 'Samenstelling & veiligheid', pubCreatedOn: 'Aangemaakt op', pubConcentration: 'Concentratie', pubBackToBatch: 'Terug naar batch',
+  bsFinished: 'Afgerond', toFinished: 'Batch afronden', reopenBatch: 'Batch heropenen', finishedHelp: 'Deze batch is afgerond als eindresultaat. Je kunt hem altijd weer heropenen.',
+  bNotesSavedHint: 'Notities worden automatisch bewaard.', bItemsLocked: 'Afgewogen grondstoffen zitten al in het mengsel en zijn vergrendeld.',
+  bCloseIdea: 'Idee ook afsluiten als eindproduct', bCloseIdeaHint: 'Markeert je formule als goedgekeurd eindproduct. Je kunt dit altijd weer heropenen.', bIdeaClosed: 'Idee afgesloten', bReopenIdea: 'Idee heropenen',
+  ideaCloseBtn: 'Idee afsluiten', ideaReopenBtn: 'Idee heropenen', ideaClosedBanner: 'Dit idee is afgesloten als eindproduct.',
+  compTitle: 'Samenstelling', compSub: 'Definitief afgewogen hoeveelheden in dit mengsel.',
+  wfCustomize: 'Proces aanpassen', wfTitle: 'Jouw batchproces', wfHelp: 'Kies welke stappen je batches doorlopen en welke onderdelen je per stap ziet.',
+  wfPresets: 'Snelkeuze', wfPresetStandard: 'Atelier (standaard)', wfPresetFast: 'Snelle mix', wfPresetPro: 'Productie + loten',
+  wfStepsTitle: 'Stappen & volgorde', wfModulesTitle: 'Onderdelen per stap', wfModulesHelp: 'Klik op een stap links om te kiezen wat je op die batchpagina ziet.', wfSaved: 'Batchproces bewaard.',
+  modWeighTable: 'Weegtabel (invoer)', modComposition: 'Samenstelling (overzicht)', modScentProfile: 'Geurpiramide & profiel', modBatchNotes: 'Notities (bewerkbaar)', modLotNumbers: 'Lotnummers tonen', modPackagingQr: 'Verpakking, Etiket & QR', modEvaluations: 'Beoordelingen',
 } as const;
 
 const enMore: Record<keyof typeof nlMore, string> = {
@@ -350,6 +359,15 @@ const enMore: Record<keyof typeof nlMore, string> = {
   bVolumeEstHint: '{g} g fragrance ≈ {ml} ml (density 0.9 g/ml)', bIngrAutoBadge: 'Auto from batch', bIngrEdit: 'Customise', bIngrEditDone: 'Done', bPackSave: 'Save packaging',
   lblFormatBottle: 'Bottle', lblFormatMini: 'Sample / Mini', lblThemeLight: 'Paper (light)', lblThemeDark: 'Atelier (dark)', lblShowConc: 'Show concentration', lblShowBatch: 'Show batch code', lblDownloadPng: 'Download PNG', lblDownloadSvg: 'Download SVG', lblViewQr: 'Open QR page',
   pubStory: 'Inspiration', pubPyramid: 'Scent pyramid', pubProfile: 'Character & wear', pubSafety: 'Ingredients & safety', pubCreatedOn: 'Created on', pubConcentration: 'Concentration', pubBackToBatch: 'Back to batch',
+  bsFinished: 'Finished', toFinished: 'Finish batch', reopenBatch: 'Reopen batch', finishedHelp: 'This batch is finished as a final result. You can reopen it at any time.',
+  bNotesSavedHint: 'Notes are saved automatically.', bItemsLocked: 'Weighed materials are already combined and locked.',
+  bCloseIdea: 'Also close idea as final product', bCloseIdeaHint: 'Marks this formula as your finished product. You can reopen it anytime.', bIdeaClosed: 'Idea closed', bReopenIdea: 'Reopen idea',
+  ideaCloseBtn: 'Close idea', ideaReopenBtn: 'Reopen idea', ideaClosedBanner: 'This idea is closed as a final product.',
+  compTitle: 'Composition', compSub: 'Final weighed quantities in this blend.',
+  wfCustomize: 'Customize process', wfTitle: 'Your batch process', wfHelp: 'Choose which stages your batches follow and which blocks appear at each stage.',
+  wfPresets: 'Presets', wfPresetStandard: 'Atelier (default)', wfPresetFast: 'Quick blend', wfPresetPro: 'Production + lots',
+  wfStepsTitle: 'Stages & order', wfModulesTitle: 'Blocks per stage', wfModulesHelp: 'Click a stage on the left to choose what appears on the batch page.', wfSaved: 'Batch process saved.',
+  modWeighTable: 'Weighing table (editable)', modComposition: 'Composition summary', modScentProfile: 'Scent pyramid & profile', modBatchNotes: 'Notes (editable)', modLotNumbers: 'Show lot numbers', modPackagingQr: 'Packaging, Label & QR', modEvaluations: 'Evaluations',
 };
 export const nl = { ...nlBase, ...nlMore } as const;
 type Dict = Record<keyof typeof nl, string>;

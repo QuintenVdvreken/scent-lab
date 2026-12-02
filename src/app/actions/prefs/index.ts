@@ -6,7 +6,7 @@ import { createClient as createAdmin } from '@supabase/supabase-js';
 import { z } from 'zod';
 import { createClient } from '@/lib/db/server';
 import { getT } from '@/lib/i18n';
-import { parseBoard } from '@/lib/batches/calc';
+import { BATCH_MODULES, STAGES, parseBoard, parseStageModules } from '@/lib/batches/calc';
 import { isLevel } from '@/lib/experience';
 import type { FormState } from '@/app/actions/auth';
 
@@ -54,6 +54,33 @@ export async function saveSettings(_: FormState, fd: FormData): Promise<FormStat
   revalidatePath('/', 'layout');
   return { info: t('saved') };
 }
+
+const WorkflowSchema = z.object({
+  stages: z.array(z.object({
+    key: z.enum(STAGES),
+    label: z.string().max(24).optional(),
+    hidden: z.boolean().optional(),
+  })).min(1).max(STAGES.length),
+  modules: z.record(z.enum(STAGES), z.array(z.enum(BATCH_MODULES))),
+});
+
+export async function saveBatchWorkflow(payload: z.input<typeof WorkflowSchema>): Promise<{ ok: boolean }> {
+  const { s, user } = await me();
+  const parsed = WorkflowSchema.safeParse(payload);
+  if (!parsed.success) return { ok: false };
+  const { data: cur } = await s.from('profiles').select('layout').eq('id', user.id).single();
+  const cleanBoard = parseBoard({ board: parsed.data.stages });
+  const cleanModules = parseStageModules({ batch_modules: parsed.data.modules });
+  const layout = {
+    ...((cur?.layout as Record<string, unknown> | null) ?? {}),
+    board: cleanBoard,
+    batch_modules: cleanModules,
+  };
+  const { error } = await s.from('profiles').update({ layout }).eq('id', user.id);
+  revalidatePath('/app', 'layout');
+  return { ok: !error };
+}
+
 export async function updatePassword(_: FormState, fd: FormData): Promise<FormState> {
   const { t } = await getT(); const { s } = await me();
   const pw = z.string().min(8).safeParse(fd.get('password'));

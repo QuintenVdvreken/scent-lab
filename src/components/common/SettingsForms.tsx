@@ -16,6 +16,7 @@ const STAGE_LABEL: Record<Stage, string> = {
   bottled: 'bsBottled',
   macerating: 'bsMacerating',
   review: 'bsReview',
+  finished: 'bsFinished',
 };
 
 const CATS = ['1', '2', '3', '4', '5A', '5B', '5C', '5D', '6', '7A', '7B', '8', '9', '10A', '10B', '11A', '11B', '12'];
