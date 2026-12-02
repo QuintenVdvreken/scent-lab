@@ -1,0 +1,132 @@
+import type { AllergenRef } from '@/lib/formulas/allergens';
+import { suggestLabel, type LabelItem } from '@/lib/batches/calc';
+import { FINISHED_DENSITY, STRENGTH_FACTOR } from '@/lib/formulas/atelier';
+
+export interface BatchLabelPayload {
+  ingredients?: string[];
+  allergens?: string[];
+  version?: number;
+  concentrate_pct?: number;
+  inspiration?: string | null;
+  pyramid?: {
+    top: string[];
+    heart: string[];
+    base: string[];
+  };
+  projection?: number | null;
+  longevity_hours?: number | null;
+  created_on?: string;
+}
+
+export interface EnrichedLabelMaterial extends LabelItem {
+  notePosition?: 'top' | 'heart' | 'base' | null;
+  strength?: number | null;
+  tenacityHours?: number | null;
+}
+
+export function round1(n: number) {
+  return Math.round(n * 10) / 10;
+}
+
+export function estimatedMlFromGrams(grams: number, density = FINISHED_DENSITY) {
+  if (!(grams > 0)) return 0;
+  return round1(grams / density);
+}
+
+export function defaultBottleSplitFromGrams(grams: number, density = FINISHED_DENSITY) {
+  const ml = estimatedMlFromGrams(grams, density);
+  return {
+    bottles: 1,
+    bottle_ml: Math.max(1, Math.round(ml)),
+  };
+}
+
+export function concentrationClass(pct: number): string {
+  if (pct >= 20) return 'Extrait de Parfum';
+  if (pct >= 15) return 'Eau de Parfum';
+  if (pct >= 5) return 'Eau de Toilette';
+  if (pct >= 2) return 'Eau de Cologne';
+  return 'Eau Fraîche';
+}
+
+/**
+ * Berekent automatisch alle veilige publieke gegevens voor etiket en QR-kaart:
+ * INCI-ingrediënten, allergenen, concentratie, geurpiramide en draagprofiel (zonder grammen te tonen).
+ */
+export function buildBatchLabelSummary(
+  items: EnrichedLabelMaterial[],
+  refs: AllergenRef[],
+  meta?: { version?: number; inspiration?: string | null; created_on?: string },
+) {
+  const { ingredients, allergens, missing } = suggestLabel(items, refs);
+
+  const totalGrams = items.reduce((sum, i) => sum + Math.max(0, i.grams), 0);
+  const aromaGrams = items.filter((i) => !i.isSolvent).reduce((sum, i) => sum + Math.max(0, i.grams), 0);
+  const concentratePct = totalGrams > 0 ? round1((aromaGrams / totalGrams) * 100) : 0;
+
+  const pyramid: { top: string[]; heart: string[]; base: string[] } = { top: [], heart: [], base: [] };
+  const buckets: Record<'top' | 'heart' | 'base', { name: string; w: number }[]> = { top: [], heart: [], base: [] };
+
+  let pg = 0;
+  let ps = 0;
+  let lg = 0;
+  let lh = 0;
+
+  for (const item of items) {
+    if (item.isSolvent || item.grams <= 0) continue;
+    const pureG = (item.grams * item.dilutionPct) / 100;
+    if (item.notePosition) {
+      buckets[item.notePosition].push({ name: item.name, w: pureG });
+    }
+    if (item.strength) {
+      pg += pureG;
+      ps += pureG * item.strength;
+      void STRENGTH_FACTOR;
+    }
+    if (item.tenacityHours != null) {
+      lg += pureG;
+      lh += pureG * item.tenacityHours;
+    }
+  }
+
+  for (const tier of ['top', 'heart', 'base'] as const) {
+    const seen = new Set<string>();
+    pyramid[tier] = buckets[tier]
+      .sort((a, b) => b.w - a.w)
+      .map((entry) => entry.name)
+      .filter((name) => {
+        const key = name.trim().toLowerCase();
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      });
+  }
+
+  const projection = pg > 0 ? round1(1 + ((ps / pg - 1) / 3) * 4) : null;
+  const longevityHours = lg > 0 ? round1(lh / lg) : null;
+
+  const payload: BatchLabelPayload = {
+    ingredients,
+    allergens,
+    ...(meta?.version != null ? { version: meta.version } : {}),
+    concentrate_pct: concentratePct,
+    ...(meta?.inspiration !== undefined ? { inspiration: meta.inspiration } : {}),
+    pyramid,
+    projection,
+    longevity_hours: longevityHours,
+    ...(meta?.created_on ? { created_on: meta.created_on } : {}),
+  };
+
+  return {
+    payload,
+    ingredients,
+    allergens,
+    missing,
+    totalGrams,
+    estimatedMl: estimatedMlFromGrams(totalGrams),
+    concentratePct,
+    pyramid,
+    projection,
+    longevityHours,
+  };
+}

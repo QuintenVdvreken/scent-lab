@@ -207,6 +207,10 @@ const nlMore = {
   scentOpenInLab: 'Meenemen naar The Lab', scentPresetTitle: 'Snel starten met een akkoord', scentPresetFresh: 'Fris & houtig', scentPresetFloral: 'Bloemig & amber', scentPresetWarm: 'Warm & kruidig', scentReadyCount: '{n} van {total} in collectie',
   labPyramidTitle: 'Uit je geurpiramide', labPyramidLoadAll: 'Zet in weegschaal ({n})', labPyramidMissing: '{n} niet in collectie', labPyramidAddMat: 'Grondstof toevoegen',
   bMarkWeighed: 'Markeer als gewogen', bMarkWeighedHint: 'Vult openstaande regels volgens plan en boekt voorraad af.', bWeighedReady: 'Alle grondstoffen gewogen', bWeighedLeft: 'Nog {n} te wegen', bLotToggle: 'Lotnummers', bRejectAsk: 'Batch afkeuren…', evalToggleAdd: 'Beoordeling vastleggen', matDaysRemaining: 'Nog {n} dagen', matReadyToday: 'Vandaag klaar',
+  labAutoSaving: 'Bewaren…', labAutoSaved: 'Automatisch bewaard',
+  bVolumeEstHint: '{g} g parfum ≈ {ml} ml (dichtheid 0,9 g/ml)', bIngrAutoBadge: 'Automatisch uit batch', bIngrEdit: 'Aanpassen', bIngrEditDone: 'Klaar', bPackSave: 'Verpakking bewaren',
+  lblFormatBottle: 'Flacon', lblFormatMini: 'Tester / Mini', lblThemeLight: 'Papier (licht)', lblThemeDark: 'Atelier (donker)', lblShowConc: 'Concentratie tonen', lblShowBatch: 'Batchcode tonen', lblDownloadPng: 'Download PNG', lblDownloadSvg: 'Download SVG', lblViewQr: 'Open QR-pagina',
+  pubStory: 'Inspiratie', pubPyramid: 'Geurpiramide', pubProfile: 'Karakter & draagprofiel', pubSafety: 'Samenstelling & veiligheid', pubCreatedOn: 'Aangemaakt op', pubConcentration: 'Concentratie', pubBackToBatch: 'Terug naar batch',
 } as const;
 
 const enMore: Record<keyof typeof nlMore, string> = {
@@ -342,6 +346,10 @@ const enMore: Record<keyof typeof nlMore, string> = {
   scentOpenInLab: 'Take into The Lab', scentPresetTitle: 'Quick start with an accord', scentPresetFresh: 'Fresh & woody', scentPresetFloral: 'Floral & amber', scentPresetWarm: 'Warm & spicy', scentReadyCount: '{n} of {total} in collection',
   labPyramidTitle: 'From your scent pyramid', labPyramidLoadAll: 'Load into scale ({n})', labPyramidMissing: '{n} not in collection', labPyramidAddMat: 'Add material',
   bMarkWeighed: 'Mark as weighed', bMarkWeighedHint: 'Fills remaining lines as planned and deducts stock.', bWeighedReady: 'All materials weighed', bWeighedLeft: '{n} left to weigh', bLotToggle: 'Lot numbers', bRejectAsk: 'Reject batch…', evalToggleAdd: 'Record evaluation', matDaysRemaining: '{n} days left', matReadyToday: 'Ready today',
+  labAutoSaving: 'Saving…', labAutoSaved: 'Saved automatically',
+  bVolumeEstHint: '{g} g fragrance ≈ {ml} ml (density 0.9 g/ml)', bIngrAutoBadge: 'Auto from batch', bIngrEdit: 'Customise', bIngrEditDone: 'Done', bPackSave: 'Save packaging',
+  lblFormatBottle: 'Bottle', lblFormatMini: 'Sample / Mini', lblThemeLight: 'Paper (light)', lblThemeDark: 'Atelier (dark)', lblShowConc: 'Show concentration', lblShowBatch: 'Show batch code', lblDownloadPng: 'Download PNG', lblDownloadSvg: 'Download SVG', lblViewQr: 'Open QR page',
+  pubStory: 'Inspiration', pubPyramid: 'Scent pyramid', pubProfile: 'Character & wear', pubSafety: 'Ingredients & safety', pubCreatedOn: 'Created on', pubConcentration: 'Concentration', pubBackToBatch: 'Back to batch',
 };
 export const nl = { ...nlBase, ...nlMore } as const;
 type Dict = Record<keyof typeof nl, string>;

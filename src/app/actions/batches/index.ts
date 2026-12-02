@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { createClient } from '@/lib/db/server';
 import { nextBatchNumber } from '@/lib/batches/batch';
 import { DB_STATUS, isStage, stageIndex } from '@/lib/batches/calc';
+import { buildBatchLabelSummary, defaultBottleSplitFromGrams } from '@/lib/batches/label';
 import { batchSchema } from '@/lib/batches/schema';
 async function auth() { const s = await createClient(); const { data: { user } } = await s.auth.getUser(); if (!user) redirect('/login'); return s; }
 const refresh = () => revalidatePath('/app', 'layout');
@@ -135,7 +136,11 @@ export type MoveResult = { ok: true; filled?: number; short?: number } | { ok: f
 export async function moveBatch(batchId: string, to: string, maturationDays?: number): Promise<MoveResult> {
   const s = await auth();
   if (!uuid.safeParse(batchId).success || !isStage(to)) return { ok: false, reason: 'db' };
-  const { data: b } = await s.from('batches').select('status,locked,maturation_until,released_at').eq('id', batchId).single();
+  const { data: b } = await s
+    .from('batches')
+    .select('status,locked,maturation_until,released_at,bottles,bottle_ml,label,snapshot,created_at')
+    .eq('id', batchId)
+    .single();
   if (!b || b.locked || b.status === 'rejected') return { ok: false, reason: 'locked' };
   let filled = 0; let short = 0;
   if (stageIndex(to) >= 1) {
@@ -154,6 +159,72 @@ export async function moveBatch(batchId: string, to: string, maturationDays?: nu
     }
   }
   const patch: Record<string, unknown> = { status: DB_STATUS[to] };
+  if (stageIndex(to) >= 2) {
+    const prevLabel = (b.label && typeof b.label === 'object' ? b.label : null) as {
+      ingredients?: string[];
+      allergens?: string[];
+      concentrate_pct?: number;
+      pyramid?: unknown;
+    } | null;
+    const needsEnrich = !prevLabel || prevLabel.concentrate_pct == null || !prevLabel.pyramid;
+    if (needsEnrich || b.bottles == null || b.bottle_ml == null) {
+      const [{ data: bItems }, { data: refs }] = await Promise.all([
+        s
+          .from('batch_items')
+          .select('planned_g,actual_g,materials(name,inci,dilution_pct,is_solvent,allergens,note_position,strength,tenacity_hours)')
+          .eq('batch_id', batchId),
+        s.from('allergen_refs').select('inci,cas,threshold_leave_on,threshold_rinse_off'),
+      ]);
+      type JoinedItem = {
+        planned_g: number;
+        actual_g: number | null;
+        materials: {
+          name: string;
+          inci: string | null;
+          dilution_pct: number;
+          is_solvent: boolean;
+          allergens: { cas: string; pct: number }[] | null;
+          note_position: 'top' | 'heart' | 'base' | null;
+          strength: number | null;
+          tenacity_hours: number | null;
+        };
+      };
+      const typedItems = (bItems ?? []) as unknown as JoinedItem[];
+      const snap = (b.snapshot ?? {}) as { version?: number; notes?: string | null };
+      const summary = buildBatchLabelSummary(
+        typedItems.map((it) => ({
+          name: it.materials.name,
+          inci: it.materials.inci,
+          dilutionPct: Number(it.materials.dilution_pct ?? 100),
+          isSolvent: Boolean(it.materials.is_solvent),
+          grams: Number(it.actual_g ?? it.planned_g ?? 0),
+          composition: it.materials.allergens ? it.materials.allergens.map((a) => ({ cas: a.cas, pct: a.pct })) : null,
+          notePosition: it.materials.note_position,
+          strength: it.materials.strength == null ? null : Number(it.materials.strength),
+          tenacityHours: it.materials.tenacity_hours == null ? null : Number(it.materials.tenacity_hours),
+        })),
+        (refs ?? []).map((r) => ({
+          cas: String(r.cas),
+          inci: String(r.inci),
+          thresholdLeaveOn: Number(r.threshold_leave_on),
+          thresholdRinseOff: Number(r.threshold_rinse_off),
+        })),
+        {
+          version: snap.version,
+          inspiration: snap.notes ?? null,
+          created_on: String(b.created_at ?? '').slice(0, 10) || undefined,
+        },
+      );
+      if (needsEnrich) {
+        patch.label = prevLabel ? { ...summary.payload, ...prevLabel } : summary.payload;
+      }
+      if (b.bottles == null || b.bottle_ml == null) {
+        const split = defaultBottleSplitFromGrams(summary.totalGrams);
+        patch.bottles = b.bottles ?? split.bottles;
+        patch.bottle_ml = b.bottle_ml ?? split.bottle_ml;
+      }
+    }
+  }
   if (to === 'macerating') {
     const days = Math.round(Number(maturationDays));
     const d = new Date(); d.setDate(d.getDate() + (days >= 1 && days <= 365 ? days : 28));
@@ -175,7 +246,7 @@ export async function rejectBatch(batchId: string): Promise<{ ok: boolean }> {
 
 const Label = z.object({
   bottles: z.number().int().min(1).max(100000),
-  bottle_ml: z.number().min(1).max(10000),
+  bottle_ml: z.number().min(0.5).max(10000),
   ingredients: z.array(z.string().trim().min(1).max(120)).min(1).max(120),
   allergens: z.array(z.string().trim().min(1).max(120)).max(120),
 });
@@ -183,11 +254,67 @@ const Label = z.object({
 export async function saveLabel(batchId: string, payload: z.input<typeof Label>): Promise<{ ok: boolean }> {
   const s = await auth(); const p = Label.safeParse(payload);
   if (!p.success || !uuid.safeParse(batchId).success) return { ok: false };
-  const { data: b } = await s.from('batches').select('status,locked,released_at').eq('id', batchId).single();
+  const { data: b } = await s.from('batches').select('status,locked,released_at,label,snapshot,created_at').eq('id', batchId).single();
   if (!b || b.locked || stageIndex(String(b.status)) < 2) return { ok: false };
+  let prev = (b.label && typeof b.label === 'object' ? b.label : {}) as Record<string, unknown>;
+  if (prev.concentrate_pct == null || !prev.pyramid) {
+    const [{ data: bItems }, { data: refs }] = await Promise.all([
+      s
+        .from('batch_items')
+        .select('planned_g,actual_g,materials(name,inci,dilution_pct,is_solvent,allergens,note_position,strength,tenacity_hours)')
+        .eq('batch_id', batchId),
+      s.from('allergen_refs').select('inci,cas,threshold_leave_on,threshold_rinse_off'),
+    ]);
+    type JoinedItem = {
+      planned_g: number;
+      actual_g: number | null;
+      materials: {
+        name: string;
+        inci: string | null;
+        dilution_pct: number;
+        is_solvent: boolean;
+        allergens: { cas: string; pct: number }[] | null;
+        note_position: 'top' | 'heart' | 'base' | null;
+        strength: number | null;
+        tenacity_hours: number | null;
+      };
+    };
+    const typedItems = (bItems ?? []) as unknown as JoinedItem[];
+    const snap = (b.snapshot ?? {}) as { version?: number; notes?: string | null };
+    const summary = buildBatchLabelSummary(
+      typedItems.map((it) => ({
+        name: it.materials.name,
+        inci: it.materials.inci,
+        dilutionPct: Number(it.materials.dilution_pct ?? 100),
+        isSolvent: Boolean(it.materials.is_solvent),
+        grams: Number(it.actual_g ?? it.planned_g ?? 0),
+        composition: it.materials.allergens ? it.materials.allergens.map((a) => ({ cas: a.cas, pct: a.pct })) : null,
+        notePosition: it.materials.note_position,
+        strength: it.materials.strength == null ? null : Number(it.materials.strength),
+        tenacityHours: it.materials.tenacity_hours == null ? null : Number(it.materials.tenacity_hours),
+      })),
+      (refs ?? []).map((r) => ({
+        cas: String(r.cas),
+        inci: String(r.inci),
+        thresholdLeaveOn: Number(r.threshold_leave_on),
+        thresholdRinseOff: Number(r.threshold_rinse_off),
+      })),
+      {
+        version: snap.version,
+        inspiration: snap.notes ?? null,
+        created_on: String(b.created_at ?? '').slice(0, 10) || undefined,
+      },
+    );
+    prev = { ...summary.payload, ...prev };
+  }
   const patch: Record<string, unknown> = {
-    bottles: p.data.bottles, bottle_ml: p.data.bottle_ml,
-    label: { ingredients: p.data.ingredients, allergens: p.data.allergens },
+    bottles: p.data.bottles,
+    bottle_ml: Math.round(p.data.bottle_ml * 10) / 10,
+    label: {
+      ...prev,
+      ingredients: p.data.ingredients,
+      allergens: p.data.allergens,
+    },
   };
   if (!b.released_at) patch.released_at = new Date().toISOString();
   const { error } = await s.from('batches').update(patch).eq('id', batchId);

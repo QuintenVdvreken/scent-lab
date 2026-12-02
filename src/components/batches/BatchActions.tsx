@@ -2,12 +2,12 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { ArrowRight, Calendar, Package, QrCode } from 'lucide-react';
+import { ArrowRight, Calendar, Package, Pencil, QrCode, Sparkles } from 'lucide-react';
 import { moveBatch, rejectBatch, saveLabel } from '@/app/actions/batches';
 import { STAGES, stageOf } from '@/lib/batches/calc';
 import { num } from '@/lib/materials';
 import { useToast } from '@/components/common/useToast';
-import { Button, ButtonLink, Field, Input, Notice, Pill, Textarea, chipClass, cx } from '@/components/ui';
+import { Button, Field, Input, Notice, Pill, Textarea, chipClass, cx } from '@/components/ui';
 
 const KEY: Record<string, string> = {
   planned: 'bsPlanned',
@@ -41,39 +41,63 @@ export default function BatchActions({
   batch,
   suggestion,
   weighProgress,
+  totalGrams = 0,
+  estimatedMl = 0,
+  locale = 'nl',
   L,
 }: {
   batch: BatchInfo;
   suggestion: { ingredients: string[]; allergens: string[]; missing: string[] } | null;
   weighProgress?: { weighed: number; total: number };
+  totalGrams?: number;
+  estimatedMl?: number;
+  locale?: string;
   L: Record<string, string>;
 }) {
   const router = useRouter();
   const { flash, node } = useToast();
   const stage = stageOf(batch.status);
   const index = stage ? STAGES.indexOf(stage) : -1;
+  const loc = locale === 'nl' ? 'nl-BE' : 'en-GB';
 
+  const defaultMl = estimatedMl > 0 ? Math.max(1, Math.round(estimatedMl)) : 10;
   const [days, setDays] = useState('28');
   const [busy, setBusy] = useState(false);
   const [rejecting, setRejecting] = useState(false);
-  const [bottles, setBottles] = useState(String(batch.bottles ?? ''));
-  const [ml, setMl] = useState(String(batch.bottle_ml ?? ''));
-  /* Kwam de verpakking al mee uit "batch maken"? Dan tonen we ze in plaats van ze opnieuw te vragen. */
-  const [editPack, setEditPack] = useState(batch.bottles == null || batch.bottle_ml == null);
+
+  const [bottles, setBottles] = useState(() => String(batch.bottles ?? 1));
+  const [ml, setMl] = useState(() => String(batch.bottle_ml ?? defaultMl));
+  const [mlTouched, setMlTouched] = useState(false);
+  const [editPack, setEditPack] = useState(false);
+
   const packReady = !editPack && num(bottles) != null && num(ml) != null;
   const packTotalMl = Math.round((num(bottles) ?? 0) * (num(ml) ?? 0) * 10) / 10;
 
-  const initialIngredients = batch.label?.ingredients?.length ? batch.label.ingredients : (suggestion?.ingredients ?? []);
+  const initialIngredients = batch.label?.ingredients?.length
+    ? batch.label.ingredients
+    : (suggestion?.ingredients ?? ['PARFUM']);
   const [ingredients, setIngredients] = useState(initialIngredients.join(', '));
-  const [hasLabel, setHasLabel] = useState(Boolean(batch.label?.ingredients?.length));
+  const [editIngredients, setEditIngredients] = useState(false);
+  const [labelDirty, setLabelDirty] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const rejected = batch.status === 'rejected';
 
   const daysRemaining = (() => {
     if (!batch.maturation_until) return null;
-    const diff = Math.ceil((new Date(batch.maturation_until).getTime() - Date.now()) / 86_400_000);
-    return diff;
+    return Math.ceil((new Date(batch.maturation_until).getTime() - Date.now()) / 86_400_000);
   })();
+
+  const handleBottlesChange = (val: string) => {
+    setBottles(val);
+    setLabelDirty(true);
+    if (!mlTouched && estimatedMl > 0) {
+      const count = num(val);
+      if (count != null && Number.isInteger(count) && count >= 1) {
+        const perBottle = count === 1 ? Math.max(1, Math.round(estimatedMl)) : Math.max(0.5, Math.round((estimatedMl / count) * 10) / 10);
+        setMl(String(perBottle));
+      }
+    }
+  };
 
   async function move(to: string) {
     setBusy(true);
@@ -103,17 +127,21 @@ export default function BatchActions({
     router.refresh();
   }
 
-  async function saveTheLabel() {
+  async function persistLabel(navigateToLabel = false): Promise<boolean> {
     const next: Record<string, string> = {};
     const bottleCount = num(bottles);
     const volume = num(ml);
     if (!(bottleCount != null && Number.isInteger(bottleCount) && bottleCount >= 1)) next.bottles = L.errMatNum;
-    if (!(volume != null && volume > 0)) next.ml = L.errMatNum;
+    if (!(volume != null && volume >= 0.5)) next.ml = L.errMatNum;
     if (!ingredients.trim()) next.ingr = L.errMatName;
     setErrors(next);
-    if (Object.keys(next).length) return;
+    if (Object.keys(next).length) return false;
 
-    const list = ingredients.split(/[,\n]/).map((entry) => entry.trim()).filter(Boolean);
+    const list = ingredients
+      .split(/[,\n]/)
+      .map((entry) => entry.trim())
+      .filter(Boolean);
+
     setBusy(true);
     const result = await saveLabel(batch.id, {
       bottles: bottleCount as number,
@@ -124,13 +152,27 @@ export default function BatchActions({
     setBusy(false);
     if (!result.ok) {
       flash(L.labelFail);
-      return;
+      return false;
     }
-    setHasLabel(true);
     setEditPack(false);
-    flash(L.labelSaved);
-    router.refresh();
+    setEditIngredients(false);
+    setLabelDirty(false);
+    if (navigateToLabel) {
+      router.push(`/app/batches/${batch.id}/label`);
+    } else {
+      flash(L.labelSaved);
+      router.refresh();
+    }
+    return true;
   }
+
+  const openLabelPage = async () => {
+    if (!batch.locked && (labelDirty || !batch.label?.ingredients?.length || batch.bottles == null || batch.bottle_ml == null)) {
+      await persistLabel(true);
+    } else {
+      router.push(`/app/batches/${batch.id}/label`);
+    }
+  };
 
   const totalItems = weighProgress?.total ?? 0;
   const weighedItems = weighProgress?.weighed ?? 0;
@@ -170,20 +212,20 @@ export default function BatchActions({
               </div>
             )}
             <p className="m-0 text-[13px] leading-relaxed text-muted">{L.stageWeighHelp}</p>
-            <div className="space-y-1.5 pt-1">
-              <Button
-                variant={weighedItems === totalItems && totalItems > 0 ? 'primary' : 'tinted'}
-                onClick={() => move('weighed')}
-                aria-busy={busy}
-                className="w-full"
-              >
-                {L.bMarkWeighed}
-                <ArrowRight className="size-4" aria-hidden="true" />
-              </Button>
-              {weighedItems < totalItems && (
+            {weighedItems < totalItems && (
+              <div className="space-y-1.5 pt-1">
+                <Button
+                  variant="tinted"
+                  onClick={() => move('weighed')}
+                  aria-busy={busy}
+                  className="w-full"
+                >
+                  {L.bMarkWeighed}
+                  <ArrowRight className="size-4" aria-hidden="true" />
+                </Button>
                 <p className="m-0 text-[11px] leading-snug text-muted">{L.bMarkWeighedHint}</p>
-              )}
-            </div>
+              </div>
+            )}
           </div>
         )}
 
@@ -237,7 +279,7 @@ export default function BatchActions({
               <div className="flex items-center justify-between gap-2 rounded-control border border-line bg-solid px-3 py-2.5 text-[13px]">
                 <span className="inline-flex items-center gap-2 font-medium text-ink">
                   <Calendar className="size-4 text-accent-ink" aria-hidden="true" />
-                  {new Date(batch.maturation_until).toLocaleDateString()}
+                  {new Date(batch.maturation_until).toLocaleDateString(loc)}
                 </span>
                 {daysRemaining != null && (
                   <span className="font-mono text-[12px] font-medium text-muted tabular-nums">
@@ -264,107 +306,155 @@ export default function BatchActions({
       </section>
 
       {/* Vroege verpakkingssamenvatting als flessen al gekozen werden bij aanmaak */}
-      {index < 2 && packReady && (
+      {index < 2 && batch.bottles != null && batch.bottle_ml != null && (
         <section className="flex items-center justify-between gap-3 rounded-card border border-line bg-surface px-4 py-3 text-[13px] backdrop-blur-xl">
           <span className="inline-flex items-center gap-2 text-muted">
             <Package className="size-4 text-accent-ink" aria-hidden="true" />
             <strong className="font-mono text-ink tabular-nums">
-              {bottles} × {ml} ml
+              {batch.bottles} × {batch.bottle_ml} ml
             </strong>
           </span>
           <span className="font-mono text-[12px] text-muted tabular-nums">
-            {L.packTotal.replace('{n}', String(packTotalMl))}
+            {L.packTotal.replace('{n}', String(Math.round(batch.bottles * batch.bottle_ml * 10) / 10))}
           </span>
         </section>
       )}
 
-      {/* Card 2: Verpakking & Etiket (pas relevant zodra de batch gebotteld wordt) */}
+      {/* Card 2: Flacon, Etiket & QR (automatisch berekend, nooit blokkerend) */}
       {index >= 2 && (
         <section className={panel} aria-labelledby="lbl-card">
           <div className="mb-3 flex items-center justify-between gap-2">
             <h2 id="lbl-card" className="text-[15px] font-semibold">
               {L.labelTitle}
             </h2>
-            {hasLabel && (
-              <ButtonLink href={`/app/batches/${batch.id}/label`} size="sm" variant="tinted">
-                <QrCode className="size-3.5" aria-hidden="true" />
-                {L.labelOpen}
-              </ButtonLink>
-            )}
+            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-muted">
+              <Sparkles className="size-3 text-accent-ink" aria-hidden="true" />
+              {L.bIngrAutoBadge}
+            </span>
           </div>
 
+          {/* Verpakking */}
           {packReady ? (
-            <div className="mb-3 flex items-center justify-between gap-3 rounded-control border border-line bg-solid px-3 py-2 text-[13px]">
-              <p className="m-0 font-mono tabular-nums">
-                <strong className="text-ink">
-                  {bottles} × {ml} ml
-                </strong>{' '}
-                <span className="text-[12px] text-muted">{L.packTotal.replace('{n}', String(packTotalMl))}</span>
-              </p>
-              {!batch.locked && (
-                <Button size="sm" variant="quiet" onClick={() => setEditPack(true)}>
-                  {L.packEdit}
-                </Button>
+            <div className="mb-3 rounded-control border border-line bg-solid px-3 py-2.5">
+              <div className="flex items-center justify-between gap-3 text-[13px]">
+                <p className="m-0 font-mono tabular-nums">
+                  <strong className="text-ink">
+                    {bottles} × {ml} ml
+                  </strong>{' '}
+                  <span className="text-[12px] text-muted">{L.packTotal.replace('{n}', String(packTotalMl))}</span>
+                </p>
+                {!batch.locked && (
+                  <Button size="sm" variant="quiet" onClick={() => setEditPack(true)}>
+                    <Pencil className="size-3" aria-hidden="true" />
+                    {L.packEdit}
+                  </Button>
+                )}
+              </div>
+              {totalGrams > 0 && estimatedMl > 0 && (
+                <p className="m-0 mt-1 text-[11px] text-muted tabular-nums">
+                  {L.bVolumeEstHint
+                    .replace('{g}', totalGrams.toLocaleString(loc, { maximumFractionDigits: 1 }))
+                    .replace('{ml}', estimatedMl.toLocaleString(loc, { maximumFractionDigits: 1 }))}
+                </p>
               )}
             </div>
           ) : (
-            <div className="grid gap-x-3 sm:grid-cols-2">
-              <Field label={L.bBottles} htmlFor="rb" error={errors.bottles}>
-                <Input
-                  id="rb"
-                  type="text"
-                  inputMode="numeric"
-                  value={bottles}
-                  disabled={batch.locked}
-                  aria-invalid={Boolean(errors.bottles)}
-                  className="font-mono tabular-nums"
-                  onChange={(event) => setBottles(event.target.value)}
-                />
-              </Field>
-              <Field label={L.bBottleMl} htmlFor="rm" error={errors.ml}>
-                <Input
-                  id="rm"
-                  type="text"
-                  inputMode="decimal"
-                  value={ml}
-                  disabled={batch.locked}
-                  aria-invalid={Boolean(errors.ml)}
-                  className="font-mono tabular-nums"
-                  onChange={(event) => setMl(event.target.value)}
-                />
-              </Field>
+            <div className="mb-3 space-y-2 rounded-control border border-line bg-solid p-3">
+              <div className="grid gap-x-3 sm:grid-cols-2">
+                <Field label={L.bBottles} htmlFor="rb" error={errors.bottles} className="mb-0">
+                  <Input
+                    id="rb"
+                    type="text"
+                    inputMode="numeric"
+                    value={bottles}
+                    disabled={batch.locked}
+                    aria-invalid={Boolean(errors.bottles)}
+                    className="font-mono tabular-nums"
+                    onChange={(event) => handleBottlesChange(event.target.value)}
+                  />
+                </Field>
+                <Field label={L.bBottleMl} htmlFor="rm" error={errors.ml} className="mb-0">
+                  <Input
+                    id="rm"
+                    type="text"
+                    inputMode="decimal"
+                    value={ml}
+                    disabled={batch.locked}
+                    aria-invalid={Boolean(errors.ml)}
+                    className="font-mono tabular-nums"
+                    onChange={(event) => {
+                      setMl(event.target.value);
+                      setMlTouched(true);
+                      setLabelDirty(true);
+                    }}
+                  />
+                </Field>
+              </div>
+              {totalGrams > 0 && estimatedMl > 0 && (
+                <p className="m-0 text-[11px] text-muted tabular-nums">
+                  {L.bVolumeEstHint
+                    .replace('{g}', totalGrams.toLocaleString(loc, { maximumFractionDigits: 1 }))
+                    .replace('{ml}', estimatedMl.toLocaleString(loc, { maximumFractionDigits: 1 }))}
+                </p>
+              )}
             </div>
           )}
 
-          <Field label={L.labelIngr} htmlFor="ri" help={L.labelHelp} error={errors.ingr} className="mb-3">
-            <Textarea
-              id="ri"
-              value={ingredients}
-              rows={3}
-              disabled={batch.locked}
-              aria-invalid={Boolean(errors.ingr)}
-              className="border border-line/60 bg-solid/80 font-sans text-sm focus:bg-solid"
-              onChange={(event) => {
-                setIngredients(event.target.value);
-                setHasLabel(false);
-              }}
-            />
-          </Field>
-
-          {Boolean(suggestion?.missing.length) && (
-            <p className="mb-3 text-[12px] text-muted">
-              {L.labelMissing.replace('{names}', suggestion!.missing.join(', '))}
-            </p>
-          )}
-
-          <div className="flex flex-wrap items-center gap-2">
-            {!batch.locked && (
-              <Button variant={hasLabel ? 'outline' : 'primary'} onClick={saveTheLabel} aria-busy={busy}>
-                {L.labelSave}
-              </Button>
+          {/* Automatische ingrediënten voor QR/veiligheid (alleen uitklappen als gebruiker echt wil tweaken) */}
+          <div className="mb-4 rounded-control border border-line/70 bg-fill/40 px-3 py-2.5">
+            <div className="mb-1 flex items-center justify-between gap-2">
+              <span className="text-[11px] font-semibold uppercase tracking-[.08em] text-muted">
+                {L.ingredients}
+              </span>
+              {!batch.locked && (
+                <button
+                  type="button"
+                  onClick={() => setEditIngredients((v) => !v)}
+                  className="text-[11px] font-medium text-accent-ink hover:underline"
+                >
+                  {editIngredients ? L.bIngrEditDone : L.bIngrEdit}
+                </button>
+              )}
+            </div>
+            {editIngredients ? (
+              <div className="mt-1.5">
+                <Textarea
+                  id="ri"
+                  aria-label={L.labelIngr}
+                  value={ingredients}
+                  rows={3}
+                  disabled={batch.locked}
+                  aria-invalid={Boolean(errors.ingr)}
+                  className="border border-line/60 bg-solid font-sans text-xs"
+                  onChange={(event) => {
+                    setIngredients(event.target.value);
+                    setLabelDirty(true);
+                  }}
+                />
+                {errors.ingr && <p className="mt-1 text-[11px] text-danger">{errors.ingr}</p>}
+                <p className="mt-1 mb-0 text-[11px] text-muted">{L.labelHelp}</p>
+              </div>
+            ) : (
+              <p className="m-0 text-[12px] leading-relaxed text-ink">
+                {ingredients || 'PARFUM'}
+              </p>
             )}
-            {!hasLabel && !batch.locked && (
-              <span className="text-[12px] text-muted">{L.labelNeedSave}</span>
+            {Boolean(suggestion?.missing.length) && (
+              <p className="mt-1.5 mb-0 text-[11px] text-muted">
+                {L.labelMissing.replace('{names}', suggestion!.missing.join(', '))}
+              </p>
+            )}
+          </div>
+
+          <div className="flex flex-col gap-2">
+            <Button variant="primary" onClick={openLabelPage} aria-busy={busy} className="w-full">
+              <QrCode className="size-4" aria-hidden="true" />
+              {L.labelOpen}
+            </Button>
+            {labelDirty && !batch.locked && (
+              <Button variant="outline" size="sm" onClick={() => void persistLabel(false)} aria-busy={busy}>
+                {L.bPackSave}
+              </Button>
             )}
           </div>
         </section>

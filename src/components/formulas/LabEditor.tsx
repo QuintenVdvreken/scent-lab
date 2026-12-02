@@ -351,6 +351,7 @@ export default function LabEditor({
   const [pick, setPick] = useState('');
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [autoState, setAutoState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [pctDraft, setPctDraft] = useState<Record<string, string>>({});
   const [pctErrors, setPctErrors] = useState<Record<string, string>>({});
@@ -605,7 +606,7 @@ export default function LabEditor({
     touch();
   };
 
-  async function save(): Promise<boolean> {
+  async function save(silent = false): Promise<boolean> {
     const next: Record<string, string> = {};
     rows.forEach((row) => {
       const message = rowError(row);
@@ -615,6 +616,7 @@ export default function LabEditor({
     if (Object.keys(next).length) return false;
 
     setSaving(true);
+    setAutoState('saving');
     const result = await saveVersion(version.id, {
       notes: version.notes ?? '',
       ifra_category: category,
@@ -622,17 +624,31 @@ export default function LabEditor({
     });
     setSaving(false);
     if (!result.ok) {
-      flash(L.formulaSaveFailed);
+      setAutoState('error');
+      if (!silent) flash(L.formulaSaveFailed);
       return false;
     }
     setDirty(false);
-    flash(L.formulaSaved.replace('{n}', String(version.version)));
-    router.refresh();
+    setAutoState('saved');
+    if (!silent) {
+      flash(L.formulaSaved.replace('{n}', String(version.version)));
+      router.refresh();
+    }
     return true;
   }
 
+  // Smooth debounced auto-save when all rows are valid
+  useEffect(() => {
+    if (!dirty || saving || batchBusy) return;
+    if (rows.some((row) => Boolean(rowError(row)))) return;
+    const timer = setTimeout(() => {
+      void save(true);
+    }, 900);
+    return () => clearTimeout(timer);
+  }, [dirty, rows, category, saving, batchBusy]); // eslint-disable-line react-hooks/exhaustive-deps
+
   async function more() {
-    if (dirty && !(await save())) return;
+    if (dirty && !(await save(false))) return;
     const result = await newVersion(version.id);
     if (!result.ok) {
       flash(L.formulaSaveFailed);
@@ -1563,10 +1579,29 @@ export default function LabEditor({
         </div>
       </Dialog>
 
-      {/* Compact Sticky Save Bar */}
+      {/* Compact Sticky Auto-Save & Summary Bar */}
       <div className="sticky bottom-3 z-10 mt-5 flex items-center justify-between gap-4 rounded-card border border-line bg-solid/95 px-4 py-2.5 shadow-soft backdrop-blur-xl">
-        <span className="text-[13px] text-muted" role="status">
-          {dirty ? L.unsavedFormula : ''}
+        <span
+          className={cx(
+            'flex items-center gap-1.5 text-[13px]',
+            autoState === 'error' ? 'text-danger' : autoState === 'saved' && !dirty ? 'text-success' : 'text-muted',
+          )}
+          role="status"
+        >
+          {saving || autoState === 'saving' ? (
+            L.labAutoSaving
+          ) : autoState === 'error' ? (
+            L.formulaSaveFailed
+          ) : dirty ? (
+            L.unsavedFormula
+          ) : autoState === 'saved' ? (
+            <>
+              <Check className="size-3.5" aria-hidden="true" />
+              {L.labAutoSaved}
+            </>
+          ) : (
+            ''
+          )}
         </span>
         <div className="flex items-center gap-3">
           {analysis.cost.perMl != null && analysis.cost.total > 0 && (
@@ -1574,9 +1609,11 @@ export default function LabEditor({
               {L.costPerMl} {money(analysis.cost.perMl, 3)}
             </span>
           )}
-          <Button variant="primary" onClick={save} aria-busy={saving} disabled={!dirty || saving}>
-            {saving ? L.loading : L.saveFormula}
-          </Button>
+          {dirty && (
+            <Button variant="primary" size="sm" onClick={() => void save(false)} aria-busy={saving} disabled={saving}>
+              {saving ? L.loading : L.saveFormula}
+            </Button>
+          )}
         </div>
       </div>
       {node}

@@ -4,6 +4,7 @@ import { getT } from '@/lib/i18n';
 import { dict } from '@/lib/i18n/dict';
 import { createClient } from '@/lib/db/server';
 import { suggestLabel, stageIndex, type LabelItem } from '@/lib/batches/calc';
+import { estimatedMlFromGrams } from '@/lib/batches/label';
 import BatchWeigh, { type WeighItem } from '@/components/batches/BatchWeigh';
 import BatchActions from '@/components/batches/BatchActions';
 import BatchEvaluations from '@/components/batches/BatchEvaluations';
@@ -110,6 +111,8 @@ export default async function BatchPage({ params }: { params: Promise<{ id: stri
     : null;
   const locale = l === 'nl' ? 'nl-BE' : 'en-GB';
   const stageNum = stageIndex(batch.status);
+  const totalGrams = items.reduce((sum, item) => sum + Number(item.actual_g ?? item.planned_g ?? 0), 0);
+  const estimatedMl = estimatedMlFromGrams(totalGrams);
 
   return (
     <>
@@ -174,6 +177,9 @@ export default async function BatchPage({ params }: { params: Promise<{ id: stri
           }}
           suggestion={suggestion ? { ingredients: suggestion.ingredients, allergens: suggestion.allergens, missing: suggestion.missing } : null}
           weighProgress={{ weighed, total: items.length }}
+          totalGrams={totalGrams}
+          estimatedMl={estimatedMl}
+          locale={l}
           L={dict[l]}
         />
       </div>
