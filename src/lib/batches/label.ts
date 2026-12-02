@@ -1,5 +1,5 @@
 import type { AllergenRef } from '@/lib/formulas/allergens';
-import { suggestLabel, type LabelItem } from '@/lib/batches/calc';
+import { suggestLabel, type BoardStage, type LabelItem, type StageModules } from '@/lib/batches/calc';
 import { FINISHED_DENSITY, STRENGTH_FACTOR } from '@/lib/formulas/atelier';
 
 export interface BatchLabelPayload {
@@ -17,6 +17,10 @@ export interface BatchLabelPayload {
   longevity_hours?: number | null;
   created_on?: string;
   finished_at?: string | null;
+  workflow?: {
+    stages: BoardStage[];
+    modules: StageModules;
+  } | null;
 }
 
 export interface EnrichedLabelMaterial extends LabelItem {

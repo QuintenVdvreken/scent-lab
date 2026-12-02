@@ -7,7 +7,7 @@ import { getT } from '@/lib/i18n';
 import { MATERIAL_COLS } from '@/lib/types/materials';
 import type { MaterialRow } from '@/lib/types/materials';
 import { STARTER, starterRows } from '@/lib/materials/starter';
-import { STAGES, parseStages } from '@/lib/batches/calc';
+import { BATCH_MODULES, STAGES, parseIdeaConfig, parseStageModules, parseStages } from '@/lib/batches/calc';
 import { IFRA_CATS, num, parseAllergens, parseCsv, parseIfra, parseIfraStandardsCsv, materialFromRow, allergenFromRow, STARTER_ALLERGENS, type IfraStandardRow } from '@/lib/materials';
 import { IFRA_OVERVIEW_URL, ifraLimitsByCas, normName, parseIfraOverview } from '@/lib/ifra/table';
 async function auth() { const s = await createClient(); const { data: { user } } = await s.auth.getUser(); if (!user) redirect('/login'); return s; }
@@ -147,15 +147,86 @@ const IdeaStages = z.array(StageSpec).min(1).max(STAGES.length);
 export async function saveIdeaBoard(formulaId: string, stages: z.input<typeof IdeaStages> | null): Promise<{ ok: boolean }> {
   const s = await auth();
   if (!z.string().uuid().safeParse(formulaId).success) return { ok: false };
+  const { data: cur } = await s.from('formulas').select('board_stages').eq('id', formulaId).single();
+  const prev = parseIdeaConfig(cur?.board_stages);
   if (stages == null) {
-    const { error } = await s.from('formulas').update({ board_stages: null }).eq('id', formulaId);
+    const nextConfig = {
+      inheritWorkflow: true,
+      stages: null,
+      modules: null,
+      prefs: prev.prefs,
+    };
+    const { error } = await s.from('formulas').update({ board_stages: nextConfig }).eq('id', formulaId);
     refresh(); return { ok: !error };
   }
   const parsed = IdeaStages.safeParse(stages);
   if (!parsed.success) return { ok: false };
   if (new Set(parsed.data.map((stage) => stage.key)).size !== parsed.data.length) return { ok: false };
-  const { error } = await s.from('formulas').update({ board_stages: parseStages(parsed.data) }).eq('id', formulaId);
+  const nextConfig = {
+    inheritWorkflow: false,
+    stages: parseStages(parsed.data),
+    modules: prev.modules,
+    prefs: prev.prefs,
+  };
+  const { error } = await s.from('formulas').update({ board_stages: nextConfig }).eq('id', formulaId);
   refresh(); return { ok: !error };
+}
+
+const IdeaSettingsSchema = z.object({
+  name: z.string().trim().min(1).max(120),
+  code: z.string().trim().toUpperCase().regex(/^[A-Z0-9]{2,8}$/),
+  status: z.enum(['draft', 'testing', 'approved', 'archived']),
+  inheritWorkflow: z.boolean(),
+  stages: IdeaStages,
+  modules: z.record(z.enum(STAGES), z.array(z.enum(BATCH_MODULES))),
+  prefs: z.object({
+    defaultTargetG: z.number().min(0.5).max(1_000_000).nullable().optional(),
+    targetConcentratePct: z.number().min(0.5).max(100).nullable().optional(),
+    defaultMaturationDays: z.number().int().min(1).max(365).nullable().optional(),
+    defaultBottleMl: z.number().min(0.5).max(10_000).nullable().optional(),
+    tolerancePct: z.number().min(0.1).max(25).nullable().optional(),
+  }),
+});
+
+export async function saveIdeaSettings(
+  formulaId: string,
+  payload: z.input<typeof IdeaSettingsSchema>,
+): Promise<{ ok: boolean; reason?: 'code_taken' | 'invalid' | 'db' }> {
+  const s = await auth();
+  if (!z.string().uuid().safeParse(formulaId).success) return { ok: false, reason: 'invalid' };
+  const parsed = IdeaSettingsSchema.safeParse(payload);
+  if (!parsed.success) return { ok: false, reason: 'invalid' };
+
+  const cleanConfig = {
+    inheritWorkflow: parsed.data.inheritWorkflow,
+    stages: parsed.data.inheritWorkflow ? null : parseStages(parsed.data.stages),
+    modules: parsed.data.inheritWorkflow ? null : parseStageModules({ batch_modules: parsed.data.modules }),
+    prefs: {
+      defaultTargetG: parsed.data.prefs.defaultTargetG ?? null,
+      targetConcentratePct: parsed.data.prefs.targetConcentratePct ?? null,
+      defaultMaturationDays: parsed.data.prefs.defaultMaturationDays ?? null,
+      defaultBottleMl: parsed.data.prefs.defaultBottleMl ?? null,
+      tolerancePct: parsed.data.prefs.tolerancePct ?? null,
+    },
+  };
+
+  const { error } = await s
+    .from('formulas')
+    .update({
+      name: parsed.data.name,
+      code: parsed.data.code,
+      status: parsed.data.status,
+      board_stages: cleanConfig,
+    })
+    .eq('id', formulaId);
+
+  if (error) {
+    if (error.code === '23505') return { ok: false, reason: 'code_taken' };
+    return { ok: false, reason: 'db' };
+  }
+
+  refresh();
+  return { ok: true };
 }
 
 /** Geuren die je bij een idee wilt gebruiken, per notenpositie. Nog geen recept, wel richting. */

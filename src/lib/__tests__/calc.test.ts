@@ -113,7 +113,7 @@ test('startbibliotheek: allergenen horen in de allergenenlijst en het voorbeeld 
   for (const e of EXAMPLE) assert.ok(cas.has(e.cas), e.cas); assert.ok(cas.has(EXAMPLE_SOLVENT));
   assert.ok(starterRows().every((r) => r.ifra === null && r.price === null));
 });
-import { STAGES, DB_STATUS, DEFAULT_STAGE_MODULES, nextActiveStage, parseBoard, parseStageModules, stageIndex, stageOf, deviationPct, devLevel, suggestLabel } from '@/lib/batches/calc';
+import { STAGES, DB_STATUS, DEFAULT_STAGE_MODULES, nextActiveStage, parseBoard, parseIdeaConfig, parseStageModules, resolveBatchWorkflow, stageIndex, stageOf, deviationPct, devLevel, suggestLabel } from '@/lib/batches/calc';
 import { buildIcs } from '@/lib/ics';
 test('batch: zes fasen, oude statussen, eigen modules en instelbaar bord', () => {
   assert.deepEqual([...STAGES], ['planned', 'weighed', 'bottled', 'macerating', 'review', 'finished']);
@@ -136,6 +136,35 @@ test('batch: zes fasen, oude statussen, eigen modules en instelbaar bord', () =>
   assert.deepEqual(mods.planned, DEFAULT_STAGE_MODULES.planned);
   assert.equal(deviationPct(10, 10.1)! > 0.99 && deviationPct(10, 10.1)! < 1.01, true); assert.equal(deviationPct(10, null), null);
   assert.deepEqual([0.5, 2, 5].map((p) => devLevel(p)), ['ok', 'warn', 'over']);
+});
+test('workflow-hiërarchie: batch > idee > accountstandaard', () => {
+  const legacy = parseIdeaConfig([{ key: 'planned', label: 'Start' }]);
+  assert.equal(legacy.inheritWorkflow, false);
+  assert.equal(legacy.stages?.[0].label, 'Start');
+
+  const ideaCfg = {
+    inheritWorkflow: false,
+    stages: [{ key: 'planned', label: 'Idee-start' }],
+    modules: { bottled: ['composition'] },
+    prefs: { defaultTargetG: 50, tolerancePct: 0.5 },
+  };
+  const parsedIdea = parseIdeaConfig(ideaCfg);
+  assert.equal(parsedIdea.prefs.defaultTargetG, 50);
+  assert.equal(parsedIdea.prefs.tolerancePct, 0.5);
+
+  const fromIdea = resolveBatchWorkflow({ profileLayout: null, formulaBoardStages: ideaCfg, batchLabel: null });
+  assert.equal(fromIdea.source, 'idea');
+  assert.equal(fromIdea.stages[0].label, 'Idee-start');
+  assert.deepEqual(fromIdea.modules.bottled, ['composition']);
+
+  const fromBatch = resolveBatchWorkflow({
+    profileLayout: null,
+    formulaBoardStages: ideaCfg,
+    batchLabel: { workflow: { stages: [{ key: 'planned', label: 'Enkel deze batch' }], modules: { bottled: ['scentProfile'] } } },
+  });
+  assert.equal(fromBatch.source, 'batch');
+  assert.equal(fromBatch.stages[0].label, 'Enkel deze batch');
+  assert.deepEqual(fromBatch.modules.bottled, ['scentProfile']);
 });
 test('batch: etiketvoorstel', () => {
   const refs = [{ cas: '78-70-6', inci: 'LINALOOL', thresholdLeaveOn: 0.001, thresholdRinseOff: 0.01 }];

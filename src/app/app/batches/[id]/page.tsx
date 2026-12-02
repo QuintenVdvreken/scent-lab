@@ -6,8 +6,8 @@ import { getT } from '@/lib/i18n';
 import { dict } from '@/lib/i18n/dict';
 import { createClient } from '@/lib/db/server';
 import {
-  parseBoard,
-  parseStageModules,
+  parseIdeaConfig,
+  resolveBatchWorkflow,
   stageIndex,
   stageOf,
   suggestLabel,
@@ -110,10 +110,24 @@ export default async function BatchPage({ params }: { params: Promise<{ id: stri
     composition: item.materials.allergens ? item.materials.allergens.map((allergen) => ({ cas: allergen.cas, pct: allergen.pct })) : null,
   }));
 
+  const { data: formulaVersion } = batch.formula_version_id
+    ? await supabase.from('formula_versions').select('formula_id,version').eq('id', batch.formula_version_id).single()
+    : { data: null as { formula_id: string; version: number } | null };
+
+  const { data: formulaRow } = formulaVersion?.formula_id
+    ? await supabase.from('formulas').select('id,status,board_stages').eq('id', formulaVersion.formula_id).single()
+    : { data: null as { id: string; status: string; board_stages: unknown } | null };
+
   const stage = stageOf(batch.status, batch.label);
   const stageNum = stageIndex(batch.status, batch.label);
-  const board = parseBoard(profile?.layout);
-  const stageModules = parseStageModules(profile?.layout);
+  const workflow = resolveBatchWorkflow({
+    profileLayout: profile?.layout,
+    formulaBoardStages: formulaRow?.board_stages,
+    batchLabel: batch.label,
+  });
+  const board = workflow.stages;
+  const stageModules = workflow.modules;
+  const ideaConfig = parseIdeaConfig(formulaRow?.board_stages);
   const activeModules = stage ? stageModules[stage] : stageModules.review;
   const hasQr = stageNum >= 2 || Boolean(batch.label?.ingredients?.length);
 
@@ -131,14 +145,6 @@ export default async function BatchPage({ params }: { params: Promise<{ id: stri
 
   const snapshot = (batch.snapshot ?? {}) as { formula_name?: string; version?: number; notes?: string | null };
   const weighed = items.filter((item) => item.actual_g != null).length;
-
-  const { data: formulaVersion } = batch.formula_version_id
-    ? await supabase.from('formula_versions').select('formula_id,version').eq('id', batch.formula_version_id).single()
-    : { data: null as { formula_id: string; version: number } | null };
-
-  const { data: formulaRow } = formulaVersion?.formula_id
-    ? await supabase.from('formulas').select('id,status').eq('id', formulaVersion.formula_id).single()
-    : { data: null as { id: string; status: string } | null };
 
   const ideaHref = formulaVersion?.formula_id ? `/app/atelier/${formulaVersion.formula_id as string}` : null;
   const locale = l === 'nl' ? 'nl-BE' : 'en-GB';
@@ -262,7 +268,15 @@ export default async function BatchPage({ params }: { params: Promise<{ id: stri
         }
         actions={
           <>
-            <BatchWorkflowButton stages={board} modules={stageModules} activeStage={stage} L={dict[l]} />
+            <BatchWorkflowButton
+              stages={board}
+              modules={stageModules}
+              activeStage={stage}
+              scope="batch"
+              batchId={batch.id}
+              hasOverride={workflow.source === 'batch'}
+              L={dict[l]}
+            />
             {labelModal && (
               <BatchLabelButton title={labelModal.title} label={t('labelOpen')} studio={labelModal.studio} />
             )}
@@ -285,6 +299,7 @@ export default async function BatchPage({ params }: { params: Promise<{ id: stri
               locked={Boolean(batch.locked)}
               showLotNumbers={showLots}
               showNotes={false}
+              tolerance={ideaConfig.prefs.tolerancePct ?? 1}
               L={dict[l]}
               decimals={decimals}
               locale={l}
@@ -340,6 +355,7 @@ export default async function BatchPage({ params }: { params: Promise<{ id: stri
           board={board}
           showPackaging={showPackaging}
           formula={formulaRow ? { id: String(formulaRow.id), status: String(formulaRow.status) } : null}
+          defaultMaturationDays={ideaConfig.prefs.defaultMaturationDays ?? null}
           locale={l}
           L={dict[l]}
         />

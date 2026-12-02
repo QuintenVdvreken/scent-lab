@@ -12,9 +12,9 @@ import ScentIdeas, { type ScentIdeaData } from '@/components/atelier/ScentIdeas'
 import BatchBoard, { type BoardItem } from '@/components/batches/BatchBoard';
 import LabEditor from '@/components/formulas/LabEditor';
 import BatchDialogButton from '@/components/formulas/BatchDialogButton';
-import IdeaBoardSettings from '@/components/atelier/IdeaBoardSettings';
+import IdeaSettingsPanel from '@/components/atelier/IdeaSettingsPanel';
 import { IdeaCloseButton, IdeaClosedBanner } from '@/components/atelier/IdeaCloseControl';
-import { parseBoard, parseStages, type BatchStageLabelHint } from '@/lib/batches/calc';
+import { parseBoard, parseIdeaConfig, parseStageModules, type BatchStageLabelHint } from '@/lib/batches/calc';
 import { ButtonLink, PageHeader, Pill, listCard, tabBar, tabItem } from '@/components/ui';
 
 interface Version {
@@ -25,7 +25,7 @@ interface Version {
   created_at: string;
 }
 
-type Tab = 'inspiration' | 'lab' | 'iterations';
+type Tab = 'inspiration' | 'lab' | 'iterations' | 'settings';
 
 export default async function IdeaPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ v?: string; tab?: string }> }) {
   const { id } = await params;
@@ -52,7 +52,8 @@ export default async function IdeaPage({ params, searchParams }: { params: Promi
   const wanted = Number(sp.v);
   const version = versions.find((item) => item.version === wanted) ?? versions[versions.length - 1];
   const versionIds = versions.map((item) => item.id);
-  const tab: Tab = sp.tab === 'lab' || sp.tab === 'iterations' ? sp.tab : 'inspiration';
+  const tab: Tab =
+    sp.tab === 'lab' || sp.tab === 'iterations' || sp.tab === 'settings' ? sp.tab : 'inspiration';
 
   const [{ data: items }, { data: materials }, { data: refs }, { data: batchRows }, { data: evalRows }, { data: profile }, { data: lots }, { data: allItems }] = await Promise.all([
     supabase.from('formula_items').select('material_id,grams,flag').eq('version_id', version.id).order('position'),
@@ -124,8 +125,9 @@ export default async function IdeaPage({ params, searchParams }: { params: Promi
   const evaluations = (evalRows ?? []) as { timepoint_min: number; intensity: number | null; notes: string | null; created_at: string }[];
   const layout = (profile?.layout as Record<string, unknown> | null) ?? {};
   const accountBoard = parseBoard(layout);
-  const boardInherited = !Array.isArray(formula.board_stages);
-  const ideaBoard = boardInherited ? accountBoard : parseStages(formula.board_stages);
+  const accountModules = parseStageModules(layout);
+  const ideaConfig = parseIdeaConfig(formula.board_stages);
+  const ideaBoard = !ideaConfig.inheritWorkflow && ideaConfig.stages ? ideaConfig.stages : accountBoard;
 
   const stock: Record<string, number> = {};
   for (const lot of lots ?? []) stock[lot.material_id as string] = (stock[lot.material_id as string] ?? 0) + Number(lot.qty_g ?? 0);
@@ -176,6 +178,13 @@ export default async function IdeaPage({ params, searchParams }: { params: Promi
         >
           {t('iterations')}
         </Link>
+        <Link
+          href={`/app/atelier/${formula.id}?tab=settings&v=${version.version}`}
+          className={tabItem(tab === 'settings')}
+          aria-current={tab === 'settings' ? 'page' : undefined}
+        >
+          {t('settings')}
+        </Link>
       </nav>
 
       {tab === 'inspiration' && (
@@ -221,6 +230,7 @@ export default async function IdeaPage({ params, searchParams }: { params: Promi
             thresholdRinseOff: Number(reference.threshold_rinse_off),
           }))}
           stock={stock}
+          defaults={ideaConfig.prefs}
           decimals={profile?.weigh_mode === 'g2' ? 2 : 3}
           currency={(profile?.currency as string) ?? 'EUR'}
           locale={l}
@@ -231,16 +241,20 @@ export default async function IdeaPage({ params, searchParams }: { params: Promi
       {tab === 'iterations' && (
         <>
           <section className="rounded-card border border-line bg-surface p-5 backdrop-blur-xl" aria-labelledby="bf">
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 id="bf">{t('iterations')}</h2>
-              <ButtonLink href="/app/batches" size="sm">
-                {t('batchesTitle')}
-              </ButtonLink>
+              <div className="flex items-center gap-2">
+                <ButtonLink href={`/app/atelier/${formula.id}?tab=settings&v=${version.version}`} size="sm" variant="outline">
+                  {t('settings')}
+                </ButtonLink>
+                <ButtonLink href="/app/batches" size="sm">
+                  {t('batchesTitle')}
+                </ButtonLink>
+              </div>
             </div>
             <p className="mt-1 mb-3 text-[12px] text-muted">{t('iterationsHelp')}</p>
             <BatchBoard items={boardItems} L={dict[l]} loc={loc} variant="idea" board={ideaBoard} />
             {!boardItems.length && <p className="mt-2 text-[12px] text-muted">{t('noBatchesFormula')}</p>}
-            <IdeaBoardSettings formulaId={formula.id as string} initial={ideaBoard} inherited={boardInherited} L={dict[l]} />
           </section>
 
           <section className="mt-4 rounded-card border border-line bg-surface p-5 backdrop-blur-xl" aria-labelledby="ev">
@@ -262,6 +276,21 @@ export default async function IdeaPage({ params, searchParams }: { params: Promi
             )}
           </section>
         </>
+      )}
+
+      {tab === 'settings' && (
+        <IdeaSettingsPanel
+          formula={{
+            id: formula.id as string,
+            code: formula.code as string,
+            name: formula.name as string,
+            status: formula.status as string,
+          }}
+          initialConfig={ideaConfig}
+          accountStages={accountBoard}
+          accountModules={accountModules}
+          L={dict[l]}
+        />
       )}
     </>
   );

@@ -220,6 +220,14 @@ const nlMore = {
   wfPresets: 'Snelkeuze', wfPresetStandard: 'Atelier (standaard)', wfPresetFast: 'Snelle mix', wfPresetPro: 'Productie + loten',
   wfStepsTitle: 'Stappen & volgorde', wfModulesTitle: 'Onderdelen per stap', wfModulesHelp: 'Klik op een stap links om te kiezen wat je op die batchpagina ziet.', wfSaved: 'Batchproces bewaard.',
   modWeighTable: 'Weegtabel (invoer)', modComposition: 'Samenstelling (overzicht)', modScentProfile: 'Geurpiramide & profiel', modBatchNotes: 'Notities (bewerkbaar)', modLotNumbers: 'Lotnummers tonen', modPackagingQr: 'Verpakking, Etiket & QR', modEvaluations: 'Beoordelingen',
+  wfBatchScopeHelp: 'Alleen voor deze batch. Je idee-overzicht en andere batches blijven ongewijzigd.', wfResetToInherited: 'Standaard van idee gebruiken', wfBadgeBatch: 'Eigen batchproces', wfBadgeIdea: 'Idee-proces',
+  wfPreviewTitle: 'Mini-voorbeeld van deze pagina', wfPreviewEmpty: 'Geen hoofdonderdelen gekozen voor deze stap.', wfPreviewAction: 'Volgende actie',
+  ideaSettingsTitle: 'Idee-instellingen', ideaSettingsHelp: 'Bepaal de naam, standaard batchmaten en het proces voor alle batches van dit idee.',
+  ideaIdentityTitle: 'Naam, code & status', ideaNameLabel: 'Naam van het idee', ideaCodeLabel: 'Korte code', ideaStatusLabel: 'Status',
+  ideaDefaultsTitle: 'Standaardwaarden voor lab & nieuwe batches', ideaDefaultsHelp: 'Worden automatisch vooringevuld wanneer je een nieuwe batch maakt of afweegt.',
+  ideaDefaultTargetG: 'Standaard batchgrootte (g)', ideaTargetConc: 'Doelconcentratie (%)', ideaDefaultMatDays: 'Standaard maceratietijd (dagen)', ideaDefaultBottleMl: 'Standaard flacon (ml)', ideaTolerancePct: 'Weegtolerantie (±%)',
+  ideaWorkflowTitle: 'Batchproces & indeling voor dit idee', ideaWorkflowHelp: 'Geldt voor de iteraties van dit idee en voor nieuwe batches, tenzij je het op één batch aanpast.',
+  ideaInheritAccount: 'Accountstandaard volgen', ideaInheritHint: 'Zet uit om dit idee zijn eigen stappen en paginablokken te geven.', ideaSettingsSaved: 'Idee-instellingen bewaard.', ideaCodeTaken: 'Deze code is al in gebruik bij een ander idee.', labTargetConcRef: 'Doel',
 } as const;
 
 const enMore: Record<keyof typeof nlMore, string> = {
@@ -368,6 +376,14 @@ const enMore: Record<keyof typeof nlMore, string> = {
   wfPresets: 'Presets', wfPresetStandard: 'Atelier (default)', wfPresetFast: 'Quick blend', wfPresetPro: 'Production + lots',
   wfStepsTitle: 'Stages & order', wfModulesTitle: 'Blocks per stage', wfModulesHelp: 'Click a stage on the left to choose what appears on the batch page.', wfSaved: 'Batch process saved.',
   modWeighTable: 'Weighing table (editable)', modComposition: 'Composition summary', modScentProfile: 'Scent pyramid & profile', modBatchNotes: 'Notes (editable)', modLotNumbers: 'Show lot numbers', modPackagingQr: 'Packaging, Label & QR', modEvaluations: 'Evaluations',
+  wfBatchScopeHelp: 'Applies only to this batch. Your idea iterations and other batches remain unchanged.', wfResetToInherited: 'Use idea default', wfBadgeBatch: 'Custom batch process', wfBadgeIdea: 'Idea process',
+  wfPreviewTitle: 'Mini page layout preview', wfPreviewEmpty: 'No main blocks selected for this stage.', wfPreviewAction: 'Next action',
+  ideaSettingsTitle: 'Idea settings', ideaSettingsHelp: 'Configure identity, batch defaults, and the workflow for all batches of this idea.',
+  ideaIdentityTitle: 'Name, code & status', ideaNameLabel: 'Idea name', ideaCodeLabel: 'Short code', ideaStatusLabel: 'Status',
+  ideaDefaultsTitle: 'Defaults for lab & new batches', ideaDefaultsHelp: 'Pre-filled automatically when you create or weigh a new batch.',
+  ideaDefaultTargetG: 'Default batch size (g)', ideaTargetConc: 'Target concentration (%)', ideaDefaultMatDays: 'Default maturation (days)', ideaDefaultBottleMl: 'Default bottle (ml)', ideaTolerancePct: 'Weighing tolerance (±%)',
+  ideaWorkflowTitle: 'Batch process & layout for this idea', ideaWorkflowHelp: 'Applies to this idea’s iterations and batches unless overridden on a single batch.',
+  ideaInheritAccount: 'Follow account default', ideaInheritHint: 'Turn off to customize stages and page blocks just for this idea.', ideaSettingsSaved: 'Idea settings saved.', ideaCodeTaken: 'This code is already used by another idea.', labTargetConcRef: 'Target',
 };
 export const nl = { ...nlBase, ...nlMore } as const;
 type Dict = Record<keyof typeof nl, string>;

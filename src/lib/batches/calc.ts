@@ -190,6 +190,124 @@ export const WORKFLOW_PRESETS: {
   },
 ];
 
+export interface IdeaPrefs {
+  defaultTargetG?: number | null;
+  targetConcentratePct?: number | null;
+  defaultMaturationDays?: number | null;
+  defaultBottleMl?: number | null;
+  tolerancePct?: number | null;
+}
+
+export interface BatchWorkflowConfig {
+  stages: BoardStage[];
+  modules: StageModules;
+}
+
+export interface IdeaConfig {
+  inheritWorkflow: boolean;
+  stages: BoardStage[] | null;
+  modules: StageModules | null;
+  prefs: IdeaPrefs;
+}
+
+const optNum = (v: unknown, min: number, max: number): number | null => {
+  if (typeof v !== 'number' || !Number.isFinite(v)) return null;
+  if (v < min || v > max) return null;
+  return Math.round(v * 100) / 100;
+};
+
+/** Leest idee-instellingen uit formulas.board_stages (compatibel met zowel de oude array als het nieuwe object). */
+export function parseIdeaConfig(raw: unknown): IdeaConfig {
+  if (Array.isArray(raw)) {
+    return {
+      inheritWorkflow: false,
+      stages: parseStages(raw),
+      modules: null,
+      prefs: {},
+    };
+  }
+  if (!raw || typeof raw !== 'object') {
+    return {
+      inheritWorkflow: true,
+      stages: null,
+      modules: null,
+      prefs: {},
+    };
+  }
+  const obj = raw as Record<string, unknown>;
+  const inheritWorkflow = obj.inheritWorkflow !== false;
+  const stages = Array.isArray(obj.stages) ? parseStages(obj.stages) : null;
+  const modules = obj.modules && typeof obj.modules === 'object' ? parseStageModules({ batch_modules: obj.modules }) : null;
+  const p = obj.prefs && typeof obj.prefs === 'object' ? (obj.prefs as Record<string, unknown>) : {};
+  return {
+    inheritWorkflow,
+    stages,
+    modules,
+    prefs: {
+      defaultTargetG: optNum(p.defaultTargetG, 0.5, 1000000),
+      targetConcentratePct: optNum(p.targetConcentratePct, 0.5, 100),
+      defaultMaturationDays: optNum(p.defaultMaturationDays, 1, 365),
+      defaultBottleMl: optNum(p.defaultBottleMl, 0.5, 10000),
+      tolerancePct: optNum(p.tolerancePct, 0.1, 25),
+    },
+  };
+}
+
+/** Leest een optionele workflow-override op één specifieke batch (batches.label.workflow). */
+export function parseBatchWorkflow(label: unknown): BatchWorkflowConfig | null {
+  if (!label || typeof label !== 'object') return null;
+  const wf = (label as { workflow?: unknown }).workflow;
+  if (!wf || typeof wf !== 'object') return null;
+  const obj = wf as Record<string, unknown>;
+  if (!Array.isArray(obj.stages) && !(obj.modules && typeof obj.modules === 'object')) return null;
+  return {
+    stages: Array.isArray(obj.stages) ? parseStages(obj.stages) : parseStages(null),
+    modules: obj.modules && typeof obj.modules === 'object'
+      ? parseStageModules({ batch_modules: obj.modules })
+      : parseStageModules(null),
+  };
+}
+
+/** Bepaalt het actieve proces volgens de keten: batch > idee > accountstandaard. */
+export function resolveBatchWorkflow({
+  profileLayout,
+  formulaBoardStages,
+  batchLabel,
+}: {
+  profileLayout?: unknown;
+  formulaBoardStages?: unknown;
+  batchLabel?: unknown;
+}): {
+  stages: BoardStage[];
+  modules: StageModules;
+  source: 'account' | 'idea' | 'batch';
+} {
+  const accountStages = parseBoard(profileLayout);
+  const accountModules = parseStageModules(profileLayout);
+  const idea = parseIdeaConfig(formulaBoardStages);
+  const batchOverride = parseBatchWorkflow(batchLabel);
+
+  if (batchOverride) {
+    return {
+      stages: batchOverride.stages,
+      modules: batchOverride.modules,
+      source: 'batch',
+    };
+  }
+  if (!idea.inheritWorkflow && (idea.stages || idea.modules)) {
+    return {
+      stages: idea.stages ?? accountStages,
+      modules: idea.modules ?? accountModules,
+      source: 'idea',
+    };
+  }
+  return {
+    stages: accountStages,
+    modules: accountModules,
+    source: 'account',
+  };
+}
+
 /** Afwijking in procent tegenover het plan. */
 export const deviationPct = (planned: number, actual: number | null) => (actual == null || planned <= 0 ? null : ((actual - planned) / planned) * 100);
 export type DevLevel = 'ok' | 'warn' | 'over';

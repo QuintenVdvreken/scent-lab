@@ -79,6 +79,7 @@ export default function BatchActions({
   board,
   showPackaging = true,
   formula = null,
+  defaultMaturationDays = null,
   locale = 'nl',
   L,
 }: {
@@ -91,6 +92,7 @@ export default function BatchActions({
   board?: BoardStage[];
   showPackaging?: boolean;
   formula?: { id: string; status: string } | null;
+  defaultMaturationDays?: number | null;
   locale?: string;
   L: Record<string, string>;
 }) {
@@ -103,7 +105,7 @@ export default function BatchActions({
   const loc = locale === 'nl' ? 'nl-BE' : 'en-GB';
 
   const defaultMl = estimatedMl > 0 ? Math.max(1, Math.round(estimatedMl)) : 10;
-  const [days, setDays] = useState('28');
+  const [days, setDays] = useState(() => String(defaultMaturationDays ?? 28));
   const [busy, setBusy] = useState(false);
   const [ideaBusy, setIdeaBusy] = useState(false);
   const [closeIdeaOnFinish, setCloseIdeaOnFinish] = useState(false);

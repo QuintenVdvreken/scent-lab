@@ -20,6 +20,7 @@ import type { MaterialRow } from '@/lib/types/materials';
 import { diffItems, round } from '@/lib/formulas/calc';
 import type { IfraStatus } from '@/lib/ifra/check';
 import type { AllergenRef } from '@/lib/formulas/allergens';
+import type { IdeaPrefs } from '@/lib/batches/calc';
 import { newVersion, saveVersion } from '@/app/actions/formulas';
 import { createBatch } from '@/app/actions/batches';
 import { IFRA_CATS, num } from '@/lib/materials';
@@ -319,6 +320,7 @@ export default function LabEditor({
   refs,
   stock,
   history,
+  defaults,
   decimals,
   currency,
   locale,
@@ -333,6 +335,7 @@ export default function LabEditor({
   refs: AllergenRef[];
   stock: Record<string, number>;
   history: { version: number; items: { material_id: string; grams: number }[] }[];
+  defaults?: IdeaPrefs;
   decimals: number;
   currency: string;
   locale: string;
@@ -382,9 +385,13 @@ export default function LabEditor({
 
   // Batch creation dialog
   const [batchMode, setBatchMode] = useState<'g' | 'bottles'>('g');
-  const [batchTarget, setBatchTarget] = useState('');
+  const [batchTarget, setBatchTarget] = useState(() =>
+    defaults?.defaultTargetG != null ? String(defaults.defaultTargetG) : '',
+  );
   const [bottles, setBottles] = useState('');
-  const [bottleMl, setBottleMl] = useState('');
+  const [bottleMl, setBottleMl] = useState(() =>
+    defaults?.defaultBottleMl != null ? String(defaults.defaultBottleMl) : '',
+  );
   const [batchError, setBatchError] = useState('');
   const [batchBusy, setBatchBusy] = useState(false);
   const [batchDialogOpen, setBatchDialogOpen] = useState(false);
@@ -1389,6 +1396,11 @@ export default function LabEditor({
               <span className="text-[12px] text-muted">{L.concentrate}</span>
               <span className="font-mono text-[15px] font-bold text-ink tabular-nums">
                 {fmt(totals.concentratePct, 1)}%
+                {defaults?.targetConcentratePct != null && (
+                  <small className="ml-1.5 font-normal text-[11px] text-muted">
+                    ({L.labTargetConcRef} {fmt(defaults.targetConcentratePct, 1)}%)
+                  </small>
+                )}
               </span>
             </div>
             <div className="flex items-baseline justify-between py-2">

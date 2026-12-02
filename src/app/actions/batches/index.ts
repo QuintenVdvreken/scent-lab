@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { createClient } from '@/lib/db/server';
 import { nextBatchNumber } from '@/lib/batches/batch';
-import { DB_STATUS, isStage, stageIndex } from '@/lib/batches/calc';
+import { BATCH_MODULES, DB_STATUS, STAGES, isStage, parseStageModules, parseStages, stageIndex } from '@/lib/batches/calc';
 import { buildBatchLabelSummary, defaultBottleSplitFromGrams } from '@/lib/batches/label';
 import { batchSchema } from '@/lib/batches/schema';
 async function auth() { const s = await createClient(); const { data: { user } } = await s.auth.getUser(); if (!user) redirect('/login'); return s; }
@@ -145,6 +145,45 @@ export async function saveBatchNotes(batchId: string, notes: string): Promise<{ 
   if (!schema.notes) return { ok: true };
   const { error } = await s.from('batches').update({ notes: String(notes ?? '').slice(0, 2000) }).eq('id', batchId);
   refresh(); return { ok: !error };
+}
+
+const BatchWorkflowSchema = z.object({
+  stages: z.array(z.object({
+    key: z.enum(STAGES),
+    label: z.string().max(24).optional(),
+    hidden: z.boolean().optional(),
+  })).min(1).max(STAGES.length),
+  modules: z.record(z.enum(STAGES), z.array(z.enum(BATCH_MODULES))),
+});
+
+/** Slaat proces en paginablokken uitsluitend voor deze ene batch op in batches.label.workflow. */
+export async function saveBatchWorkflowOverride(
+  batchId: string,
+  payload: z.input<typeof BatchWorkflowSchema> | null,
+): Promise<{ ok: boolean }> {
+  const s = await auth();
+  if (!uuid.safeParse(batchId).success) return { ok: false };
+  const { data: b } = await s.from('batches').select('locked,label').eq('id', batchId).single();
+  if (!b || b.locked) return { ok: false };
+  const prevLabel =
+    b.label && typeof b.label === 'object'
+      ? { ...(b.label as Record<string, unknown>) }
+      : ({} as Record<string, unknown>);
+
+  if (payload === null) {
+    delete prevLabel.workflow;
+  } else {
+    const parsed = BatchWorkflowSchema.safeParse(payload);
+    if (!parsed.success) return { ok: false };
+    prevLabel.workflow = {
+      stages: parseStages(parsed.data.stages),
+      modules: parseStageModules({ batch_modules: parsed.data.modules }),
+    };
+  }
+
+  const { error } = await s.from('batches').update({ label: prevLabel }).eq('id', batchId);
+  refresh();
+  return { ok: !error };
 }
 
 export type MoveResult = { ok: true; filled?: number; short?: number } | { ok: false; reason: 'locked' | 'db' };
