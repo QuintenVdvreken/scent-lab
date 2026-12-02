@@ -10,10 +10,13 @@ export type SocialProvider = 'apple' | 'google';
 const creds = z.object({ email: z.string().email(), password: z.string().min(8) });
 async function origin() { const h = await headers(); return h.get('origin') ?? `https://${h.get('host')}`; }
 
+const hasSupabase = () => Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
+
 export async function login(_: FormState, fd: FormData): Promise<FormState> {
   const { t } = await getT();
   const p = creds.safeParse({ email: fd.get('email'), password: fd.get('password') });
   if (!p.success) return { error: t('errValid') };
+  if (!hasSupabase()) return { error: t('errGeneric') };
   const { error } = await (await createClient()).auth.signInWithPassword(p.data);
   if (error) return { error: t('errCreds') };
   redirect('/app');
@@ -23,6 +26,7 @@ export async function signup(_: FormState, fd: FormData): Promise<FormState> {
   const { t } = await getT();
   const p = creds.safeParse({ email: fd.get('email'), password: fd.get('password') });
   if (!p.success) return { error: t('errValid') };
+  if (!hasSupabase()) return { error: t('errGeneric') };
   const name = String(fd.get('name') ?? '').trim().slice(0, 80);
   /* Wie de laatste stap overslaat, krijgt geen niveau of doel mee. */
   const skipped = fd.get('skip') === '1';
@@ -68,8 +72,12 @@ export async function forgot(_: FormState, fd: FormData): Promise<FormState> {
   const { t } = await getT();
   const email = z.string().email().safeParse(fd.get('email'));
   if (!email.success) return { error: t('errValid') };
+  if (!hasSupabase()) return { error: t('errGeneric') };
   await (await createClient()).auth.resetPasswordForEmail(email.data, { redirectTo: `${await origin()}/auth/callback?next=/app/settings` });
   return { info: t('resetSent') };
 }
 
-export async function logout() { await (await createClient()).auth.signOut(); redirect('/'); }
+export async function logout() {
+  if (hasSupabase()) await (await createClient()).auth.signOut();
+  redirect('/');
+}

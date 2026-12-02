@@ -134,7 +134,15 @@ export default async function IdeaPage({ params, searchParams }: { params: Promi
         title={<>{formula.name} <Pill>{formula.code}</Pill></>}
         children={<p className="text-[13px] text-muted"><Link href="/app/atelier">{t('atTitle')}</Link></p>}
         sub={`${statusLabel[formula.status] ?? formula.status} · ${t('version')} ${version.version} · ${new Date(version.created_at).toLocaleDateString(loc)}`}
-        actions={<BatchDialogButton label={t('batchNew')} labHref={`/app/atelier/${formula.id}?tab=lab&v=${version.version}`} />}
+        actions={
+          tab === 'lab' ? (
+            <BatchDialogButton label={t('batchNew')} />
+          ) : (
+            <ButtonLink href={`/app/atelier/${formula.id}?tab=lab&v=${version.version}#make-batch`} variant="primary">
+              {t('batchNew')}
+            </ButtonLink>
+          )
+        }
       />
 
       <nav className={tabBar} aria-label={t('atelier')}>

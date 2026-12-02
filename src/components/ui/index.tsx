@@ -316,14 +316,14 @@ export function Dialog({ open, onClose, title, children, className }: DialogProp
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="dialog-title">
       <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={onClose} aria-hidden="true" />
-      <div className={cx('relative z-10 w-full max-w-lg rounded-card border border-line bg-surface shadow-[0_20px_60px_rgba(0,0,0,.4)] overflow-hidden', className)}>
-        <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-3">
+      <div className={cx('relative z-10 w-full max-w-lg overflow-hidden rounded-shell border border-line bg-solid shadow-lift', className)}>
+        <div className="flex items-center justify-between gap-3 border-b border-line px-5 py-3.5">
           <h2 id="dialog-title" className="text-base font-semibold">{title}</h2>
-          <button type="button" onClick={onClose} className="size-8 rounded-full text-muted hover:bg-fill hover:text-ink transition-colors" aria-label="Sluiten">
+          <button type="button" onClick={onClose} className="grid size-8 place-items-center rounded-full text-lg text-muted transition-colors hover:bg-fill hover:text-ink" aria-label="Close">
             ×
           </button>
         </div>
-        <div className="p-4">{children}</div>
+        <div className="p-5">{children}</div>
       </div>
     </div>
   );
