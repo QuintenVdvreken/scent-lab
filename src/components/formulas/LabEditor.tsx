@@ -14,7 +14,7 @@ import { COLORS } from '@/lib/types';
 import { useUnsavedChanges } from '@/lib/utils/hooks';
 import { useToast } from '@/components/common/useToast';
 import MaterialPicker from '@/components/materials/MaterialPicker';
-import { Button, ButtonLink, Field, Input, Pill, Segmented, Select, chipClass, cx, listCard, table, td, th } from '@/components/ui';
+import { Button, ButtonLink, Field, Input, Pill, Segmented, Select, chipClass, cx, listCard, table, td, th, Dialog } from '@/components/ui';
 
 interface Row {
   key: string;
@@ -37,9 +37,11 @@ const IFRA_BADGE: Record<IfraStatus, { icon: string; tone: 'ok' | 'warn' | 'bad'
 };
 
 /** De beker vult zich met de verhoudingen van je formule: elk laagje is een grondstof. */
-function FillBeaker({ layers, emptyLabel, label }: { layers: { key: string; color: string; grams: number }[]; emptyLabel: string; label: string }) {
+function FillBeaker({ layers, emptyLabel, label, referenceGrams }: { layers: { key: string; color: string; grams: number }[]; emptyLabel: string; label: string; referenceGrams?: number }) {
   const uid = useId().replace(/:/g, '');
   const total = layers.reduce((sum, layer) => sum + layer.grams, 0);
+  // Gebruik doelgewicht als referentie voor schaling, anders formule-totaal, met minimum 10g
+  const scaleRef = referenceGrams ?? Math.max(total, 10);
   const top = 30;
   const bottom = 274;
   const height = bottom - top;
@@ -60,7 +62,8 @@ function FillBeaker({ layers, emptyLabel, label }: { layers: { key: string; colo
         </defs>
         <g clipPath={`url(#cp${uid})`}>
           {[...layers].reverse().map((layer) => {
-            const layerHeight = total > 0 ? (layer.grams / total) * height : 0;
+            // Schaal relatief aan referentie (doelgewicht of min 10g), niet aan formule-totaal
+            const layerHeight = scaleRef > 0 ? (layer.grams / scaleRef) * height : 0;
             y -= layerHeight;
             return (
               <rect
@@ -176,6 +179,7 @@ export default function LabEditor({
   const [bottleMl, setBottleMl] = useState('');
   const [batchError, setBatchError] = useState('');
   const [batchBusy, setBatchBusy] = useState(false);
+  const [batchDialogOpen, setBatchDialogOpen] = useState(false);
 
   const older = useMemo(() => versions.filter((item) => item.version < version.version).sort((a, b) => b.version - a.version), [versions, version.version]);
   const [compareVersion, setCompareVersion] = useState<number | null>(older[0]?.version ?? versions.find((item) => item.version !== version.version)?.version ?? null);
@@ -236,6 +240,34 @@ export default function LabEditor({
       delete copy[key];
       return copy;
     });
+    touch();
+  };
+
+  /** Zoekt het eerste oplosmiddel (solvent) in de materialen. */
+  const solventMaterial = useMemo(
+    () => materialsById.find((m) => m.isSolvent),
+    [materialsById]
+  );
+
+  /** Vult de rest van het doelgewicht aan met het geselecteerde oplosmiddel. */
+  const fillRestWithSolvent = () => {
+    const target = targetGrams();
+    if (target == null || !solventMaterial) return;
+    const currentTotal = rows.reduce((sum, row) => sum + (num(row.grams) ?? 0), 0);
+    const needed = target - currentTotal;
+    if (needed <= 0.001) return;
+    // Zoek bestaande solvent rij of maak nieuwe
+    const existingIdx = rows.findIndex((row) => by.get(row.material_id)?.isSolvent);
+    const solventGrams = round(needed, decimals);
+    if (existingIdx >= 0) {
+      setRows((current) => {
+        const copy = [...current];
+        copy[existingIdx] = { ...copy[existingIdx], grams: String(round((num(copy[existingIdx].grams) ?? 0) + solventGrams, decimals)) };
+        return copy;
+      });
+    } else {
+      setRows((current) => [...current, { key: nextKey(), material_id: solventMaterial.id, grams: String(solventGrams), flag: null }]);
+    }
     touch();
   };
 
@@ -420,9 +452,9 @@ export default function LabEditor({
               ))}
             </Select>
           </label>
-          <ButtonLink href="#make-batch" variant="primary" size="sm">
+          <Button size="sm" onClick={() => setBatchDialogOpen(true)} disabled={saving} aria-busy={batchBusy}>
             {L.batchNew}
-          </ButtonLink>
+          </Button>
         </div>
       </div>
 
@@ -641,7 +673,11 @@ export default function LabEditor({
               <Button variant="quiet" size="sm" onClick={() => addRow(true)}>
                 {L.addSolvent}
               </Button>
-              <span className="text-right text-[11px] leading-snug text-muted">{L.labPctHelp}</span>
+              {solventMaterial && targetGrams() != null && (
+                <Button variant="quiet" size="sm" onClick={fillRestWithSolvent} className="text-[11px]">
+                  {L.fillRestWithSolvent}
+                </Button>
+              )}
             </div>
             {tracked.length > 0 && (
               <p className={cx('mt-2 mb-0 text-[11px]', shortage.length ? 'text-danger' : 'text-muted')} role="status">
@@ -651,6 +687,10 @@ export default function LabEditor({
             {over > 0 && (
               <p className="mt-1 mb-0 text-[11px] text-danger" role="status">
                 {L.ifraSummaryBad.replace('{n}', String(over)).replace('{cat}', category)}
+                {' '}
+                <span className="underline cursor-pointer" onClick={() => document.getElementById('lab-scale')?.scrollIntoView({ behavior: 'smooth' })}>
+                  {L.ifraViewRows}
+                </span>
               </p>
             )}
           </div>
@@ -665,6 +705,7 @@ export default function LabEditor({
             })}
             emptyLabel={L.labBeakerEmpty}
             label={`${L.labBeaker}: ${fmt(totals.totalGrams, decimals)} g`}
+            referenceGrams={targetGrams() ?? undefined}
           />
           <div className="mx-auto mt-3 grid max-w-[250px] grid-cols-2 gap-2 text-center">
             <div>
@@ -717,14 +758,8 @@ export default function LabEditor({
         </aside>
       </div>
 
-      <section id="make-batch" className={cx(panel, 'mt-5 scroll-mt-24')} aria-labelledby="lab-batch">
-        <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <h2 id="lab-batch" className="m-0">
-              {L.batchNew}
-            </h2>
-            <p className="mt-1 mb-0 max-w-[62ch] text-[12px] text-muted">{L.composerHelp}</p>
-          </div>
+      <Dialog open={batchDialogOpen} onClose={() => setBatchDialogOpen(false)} title={L.batchNew}>
+        <div className="space-y-4">
           <Segmented
             value={batchMode}
             onChange={setBatchMode}
@@ -734,109 +769,102 @@ export default function LabEditor({
               { value: 'bottles', label: L.modeBottles },
             ]}
           />
-        </div>
-
-        {batchMode === 'g' ? (
-          <div className="flex flex-wrap items-end gap-2">
-            <Field label={L.batchTarget} htmlFor="lab-bt" className="mb-0">
-              <Input
-                id="lab-bt"
-                type="text"
-                inputMode="decimal"
-                placeholder={fmt(totals.totalGrams, decimals)}
-                value={batchTarget}
-                aria-invalid={Boolean(batchError)}
-                className="!max-w-[150px]"
-                onChange={(event) => {
-                  setBatchTarget(event.target.value);
-                  setBatchError('');
-                }}
-              />
-            </Field>
-            <div className="flex flex-wrap gap-1.5">
-              {[10, 30, 50, 100].map((grams) => (
-                <button
-                  key={grams}
-                  type="button"
-                  className={chipClass(num(batchTarget) === grams)}
-                  aria-pressed={num(batchTarget) === grams}
-                  onClick={() => {
-                    setBatchTarget(String(grams));
+          {batchMode === 'g' ? (
+            <div className="space-y-3">
+              <Field label={L.batchTarget} htmlFor="lab-bt" className="mb-0">
+                <Input
+                  id="lab-bt"
+                  type="text"
+                  inputMode="decimal"
+                  placeholder={fmt(totals.totalGrams, decimals)}
+                  value={batchTarget}
+                  aria-invalid={Boolean(batchError)}
+                  className="!max-w-[150px]"
+                  onChange={(event) => {
+                    setBatchTarget(event.target.value);
                     setBatchError('');
                   }}
-                >
-                  {grams} g
-                </button>
-              ))}
+                />
+              </Field>
+              <div className="flex flex-wrap gap-1.5">
+                {[10, 30, 50, 100].map((grams) => (
+                  <button
+                    key={grams}
+                    type="button"
+                    className={chipClass(num(batchTarget) === grams)}
+                    aria-pressed={num(batchTarget) === grams}
+                    onClick={() => {
+                      setBatchTarget(String(grams));
+                      setBatchError('');
+                    }}
+                  >
+                    {grams} g
+                  </button>
+                ))}
+              </div>
             </div>
-          </div>
-        ) : (
-          <div className="flex flex-wrap items-end gap-2">
-            <Field label={L.bottles} htmlFor="lab-rb" className="mb-0">
-              <Input
-                id="lab-rb"
-                type="text"
-                inputMode="numeric"
-                placeholder="30"
-                value={bottles}
-                className="!max-w-[150px]"
-                onChange={(event) => {
-                  setBottles(event.target.value);
-                  setBatchError('');
-                }}
-              />
-            </Field>
-            <Field label={L.bottleMl} htmlFor="lab-rm" className="mb-0">
-              <Input
-                id="lab-rm"
-                type="text"
-                inputMode="decimal"
-                placeholder="50"
-                value={bottleMl}
-                className="!max-w-[150px]"
-                onChange={(event) => {
-                  setBottleMl(event.target.value);
-                  setBatchError('');
-                }}
-              />
-            </Field>
-            <div className="flex flex-wrap gap-1.5">
-              {([
-                ['6', '50'],
-                ['12', '30'],
-                ['4', '100'],
-                ['24', '30'],
-              ] as const).map(([count, ml]) => (
-                <button
-                  key={`${count}x${ml}`}
-                  type="button"
-                  className={chipClass(bottles === count && bottleMl === ml)}
-                  aria-pressed={bottles === count && bottleMl === ml}
-                  onClick={() => {
-                    setBottles(count);
-                    setBottleMl(ml);
+          ) : (
+            <div className="space-y-3">
+              <Field label={L.bottles} htmlFor="lab-rb" className="mb-0">
+                <Input
+                  id="lab-rb"
+                  type="text"
+                  inputMode="numeric"
+                  placeholder="30"
+                  value={bottles}
+                  className="!max-w-[150px]"
+                  onChange={(event) => {
+                    setBottles(event.target.value);
                     setBatchError('');
                   }}
-                >
-                  {count} × {ml} ml
-                </button>
-              ))}
+                />
+              </Field>
+              <Field label={L.bottleMl} htmlFor="lab-rm" className="mb-0">
+                <Input
+                  id="lab-rm"
+                  type="text"
+                  inputMode="decimal"
+                  placeholder="50"
+                  value={bottleMl}
+                  className="!max-w-[150px]"
+                  onChange={(event) => {
+                    setBottleMl(event.target.value);
+                    setBatchError('');
+                  }}
+                />
+              </Field>
+              <div className="flex flex-wrap gap-1.5">
+                {([
+                  ['6', '50'],
+                  ['12', '30'],
+                  ['4', '100'],
+                  ['24', '30'],
+                ] as const).map(([count, ml]) => (
+                  <button
+                    key={`${count}x${ml}`}
+                    type="button"
+                    className={chipClass(bottles === count && bottleMl === ml)}
+                    aria-pressed={bottles === count && bottleMl === ml}
+                    onClick={() => {
+                      setBottles(count);
+                      setBottleMl(ml);
+                      setBatchError('');
+                    }}
+                  >
+                    {count} × {ml} ml
+                  </button>
+                ))}
+              </div>
             </div>
+          )}
+          <div className="pt-2 flex items-center justify-between">
+            <Button variant="primary" onClick={makeBatch} aria-busy={batchBusy} disabled={batchBusy || !rows.some((row) => (num(row.grams) ?? 0) > 0)}>
+              {batchBusy ? L.loading : L.batchCreate}
+            </Button>
+            {batchError && <span className="text-[12px] text-danger" role="alert">{batchError}</span>}
           </div>
-        )}
-
-        <div className="mt-3 flex flex-wrap items-center gap-3">
-          <Button variant="primary" onClick={makeBatch} aria-busy={batchBusy} disabled={batchBusy || !rows.some((row) => (num(row.grams) ?? 0) > 0)}>
-            {batchBusy ? L.loading : L.batchCreate}
-          </Button>
-          <span className="text-[12px] text-muted">{L.batchTargetHelp}</span>
         </div>
-        {batchError && (
-          <p className="mt-2 mb-0 text-[12px] text-danger" role="alert">
-            {batchError}
-          </p>
-        )}
-      </section>
+      </Dialog>
 
       <div className="sticky bottom-3 z-10 mt-4 flex items-center justify-between gap-4 rounded-card border border-line bg-surface px-3 py-2 shadow-soft backdrop-blur-xl">
         <span className="text-[13px] text-muted" role="status">
