@@ -8,6 +8,21 @@ import { Button, ButtonLink, Segmented, cx } from '@/components/ui';
 type LabelFormat = 'bottle' | 'mini';
 type LabelTheme = 'light' | 'dark';
 
+export interface BottleLabelStudioProps {
+  batchId: string;
+  number: string;
+  productName: string;
+  version?: number | null;
+  bottleMl: number;
+  concentratePct?: number | null;
+  concentrationLabel?: string | null;
+  publicUrl: string;
+  qrSize: number;
+  qrPath: string;
+  embedded?: boolean;
+  L: Record<string, string>;
+}
+
 export default function BottleLabelStudio({
   batchId,
   number,
@@ -19,20 +34,9 @@ export default function BottleLabelStudio({
   publicUrl,
   qrSize,
   qrPath,
+  embedded = false,
   L,
-}: {
-  batchId: string;
-  number: string;
-  productName: string;
-  version?: number | null;
-  bottleMl: number;
-  concentratePct?: number | null;
-  concentrationLabel?: string | null;
-  publicUrl: string;
-  qrSize: number;
-  qrPath: string;
-  L: Record<string, string>;
-}) {
+}: BottleLabelStudioProps) {
   const svgRef = useRef<SVGSVGElement>(null);
   const [format, setFormat] = useState<LabelFormat>(() => (bottleMl <= 15 ? 'mini' : 'bottle'));
   const [theme, setTheme] = useState<LabelTheme>('light');
@@ -108,19 +112,38 @@ export default function BottleLabelStudio({
     }
   };
 
+  const printLabel = () => {
+    if (embedded) {
+      document.body.dataset.printingLabel = '1';
+      const cleanup = () => {
+        delete document.body.dataset.printingLabel;
+        window.removeEventListener('afterprint', cleanup);
+      };
+      window.addEventListener('afterprint', cleanup);
+      window.print();
+      setTimeout(cleanup, 1500);
+    } else {
+      window.print();
+    }
+  };
+
   const qrBox = 148;
   const qrScale = (qrBox - 16) / qrSize;
 
   return (
-    <div className="space-y-6">
+    <div className={embedded ? 'space-y-4' : 'space-y-6'}>
       <div className="flex flex-wrap items-center justify-between gap-3 print:hidden">
-        <Link
-          href={`/app/batches/${batchId}`}
-          className="inline-flex items-center gap-1.5 text-[13px] font-medium text-muted transition-colors hover:text-ink"
-        >
-          <ArrowLeft className="size-4" aria-hidden="true" />
-          {L.pubBackToBatch}
-        </Link>
+        {embedded ? (
+          <div className="text-[12px] font-mono text-muted">{batchLine}</div>
+        ) : (
+          <Link
+            href={`/app/batches/${batchId}`}
+            className="inline-flex items-center gap-1.5 text-[13px] font-medium text-muted transition-colors hover:text-ink"
+          >
+            <ArrowLeft className="size-4" aria-hidden="true" />
+            {L.pubBackToBatch}
+          </Link>
+        )}
 
         <div className="flex flex-wrap items-center gap-2">
           <Button variant="primary" size="sm" onClick={downloadPng} aria-busy={downloading}>
@@ -131,7 +154,7 @@ export default function BottleLabelStudio({
             <Download className="size-3.5" aria-hidden="true" />
             {L.lblDownloadSvg}
           </Button>
-          <Button variant="outline" size="sm" onClick={() => window.print()}>
+          <Button variant="outline" size="sm" onClick={printLabel}>
             <Printer className="size-3.5" aria-hidden="true" />
             {L.labelPrint}
           </Button>
@@ -142,9 +165,14 @@ export default function BottleLabelStudio({
         </div>
       </div>
 
-      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_280px] print:block">
+      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_250px] print:block">
         {/* Live Vector SVG Label Preview */}
-        <div className="flex min-h-[380px] items-center justify-center rounded-card border border-line bg-fill/40 p-6 sm:p-10 print:min-h-0 print:border-0 print:bg-transparent print:p-0">
+        <div
+          className={cx(
+            'flex items-center justify-center rounded-card border border-line bg-fill/40 print:min-h-0 print:border-0 print:bg-transparent print:p-0',
+            embedded ? 'min-h-[320px] p-5 sm:p-8' : 'min-h-[380px] p-6 sm:p-10',
+          )}
+        >
           <div
             className={cx(
               'overflow-hidden rounded-[16px] shadow-lift transition-all print:shadow-none',
@@ -284,7 +312,7 @@ export default function BottleLabelStudio({
         </div>
 
         {/* Studio Options */}
-        <aside className="space-y-4 rounded-card border border-line bg-surface p-5 backdrop-blur-xl print:hidden">
+        <aside className="space-y-4 rounded-card border border-line bg-surface p-4 backdrop-blur-xl print:hidden">
           <div>
             <p className="m-0 mb-2 text-[12px] font-semibold text-muted">
               {L.lblFormatBottle} / {L.lblFormatMini}

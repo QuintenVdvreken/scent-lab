@@ -1,17 +1,26 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
+import { headers } from 'next/headers';
+import QRCode from 'qrcode';
 import { getT } from '@/lib/i18n';
 import { dict } from '@/lib/i18n/dict';
 import { createClient } from '@/lib/db/server';
 import { suggestLabel, stageIndex, type LabelItem } from '@/lib/batches/calc';
-import { estimatedMlFromGrams } from '@/lib/batches/label';
+import {
+  buildBatchLabelSummary,
+  concentrationClass,
+  defaultBottleSplitFromGrams,
+  estimatedMlFromGrams,
+  type BatchLabelPayload,
+} from '@/lib/batches/label';
 import BatchWeigh, { type WeighItem } from '@/components/batches/BatchWeigh';
 import BatchActions from '@/components/batches/BatchActions';
 import BatchEvaluations from '@/components/batches/BatchEvaluations';
+import BatchLabelButton from '@/components/batches/BatchLabelButton';
 import PrintButton from '@/components/ui/PrintButton';
 import { batchSchema } from '@/lib/batches/schema';
 import BatchStepper from '@/components/batches/BatchStepper';
-import { ButtonLink, PageHeader } from '@/components/ui';
+import { PageHeader } from '@/components/ui';
 
 interface Item {
   id: string;
@@ -24,6 +33,9 @@ interface Item {
     dilution_pct: number;
     is_solvent: boolean;
     allergens: { cas: string; name: string; pct: number }[] | null;
+    note_position: 'top' | 'heart' | 'base' | null;
+    strength: number | null;
+    tenacity_hours: number | null;
   };
 }
 
@@ -38,7 +50,7 @@ interface BatchRow {
   maturation_until: string | null;
   bottles: number | null;
   bottle_ml: number | null;
-  label: { ingredients?: string[]; allergens?: string[] } | null;
+  label: BatchLabelPayload | null;
   ifra_category: string;
   snapshot: unknown;
   public_token: string;
@@ -58,7 +70,7 @@ export default async function BatchPage({ params }: { params: Promise<{ id: stri
   const batch = batchRaw as unknown as BatchRow | null;
   if (!batch) notFound();
 
-  const itemCols = `id,planned_g,actual_g,${schema.lotCode ? 'lot_code,' : ''}materials(name,inci,dilution_pct,is_solvent,allergens)`;
+  const itemCols = `id,planned_g,actual_g,${schema.lotCode ? 'lot_code,' : ''}materials(name,inci,dilution_pct,is_solvent,allergens,note_position,strength,tenacity_hours)`;
   const itemQuery = supabase.from('batch_items').select(itemCols).eq('batch_id', id);
   const [{ data: itemRows }, { data: refs }, { data: profile }, { data: evals }] = await Promise.all([
     schema.position ? itemQuery.order('position') : itemQuery,
@@ -78,7 +90,7 @@ export default async function BatchPage({ params }: { params: Promise<{ id: stri
     lot: item.lot_code ?? null,
   }));
 
-  const label: LabelItem[] = items.map((item) => ({
+  const labelItems: LabelItem[] = items.map((item) => ({
     name: item.materials.name,
     inci: item.materials.inci,
     dilutionPct: item.materials.dilution_pct,
@@ -87,32 +99,108 @@ export default async function BatchPage({ params }: { params: Promise<{ id: stri
     composition: item.materials.allergens ? item.materials.allergens.map((allergen) => ({ cas: allergen.cas, pct: allergen.pct })) : null,
   }));
 
-  const suggestion =
-    stageIndex(batch.status) >= 2
-      ? suggestLabel(
-          label,
-          (refs ?? []).map((reference) => ({
-            cas: reference.cas as string,
-            inci: reference.inci as string,
-            thresholdLeaveOn: Number(reference.threshold_leave_on),
-            thresholdRinseOff: Number(reference.threshold_rinse_off),
-          })),
-        )
-      : null;
+  const stageNum = stageIndex(batch.status);
+  const hasQr = stageNum >= 2 || Boolean(batch.label);
 
-  const snapshot = batch.snapshot as { formula_name?: string; version?: number };
+  const suggestion = hasQr
+    ? suggestLabel(
+        labelItems,
+        (refs ?? []).map((reference) => ({
+          cas: reference.cas as string,
+          inci: reference.inci as string,
+          thresholdLeaveOn: Number(reference.threshold_leave_on),
+          thresholdRinseOff: Number(reference.threshold_rinse_off),
+        })),
+      )
+    : null;
+
+  const snapshot = (batch.snapshot ?? {}) as { formula_name?: string; version?: number; notes?: string | null };
   const weighed = items.filter((item) => item.actual_g != null).length;
   const { data: formulaVersion } = batch.formula_version_id
     ? await supabase.from('formula_versions').select('formula_id,version').eq('id', batch.formula_version_id).single()
     : { data: null as { formula_id: string; version: number } | null };
   const ideaHref = formulaVersion?.formula_id ? `/app/atelier/${formulaVersion.formula_id as string}` : null;
-  const labHref = ideaHref
-    ? `${ideaHref}?tab=lab&v=${formulaVersion?.version ?? snapshot.version ?? 1}`
-    : null;
   const locale = l === 'nl' ? 'nl-BE' : 'en-GB';
-  const stageNum = stageIndex(batch.status);
   const totalGrams = items.reduce((sum, item) => sum + Number(item.actual_g ?? item.planned_g ?? 0), 0);
   const estimatedMl = estimatedMlFromGrams(totalGrams);
+
+  let labelModal:
+    | {
+        title: string;
+        studio: {
+          batchId: string;
+          number: string;
+          productName: string;
+          version: number | null;
+          bottleMl: number;
+          concentratePct: number | null;
+          concentrationLabel: string | null;
+          publicUrl: string;
+          qrSize: number;
+          qrPath: string;
+          L: Record<string, string>;
+        };
+      }
+    | undefined;
+
+  if (hasQr && batch.public_token) {
+    const hdrs = await headers();
+    const host = hdrs.get('x-forwarded-host') ?? hdrs.get('host') ?? 'localhost:3000';
+    const proto = hdrs.get('x-forwarded-proto') ?? (host.startsWith('localhost') ? 'http' : 'https');
+    const publicPath = `/b/${batch.public_token}`;
+    const qrTargetUrl = `${proto}://${host}${publicPath}`;
+
+    const qr = QRCode.create(qrTargetUrl, { errorCorrectionLevel: 'M' });
+    const qrSize = qr.modules.size;
+    const parts: string[] = [];
+    for (let row = 0; row < qrSize; row++) {
+      for (let col = 0; col < qrSize; col++) {
+        if (qr.modules.get(row, col)) parts.push(`M${col},${row}h1v1h-1z`);
+      }
+    }
+    const qrPath = parts.join('');
+
+    let concentratePct = batch.label?.concentrate_pct ?? null;
+    if (concentratePct == null) {
+      const summary = buildBatchLabelSummary(
+        items.map((it) => ({
+          name: it.materials.name,
+          inci: it.materials.inci,
+          dilutionPct: Number(it.materials.dilution_pct ?? 100),
+          isSolvent: Boolean(it.materials.is_solvent),
+          grams: Number(it.actual_g ?? it.planned_g ?? 0),
+          composition: it.materials.allergens ? it.materials.allergens.map((a) => ({ cas: a.cas, pct: a.pct })) : null,
+          notePosition: it.materials.note_position,
+          strength: it.materials.strength == null ? null : Number(it.materials.strength),
+          tenacityHours: it.materials.tenacity_hours == null ? null : Number(it.materials.tenacity_hours),
+        })),
+        [],
+        { version: snapshot.version, inspiration: snapshot.notes ?? null },
+      );
+      concentratePct = summary.concentratePct;
+    }
+
+    const split = defaultBottleSplitFromGrams(totalGrams || Number(batch.target_g ?? 10));
+    const bottleMl = batch.bottle_ml == null ? split.bottle_ml : Number(batch.bottle_ml);
+    const concentrationLabel = concentratePct != null && concentratePct > 0 ? concentrationClass(concentratePct) : null;
+
+    labelModal = {
+      title: t('labelFor').replace('{number}', batch.number),
+      studio: {
+        batchId: batch.id,
+        number: batch.number,
+        productName: batch.product_name ?? snapshot.formula_name ?? batch.number,
+        version: batch.label?.version ?? snapshot.version ?? null,
+        bottleMl,
+        concentratePct,
+        concentrationLabel,
+        publicUrl: publicPath,
+        qrSize,
+        qrPath,
+        L: dict[l],
+      },
+    };
+  }
 
   return (
     <>
@@ -147,7 +235,9 @@ export default async function BatchPage({ params }: { params: Promise<{ id: stri
         }
         actions={
           <>
-            {labHref && <ButtonLink href={`${labHref}#make-batch`}>{t('batchNew')}</ButtonLink>}
+            {labelModal && (
+              <BatchLabelButton title={labelModal.title} label={t('labelOpen')} studio={labelModal.studio} />
+            )}
             <PrintButton label={t('bPrintSheet')} />
           </>
         }
@@ -158,6 +248,7 @@ export default async function BatchPage({ params }: { params: Promise<{ id: stri
       <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
         <BatchWeigh
           batchId={batch.id}
+          initialStatus={batch.status}
           items={weigh}
           notes={batch.notes ?? ''}
           locked={Boolean(batch.locked)}
@@ -179,26 +270,29 @@ export default async function BatchPage({ params }: { params: Promise<{ id: stri
           weighProgress={{ weighed, total: items.length }}
           totalGrams={totalGrams}
           estimatedMl={estimatedMl}
+          labelModal={labelModal}
           locale={l}
           L={dict[l]}
         />
       </div>
 
-      <div className="mt-6 print:hidden">
-        <BatchEvaluations
-          batchId={batch.id}
-          rows={(evals ?? []).map((evaluation) => ({
-            id: evaluation.id as string,
-            timepoint_min: Number(evaluation.timepoint_min),
-            intensity: evaluation.intensity == null ? null : Number(evaluation.intensity),
-            notes: evaluation.notes as string | null,
-            created_at: evaluation.created_at as string,
-          }))}
-          stageNum={stageNum}
-          L={dict[l]}
-          locale={l}
-        />
-      </div>
+      {stageNum >= 4 && (
+        <div className="mt-6 print:hidden">
+          <BatchEvaluations
+            batchId={batch.id}
+            rows={(evals ?? []).map((evaluation) => ({
+              id: evaluation.id as string,
+              timepoint_min: Number(evaluation.timepoint_min),
+              intensity: evaluation.intensity == null ? null : Number(evaluation.intensity),
+              notes: evaluation.notes as string | null,
+              created_at: evaluation.created_at as string,
+            }))}
+            stageNum={stageNum}
+            L={dict[l]}
+            locale={l}
+          />
+        </div>
+      )}
     </>
   );
 }

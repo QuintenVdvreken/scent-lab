@@ -41,7 +41,8 @@ export default function BatchEvaluations({
 }) {
   const router = useRouter();
   const { flash, node } = useToast();
-  const [open, setOpen] = useState(() => rows.length > 0 || stageNum >= 2);
+  const [open, setOpen] = useState(true);
+  void stageNum;
   const [hours, setHours] = useState('');
   const [intensity, setIntensity] = useState('3');
   const [notes, setNotes] = useState('');

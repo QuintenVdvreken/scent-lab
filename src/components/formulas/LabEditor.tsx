@@ -776,8 +776,8 @@ export default function LabEditor({
               <Select
                 aria-label={L.version}
                 value={version.version}
-                disabled={dirty}
-                title={dirty ? L.unsavedFormula : undefined}
+                disabled={dirty || saving}
+                title={dirty ? L.labAutoSaving : undefined}
                 className="!h-7 !w-auto !px-2 text-[12px] font-semibold"
                 onChange={(event) => router.push(`/app/atelier/${formula.id}?tab=lab&v=${event.target.value}`)}
               >
@@ -1588,12 +1588,10 @@ export default function LabEditor({
           )}
           role="status"
         >
-          {saving || autoState === 'saving' ? (
+          {saving || autoState === 'saving' || dirty ? (
             L.labAutoSaving
           ) : autoState === 'error' ? (
             L.formulaSaveFailed
-          ) : dirty ? (
-            L.unsavedFormula
           ) : autoState === 'saved' ? (
             <>
               <Check className="size-3.5" aria-hidden="true" />
@@ -1609,7 +1607,7 @@ export default function LabEditor({
               {L.costPerMl} {money(analysis.cost.perMl, 3)}
             </span>
           )}
-          {dirty && (
+          {autoState === 'error' && (
             <Button variant="primary" size="sm" onClick={() => void save(false)} aria-busy={saving} disabled={saving}>
               {saving ? L.loading : L.saveFormula}
             </Button>

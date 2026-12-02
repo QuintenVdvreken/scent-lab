@@ -238,4 +238,7 @@ html[data-theme="dark"] {
   body {
     background: #fff !important;
   }
+  body[data-printing-label="1"] > *:not([data-label-dialog="1"]) {
+    display: none !important;
+  }
 }

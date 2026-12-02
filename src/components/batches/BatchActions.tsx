@@ -1,13 +1,15 @@
 'use client';
 
-import { useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { ArrowRight, Calendar, Package, Pencil, QrCode, Sparkles } from 'lucide-react';
+import { ArrowRight, Calendar, Check, Loader2, Package, Pencil, QrCode, Sparkles } from 'lucide-react';
 import { moveBatch, rejectBatch, saveLabel } from '@/app/actions/batches';
 import { STAGES, stageOf } from '@/lib/batches/calc';
 import { num } from '@/lib/materials';
 import { useToast } from '@/components/common/useToast';
 import { Button, Field, Input, Notice, Pill, Textarea, chipClass, cx } from '@/components/ui';
+import BottleLabelDialog from '@/components/batches/BottleLabelDialog';
+import type { BottleLabelStudioProps } from '@/components/batches/BottleLabelStudio';
 
 const KEY: Record<string, string> = {
   planned: 'bsPlanned',
@@ -43,6 +45,7 @@ export default function BatchActions({
   weighProgress,
   totalGrams = 0,
   estimatedMl = 0,
+  labelModal,
   locale = 'nl',
   L,
 }: {
@@ -51,6 +54,7 @@ export default function BatchActions({
   weighProgress?: { weighed: number; total: number };
   totalGrams?: number;
   estimatedMl?: number;
+  labelModal?: { title: string; studio: Omit<BottleLabelStudioProps, 'embedded' | 'bottleMl'> };
   locale?: string;
   L: Record<string, string>;
 }) {
@@ -78,25 +82,98 @@ export default function BatchActions({
     : (suggestion?.ingredients ?? ['PARFUM']);
   const [ingredients, setIngredients] = useState(initialIngredients.join(', '));
   const [editIngredients, setEditIngredients] = useState(false);
-  const [labelDirty, setLabelDirty] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [packAutoState, setPackAutoState] = useState<'idle' | 'saving' | 'saved'>('idle');
+  const [labelOpen, setLabelOpen] = useState(false);
   const rejected = batch.status === 'rejected';
+
+  const packRef = useRef({ bottles, ml, ingredients });
+  const packTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const daysRemaining = (() => {
     if (!batch.maturation_until) return null;
     return Math.ceil((new Date(batch.maturation_until).getTime() - Date.now()) / 86_400_000);
   })();
 
+  const savePack = useCallback(
+    async (snap: { bottles: string; ml: string; ingredients: string }) => {
+      if (batch.locked) return true;
+      const next: Record<string, string> = {};
+      const bottleCount = num(snap.bottles);
+      const volume = num(snap.ml);
+      if (!(bottleCount != null && Number.isInteger(bottleCount) && bottleCount >= 1)) next.bottles = L.errMatNum;
+      if (!(volume != null && volume >= 0.5)) next.ml = L.errMatNum;
+      if (!snap.ingredients.trim()) next.ingr = L.errMatName;
+      setErrors(next);
+      if (Object.keys(next).length) return false;
+
+      const list = snap.ingredients
+        .split(/[,\n]/)
+        .map((entry) => entry.trim())
+        .filter(Boolean);
+
+      setPackAutoState('saving');
+      const result = await saveLabel(batch.id, {
+        bottles: bottleCount as number,
+        bottle_ml: volume as number,
+        ingredients: list,
+        allergens: list.filter((entry) => (suggestion?.allergens ?? batch.label?.allergens ?? []).includes(entry)),
+      });
+      if (!result.ok) {
+        setPackAutoState('idle');
+        flash(L.labelFail);
+        return false;
+      }
+      setPackAutoState('saved');
+      router.refresh();
+      return true;
+    },
+    [batch.id, batch.label?.allergens, batch.locked, flash, L.errMatName, L.errMatNum, L.labelFail, router, suggestion?.allergens],
+  );
+
+  const schedulePackSave = useCallback(
+    (nextSnap: { bottles: string; ml: string; ingredients: string }) => {
+      packRef.current = nextSnap;
+      if (batch.locked || index < 2) return;
+      setPackAutoState('saving');
+      if (packTimerRef.current) clearTimeout(packTimerRef.current);
+      packTimerRef.current = setTimeout(() => {
+        packTimerRef.current = null;
+        void savePack(packRef.current);
+      }, 650);
+    },
+    [batch.locked, index, savePack],
+  );
+
+  useEffect(() => {
+    if (batch.bottle_ml == null && !mlTouched && estimatedMl > 0 && index < 2) {
+      const count = num(packRef.current.bottles) ?? 1;
+      const perBottle =
+        count <= 1
+          ? Math.max(1, Math.round(estimatedMl))
+          : Math.max(0.5, Math.round((estimatedMl / count) * 10) / 10);
+      setMl(String(perBottle));
+    }
+  }, [estimatedMl, batch.bottle_ml, mlTouched, index]);
+
+  useEffect(() => {
+    return () => {
+      if (packTimerRef.current) clearTimeout(packTimerRef.current);
+    };
+  }, []);
+
   const handleBottlesChange = (val: string) => {
     setBottles(val);
-    setLabelDirty(true);
+    let nextMl = ml;
     if (!mlTouched && estimatedMl > 0) {
       const count = num(val);
       if (count != null && Number.isInteger(count) && count >= 1) {
         const perBottle = count === 1 ? Math.max(1, Math.round(estimatedMl)) : Math.max(0.5, Math.round((estimatedMl / count) * 10) / 10);
-        setMl(String(perBottle));
+        nextMl = String(perBottle);
+        setMl(nextMl);
       }
     }
+    schedulePackSave({ bottles: val, ml: nextMl, ingredients });
   };
 
   async function move(to: string) {
@@ -127,48 +204,17 @@ export default function BatchActions({
     router.refresh();
   }
 
-  async function persistLabel(navigateToLabel = false): Promise<boolean> {
-    const next: Record<string, string> = {};
-    const bottleCount = num(bottles);
-    const volume = num(ml);
-    if (!(bottleCount != null && Number.isInteger(bottleCount) && bottleCount >= 1)) next.bottles = L.errMatNum;
-    if (!(volume != null && volume >= 0.5)) next.ml = L.errMatNum;
-    if (!ingredients.trim()) next.ingr = L.errMatName;
-    setErrors(next);
-    if (Object.keys(next).length) return false;
-
-    const list = ingredients
-      .split(/[,\n]/)
-      .map((entry) => entry.trim())
-      .filter(Boolean);
-
-    setBusy(true);
-    const result = await saveLabel(batch.id, {
-      bottles: bottleCount as number,
-      bottle_ml: volume as number,
-      ingredients: list,
-      allergens: list.filter((entry) => (suggestion?.allergens ?? batch.label?.allergens ?? []).includes(entry)),
-    });
-    setBusy(false);
-    if (!result.ok) {
-      flash(L.labelFail);
-      return false;
+  const openLabelDialog = async () => {
+    if (packTimerRef.current) {
+      clearTimeout(packTimerRef.current);
+      packTimerRef.current = null;
+      await savePack(packRef.current);
+    } else if (!batch.locked && (!batch.label?.ingredients?.length || batch.bottles == null || batch.bottle_ml == null)) {
+      await savePack(packRef.current);
     }
-    setEditPack(false);
-    setEditIngredients(false);
-    setLabelDirty(false);
-    if (navigateToLabel) {
-      router.push(`/app/batches/${batch.id}/label`);
-    } else {
-      flash(L.labelSaved);
-      router.refresh();
-    }
-    return true;
-  }
 
-  const openLabelPage = async () => {
-    if (!batch.locked && (labelDirty || !batch.label?.ingredients?.length || batch.bottles == null || batch.bottle_ml == null)) {
-      await persistLabel(true);
+    if (labelModal) {
+      setLabelOpen(true);
     } else {
       router.push(`/app/batches/${batch.id}/label`);
     }
@@ -177,6 +223,7 @@ export default function BatchActions({
   const totalItems = weighProgress?.total ?? 0;
   const weighedItems = weighProgress?.weighed ?? 0;
   const progressPct = totalItems > 0 ? Math.round((weighedItems / totalItems) * 100) : 0;
+  const liveBottleMl = num(ml) ?? batch.bottle_ml ?? defaultMl;
 
   return (
     <aside className="space-y-4 print:hidden">
@@ -320,7 +367,7 @@ export default function BatchActions({
         </section>
       )}
 
-      {/* Card 2: Flacon, Etiket & QR (automatisch berekend, nooit blokkerend) */}
+      {/* Card 2: Flacon, Etiket & QR (automatisch berekend en automatisch opgeslagen) */}
       {index >= 2 && (
         <section className={panel} aria-labelledby="lbl-card">
           <div className="mb-3 flex items-center justify-between gap-2">
@@ -328,8 +375,22 @@ export default function BatchActions({
               {L.labelTitle}
             </h2>
             <span className="inline-flex items-center gap-1 text-[11px] font-medium text-muted">
-              <Sparkles className="size-3 text-accent-ink" aria-hidden="true" />
-              {L.bIngrAutoBadge}
+              {packAutoState === 'saving' ? (
+                <>
+                  <Loader2 className="size-3 animate-spin" aria-hidden="true" />
+                  {L.labAutoSaving}
+                </>
+              ) : packAutoState === 'saved' ? (
+                <span className="inline-flex items-center gap-1 text-success">
+                  <Check className="size-3" aria-hidden="true" />
+                  {L.labAutoSaved}
+                </span>
+              ) : (
+                <>
+                  <Sparkles className="size-3 text-accent-ink" aria-hidden="true" />
+                  {L.bIngrAutoBadge}
+                </>
+              )}
             </span>
           </div>
 
@@ -360,6 +421,20 @@ export default function BatchActions({
             </div>
           ) : (
             <div className="mb-3 space-y-2 rounded-control border border-line bg-solid p-3">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-semibold uppercase tracking-[.08em] text-muted">
+                  {L.bottles}
+                </span>
+                {num(bottles) != null && num(ml) != null && (
+                  <button
+                    type="button"
+                    onClick={() => setEditPack(false)}
+                    className="text-[11px] font-medium text-accent-ink hover:underline"
+                  >
+                    {L.bIngrEditDone}
+                  </button>
+                )}
+              </div>
               <div className="grid gap-x-3 sm:grid-cols-2">
                 <Field label={L.bBottles} htmlFor="rb" error={errors.bottles} className="mb-0">
                   <Input
@@ -383,9 +458,10 @@ export default function BatchActions({
                     aria-invalid={Boolean(errors.ml)}
                     className="font-mono tabular-nums"
                     onChange={(event) => {
-                      setMl(event.target.value);
+                      const v = event.target.value;
+                      setMl(v);
                       setMlTouched(true);
-                      setLabelDirty(true);
+                      schedulePackSave({ bottles, ml: v, ingredients });
                     }}
                   />
                 </Field>
@@ -400,7 +476,7 @@ export default function BatchActions({
             </div>
           )}
 
-          {/* Automatische ingrediënten voor QR/veiligheid (alleen uitklappen als gebruiker echt wil tweaken) */}
+          {/* Automatische ingrediënten voor QR/veiligheid */}
           <div className="mb-4 rounded-control border border-line/70 bg-fill/40 px-3 py-2.5">
             <div className="mb-1 flex items-center justify-between gap-2">
               <span className="text-[11px] font-semibold uppercase tracking-[.08em] text-muted">
@@ -427,8 +503,9 @@ export default function BatchActions({
                   aria-invalid={Boolean(errors.ingr)}
                   className="border border-line/60 bg-solid font-sans text-xs"
                   onChange={(event) => {
-                    setIngredients(event.target.value);
-                    setLabelDirty(true);
+                    const v = event.target.value;
+                    setIngredients(v);
+                    schedulePackSave({ bottles, ml, ingredients: v });
                   }}
                 />
                 {errors.ingr && <p className="mt-1 text-[11px] text-danger">{errors.ingr}</p>}
@@ -446,17 +523,10 @@ export default function BatchActions({
             )}
           </div>
 
-          <div className="flex flex-col gap-2">
-            <Button variant="primary" onClick={openLabelPage} aria-busy={busy} className="w-full">
-              <QrCode className="size-4" aria-hidden="true" />
-              {L.labelOpen}
-            </Button>
-            {labelDirty && !batch.locked && (
-              <Button variant="outline" size="sm" onClick={() => void persistLabel(false)} aria-busy={busy}>
-                {L.bPackSave}
-              </Button>
-            )}
-          </div>
+          <Button variant="primary" onClick={() => void openLabelDialog()} aria-busy={busy} className="w-full">
+            <QrCode className="size-4" aria-hidden="true" />
+            {L.labelOpen}
+          </Button>
         </section>
       )}
 
@@ -486,6 +556,15 @@ export default function BatchActions({
             </button>
           </div>
         ))}
+
+      {labelModal && (
+        <BottleLabelDialog
+          open={labelOpen}
+          onClose={() => setLabelOpen(false)}
+          title={labelModal.title}
+          studio={{ ...labelModal.studio, bottleMl: liveBottleMl }}
+        />
+      )}
 
       {node}
     </aside>

@@ -1,8 +1,8 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Check, CheckCheck, Maximize2, Minimize2, Tag } from 'lucide-react';
+import { Check, CheckCheck, Loader2, Maximize2, Minimize2, RotateCcw, Tag } from 'lucide-react';
 import { saveWeights } from '@/app/actions/batches';
 import { deviationPct, devLevel } from '@/lib/batches/calc';
 import { num } from '@/lib/materials';
@@ -25,8 +25,11 @@ const DEV = {
   over: { tone: 'text-danger', symbol: '✕' },
 } as const;
 
+const isTrailingDecimal = (v: string) => /[.,]$/.test(v.trim());
+
 export default function BatchWeigh({
   batchId,
+  initialStatus,
   items,
   notes,
   locked,
@@ -36,6 +39,7 @@ export default function BatchWeigh({
   tolerance = 1,
 }: {
   batchId: string;
+  initialStatus: string;
   items: WeighItem[];
   notes: string;
   locked: boolean;
@@ -56,47 +60,108 @@ export default function BatchWeigh({
   const [note, setNote] = useState(notes);
   const [big, setBig] = useState(false);
   const [showLot, setShowLot] = useState(() => items.some((item) => Boolean(item.lot?.trim())));
-  const [dirty, setDirty] = useState(false);
-  const [saving, setSaving] = useState(false);
+  const [autoState, setAutoState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const [restored, setRestored] = useState(false);
-  const draftKey = `geurlab.weigh.${batchId}`;
 
-  /* Een half ingevulde weging mag een refresh niet kosten. */
-  useEffect(() => {
-    if (locked) return;
-    try {
-      const draft = JSON.parse(localStorage.getItem(draftKey) ?? 'null') as {
-        rows?: { id: string; actual: string; lot: string }[];
-        note?: string;
-      } | null;
-      if (draft?.rows && draft.rows.length === rows.length) {
-        setRows(draft.rows);
-        if (typeof draft.note === 'string') setNote(draft.note);
-        setDirty(true);
-        setRestored(true);
-      }
-    } catch {
-      /* geen concept */
-    }
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
-
-  useEffect(() => {
-    if (!dirty) return;
-    try {
-      localStorage.setItem(draftKey, JSON.stringify({ rows, note }));
-    } catch {
-      /* vol of geblokkeerd */
-    }
-  }, [dirty, rows, note, draftKey]);
+  const latestRef = useRef({ rows, note });
+  const savingRef = useRef(false);
+  const queuedRef = useRef(false);
+  const dirtyRef = useRef(false);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const statusRef = useRef(initialStatus);
 
   const loc = locale === 'nl' ? 'nl-BE' : 'en-GB';
   const fmt = (value: number, digits = decimals) =>
     value.toLocaleString(loc, { minimumFractionDigits: digits, maximumFractionDigits: digits });
 
+  const validateRows = useCallback(
+    (candidateRows: { id: string; actual: string; lot: string }[]) => {
+      const next: Record<string, string> = {};
+      for (const row of candidateRows) {
+        const trimmed = row.actual.trim();
+        if (!trimmed || isTrailingDecimal(trimmed)) continue;
+        const parsed = num(trimmed);
+        if (parsed == null || parsed < 0) next[row.id] = L.errMatNum;
+      }
+      return next;
+    },
+    [L.errMatNum],
+  );
+
+  const runSave = useCallback(async () => {
+    if (locked) return;
+    if (savingRef.current) {
+      queuedRef.current = true;
+      return;
+    }
+
+    const snap = latestRef.current;
+    const nextErrors = validateRows(snap.rows);
+    setErrors(nextErrors);
+    if (Object.keys(nextErrors).length > 0) return;
+
+    // Wacht heel even als de gebruiker net een decimaalpunt ("12.") aan het typen is.
+    if (snap.rows.some((r) => isTrailingDecimal(r.actual))) return;
+
+    savingRef.current = true;
+    queuedRef.current = false;
+    dirtyRef.current = false;
+    setAutoState('saving');
+
+    const result = await saveWeights(batchId, {
+      items: snap.rows.map((row) => ({ id: row.id, actual_g: num(row.actual), lot_code: row.lot })),
+      notes: snap.note,
+    });
+
+    savingRef.current = false;
+
+    if (!result.ok) {
+      dirtyRef.current = true;
+      setAutoState('error');
+      return;
+    }
+
+    if (result.short) flash(L.stockDeductShort.replace('{n}', String(result.short)));
+
+    if (queuedRef.current || dirtyRef.current) {
+      void runSave();
+      return;
+    }
+
+    setAutoState('saved');
+    if (result.status && result.status !== statusRef.current) {
+      statusRef.current = result.status;
+    }
+    router.refresh();
+  }, [batchId, flash, locked, L.stockDeductShort, router, validateRows]);
+
+  const scheduleSave = useCallback(
+    (nextRows: { id: string; actual: string; lot: string }[], nextNote: string, delay = 600) => {
+      latestRef.current = { rows: nextRows, note: nextNote };
+      if (locked) return;
+      dirtyRef.current = true;
+      setAutoState('saving');
+      if (timerRef.current) clearTimeout(timerRef.current);
+      timerRef.current = setTimeout(() => {
+        timerRef.current = null;
+        void runSave();
+      }, delay);
+    },
+    [locked, runSave],
+  );
+
+  useEffect(() => {
+    return () => {
+      if (timerRef.current) clearTimeout(timerRef.current);
+    };
+  }, []);
+
   const set = (id: string, patch: Partial<{ actual: string; lot: string }>) => {
-    setRows((current) => current.map((row) => (row.id === id ? { ...row, ...patch } : row)));
-    setDirty(true);
+    setRows((current) => {
+      const next = current.map((row) => (row.id === id ? { ...row, ...patch } : row));
+      scheduleSave(next, latestRef.current.note, 600);
+      return next;
+    });
   };
 
   const check = (id: string, value: string) => {
@@ -109,37 +174,19 @@ export default function BatchWeigh({
     });
   };
 
+  const flushOnBlur = () => {
+    if (locked || !dirtyRef.current) return;
+    if (timerRef.current) {
+      clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+    void runSave();
+  };
+
   const filled = rows.filter((row) => num(row.actual) != null).length;
   const remainingCount = items.length - filled;
   const plannedTotal = items.reduce((total, item) => total + item.planned, 0);
   const actualTotal = rows.reduce((total, row) => total + (num(row.actual) ?? 0), 0);
-
-  async function save() {
-    if (Object.keys(errors).length) {
-      document.getElementById(`a-${Object.keys(errors)[0]}`)?.focus();
-      return;
-    }
-    setSaving(true);
-    const result = await saveWeights(batchId, {
-      items: rows.map((row) => ({ id: row.id, actual_g: num(row.actual), lot_code: row.lot })),
-      notes: note,
-    });
-    setSaving(false);
-    if (!result.ok) {
-      flash(L.errSave);
-      return;
-    }
-    setDirty(false);
-    setRestored(false);
-    try {
-      localStorage.removeItem(draftKey);
-    } catch {
-      /* niets */
-    }
-    if (result.short) flash(L.stockDeductShort.replace('{n}', String(result.short)));
-    else flash(L.bWeightsSaved);
-    router.refresh();
-  }
 
   const nextRow = (index: number) => (event: React.KeyboardEvent) => {
     if (event.key === 'Enter') {
@@ -150,28 +197,32 @@ export default function BatchWeigh({
 
   /* Bij een exacte weging is dit één klik in plaats van elke regel overtypen. */
   const fillPlanned = () => {
-    setRows((current) =>
-      current.map((row, index) => (num(row.actual) == null ? { ...row, actual: String(items[index].planned) } : row)),
-    );
     setErrors({});
-    setDirty(true);
+    setRows((current) => {
+      const next = current.map((row, index) =>
+        num(row.actual) == null ? { ...row, actual: String(items[index].planned) } : row,
+      );
+      scheduleSave(next, latestRef.current.note, 120);
+      return next;
+    });
   };
 
   /* Afvinken = toegevoegd. Het plan wordt ingevuld en blijft aanpasbaar. */
   const toggleAdded = (index: number, on: boolean) => {
-    setRows((current) =>
-      current.map((row, position) =>
-        position === index
-          ? { ...row, actual: on ? (num(row.actual) != null ? row.actual : String(items[index].planned)) : '' }
-          : row,
-      ),
-    );
     setErrors((current) => {
       const next = { ...current };
       delete next[items[index].id];
       return next;
     });
-    setDirty(true);
+    setRows((current) => {
+      const next = current.map((row, position) =>
+        position === index
+          ? { ...row, actual: on ? (num(row.actual) != null ? row.actual : String(items[index].planned)) : '' }
+          : row,
+      );
+      scheduleSave(next, latestRef.current.note, 150);
+      return next;
+    });
   };
 
   const totalDeviation = plannedTotal > 0 ? ((actualTotal - plannedTotal) / plannedTotal) * 100 : null;
@@ -182,7 +233,7 @@ export default function BatchWeigh({
     <section aria-labelledby="wh" className="min-w-0 space-y-4">
       <div className="overflow-hidden rounded-card border border-line bg-solid shadow-soft">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-3">
-          <div className="flex items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2.5">
             <h2 id="wh" className="text-[15px] font-semibold">
               {L.bWeighTitle}
             </h2>
@@ -194,9 +245,40 @@ export default function BatchWeigh({
             >
               {filled}/{items.length}
             </span>
-            <span className="hidden text-[12px] text-muted sm:inline">
-              · ±{tolerance}%
-            </span>
+            <span className="hidden text-[12px] text-muted sm:inline">· ±{tolerance}%</span>
+
+            {!locked && autoState !== 'idle' && (
+              <span
+                role="status"
+                className={cx(
+                  'inline-flex items-center gap-1 text-[12px]',
+                  autoState === 'error' ? 'text-danger' : autoState === 'saved' ? 'text-success' : 'text-muted',
+                )}
+              >
+                {autoState === 'saving' && (
+                  <>
+                    <Loader2 className="size-3 animate-spin" aria-hidden="true" />
+                    {L.labAutoSaving}
+                  </>
+                )}
+                {autoState === 'saved' && (
+                  <>
+                    <Check className="size-3" aria-hidden="true" />
+                    {L.labAutoSaved}
+                  </>
+                )}
+                {autoState === 'error' && (
+                  <button
+                    type="button"
+                    onClick={() => void runSave()}
+                    className="inline-flex items-center gap-1 font-medium text-danger underline-offset-2 hover:underline"
+                  >
+                    <RotateCcw className="size-3" aria-hidden="true" />
+                    {L.errSave}
+                  </button>
+                )}
+              </span>
+            )}
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5 print:hidden">
@@ -275,7 +357,10 @@ export default function BatchWeigh({
                             set(item.id, { actual: event.target.value });
                             if (errors[item.id]) check(item.id, event.target.value);
                           }}
-                          onBlur={(event) => check(item.id, event.target.value)}
+                          onBlur={(event) => {
+                            check(item.id, event.target.value);
+                            flushOnBlur();
+                          }}
                           onKeyDown={nextRow(index)}
                         />
                         {errors[item.id] && (
@@ -313,6 +398,7 @@ export default function BatchWeigh({
                           maxLength={60}
                           className="!h-8 !w-[110px] px-2 font-mono text-[12px]"
                           onChange={(event) => set(item.id, { lot: event.target.value })}
+                          onBlur={flushOnBlur}
                         />
                       </td>
                     )}
@@ -365,42 +451,20 @@ export default function BatchWeigh({
               rows={2}
               className="min-h-[68px] border border-line/60 bg-solid/80 font-sans text-sm focus:bg-solid"
               onChange={(event) => {
-                setNote(event.target.value);
-                setDirty(true);
+                const v = event.target.value;
+                setNote(v);
+                scheduleSave(latestRef.current.rows, v, 700);
               }}
+              onBlur={flushOnBlur}
             />
           </Field>
         </div>
       </div>
 
-      {restored && dirty && (
-        <p className="text-[12px] text-muted" role="status">
-          {L.draftRestored}
-        </p>
-      )}
-
-      {locked ? (
+      {locked && (
         <Notice tone="ok" role="status">
           {L.bLocked}
         </Notice>
-      ) : (
-        <div className="sticky bottom-3 z-10 flex items-center justify-between gap-4 rounded-card border border-line bg-solid/95 px-4 py-2.5 shadow-soft backdrop-blur-xl print:hidden">
-          <span className="flex items-center gap-1.5 text-[13px] text-muted" role="status">
-            {dirty ? (
-              <span>{L.unsavedFormula}</span>
-            ) : remainingCount === 0 ? (
-              <span className="inline-flex items-center gap-1.5 text-success">
-                <Check className="size-3.5" aria-hidden="true" />
-                {L.bWeighedReady}
-              </span>
-            ) : (
-              <span>{L.bWeighedLeft.replace('{n}', String(remainingCount))}</span>
-            )}
-          </span>
-          <Button variant="primary" onClick={save} aria-busy={saving} disabled={!dirty && !saving}>
-            {saving ? L.loading : L.bSaveWeights}
-          </Button>
-        </div>
       )}
       {node}
     </section>
