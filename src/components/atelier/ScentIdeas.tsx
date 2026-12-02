@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { createPortal } from 'react-dom';
 import { ArrowRight, Check, Plus, Search, Sparkles, X } from 'lucide-react';
 import { saveScentIdeas } from '@/app/actions/formulas';
@@ -107,6 +108,7 @@ export default function ScentIdeas({
   families: { key: string; label: string }[];
   openLabHref?: string;
 }) {
+  const router = useRouter();
   const [items, setItems] = useState<ScentIdea[]>(() => (Array.isArray(initial?.items) ? initial.items : []));
   const [custom, setCustom] = useState<LibraryEntry[]>([]);
   const [open, setOpen] = useState(false);
@@ -127,6 +129,7 @@ export default function ScentIdeas({
     setStatus('saving');
     const result = await saveScentIdeas(formulaId, { items: next });
     setStatus(result.ok ? 'saved' : 'error');
+    if (result.ok) router.refresh();
   };
 
   const ownedNames = useMemo(() => new Set(materials.map((m) => norm(m.name))), [materials]);
@@ -342,6 +345,12 @@ export default function ScentIdeas({
           </span>
           <Link
             href={openLabHref}
+            onClick={(event) => {
+              if (openLabHref.includes('tab=lab')) {
+                event.preventDefault();
+                window.dispatchEvent(new CustomEvent('scentlab:atelier-tab', { detail: 'lab' }));
+              }
+            }}
             className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-accent-ink transition-colors hover:underline"
           >
             {L.scentOpenInLab}

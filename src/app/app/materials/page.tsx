@@ -1,4 +1,3 @@
-import Link from 'next/link';
 import { getT } from '@/lib/i18n';
 import { dict } from '@/lib/i18n/dict';
 import { createClient } from '@/lib/db/server';
@@ -10,7 +9,8 @@ import StarterPanel from '@/components/atelier/StarterPanel';
 import IfraPanel from '@/components/materials/IfraPanel';
 import AllergenPanel from '@/components/common/AllergenPanel';
 import { STARTER } from '@/lib/materials/starter';
-import { ButtonLink, Card, Notice, PageHeader, tabBar, tabItem } from '@/components/ui';
+import RouteTabs from '@/components/ui/RouteTabs';
+import { ButtonLink, Card, Notice, PageHeader } from '@/components/ui';
 
 export default async function MaterialsPage({
   searchParams,
@@ -40,15 +40,12 @@ export default async function MaterialsPage({
   const ifraHave = rows.filter((row) => row.ifra && Object.keys(row.ifra).length).length;
 
   return (
-    <>
-      <div className={tabBar}>
-        <Link href="/app/materials" aria-current="page" className={tabItem(true)}>
-          {t('matTab')}
-        </Link>
-        <Link href="/app/stock" className={tabItem(false)}>
-          {t('stockTab')}
-        </Link>
-      </div>
+    <RouteTabs
+      items={[
+        { href: '/app/materials', label: t('matTab') },
+        { href: '/app/stock', label: t('stockTab') },
+      ]}
+    >
 
       <PageHeader
         title={t('matTitle')}
@@ -100,6 +97,6 @@ export default async function MaterialsPage({
           <AllergenPanel L={dict[l]} count={allergenCount ?? 0} />
         </div>
       </Card>
-    </>
+    </RouteTabs>
   );
 }

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useState, useTransition } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -11,6 +11,7 @@ import {
   Droplets,
   ExternalLink,
   GitCompare,
+  Loader2,
   Plus,
   Sparkles,
   Trash2,
@@ -395,6 +396,7 @@ export default function LabEditor({
   const [batchError, setBatchError] = useState('');
   const [batchBusy, setBatchBusy] = useState(false);
   const [batchDialogOpen, setBatchDialogOpen] = useState(false);
+  const [navPending, startNav] = useTransition();
 
   useUnsavedChanges(dirty);
 
@@ -662,7 +664,9 @@ export default function LabEditor({
       return;
     }
     flash(L.versionCreated.replace('{n}', String(result.version ?? '')));
-    router.push(`/app/atelier/${formula.id}?tab=lab&v=${result.version}`);
+    startNav(() => {
+      router.push(`/app/atelier/${formula.id}?tab=lab&v=${result.version}`);
+    });
   }
 
   const batchTargetGrams = (): number | null => {
@@ -780,20 +784,28 @@ export default function LabEditor({
         <div className="flex flex-wrap items-center justify-between gap-2.5">
           <div className="flex flex-wrap items-center gap-2">
             {versions.length > 1 ? (
-              <Select
-                aria-label={L.version}
-                value={version.version}
-                disabled={dirty || saving}
-                title={dirty ? L.labAutoSaving : undefined}
-                className="!h-7 !w-auto !px-2 text-[12px] font-semibold"
-                onChange={(event) => router.push(`/app/atelier/${formula.id}?tab=lab&v=${event.target.value}`)}
-              >
-                {versions.map((item) => (
-                  <option key={item.id} value={item.version}>
-                    {L.version} {item.version}
-                  </option>
-                ))}
-              </Select>
+              <div className="inline-flex items-center gap-1.5">
+                <Select
+                  aria-label={L.version}
+                  value={version.version}
+                  disabled={dirty || saving || navPending}
+                  title={dirty ? L.labAutoSaving : undefined}
+                  className="!h-7 !w-auto !px-2 text-[12px] font-semibold"
+                  onChange={(event) => {
+                    const nextV = event.target.value;
+                    startNav(() => {
+                      router.push(`/app/atelier/${formula.id}?tab=lab&v=${nextV}`);
+                    });
+                  }}
+                >
+                  {versions.map((item) => (
+                    <option key={item.id} value={item.version}>
+                      {L.version} {item.version}
+                    </option>
+                  ))}
+                </Select>
+                {navPending && <Loader2 className="size-3.5 animate-spin text-accent-ink" aria-hidden="true" />}
+              </div>
             ) : (
               <span className="text-[13px] font-semibold text-ink">
                 {L.version} {version.version}
@@ -802,7 +814,7 @@ export default function LabEditor({
 
             <span className="text-[12px] text-muted">{new Date(version.created_at).toLocaleDateString(loc)}</span>
 
-            <Button size="sm" variant="outline" className="!h-7 !px-2.5 text-[12px]" onClick={more} disabled={saving}>
+            <Button size="sm" variant="outline" className="!h-7 !px-2.5 text-[12px]" onClick={more} disabled={saving || navPending}>
               <Plus className="size-3.5" aria-hidden="true" />
               {L.newVersion}
             </Button>
@@ -913,7 +925,12 @@ export default function LabEditor({
       </div>
 
       {/* 3-Zone Precision Lab Workbench */}
-      <div className="grid items-start gap-5 lg:grid-cols-[minmax(330px,1.25fr)_240px_minmax(260px,0.95fr)] xl:grid-cols-[minmax(380px,1.3fr)_260px_minmax(290px,1fr)]">
+      <div
+        className={cx(
+          'grid items-start gap-5 transition-opacity duration-150 lg:grid-cols-[minmax(330px,1.25fr)_240px_minmax(260px,0.95fr)] xl:grid-cols-[minmax(380px,1.3fr)_260px_minmax(290px,1fr)]',
+          navPending && 'pointer-events-none opacity-55',
+        )}
+      >
         {/* LEFT: On the scale */}
         <div className="min-w-0 space-y-3">
           <section className="overflow-hidden rounded-card border border-line bg-solid shadow-soft" aria-labelledby="lab-scale">

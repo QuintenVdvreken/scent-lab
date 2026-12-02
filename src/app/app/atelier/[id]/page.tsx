@@ -11,11 +11,11 @@ import IdeaBoard, { type IdeaBoardData } from '@/components/atelier/IdeaBoard';
 import ScentIdeas, { type ScentIdeaData } from '@/components/atelier/ScentIdeas';
 import BatchBoard, { type BoardItem } from '@/components/batches/BatchBoard';
 import LabEditor from '@/components/formulas/LabEditor';
-import BatchDialogButton from '@/components/formulas/BatchDialogButton';
 import IdeaSettingsPanel from '@/components/atelier/IdeaSettingsPanel';
+import IdeaWorkspace, { AtelierTabButton } from '@/components/atelier/IdeaWorkspace';
 import { IdeaCloseButton, IdeaClosedBanner } from '@/components/atelier/IdeaCloseControl';
 import { parseBoard, parseIdeaConfig, parseStageModules, type BatchStageLabelHint } from '@/lib/batches/calc';
-import { ButtonLink, PageHeader, Pill, listCard, tabBar, tabItem } from '@/components/ui';
+import { ButtonLink, listCard } from '@/components/ui';
 
 interface Version {
   id: string;
@@ -132,166 +132,139 @@ export default async function IdeaPage({ params, searchParams }: { params: Promi
   const stock: Record<string, number> = {};
   for (const lot of lots ?? []) stock[lot.material_id as string] = (stock[lot.material_id as string] ?? 0) + Number(lot.qty_g ?? 0);
 
-  return (
+  const inspirationPanel = (
     <>
-      <PageHeader
-        title={<>{formula.name} <Pill>{formula.code}</Pill></>}
-        children={<p className="text-[13px] text-muted"><Link href="/app/atelier">{t('atTitle')}</Link></p>}
-        sub={`${statusLabel[formula.status] ?? formula.status} · ${t('version')} ${version.version} · ${new Date(version.created_at).toLocaleDateString(loc)}`}
-        actions={
-          <>
-            <IdeaCloseButton formulaId={formula.id as string} status={String(formula.status)} L={dict[l]} />
-            {tab === 'lab' ? (
-              <BatchDialogButton label={t('batchNew')} />
-            ) : (
-              <ButtonLink href={`/app/atelier/${formula.id}?tab=lab&v=${version.version}#make-batch`} variant="primary">
-                {t('batchNew')}
-              </ButtonLink>
-            )}
-          </>
-        }
-      />
-
-      {(formula.status === 'approved' || formula.status === 'archived') && (
-        <IdeaClosedBanner formulaId={formula.id as string} L={dict[l]} />
-      )}
-
-      <nav className={tabBar} aria-label={t('atelier')}>
-        <Link
-          href={`/app/atelier/${formula.id}${sp.v ? `?v=${version.version}` : ''}`}
-          className={tabItem(tab === 'inspiration')}
-          aria-current={tab === 'inspiration' ? 'page' : undefined}
-        >
-          {t('ideaTitle')}
-        </Link>
-        <Link
-          href={`/app/atelier/${formula.id}?tab=lab&v=${version.version}`}
-          className={tabItem(tab === 'lab')}
-          aria-current={tab === 'lab' ? 'page' : undefined}
-        >
-          {t('tabLab')}
-        </Link>
-        <Link
-          href={`/app/atelier/${formula.id}?tab=iterations&v=${version.version}`}
-          className={tabItem(tab === 'iterations')}
-          aria-current={tab === 'iterations' ? 'page' : undefined}
-        >
-          {t('iterations')}
-        </Link>
-        <Link
-          href={`/app/atelier/${formula.id}?tab=settings&v=${version.version}`}
-          className={tabItem(tab === 'settings')}
-          aria-current={tab === 'settings' ? 'page' : undefined}
-        >
-          {t('settings')}
-        </Link>
-      </nav>
-
-      {tab === 'inspiration' && (
-        <>
-          {/* Inspiratie en de geuren die je voor ogen hebt, naast elkaar: tekst links, noten rechts. */}
-          <div className="grid items-stretch gap-4 md:grid-cols-2">
-            <IdeaBrief versionId={version.id} initial={version.notes ?? ''} L={dict[l]} />
-            <ScentIdeas
-              formulaId={formula.id as string}
-              initial={(formula.scent_ideas as ScentIdeaData | null) ?? { items: [] }}
-              materials={(materials ?? []).map((material) => ({
-                name: String(material.name),
-                position: (material.note_position as string | null) ?? null,
-                family: (material.family as string | null) ?? null,
-              }))}
-              L={dict[l]}
-              locale={l}
-              families={scentChoices(l)}
-              openLabHref={`/app/atelier/${formula.id}?tab=lab&v=${version.version}`}
-            />
-          </div>
-
-          <div className="mt-4">
-            <IdeaBoard formulaId={formula.id as string} initial={(formula.board as IdeaBoardData | null) ?? { notes: [] }} L={dict[l]} />
-          </div>
-        </>
-      )}
-
-      {tab === 'lab' && (
-        <LabEditor
-          key={version.id}
-          formula={{ id: formula.id as string, code: formula.code as string, name: formula.name as string }}
-          version={{ id: version.id, version: version.version, notes: version.notes, ifra_category: version.ifra_category, created_at: version.created_at }}
-          versions={versions.map((item) => ({ id: item.id, version: item.version }))}
-          history={history}
-          items={(items ?? []) as { material_id: string; grams: number; flag: 'strong' | 'weak' | null }[]}
-          materials={(materials ?? []) as unknown as MaterialRow[]}
-          scentIdeas={((formula.scent_ideas as ScentIdeaData | null)?.items ?? [])}
-          refs={(refs ?? []).map((reference) => ({
-            cas: reference.cas as string,
-            inci: reference.inci as string,
-            thresholdLeaveOn: Number(reference.threshold_leave_on),
-            thresholdRinseOff: Number(reference.threshold_rinse_off),
+      {/* Inspiratie en de geuren die je voor ogen hebt, naast elkaar: tekst links, noten rechts. */}
+      <div className="grid items-stretch gap-4 md:grid-cols-2">
+        <IdeaBrief key={version.id} versionId={version.id} initial={version.notes ?? ''} L={dict[l]} />
+        <ScentIdeas
+          formulaId={formula.id as string}
+          initial={(formula.scent_ideas as ScentIdeaData | null) ?? { items: [] }}
+          materials={(materials ?? []).map((material) => ({
+            name: String(material.name),
+            position: (material.note_position as string | null) ?? null,
+            family: (material.family as string | null) ?? null,
           }))}
-          stock={stock}
-          defaults={ideaConfig.prefs}
-          decimals={profile?.weigh_mode === 'g2' ? 2 : 3}
-          currency={(profile?.currency as string) ?? 'EUR'}
+          L={dict[l]}
           locale={l}
-          L={dict[l]}
+          families={scentChoices(l)}
+          openLabHref={`/app/atelier/${formula.id}?tab=lab&v=${version.version}`}
         />
-      )}
+      </div>
 
-      {tab === 'iterations' && (
-        <>
-          <section className="rounded-card border border-line bg-surface p-5 backdrop-blur-xl" aria-labelledby="bf">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 id="bf">{t('iterations')}</h2>
-              <div className="flex items-center gap-2">
-                <ButtonLink href={`/app/atelier/${formula.id}?tab=settings&v=${version.version}`} size="sm" variant="outline">
-                  {t('settings')}
-                </ButtonLink>
-                <ButtonLink href="/app/batches" size="sm">
-                  {t('batchesTitle')}
-                </ButtonLink>
-              </div>
-            </div>
-            <p className="mt-1 mb-3 text-[12px] text-muted">{t('iterationsHelp')}</p>
-            <BatchBoard items={boardItems} L={dict[l]} loc={loc} variant="idea" board={ideaBoard} />
-            {!boardItems.length && <p className="mt-2 text-[12px] text-muted">{t('noBatchesFormula')}</p>}
-          </section>
-
-          <section className="mt-4 rounded-card border border-line bg-surface p-5 backdrop-blur-xl" aria-labelledby="ev">
-            <h2 id="ev" className="mb-3">{t('evalTitle')}</h2>
-            {evaluations.length ? (
-              <ul className={`m-0 list-none p-0 ${listCard}`}>
-                {evaluations.map((evaluation, index) => (
-                  <li key={index} className="flex items-center justify-between gap-3 border-b border-line px-3 py-2 text-[13px] last:border-0">
-                    <div className="min-w-0 flex-1">
-                      <span>{when(evaluation.timepoint_min)}</span>
-                      {evaluation.notes && <small className="block text-muted">{evaluation.notes}</small>}
-                    </div>
-                    {evaluation.intensity != null && <strong>{evaluation.intensity}/5</strong>}
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="text-muted">{t('evalEmpty')}</p>
-            )}
-          </section>
-        </>
-      )}
-
-      {tab === 'settings' && (
-        <IdeaSettingsPanel
-          formula={{
-            id: formula.id as string,
-            code: formula.code as string,
-            name: formula.name as string,
-            status: formula.status as string,
-          }}
-          initialConfig={ideaConfig}
-          accountStages={accountBoard}
-          accountModules={accountModules}
-          L={dict[l]}
-        />
-      )}
+      <div className="mt-4">
+        <IdeaBoard formulaId={formula.id as string} initial={(formula.board as IdeaBoardData | null) ?? { notes: [] }} L={dict[l]} />
+      </div>
     </>
+  );
+
+  const labPanel = (
+    <LabEditor
+      key={version.id}
+      formula={{ id: formula.id as string, code: formula.code as string, name: formula.name as string }}
+      version={{ id: version.id, version: version.version, notes: version.notes, ifra_category: version.ifra_category, created_at: version.created_at }}
+      versions={versions.map((item) => ({ id: item.id, version: item.version }))}
+      history={history}
+      items={(items ?? []) as { material_id: string; grams: number; flag: 'strong' | 'weak' | null }[]}
+      materials={(materials ?? []) as unknown as MaterialRow[]}
+      scentIdeas={((formula.scent_ideas as ScentIdeaData | null)?.items ?? [])}
+      refs={(refs ?? []).map((reference) => ({
+        cas: reference.cas as string,
+        inci: reference.inci as string,
+        thresholdLeaveOn: Number(reference.threshold_leave_on),
+        thresholdRinseOff: Number(reference.threshold_rinse_off),
+      }))}
+      stock={stock}
+      defaults={ideaConfig.prefs}
+      decimals={profile?.weigh_mode === 'g2' ? 2 : 3}
+      currency={(profile?.currency as string) ?? 'EUR'}
+      locale={l}
+      L={dict[l]}
+    />
+  );
+
+  const iterationsPanel = (
+    <>
+      <section className="rounded-card border border-line bg-surface p-5 backdrop-blur-xl" aria-labelledby="bf">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 id="bf">{t('iterations')}</h2>
+          <div className="flex items-center gap-2">
+            <AtelierTabButton targetTab="settings" size="sm" variant="outline">
+              {t('settings')}
+            </AtelierTabButton>
+            <ButtonLink href="/app/batches" size="sm">
+              {t('batchesTitle')}
+            </ButtonLink>
+          </div>
+        </div>
+        <p className="mt-1 mb-3 text-[12px] text-muted">{t('iterationsHelp')}</p>
+        <BatchBoard items={boardItems} L={dict[l]} loc={loc} variant="idea" board={ideaBoard} />
+        {!boardItems.length && <p className="mt-2 text-[12px] text-muted">{t('noBatchesFormula')}</p>}
+      </section>
+
+      <section className="mt-4 rounded-card border border-line bg-surface p-5 backdrop-blur-xl" aria-labelledby="ev">
+        <h2 id="ev" className="mb-3">{t('evalTitle')}</h2>
+        {evaluations.length ? (
+          <ul className={`m-0 list-none p-0 ${listCard}`}>
+            {evaluations.map((evaluation, index) => (
+              <li key={index} className="flex items-center justify-between gap-3 border-b border-line px-3 py-2 text-[13px] last:border-0">
+                <div className="min-w-0 flex-1">
+                  <span>{when(evaluation.timepoint_min)}</span>
+                  {evaluation.notes && <small className="block text-muted">{evaluation.notes}</small>}
+                </div>
+                {evaluation.intensity != null && <strong>{evaluation.intensity}/5</strong>}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-muted">{t('evalEmpty')}</p>
+        )}
+      </section>
+    </>
+  );
+
+  const settingsPanel = (
+    <IdeaSettingsPanel
+      formula={{
+        id: formula.id as string,
+        code: formula.code as string,
+        name: formula.name as string,
+        status: formula.status as string,
+      }}
+      initialConfig={ideaConfig}
+      accountStages={accountBoard}
+      accountModules={accountModules}
+      L={dict[l]}
+    />
+  );
+
+  return (
+    <IdeaWorkspace
+      formulaId={formula.id as string}
+      formulaName={formula.name as string}
+      formulaCode={formula.code as string}
+      versionNumber={version.version}
+      initialTab={tab}
+      sub={`${statusLabel[formula.status] ?? formula.status} · ${t('version')} ${version.version} · ${new Date(version.created_at).toLocaleDateString(loc)}`}
+      navLabel={t('atelier')}
+      backLabel={t('atTitle')}
+      batchNewLabel={t('batchNew')}
+      tabs={[
+        { key: 'inspiration', label: t('ideaTitle') },
+        { key: 'lab', label: t('tabLab') },
+        { key: 'iterations', label: t('iterations') },
+        { key: 'settings', label: t('settings') },
+      ]}
+      closeButton={<IdeaCloseButton formulaId={formula.id as string} status={String(formula.status)} L={dict[l]} />}
+      closedBanner={
+        formula.status === 'approved' || formula.status === 'archived' ? (
+          <IdeaClosedBanner formulaId={formula.id as string} L={dict[l]} />
+        ) : undefined
+      }
+      inspirationPanel={inspirationPanel}
+      labPanel={labPanel}
+      iterationsPanel={iterationsPanel}
+      settingsPanel={settingsPanel}
+    />
   );
 }

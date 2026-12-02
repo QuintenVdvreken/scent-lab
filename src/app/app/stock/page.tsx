@@ -2,7 +2,8 @@ import Link from 'next/link';
 import { getT } from '@/lib/i18n';
 import { createClient } from '@/lib/db/server';
 import { stockOverview } from '@/lib/formulas/stock';
-import { ButtonLink, Empty, PageHeader, Pill, cx, listCard, table, td, th, tabBar, tabItem } from '@/components/ui';
+import RouteTabs from '@/components/ui/RouteTabs';
+import { ButtonLink, Empty, PageHeader, Pill, cx, listCard, table, td, th } from '@/components/ui';
 
 const HIDE_MD = 'max-md:hidden';
 
@@ -60,15 +61,12 @@ export default async function StockPage() {
   ] as const;
 
   return (
-    <>
-      <div className={tabBar}>
-        <Link href="/app/materials" className={tabItem(false)}>
-          {t('matTab')}
-        </Link>
-        <Link href="/app/stock" aria-current="page" className={tabItem(true)}>
-          {t('stockTab')}
-        </Link>
-      </div>
+    <RouteTabs
+      items={[
+        { href: '/app/materials', label: t('matTab') },
+        { href: '/app/stock', label: t('stockTab') },
+      ]}
+    >
 
       <PageHeader
         title={t('stock')}
@@ -177,6 +175,6 @@ export default async function StockPage() {
           </section>
         </>
       )}
-    </>
+    </RouteTabs>
   );
 }
