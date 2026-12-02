@@ -2,11 +2,12 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { Check, CheckCheck, Maximize2, Minimize2, Tag } from 'lucide-react';
 import { saveWeights } from '@/app/actions/batches';
 import { deviationPct, devLevel } from '@/lib/batches/calc';
 import { num } from '@/lib/materials';
 import { useToast } from '@/components/common/useToast';
-import { Button, Field, Input, Notice, Textarea, cx, listCard, table, td, th } from '@/components/ui';
+import { Button, Field, Input, Notice, Textarea, cx, table, td, th } from '@/components/ui';
 
 export interface WeighItem {
   id: string;
@@ -45,9 +46,16 @@ export default function BatchWeigh({
 }) {
   const router = useRouter();
   const { flash, node } = useToast();
-  const [rows, setRows] = useState(() => items.map((item) => ({ id: item.id, actual: item.actual == null ? '' : String(item.actual), lot: item.lot ?? '' })));
+  const [rows, setRows] = useState(() =>
+    items.map((item) => ({
+      id: item.id,
+      actual: item.actual == null ? '' : String(item.actual),
+      lot: item.lot ?? '',
+    })),
+  );
   const [note, setNote] = useState(notes);
   const [big, setBig] = useState(false);
+  const [showLot, setShowLot] = useState(() => items.some((item) => Boolean(item.lot?.trim())));
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -58,7 +66,10 @@ export default function BatchWeigh({
   useEffect(() => {
     if (locked) return;
     try {
-      const draft = JSON.parse(localStorage.getItem(draftKey) ?? 'null') as { rows?: { id: string; actual: string; lot: string }[]; note?: string } | null;
+      const draft = JSON.parse(localStorage.getItem(draftKey) ?? 'null') as {
+        rows?: { id: string; actual: string; lot: string }[];
+        note?: string;
+      } | null;
       if (draft?.rows && draft.rows.length === rows.length) {
         setRows(draft.rows);
         if (typeof draft.note === 'string') setNote(draft.note);
@@ -99,6 +110,7 @@ export default function BatchWeigh({
   };
 
   const filled = rows.filter((row) => num(row.actual) != null).length;
+  const remainingCount = items.length - filled;
   const plannedTotal = items.reduce((total, item) => total + item.planned, 0);
   const actualTotal = rows.reduce((total, row) => total + (num(row.actual) ?? 0), 0);
 
@@ -138,7 +150,9 @@ export default function BatchWeigh({
 
   /* Bij een exacte weging is dit één klik in plaats van elke regel overtypen. */
   const fillPlanned = () => {
-    setRows((current) => current.map((row, index) => (num(row.actual) == null ? { ...row, actual: String(items[index].planned) } : row)));
+    setRows((current) =>
+      current.map((row, index) => (num(row.actual) == null ? { ...row, actual: String(items[index].planned) } : row)),
+    );
     setErrors({});
     setDirty(true);
   };
@@ -147,7 +161,9 @@ export default function BatchWeigh({
   const toggleAdded = (index: number, on: boolean) => {
     setRows((current) =>
       current.map((row, position) =>
-        position === index ? { ...row, actual: on ? (num(row.actual) != null ? row.actual : String(items[index].planned)) : '' } : row,
+        position === index
+          ? { ...row, actual: on ? (num(row.actual) != null ? row.actual : String(items[index].planned)) : '' }
+          : row,
       ),
     );
     setErrors((current) => {
@@ -160,125 +176,202 @@ export default function BatchWeigh({
 
   const totalDeviation = plannedTotal > 0 ? ((actualTotal - plannedTotal) / plannedTotal) * 100 : null;
   const totalLevel = totalDeviation == null ? null : devLevel(totalDeviation, tolerance);
-  const inputSize = big ? '!h-14 !max-w-[190px] !text-2xl' : '!h-9 !max-w-[130px]';
+  const inputSize = big ? '!h-12 !w-[140px] !text-xl' : '!h-8 !w-[104px] text-[13px]';
 
   return (
-    <section aria-labelledby="wh">
-      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-        <h2 id="wh">{L.bWeighTitle}</h2>
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-[13px] text-muted">{L.bTolerance.replace('{n}', String(tolerance))}</span>
-          <Button size="sm" onClick={fillPlanned} disabled={locked}>
-            {L.bFillPlanned}
-          </Button>
-          <Button size="sm" aria-pressed={big} onClick={() => setBig(!big)}>
-            {big ? L.weighModeOff : L.weighMode}
-          </Button>
+    <section aria-labelledby="wh" className="min-w-0 space-y-4">
+      <div className="overflow-hidden rounded-card border border-line bg-solid shadow-soft">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-3">
+          <div className="flex items-center gap-2.5">
+            <h2 id="wh" className="text-[15px] font-semibold">
+              {L.bWeighTitle}
+            </h2>
+            <span
+              className={cx(
+                'font-mono text-[12px] font-semibold tabular-nums',
+                remainingCount === 0 ? 'text-success' : 'text-muted',
+              )}
+            >
+              {filled}/{items.length}
+            </span>
+            <span className="hidden text-[12px] text-muted sm:inline">
+              · ±{tolerance}%
+            </span>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1.5 print:hidden">
+            <Button
+              size="sm"
+              variant={showLot ? 'tinted' : 'quiet'}
+              aria-pressed={showLot}
+              onClick={() => setShowLot((v) => !v)}
+            >
+              <Tag className="size-3.5" aria-hidden="true" />
+              {L.bLotToggle}
+            </Button>
+            {!locked && remainingCount > 0 && (
+              <Button size="sm" variant="outline" onClick={fillPlanned}>
+                <CheckCheck className="size-3.5" aria-hidden="true" />
+                {L.bFillPlanned}
+              </Button>
+            )}
+            <Button
+              size="sm"
+              variant={big ? 'tinted' : 'outline'}
+              aria-pressed={big}
+              onClick={() => setBig(!big)}
+            >
+              {big ? <Minimize2 className="size-3.5" aria-hidden="true" /> : <Maximize2 className="size-3.5" aria-hidden="true" />}
+              {big ? L.weighModeOff : L.weighMode}
+            </Button>
+          </div>
+        </div>
+
+        <div className={cx('overflow-x-auto', big && '[&_td]:py-3.5 [&_th]:py-3')}>
+          <table className={table}>
+            <thead>
+              <tr className="bg-fill/40">
+                <th scope="col" className={th}>{L.colMaterial}</th>
+                <th scope="col" className={cx(th, 'text-right')}>{L.bPlanned}</th>
+                <th scope="col" className={cx(th, 'text-right')}>{L.bActual}</th>
+                <th scope="col" className={cx(th, 'text-right')}>{L.bDeviation}</th>
+                {showLot && <th scope="col" className={th}>{L.bLot}</th>}
+                <th scope="col" className={cx(th, 'text-center')}>{L.bAdded}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {items.map((item, index) => {
+                const row = rows[index];
+                const actual = num(row.actual);
+                const deviation = deviationPct(item.planned, actual);
+                const level = deviation == null ? null : devLevel(deviation, tolerance);
+                return (
+                  <tr key={item.id} className={cx('transition-colors hover:bg-fill/30', actual != null && 'bg-success/[0.03]')}>
+                    <td className={cx(td, big && 'text-base')}>
+                      <span className="font-medium text-ink">{item.name}</span>
+                      {item.dilution < 100 && (
+                        <small className="block font-mono text-[11px] text-muted tabular-nums">{item.dilution}%</small>
+                      )}
+                    </td>
+                    <td className={cx(td, 'text-right font-mono text-[13px] text-muted tabular-nums', big && '!text-lg font-semibold text-ink')}>
+                      {fmt(item.planned)}
+                    </td>
+                    <td className={cx(td, 'text-right')}>
+                      <label className="sr-only" htmlFor={`a-${item.id}`}>
+                        {L.bActual}: {item.name}
+                      </label>
+                      <div className="inline-flex flex-col items-end">
+                        <Input
+                          id={`a-${item.id}`}
+                          type="text"
+                          inputMode="decimal"
+                          value={row.actual}
+                          disabled={locked}
+                          placeholder={fmt(item.planned)}
+                          aria-invalid={Boolean(errors[item.id])}
+                          aria-describedby={errors[item.id] ? `e-${item.id}` : undefined}
+                          className={cx(inputSize, 'px-2 text-right font-mono tabular-nums')}
+                          onChange={(event) => {
+                            set(item.id, { actual: event.target.value });
+                            if (errors[item.id]) check(item.id, event.target.value);
+                          }}
+                          onBlur={(event) => check(item.id, event.target.value)}
+                          onKeyDown={nextRow(index)}
+                        />
+                        {errors[item.id] && (
+                          <p className="mt-0.5 text-[11px] text-danger" id={`e-${item.id}`}>
+                            {errors[item.id]}
+                          </p>
+                        )}
+                      </div>
+                    </td>
+                    <td className={cx(td, 'text-right font-mono text-[12px] tabular-nums')}>
+                      {deviation != null && level ? (
+                        <span className={cx('inline-flex items-center gap-1 font-medium whitespace-nowrap', DEV[level].tone)}>
+                          <span aria-hidden="true">{DEV[level].symbol}</span>
+                          {deviation > 0 ? '+' : ''}
+                          {deviation.toFixed(1)}%
+                          <span className="sr-only">
+                            {level === 'ok' ? L.devOk : level === 'warn' ? L.devWarn : L.devOver}
+                          </span>
+                        </span>
+                      ) : (
+                        <span className="text-muted">—</span>
+                      )}
+                    </td>
+                    {showLot && (
+                      <td className={td}>
+                        <label className="sr-only" htmlFor={`l-${item.id}`}>
+                          {L.bLot}: {item.name}
+                        </label>
+                        <Input
+                          id={`l-${item.id}`}
+                          type="text"
+                          value={row.lot}
+                          disabled={locked}
+                          placeholder="—"
+                          maxLength={60}
+                          className="!h-8 !w-[110px] px-2 font-mono text-[12px]"
+                          onChange={(event) => set(item.id, { lot: event.target.value })}
+                        />
+                      </td>
+                    )}
+                    <td className={cx(td, 'text-center')}>
+                      <label className="inline-flex cursor-pointer items-center justify-center p-1">
+                        <input
+                          type="checkbox"
+                          checked={actual != null}
+                          disabled={locked}
+                          onChange={(event) => toggleAdded(index, event.target.checked)}
+                          className="size-[18px] accent-[var(--blue)]"
+                        />
+                        <span className="sr-only">{L.bAdded}: {item.name}</span>
+                      </label>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+            <tfoot>
+              <tr className="bg-fill/35 font-semibold">
+                <td className={cx(td, 'border-b-0')}>{L.bTotal}</td>
+                <td className={cx(td, 'border-b-0 text-right font-mono tabular-nums')}>{fmt(plannedTotal)} g</td>
+                <td className={cx(td, 'border-b-0 text-right font-mono tabular-nums')}>{fmt(actualTotal)} g</td>
+                <td className={cx(td, 'border-b-0 text-right font-mono text-[12px] tabular-nums')}>
+                  {totalDeviation != null && actualTotal > 0 && totalLevel ? (
+                    <span className={DEV[totalLevel].tone}>
+                      {totalDeviation > 0 ? '+' : ''}
+                      {totalDeviation.toFixed(1)}%
+                    </span>
+                  ) : (
+                    <span className="text-muted">—</span>
+                  )}
+                </td>
+                {showLot && <td className={cx(td, 'border-b-0')} />}
+                <td className={cx(td, 'border-b-0 text-center font-mono text-[12px] text-muted tabular-nums')}>
+                  {filled}/{items.length}
+                </td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+
+        <div className="border-t border-line bg-fill/20 px-4 py-3.5">
+          <Field label={L.bNotes} htmlFor="bn" className="mb-0">
+            <Textarea
+              id="bn"
+              value={note}
+              disabled={locked}
+              rows={2}
+              className="min-h-[68px] border border-line/60 bg-solid/80 font-sans text-sm focus:bg-solid"
+              onChange={(event) => {
+                setNote(event.target.value);
+                setDirty(true);
+              }}
+            />
+          </Field>
         </div>
       </div>
-
-      <div className={cx(listCard, big && '[&_td]:p-4 [&_th]:p-4')}>
-        <table className={table}>
-          <thead>
-            <tr>
-              <th scope="col" className={th}>{L.colMaterial}</th>
-              <th scope="col" className={th}>{L.bPlanned}</th>
-              <th scope="col" className={th}>{L.bActual}</th>
-              <th scope="col" className={th}>{L.bDeviation}</th>
-              <th scope="col" className={th}>{L.bAdded}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {items.map((item, index) => {
-              const row = rows[index];
-              const actual = num(row.actual);
-              const deviation = deviationPct(item.planned, actual);
-              const level = deviation == null ? null : devLevel(deviation, tolerance);
-              return (
-                <tr key={item.id}>
-                  <td className={cx(td, big && 'text-base')}>
-                    <strong>{item.name}</strong>
-                    {item.dilution < 100 && <small className="block text-[12px] text-muted">{item.dilution}%</small>}
-                  </td>
-                  <td className={cx(td, 'font-semibold tabular-nums', big && 'text-2xl')}>{fmt(item.planned)}</td>
-                  <td className={td}>
-                    <label className="sr-only" htmlFor={`a-${item.id}`}>{L.bActual}: {item.name}</label>
-                    <Input
-                      id={`a-${item.id}`}
-                      type="text"
-                      inputMode="decimal"
-                      value={row.actual}
-                      disabled={locked}
-                      aria-invalid={Boolean(errors[item.id])}
-                      aria-describedby={`e-${item.id}`}
-                      className={inputSize}
-                      onChange={(event) => {
-                        set(item.id, { actual: event.target.value });
-                        if (errors[item.id]) check(item.id, event.target.value);
-                      }}
-                      onBlur={(event) => check(item.id, event.target.value)}
-                      onKeyDown={nextRow(index)}
-                    />
-                    <p className="mt-0.5 text-[12px] text-danger" id={`e-${item.id}`}>{errors[item.id]}</p>
-                  </td>
-                  <td className={td}>
-                    {deviation != null && level ? (
-                      <span className={cx('inline-flex items-center gap-1 rounded-full bg-fill px-2 py-0.5 text-[12px] font-medium whitespace-nowrap', DEV[level].tone)}>
-                        <span aria-hidden="true">{DEV[level].symbol}</span> {deviation > 0 ? '+' : ''}{deviation.toFixed(1)}%
-                        <span className="sr-only">{level === 'ok' ? L.devOk : level === 'warn' ? L.devWarn : L.devOver}</span>
-                      </span>
-                    ) : (
-                      <span className="text-muted">-</span>
-                    )}
-                  </td>
-                  <td className={td}>
-                    <label className="inline-flex items-center gap-1.5">
-                      <input
-                        type="checkbox"
-                        checked={actual != null}
-                        disabled={locked}
-                        onChange={(event) => toggleAdded(index, event.target.checked)}
-                        className="size-[18px] accent-[var(--blue)]"
-                      />
-                      <span className="sr-only">{L.bAdded}: {item.name}</span>
-                    </label>
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-          <tfoot>
-            <tr>
-              <td className={td}>{L.bTotal}</td>
-              <td className={cx(td, 'tabular-nums')}>{fmt(plannedTotal)}</td>
-              <td className={cx(td, 'tabular-nums')}>{fmt(actualTotal)}</td>
-              <td className={td}>
-                {totalDeviation != null && actualTotal > 0 && totalLevel ? (
-                  <span className={cx('text-[13px] font-semibold', DEV[totalLevel].tone)}>{totalDeviation > 0 ? '+' : ''}{totalDeviation.toFixed(1)}%</span>
-                ) : (
-                  <span className="text-muted">-</span>
-                )}
-              </td>
-              <td className={cx(td, 'tabular-nums')}>{filled} / {items.length}</td>
-            </tr>
-          </tfoot>
-        </table>
-      </div>
-
-      <p className="mt-2 text-[12px] text-muted">{L.bAddedHelp}</p>
-      <Field label={L.bNotes} htmlFor="bn" className="mt-4">
-        <Textarea
-          id="bn"
-          value={note}
-          disabled={locked}
-          rows={3}
-          className="font-sans text-sm"
-          onChange={(event) => {
-            setNote(event.target.value);
-            setDirty(true);
-          }}
-        />
-      </Field>
 
       {restored && dirty && (
         <p className="text-[12px] text-muted" role="status">
@@ -291,8 +384,19 @@ export default function BatchWeigh({
           {L.bLocked}
         </Notice>
       ) : (
-        <div className="sticky bottom-3 flex items-center justify-between gap-4 rounded-card border border-line bg-surface px-3 py-2 shadow-soft backdrop-blur-xl">
-          <span className="text-[13px] text-muted" role="status">{dirty ? L.unsavedFormula : ''}</span>
+        <div className="sticky bottom-3 z-10 flex items-center justify-between gap-4 rounded-card border border-line bg-solid/95 px-4 py-2.5 shadow-soft backdrop-blur-xl print:hidden">
+          <span className="flex items-center gap-1.5 text-[13px] text-muted" role="status">
+            {dirty ? (
+              <span>{L.unsavedFormula}</span>
+            ) : remainingCount === 0 ? (
+              <span className="inline-flex items-center gap-1.5 text-success">
+                <Check className="size-3.5" aria-hidden="true" />
+                {L.bWeighedReady}
+              </span>
+            ) : (
+              <span>{L.bWeighedLeft.replace('{n}', String(remainingCount))}</span>
+            )}
+          </span>
           <Button variant="primary" onClick={save} aria-busy={saving} disabled={!dirty && !saving}>
             {saving ? L.loading : L.bSaveWeights}
           </Button>

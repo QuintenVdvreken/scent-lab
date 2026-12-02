@@ -2,11 +2,12 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { ArrowRight, Calendar, Package, QrCode } from 'lucide-react';
 import { moveBatch, rejectBatch, saveLabel } from '@/app/actions/batches';
 import { STAGES, stageOf } from '@/lib/batches/calc';
 import { num } from '@/lib/materials';
 import { useToast } from '@/components/common/useToast';
-import { Button, ButtonLink, Field, Input, Notice, Pill, Textarea, cx } from '@/components/ui';
+import { Button, ButtonLink, Field, Input, Notice, Pill, Textarea, chipClass, cx } from '@/components/ui';
 
 const KEY: Record<string, string> = {
   planned: 'bsPlanned',
@@ -16,6 +17,8 @@ const KEY: Record<string, string> = {
   review: 'bsReview',
   rejected: 'bsRejected',
 };
+
+const MATURATION_PRESETS = ['14', '28', '42', '60'] as const;
 
 interface SavedLabel {
   ingredients?: string[];
@@ -32,15 +35,17 @@ interface BatchInfo {
   label: SavedLabel | null;
 }
 
-const panel = 'rounded-card border border-line bg-surface p-5 backdrop-blur-xl';
+const panel = 'rounded-card border border-line bg-surface p-5 shadow-soft backdrop-blur-xl';
 
 export default function BatchActions({
   batch,
   suggestion,
+  weighProgress,
   L,
 }: {
   batch: BatchInfo;
   suggestion: { ingredients: string[]; allergens: string[]; missing: string[] } | null;
+  weighProgress?: { weighed: number; total: number };
   L: Record<string, string>;
 }) {
   const router = useRouter();
@@ -64,6 +69,12 @@ export default function BatchActions({
   const [errors, setErrors] = useState<Record<string, string>>({});
   const rejected = batch.status === 'rejected';
 
+  const daysRemaining = (() => {
+    if (!batch.maturation_until) return null;
+    const diff = Math.ceil((new Date(batch.maturation_until).getTime() - Date.now()) / 86_400_000);
+    return diff;
+  })();
+
   async function move(to: string) {
     setBusy(true);
     const duration = num(days);
@@ -73,7 +84,8 @@ export default function BatchActions({
       flash(L.stepFail);
       return;
     }
-    flash(L.stepDone.replace('{s}', L[KEY[to]]));
+    if (result.filled) flash(L.moveFilled.replace('{n}', String(result.filled)));
+    else flash(L.stepDone.replace('{s}', L[KEY[to]]));
     setRejecting(false);
     router.refresh();
   }
@@ -120,69 +132,183 @@ export default function BatchActions({
     router.refresh();
   }
 
+  const totalItems = weighProgress?.total ?? 0;
+  const weighedItems = weighProgress?.weighed ?? 0;
+  const progressPct = totalItems > 0 ? Math.round((weighedItems / totalItems) * 100) : 0;
+
   return (
-    <section className={panel} aria-labelledby="ba">
-      <div className="mb-3 flex items-center justify-between gap-2">
-        <h2 id="ba">{L.nextStep}</h2>
-        <Pill tone={stage === 'review' ? 'ok' : 'neutral'}>{rejected ? L.bsRejected : L[KEY[stage ?? 'planned'] ?? 'bsPlanned']}</Pill>
-      </div>
-
-      {rejected && <p className="text-muted">{L.rejectHelp}</p>}
-      {stage === 'macerating' && batch.maturation_until && (
-        <p>{L.matUntil.replace('{date}', new Date(batch.maturation_until).toLocaleDateString())}</p>
-      )}
-      {stage === 'planned' && <p className="text-muted">{L.stageWeighHelp}</p>}
-      {stage === 'weighed' && (
-        <div>
-          <p className="text-muted">{L.stageBottleHelp}</p>
-          <Button variant="primary" onClick={() => move('bottled')} aria-busy={busy}>
-            {L.toBottled}
-          </Button>
+    <aside className="space-y-4 print:hidden">
+      {/* Card 1: Huidige fase & volgende actie */}
+      <section className={panel} aria-labelledby="ba">
+        <div className="mb-3 flex items-center justify-between gap-2">
+          <h2 id="ba" className="text-[15px] font-semibold">
+            {L.nextStep}
+          </h2>
+          <Pill tone={stage === 'review' ? 'ok' : rejected ? 'bad' : 'accent'}>
+            {rejected ? L.bsRejected : L[KEY[stage ?? 'planned'] ?? 'bsPlanned']}
+          </Pill>
         </div>
-      )}
-      {stage === 'bottled' && (
-        <div>
-          {packReady && <p className="text-[12px] text-muted">{L.batchPack.replace('{n}', bottles).replace('{ml}', ml)}</p>}
-          <Field label={L.matDays} htmlFor="md">
-            <div className="flex gap-2">
-              <Input id="md" type="text" inputMode="numeric" value={days} onChange={(event) => setDays(event.target.value)} className="max-w-[110px]" />
-              <Button variant="primary" onClick={() => move('macerating')} aria-busy={busy}>
-                {L.toMacerating}
+
+        {rejected && <p className="m-0 text-[13px] text-muted">{L.rejectHelp}</p>}
+
+        {stage === 'planned' && (
+          <div className="space-y-3">
+            {totalItems > 0 && (
+              <div>
+                <div className="mb-1.5 flex items-baseline justify-between text-[12px]">
+                  <span className="text-muted">{L.summaryWeighed}</span>
+                  <span className="font-mono font-semibold text-ink tabular-nums">
+                    {weighedItems} / {totalItems}
+                  </span>
+                </div>
+                <div className="h-1.5 overflow-hidden rounded-full bg-fill">
+                  <div
+                    className="h-full rounded-full bg-accent transition-all duration-300"
+                    style={{ width: `${progressPct}%` }}
+                  />
+                </div>
+              </div>
+            )}
+            <p className="m-0 text-[13px] leading-relaxed text-muted">{L.stageWeighHelp}</p>
+            <div className="space-y-1.5 pt-1">
+              <Button
+                variant={weighedItems === totalItems && totalItems > 0 ? 'primary' : 'tinted'}
+                onClick={() => move('weighed')}
+                aria-busy={busy}
+                className="w-full"
+              >
+                {L.bMarkWeighed}
+                <ArrowRight className="size-4" aria-hidden="true" />
               </Button>
+              {weighedItems < totalItems && (
+                <p className="m-0 text-[11px] leading-snug text-muted">{L.bMarkWeighedHint}</p>
+              )}
             </div>
-          </Field>
-        </div>
-      )}
-      {stage === 'macerating' && (
-        <div>
-          <p className="text-muted">{L.stageReviewHelp}</p>
-          <Button variant="primary" onClick={() => move('review')} aria-busy={busy}>
-            {L.toReview}
-          </Button>
-        </div>
-      )}
-      {stage === 'review' && (
-        <Notice tone="ok" role="status">
-          {L.reviewHelp}
-        </Notice>
+          </div>
+        )}
+
+        {stage === 'weighed' && (
+          <div className="space-y-3">
+            <p className="m-0 text-[13px] leading-relaxed text-muted">{L.stageBottleHelp}</p>
+            <Button variant="primary" onClick={() => move('bottled')} aria-busy={busy} className="w-full">
+              {L.toBottled}
+              <ArrowRight className="size-4" aria-hidden="true" />
+            </Button>
+          </div>
+        )}
+
+        {stage === 'bottled' && (
+          <div className="space-y-3">
+            <Field label={L.matDays} htmlFor="md" className="mb-0">
+              <div className="mb-2 flex flex-wrap gap-1.5">
+                {MATURATION_PRESETS.map((preset) => (
+                  <button
+                    key={preset}
+                    type="button"
+                    onClick={() => setDays(preset)}
+                    aria-pressed={days === preset}
+                    className={chipClass(days === preset)}
+                  >
+                    {preset}d
+                  </button>
+                ))}
+              </div>
+              <div className="flex gap-2">
+                <Input
+                  id="md"
+                  type="text"
+                  inputMode="numeric"
+                  value={days}
+                  onChange={(event) => setDays(event.target.value)}
+                  className="max-w-[90px] text-right font-mono tabular-nums"
+                />
+                <Button variant="primary" onClick={() => move('macerating')} aria-busy={busy} className="flex-1">
+                  {L.toMacerating}
+                  <ArrowRight className="size-4" aria-hidden="true" />
+                </Button>
+              </div>
+            </Field>
+          </div>
+        )}
+
+        {stage === 'macerating' && (
+          <div className="space-y-3">
+            {batch.maturation_until && (
+              <div className="flex items-center justify-between gap-2 rounded-control border border-line bg-solid px-3 py-2.5 text-[13px]">
+                <span className="inline-flex items-center gap-2 font-medium text-ink">
+                  <Calendar className="size-4 text-accent-ink" aria-hidden="true" />
+                  {new Date(batch.maturation_until).toLocaleDateString()}
+                </span>
+                {daysRemaining != null && (
+                  <span className="font-mono text-[12px] font-medium text-muted tabular-nums">
+                    {daysRemaining <= 0
+                      ? L.matReadyToday
+                      : L.matDaysRemaining.replace('{n}', String(daysRemaining))}
+                  </span>
+                )}
+              </div>
+            )}
+            <p className="m-0 text-[13px] leading-relaxed text-muted">{L.stageReviewHelp}</p>
+            <Button variant="primary" onClick={() => move('review')} aria-busy={busy} className="w-full">
+              {L.toReview}
+              <ArrowRight className="size-4" aria-hidden="true" />
+            </Button>
+          </div>
+        )}
+
+        {stage === 'review' && (
+          <Notice tone="ok" role="status">
+            {L.reviewHelp}
+          </Notice>
+        )}
+      </section>
+
+      {/* Vroege verpakkingssamenvatting als flessen al gekozen werden bij aanmaak */}
+      {index < 2 && packReady && (
+        <section className="flex items-center justify-between gap-3 rounded-card border border-line bg-surface px-4 py-3 text-[13px] backdrop-blur-xl">
+          <span className="inline-flex items-center gap-2 text-muted">
+            <Package className="size-4 text-accent-ink" aria-hidden="true" />
+            <strong className="font-mono text-ink tabular-nums">
+              {bottles} × {ml} ml
+            </strong>
+          </span>
+          <span className="font-mono text-[12px] text-muted tabular-nums">
+            {L.packTotal.replace('{n}', String(packTotalMl))}
+          </span>
+        </section>
       )}
 
+      {/* Card 2: Verpakking & Etiket (pas relevant zodra de batch gebotteld wordt) */}
       {index >= 2 && (
-        <div className="mt-5">
-          <h3 className="my-2 mb-3">{L.labelTitle}</h3>
+        <section className={panel} aria-labelledby="lbl-card">
+          <div className="mb-3 flex items-center justify-between gap-2">
+            <h2 id="lbl-card" className="text-[15px] font-semibold">
+              {L.labelTitle}
+            </h2>
+            {hasLabel && (
+              <ButtonLink href={`/app/batches/${batch.id}/label`} size="sm" variant="tinted">
+                <QrCode className="size-3.5" aria-hidden="true" />
+                {L.labelOpen}
+              </ButtonLink>
+            )}
+          </div>
+
           {packReady ? (
-            <div className="mb-3 flex items-center justify-between gap-3 rounded-card bg-fill px-3 py-2.5">
-              <p className="m-0">
-                <strong>{bottles} × {ml} ml</strong> <span className="text-muted">{L.packTotal.replace('{n}', String(packTotalMl))}</span>
+            <div className="mb-3 flex items-center justify-between gap-3 rounded-control border border-line bg-solid px-3 py-2 text-[13px]">
+              <p className="m-0 font-mono tabular-nums">
+                <strong className="text-ink">
+                  {bottles} × {ml} ml
+                </strong>{' '}
+                <span className="text-[12px] text-muted">{L.packTotal.replace('{n}', String(packTotalMl))}</span>
               </p>
               {!batch.locked && (
-                <Button size="sm" onClick={() => setEditPack(true)}>
+                <Button size="sm" variant="quiet" onClick={() => setEditPack(true)}>
                   {L.packEdit}
                 </Button>
               )}
             </div>
           ) : (
-            <div className="grid gap-x-4 md:grid-cols-2">
+            <div className="grid gap-x-3 sm:grid-cols-2">
               <Field label={L.bBottles} htmlFor="rb" error={errors.bottles}>
                 <Input
                   id="rb"
@@ -191,6 +317,7 @@ export default function BatchActions({
                   value={bottles}
                   disabled={batch.locked}
                   aria-invalid={Boolean(errors.bottles)}
+                  className="font-mono tabular-nums"
                   onChange={(event) => setBottles(event.target.value)}
                 />
               </Field>
@@ -202,68 +329,75 @@ export default function BatchActions({
                   value={ml}
                   disabled={batch.locked}
                   aria-invalid={Boolean(errors.ml)}
+                  className="font-mono tabular-nums"
                   onChange={(event) => setMl(event.target.value)}
                 />
               </Field>
             </div>
           )}
 
-          <Field label={L.labelIngr} htmlFor="ri" help={L.labelHelp} error={errors.ingr}>
+          <Field label={L.labelIngr} htmlFor="ri" help={L.labelHelp} error={errors.ingr} className="mb-3">
             <Textarea
               id="ri"
               value={ingredients}
               rows={3}
               disabled={batch.locked}
               aria-invalid={Boolean(errors.ingr)}
-              aria-describedby="ri-h"
-              className="font-sans text-sm"
+              className="border border-line/60 bg-solid/80 font-sans text-sm focus:bg-solid"
               onChange={(event) => {
                 setIngredients(event.target.value);
                 setHasLabel(false);
               }}
             />
           </Field>
+
           {Boolean(suggestion?.missing.length) && (
-            <p className="text-[12px] text-muted">{L.labelMissing.replace('{names}', suggestion!.missing.join(', '))}</p>
+            <p className="mb-3 text-[12px] text-muted">
+              {L.labelMissing.replace('{names}', suggestion!.missing.join(', '))}
+            </p>
           )}
 
           <div className="flex flex-wrap items-center gap-2">
             {!batch.locked && (
-              <Button variant="primary" onClick={saveTheLabel} aria-busy={busy}>
+              <Button variant={hasLabel ? 'outline' : 'primary'} onClick={saveTheLabel} aria-busy={busy}>
                 {L.labelSave}
               </Button>
             )}
-            {hasLabel && (
-              <ButtonLink href={`/app/batches/${batch.id}/label`}>{L.labelOpen}</ButtonLink>
+            {!hasLabel && !batch.locked && (
+              <span className="text-[12px] text-muted">{L.labelNeedSave}</span>
             )}
           </div>
-          {!hasLabel && !batch.locked && <p className="mt-2 text-[12px] text-muted">{L.labelNeedSave}</p>}
-        </div>
+        </section>
       )}
 
+      {/* Subtiele afkeuractie onderaan zodat de primaire flow rustig blijft */}
       {!batch.locked &&
         !rejected &&
         (rejecting ? (
-          <div className={cx('mt-4 rounded-card bg-danger/10 p-4')} role="alertdialog">
-            <strong>{L.rejectHelp}</strong>
-            <div className="mt-2 flex gap-2">
+          <div className={cx('rounded-card border border-danger/30 bg-danger/10 p-4')} role="alertdialog">
+            <p className="m-0 text-[13px] font-medium text-ink">{L.rejectHelp}</p>
+            <div className="mt-3 flex gap-2">
               <Button variant="danger" size="sm" onClick={reject} aria-busy={busy}>
                 {L.toRejected}
               </Button>
-              <Button size="sm" onClick={() => setRejecting(false)}>
+              <Button size="sm" variant="outline" onClick={() => setRejecting(false)}>
                 {L.cancel}
               </Button>
             </div>
           </div>
         ) : (
-          <div className="mt-4">
-            <Button variant="danger" size="sm" onClick={() => setRejecting(true)}>
-              {L.toRejected}
-            </Button>
+          <div className="flex justify-end px-1">
+            <button
+              type="button"
+              onClick={() => setRejecting(true)}
+              className="text-[12px] font-medium text-muted transition-colors hover:text-danger"
+            >
+              {L.bRejectAsk}
+            </button>
           </div>
         ))}
 
       {node}
-    </section>
+    </aside>
   );
 }

@@ -10,7 +10,7 @@ import BatchEvaluations from '@/components/batches/BatchEvaluations';
 import PrintButton from '@/components/ui/PrintButton';
 import { batchSchema } from '@/lib/batches/schema';
 import BatchStepper from '@/components/batches/BatchStepper';
-import { ButtonLink, PageHeader, cx } from '@/components/ui';
+import { ButtonLink, PageHeader } from '@/components/ui';
 
 interface Item {
   id: string;
@@ -102,19 +102,14 @@ export default async function BatchPage({ params }: { params: Promise<{ id: stri
   const snapshot = batch.snapshot as { formula_name?: string; version?: number };
   const weighed = items.filter((item) => item.actual_g != null).length;
   const { data: formulaVersion } = batch.formula_version_id
-    ? await supabase.from('formula_versions').select('formula_id').eq('id', batch.formula_version_id).single()
-    : { data: null as { formula_id: string } | null };
+    ? await supabase.from('formula_versions').select('formula_id,version').eq('id', batch.formula_version_id).single()
+    : { data: null as { formula_id: string; version: number } | null };
   const ideaHref = formulaVersion?.formula_id ? `/app/atelier/${formulaVersion.formula_id as string}` : null;
+  const labHref = ideaHref
+    ? `${ideaHref}?tab=lab&v=${formulaVersion?.version ?? snapshot.version ?? 1}`
+    : null;
   const locale = l === 'nl' ? 'nl-BE' : 'en-GB';
-
-  const stats = [
-    [batch.target_g ? `${Number(batch.target_g).toLocaleString(locale)} g` : '—', t('summaryTarget')],
-    [`${weighed} / ${items.length}`, t('summaryWeighed')],
-    [
-      batch.bottles ? `${batch.bottles} × ${batch.bottle_ml} ml` : new Date(batch.created_at).toLocaleDateString(locale),
-      batch.bottles ? t('bBottles') : t('createdOn'),
-    ],
-  ] as const;
+  const stageNum = stageIndex(batch.status);
 
   return (
     <>
@@ -131,15 +126,25 @@ export default async function BatchPage({ params }: { params: Promise<{ id: stri
             )}
           </p>
         }
-        sub={t('bSnapshot')
-          .replace('{name}', snapshot.formula_name ?? batch.product_name ?? '')
-          .replace('{v}', String(snapshot.version ?? ''))
-          .replace('{cat}', String(batch.ifra_category))}
+        sub={
+          <>
+            {t('bSnapshot')
+              .replace('{name}', snapshot.formula_name ?? batch.product_name ?? '')
+              .replace('{v}', String(snapshot.version ?? ''))
+              .replace('{cat}', String(batch.ifra_category))}
+            {batch.target_g != null && (
+              <span className="font-mono tabular-nums">
+                {' · '}
+                {Number(batch.target_g).toLocaleString(locale)} g
+              </span>
+            )}
+            {' · '}
+            {new Date(batch.created_at).toLocaleDateString(locale)}
+          </>
+        }
         actions={
           <>
-            {ideaHref && (
-              <ButtonLink href={`${ideaHref}/edit#make-batch`}>{t('batchNew')}</ButtonLink>
-            )}
+            {labHref && <ButtonLink href={`${labHref}#make-batch`}>{t('batchNew')}</ButtonLink>}
             <PrintButton label={t('bPrintSheet')} />
           </>
         }
@@ -147,16 +152,7 @@ export default async function BatchPage({ params }: { params: Promise<{ id: stri
 
       <BatchStepper status={batch.status} L={dict[l]} />
 
-      <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
-        {stats.map(([value, label]) => (
-          <div key={label} className="rounded-card border border-line bg-surface px-4 py-3 backdrop-blur-xl">
-            <b className="block text-[1.25rem] leading-tight">{value}</b>
-            <span className="text-[12px] text-muted">{label}</span>
-          </div>
-        ))}
-      </div>
-
-      <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_380px]">
+      <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
         <BatchWeigh
           batchId={batch.id}
           items={weigh}
@@ -177,6 +173,7 @@ export default async function BatchPage({ params }: { params: Promise<{ id: stri
             label: batch.label,
           }}
           suggestion={suggestion ? { ingredients: suggestion.ingredients, allergens: suggestion.allergens, missing: suggestion.missing } : null}
+          weighProgress={{ weighed, total: items.length }}
           L={dict[l]}
         />
       </div>
@@ -191,6 +188,7 @@ export default async function BatchPage({ params }: { params: Promise<{ id: stri
             notes: evaluation.notes as string | null,
             created_at: evaluation.created_at as string,
           }))}
+          stageNum={stageNum}
           L={dict[l]}
           locale={l}
         />

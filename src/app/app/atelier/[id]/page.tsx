@@ -185,6 +185,7 @@ export default async function IdeaPage({ params, searchParams }: { params: Promi
               L={dict[l]}
               locale={l}
               families={scentChoices(l)}
+              openLabHref={`/app/atelier/${formula.id}?tab=lab&v=${version.version}`}
             />
           </div>
 
@@ -203,6 +204,7 @@ export default async function IdeaPage({ params, searchParams }: { params: Promi
           history={history}
           items={(items ?? []) as { material_id: string; grams: number; flag: 'strong' | 'weak' | null }[]}
           materials={(materials ?? []) as unknown as MaterialRow[]}
+          scentIdeas={((formula.scent_ideas as ScentIdeaData | null)?.items ?? [])}
           refs={(refs ?? []).map((reference) => ({
             cas: reference.cas as string,
             inci: reference.inci as string,

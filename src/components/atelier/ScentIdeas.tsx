@@ -1,12 +1,14 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import Link from 'next/link';
 import { createPortal } from 'react-dom';
+import { ArrowRight, Check, Plus, Search, Sparkles, X } from 'lucide-react';
 import { saveScentIdeas } from '@/app/actions/formulas';
 import { scentKey, scentLabel } from '@/lib/materials/families';
 import { STARTER } from '@/lib/materials/starter';
 import type { Locale } from '@/lib/utils/i18n/dict';
-import { Button, Input, Select, chipClass, cx } from '@/components/ui';
+import { Button, Input, Select, cx } from '@/components/ui';
 
 export type ScentTier = 'top' | 'heart' | 'base';
 export interface ScentIdea {
@@ -26,6 +28,7 @@ export interface ScentMaterial {
 }
 
 const POSITIONS: ScentTier[] = ['top', 'heart', 'base'];
+const TIER_BAR_WIDTH: Record<ScentTier, number> = { top: 44, heart: 72, base: 100 };
 const norm = (value: string) => value.trim().toLowerCase();
 const uid = () => (globalThis.crypto?.randomUUID?.() ?? `s${Date.now()}${Math.random().toString(16).slice(2)}`).slice(0, 40);
 const tierOf = (value: string | null): ScentTier | null => (value === 'top' || value === 'heart' || value === 'base' ? value : null);
@@ -36,6 +39,39 @@ const CATALOGUE: { name: string; position: ScentTier | null; family: string }[] 
   position: entry.pos ?? null,
   family: entry.family,
 }));
+
+const ACCORD_PRESETS: {
+  key: 'scentPresetFresh' | 'scentPresetFloral' | 'scentPresetWarm';
+  items: { name: string; position: ScentTier; family: string }[];
+}[] = [
+  {
+    key: 'scentPresetFresh',
+    items: [
+      { name: 'Bergamotolie', position: 'top', family: 'citrus' },
+      { name: 'Lavendelolie', position: 'heart', family: 'aromatisch' },
+      { name: 'Iso E Super (OTNE)', position: 'base', family: 'houtig' },
+      { name: 'Ambroxan', position: 'base', family: 'amber' },
+    ],
+  },
+  {
+    key: 'scentPresetFloral',
+    items: [
+      { name: 'Linalool', position: 'top', family: 'bloemig' },
+      { name: 'Hedione (methyldihydrojasmonaat)', position: 'heart', family: 'bloemig' },
+      { name: 'Geraniumolie', position: 'heart', family: 'bloemig' },
+      { name: 'Ethyleenbrassylaat', position: 'base', family: 'muskus' },
+    ],
+  },
+  {
+    key: 'scentPresetWarm',
+    items: [
+      { name: 'Zoete sinaasappelolie', position: 'top', family: 'citrus' },
+      { name: 'Eugenol', position: 'heart', family: 'kruidig' },
+      { name: 'Vanilline', position: 'base', family: 'zoet' },
+      { name: 'Patchouliolie', position: 'base', family: 'houtig' },
+    ],
+  },
+];
 
 interface LibraryEntry {
   key: string;
@@ -61,6 +97,7 @@ export default function ScentIdeas({
   L,
   locale,
   families,
+  openLabHref,
 }: {
   formulaId: string;
   initial: ScentIdeaData;
@@ -68,6 +105,7 @@ export default function ScentIdeas({
   L: Record<string, string>;
   locale: Locale;
   families: { key: string; label: string }[];
+  openLabHref?: string;
 }) {
   const [items, setItems] = useState<ScentIdea[]>(() => (Array.isArray(initial?.items) ? initial.items : []));
   const [custom, setCustom] = useState<LibraryEntry[]>([]);
@@ -90,6 +128,8 @@ export default function ScentIdeas({
     const result = await saveScentIdeas(formulaId, { items: next });
     setStatus(result.ok ? 'saved' : 'error');
   };
+
+  const ownedNames = useMemo(() => new Set(materials.map((m) => norm(m.name))), [materials]);
 
   /* Je eigen grondstoffen eerst (die bezit je), dan de startset als catalogus, dan wat je zelf typte. */
   const library = useMemo<LibraryEntry[]>(() => {
@@ -128,6 +168,7 @@ export default function ScentIdeas({
       (!search || norm(entry.name).includes(search)),
   );
   const ownedTotal = available.filter((entry) => entry.owned).length;
+  const readyInCollection = items.filter((item) => ownedNames.has(norm(item.name))).length;
 
   const tierLabel = (tier: ScentTier) => (tier === 'top' ? L.noteTop : tier === 'heart' ? L.noteHeart : L.noteBase);
 
@@ -137,6 +178,16 @@ export default function ScentIdeas({
   const place = (name: string, entryFamily: string, position: ScentTier) => {
     if (!name.trim() || items.some((item) => norm(item.name) === norm(name))) return;
     void commit([...items, { id: uid(), name: name.trim().slice(0, 80), position, family: entryFamily || null }]);
+  };
+
+  const applyPreset = (presetItems: { name: string; position: ScentTier; family: string }[]) => {
+    const next = presetItems.map((p) => ({
+      id: uid(),
+      name: p.name,
+      position: p.position,
+      family: p.family,
+    }));
+    void commit(next);
   };
 
   const move = (id: string, position: ScentTier) => {
@@ -176,73 +227,146 @@ export default function ScentIdeas({
   }, [open]);
 
   return (
-    <section className="mb-4 flex flex-col rounded-card border border-line bg-surface p-5 shadow-soft backdrop-blur-xl" aria-labelledby="scent-ideas">
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <h2 id="scent-ideas">{L.scentIdeasTitle}</h2>
-        <div className="flex w-full items-center justify-between gap-2 sm:w-auto sm:justify-end">
-          <span aria-live="polite" className="text-[12px] text-muted">
+    <section
+      className="flex h-full flex-col rounded-card border border-line bg-surface p-5 shadow-soft backdrop-blur-xl"
+      aria-labelledby="scent-ideas"
+    >
+      <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-baseline gap-2">
+          <h2 id="scent-ideas">{L.scentIdeasTitle}</h2>
+          {items.length > 0 && (
+            <span className="font-mono text-[12px] text-muted tabular-nums">{items.length}</span>
+          )}
+        </div>
+        <div className="flex items-center gap-2">
+          <span aria-live="polite" className={cx('text-[12px]', status === 'error' ? 'text-danger' : 'text-muted')}>
             {status === 'saving' ? L.scentIdeasSaving : status === 'saved' ? L.scentIdeasSaved : status === 'error' ? L.scentIdeasError : ''}
           </span>
-          <span className="rounded-full bg-fill px-2 py-0.5 text-[12px] font-semibold text-muted">{L.scentIdeasCount.replace('{n}', String(items.length))}</span>
           <Button size="sm" onClick={() => setOpen(true)}>
+            <Plus className="size-3.5" aria-hidden="true" />
             {L.scentIdeasEdit}
           </Button>
         </div>
       </div>
-      <p className="mt-1 mb-4 text-[12px] leading-snug text-muted">{L.scentIdeasHelp}</p>
+      <p className="mt-0 mb-4 text-[12px] leading-snug text-muted">{L.scentIdeasHelp}</p>
 
       {items.length ? (
-        <div className="grid gap-2">
+        <div className="flex-1 divide-y divide-line">
           {POSITIONS.map((tier) => {
             const group = items.filter((item) => item.position === tier);
             return (
-              <div
-                key={tier}
-                className={cx(
-                  'rounded-control border border-line/70 bg-fill/60 px-3 py-2',
-                  tier === 'top' && 'mx-auto w-full sm:w-[62%]',
-                  tier === 'heart' && 'mx-auto w-full sm:w-[81%]',
-                )}
-              >
-                <p className="m-0 mb-1.5 text-[10px] font-semibold uppercase tracking-[.14em] text-muted/80">{tierLabel(tier)}</p>
+              <div key={tier} className="py-2.5 first:pt-0 last:pb-0">
+                <div className="mb-1.5 flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-semibold uppercase tracking-[.12em] text-muted">
+                    {tierLabel(tier)}
+                  </span>
+                  <span className="font-mono text-[11px] text-muted tabular-nums">
+                    {group.length || '—'}
+                  </span>
+                </div>
+                <div className="mb-2 h-1 w-full overflow-hidden rounded-full bg-fill">
+                  <div
+                    className="h-full rounded-full bg-accent/65 transition-all duration-300"
+                    style={{ width: `${group.length ? TIER_BAR_WIDTH[tier] : 0}%` }}
+                  />
+                </div>
                 {group.length ? (
                   <ul className="m-0 flex list-none flex-wrap gap-1.5 p-0">
-                    {group.map((item) => (
-                      <li key={item.id} className="flex items-center gap-1.5 rounded-full border border-line bg-solid py-0.5 pr-2.5 pl-3 text-[13px]">
-                        <span>{item.name}</span>
-                        {item.family && <span className="text-[11px] text-muted">{scentLabel(item.family, locale)}</span>}
-                      </li>
-                    ))}
+                    {group.map((item) => {
+                      const owned = ownedNames.has(norm(item.name));
+                      return (
+                        <li
+                          key={item.id}
+                          className="group inline-flex max-w-full items-center gap-1.5 rounded-control border border-line bg-solid py-1 pr-1.5 pl-2.5 text-[12px] leading-none"
+                          title={owned ? L.scentIdeasOwned : L.scentIdeasNotOwned}
+                        >
+                          <span
+                            className={cx('size-1.5 shrink-0 rounded-full', owned ? 'bg-success' : 'bg-muted/40')}
+                            aria-hidden="true"
+                          />
+                          <span className="truncate font-medium text-ink">{item.name}</span>
+                          {item.family && (
+                            <span className="hidden text-[10px] text-muted sm:inline">
+                              {scentLabel(item.family, locale)}
+                            </span>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => void commit(items.filter((entry) => entry.id !== item.id))}
+                            aria-label={`${L.scentIdeasRemove}: ${item.name}`}
+                            className="grid size-4 shrink-0 place-items-center rounded-control text-muted transition-colors hover:bg-fill hover:text-ink"
+                          >
+                            <X className="size-3" aria-hidden="true" />
+                          </button>
+                        </li>
+                      );
+                    })}
                   </ul>
                 ) : (
-                  <p className="m-0 text-[12px] text-muted">{L.scentIdeasEmpty}</p>
+                  <span className="text-[12px] text-muted/70">—</span>
                 )}
               </div>
             );
           })}
         </div>
       ) : (
-        <p className="m-0 rounded-control border border-dashed border-line/80 bg-fill/40 px-3 py-4 text-[12px] text-muted">{L.scentIdeasEmptyCard}</p>
+        <div className="flex flex-1 flex-col justify-between gap-4 rounded-control border border-dashed border-line bg-fill/35 p-4">
+          <p className="m-0 text-[12px] leading-relaxed text-muted">{L.scentIdeasEmptyCard}</p>
+          <div>
+            <p className="m-0 mb-2 flex items-center gap-1.5 text-[11px] font-medium text-muted">
+              <Sparkles className="size-3.5 text-accent-ink" aria-hidden="true" />
+              {L.scentPresetTitle}
+            </p>
+            <div className="flex flex-wrap gap-1.5">
+              {ACCORD_PRESETS.map((preset) => (
+                <button
+                  key={preset.key}
+                  type="button"
+                  onClick={() => applyPreset(preset.items)}
+                  className="rounded-control border border-line bg-solid px-2.5 py-1.5 text-[12px] font-medium text-ink transition-colors hover:border-accent/50 hover:bg-fill"
+                >
+                  {L[preset.key]}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {items.length > 0 && openLabHref && (
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3">
+          <span className="text-[12px] text-muted">
+            {L.scentReadyCount
+              .replace('{n}', String(readyInCollection))
+              .replace('{total}', String(items.length))}
+          </span>
+          <Link
+            href={openLabHref}
+            className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-accent-ink transition-colors hover:underline"
+          >
+            {L.scentOpenInLab}
+            <ArrowRight className="size-3.5" aria-hidden="true" />
+          </Link>
+        </div>
       )}
 
       {mounted && open && createPortal(
         <div className="fixed inset-0 z-[90] flex items-end justify-center p-2 sm:items-center sm:p-4">
-          <button type="button" aria-label={L.scentIdeasDone} className="absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={() => setOpen(false)} />
-          {/* Vaste hoogte: het werkvlak verspringt niet meer terwijl je sleept. */}
+          <button type="button" aria-label={L.scentIdeasDone} className="absolute inset-0 bg-black/45 backdrop-blur-sm" onClick={() => setOpen(false)} />
           <div
             role="dialog"
             aria-modal="true"
             aria-labelledby="scent-dialog"
             className="animate-rise relative flex h-[92vh] w-[min(1080px,96vw)] flex-col overflow-hidden rounded-shell border border-line bg-solid shadow-lift md:h-[min(88vh,780px)]"
           >
-            <div className="flex shrink-0 items-start justify-between gap-3 border-b border-line px-4 py-3">
+            <div className="flex shrink-0 items-start justify-between gap-3 border-b border-line px-5 py-3.5">
               <div className="min-w-0">
                 <h2 id="scent-dialog" className="m-0 text-[17px]">
                   {L.scentIdeasDialogTitle}
                 </h2>
                 <p className="mt-0.5 mb-0 text-[12px] leading-snug text-muted">{L.scentIdeasDialogHelp}</p>
               </div>
-              <div className="flex shrink-0 items-center gap-2">
+              <div className="flex shrink-0 items-center gap-2.5">
                 <span aria-live="polite" className="hidden text-[12px] text-muted sm:inline">
                   {status === 'saving' ? L.scentIdeasSaving : status === 'saved' ? L.scentIdeasSaved : status === 'error' ? L.scentIdeasError : ''}
                 </span>
@@ -252,24 +376,27 @@ export default function ScentIdeas({
               </div>
             </div>
 
-            <div className="grid min-h-0 flex-1 gap-3 overflow-y-auto p-4 md:grid-cols-[minmax(0,360px)_minmax(0,1fr)] md:overflow-hidden">
+            <div className="grid min-h-0 flex-1 gap-4 overflow-y-auto p-4 md:grid-cols-[minmax(0,360px)_minmax(0,1fr)] md:overflow-hidden">
               {/* Links: zoeken, filteren op laag en familie, dan je geuren. Slepen of klikken zet ze rechts. */}
               <div className="flex min-h-0 flex-col gap-2">
                 <div className="flex flex-col gap-1.5">
-                  <Input
-                    value={query}
-                    onChange={(event) => setQuery(event.target.value)}
-                    placeholder={L.scentIdeasSearch}
-                    aria-label={L.scentIdeasSearch}
-                    autoComplete="off"
-                    className="h-8 px-2 text-[12px]"
-                  />
+                  <div className="relative">
+                    <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted" aria-hidden="true" />
+                    <Input
+                      value={query}
+                      onChange={(event) => setQuery(event.target.value)}
+                      placeholder={L.scentIdeasSearch}
+                      aria-label={L.scentIdeasSearch}
+                      autoComplete="off"
+                      className="h-8 pr-2 pl-8 text-[12px]"
+                    />
+                  </div>
                   <div className="flex gap-1.5">
                     <Select
                       value={level}
                       aria-label={L.scentIdeasLevel}
                       onChange={(event) => setLevel(event.target.value as Level)}
-                      className="h-8 min-w-0 flex-1 px-1.5 text-[12px]"
+                      className="h-8 min-w-0 flex-1 px-2 text-[12px]"
                     >
                       <option value="all">{L.scentIdeasLevelAll}</option>
                       {POSITIONS.map((tier) => (
@@ -282,7 +409,7 @@ export default function ScentIdeas({
                       value={family}
                       aria-label={L.scentIdeasFilter}
                       onChange={(event) => setFamily(event.target.value)}
-                      className="h-8 min-w-0 flex-1 px-1.5 text-[12px]"
+                      className="h-8 min-w-0 flex-1 px-2 text-[12px]"
                     >
                       <option value="all">{L.scentIdeasFamilyAll}</option>
                       {familiesInUse.map((option) => (
@@ -304,7 +431,9 @@ export default function ScentIdeas({
                     />
                     {L.scentIdeasOwnedOnly}
                   </label>
-                  <span className="text-muted">{L.scentIdeasOwnedCount.replace('{n}', String(ownedTotal))}</span>
+                  <span className="font-mono text-[11px] text-muted tabular-nums">
+                    {L.scentIdeasOwnedCount.replace('{n}', String(ownedTotal))}
+                  </span>
                 </div>
 
                 <div className="max-h-[38vh] min-h-[120px] overflow-y-auto rounded-control border border-line bg-fill/40 p-1.5 md:max-h-none md:min-h-0 md:flex-1">
@@ -333,23 +462,29 @@ export default function ScentIdeas({
                                 place(entry.name, entry.family, target(entry));
                               }
                             }}
-                            className="flex w-full cursor-grab items-center justify-between gap-2 rounded-control border border-line bg-solid px-2 py-1 text-left text-[12px] transition-colors hover:bg-tint hover:text-accent-ink focus-visible:ring-3 focus-visible:ring-accent/25 focus-visible:outline-none active:cursor-grabbing"
+                            className="flex w-full cursor-grab items-center justify-between gap-2 rounded-control border border-line bg-solid px-2.5 py-1.5 text-left text-[12px] transition-colors hover:bg-tint hover:text-accent-ink focus-visible:ring-3 focus-visible:ring-accent/25 focus-visible:outline-none active:cursor-grabbing"
                           >
-                            <span className="truncate">{entry.name}</span>
-                            <span className={cx('shrink-0 text-[10px] leading-none', entry.owned ? 'font-semibold text-success' : 'text-muted')}>
-                              {entry.owned ? `✓ ${L.scentIdeasOwned}` : L.scentIdeasNotOwned}
+                            <span className="truncate font-medium">{entry.name}</span>
+                            <span
+                              className={cx(
+                                'inline-flex shrink-0 items-center gap-1 text-[10px] leading-none',
+                                entry.owned ? 'font-semibold text-success' : 'text-muted',
+                              )}
+                            >
+                              {entry.owned && <Check className="size-3" aria-hidden="true" />}
+                              {entry.owned ? L.scentIdeasOwned : L.scentIdeasNotOwned}
                             </span>
                           </div>
                         </li>
                       ))}
                     </ul>
                   ) : (
-                    <p className="m-0 p-1 text-[12px] text-muted">{L.scentIdeasNoMatch}</p>
+                    <p className="m-0 p-2 text-[12px] text-muted">{L.scentIdeasNoMatch}</p>
                   )}
                 </div>
 
                 {creating ? (
-                  <div className="rounded-control border border-line bg-fill/40 p-2">
+                  <div className="rounded-control border border-line bg-fill/40 p-2.5">
                     <Input
                       value={draftName}
                       placeholder={L.scentIdeasCreatePh}
@@ -372,7 +507,7 @@ export default function ScentIdeas({
                         value={draftFamily}
                         aria-label={L.scentIdeasFamily}
                         onChange={(event) => setDraftFamily(event.target.value)}
-                        className="h-8 min-w-0 flex-1 px-1.5 text-[12px]"
+                        className="h-8 min-w-0 flex-1 px-2 text-[12px]"
                       >
                         <option value="">{L.scentIdeasFamilyAny}</option>
                         {families.map((option) => (
@@ -391,13 +526,14 @@ export default function ScentIdeas({
                   </div>
                 ) : (
                   <Button variant="quiet" size="sm" className="self-start" onClick={() => setCreating(true)}>
-                    + {L.scentIdeasCreateCta}
+                    <Plus className="size-3.5" aria-hidden="true" />
+                    {L.scentIdeasCreateCta}
                   </Button>
                 )}
               </div>
 
               {/* Rechts: de piramide, laag op laag, met de top bovenaan. Sleep een kaartje naar de laag waar het hoort. */}
-              <div className="flex min-h-0 flex-col gap-2 overflow-y-auto md:h-full">
+              <div className="flex min-h-0 flex-col gap-2.5 overflow-y-auto md:h-full">
                 {POSITIONS.map((tier) => {
                   const group = items.filter((item) => item.position === tier);
                   return (
@@ -410,49 +546,58 @@ export default function ScentIdeas({
                       }}
                       onDrop={drop(tier)}
                       className={cx(
-                        'mx-auto flex min-h-[96px] w-full flex-col rounded-control border border-dashed p-2.5 transition-colors md:min-h-0',
-                        over === tier ? 'border-accent bg-tint/60' : 'border-line bg-fill/40',
-                        tier === 'top' && 'md:w-[58%] md:flex-[0.8]',
-                        tier === 'heart' && 'md:w-[79%] md:flex-[1]',
-                        tier === 'base' && 'md:flex-[1.25]',
+                        'mx-auto flex min-h-[100px] w-full flex-col rounded-card border border-dashed p-3 transition-colors md:min-h-0',
+                        over === tier ? 'border-accent bg-tint/60' : 'border-line bg-fill/35',
+                        tier === 'top' && 'md:w-[62%] md:flex-[0.85]',
+                        tier === 'heart' && 'md:w-[82%] md:flex-[1]',
+                        tier === 'base' && 'md:flex-[1.2]',
                       )}
                     >
-                      <div className="mb-1.5 flex items-baseline justify-between gap-2 px-0.5">
-                        <p className="m-0 text-[10px] font-semibold uppercase tracking-[.14em] text-muted/80">{tierLabel(tier)}</p>
-                        <span className="text-[10px] tabular-nums text-muted">{group.length}</span>
+                      <div className="mb-2 flex items-baseline justify-between gap-2 px-0.5">
+                        <p className="m-0 text-[10px] font-semibold uppercase tracking-[.14em] text-muted">{tierLabel(tier)}</p>
+                        <span className="font-mono text-[11px] text-muted tabular-nums">{group.length}</span>
                       </div>
                       {group.length ? (
                         <ul className="m-0 flex min-h-0 list-none flex-wrap content-start gap-1.5 overflow-y-auto p-0">
-                          {group.map((item) => (
-                            <li
-                              key={item.id}
-                              draggable
-                              onDragStart={(event) => {
-                                drag.current = { kind: 'item', id: item.id };
-                                event.dataTransfer.setData('text/plain', item.name);
-                                event.dataTransfer.effectAllowed = 'copyMove';
-                              }}
-                              onDragEnd={() => {
-                                drag.current = null;
-                                setOver(null);
-                              }}
-                              className="flex max-w-full cursor-grab items-center gap-1.5 rounded-full border border-line bg-solid py-0.5 pr-1 pl-2.5 text-[12px] active:cursor-grabbing"
-                            >
-                              <span className="min-w-0 truncate">{item.name}</span>
-                              {item.family && <span className="shrink-0 text-[10px] text-muted">{scentLabel(item.family, locale)}</span>}
-                              <button
-                                type="button"
-                                onClick={() => void commit(items.filter((entry) => entry.id !== item.id))}
-                                aria-label={`${L.scentIdeasRemove}: ${item.name}`}
-                                className="grid size-4 shrink-0 place-items-center rounded-full text-muted transition-colors hover:bg-fill hover:text-ink"
+                          {group.map((item) => {
+                            const owned = ownedNames.has(norm(item.name));
+                            return (
+                              <li
+                                key={item.id}
+                                draggable
+                                onDragStart={(event) => {
+                                  drag.current = { kind: 'item', id: item.id };
+                                  event.dataTransfer.setData('text/plain', item.name);
+                                  event.dataTransfer.effectAllowed = 'copyMove';
+                                }}
+                                onDragEnd={() => {
+                                  drag.current = null;
+                                  setOver(null);
+                                }}
+                                className="flex max-w-full cursor-grab items-center gap-1.5 rounded-control border border-line bg-solid py-1 pr-1.5 pl-2.5 text-[12px] active:cursor-grabbing"
                               >
-                                ×
-                              </button>
-                            </li>
-                          ))}
+                                <span
+                                  className={cx('size-1.5 shrink-0 rounded-full', owned ? 'bg-success' : 'bg-muted/40')}
+                                  aria-hidden="true"
+                                />
+                                <span className="min-w-0 truncate font-medium">{item.name}</span>
+                                {item.family && (
+                                  <span className="shrink-0 text-[10px] text-muted">{scentLabel(item.family, locale)}</span>
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={() => void commit(items.filter((entry) => entry.id !== item.id))}
+                                  aria-label={`${L.scentIdeasRemove}: ${item.name}`}
+                                  className="grid size-4 shrink-0 place-items-center rounded-control text-muted transition-colors hover:bg-fill hover:text-ink"
+                                >
+                                  <X className="size-3" aria-hidden="true" />
+                                </button>
+                              </li>
+                            );
+                          })}
                         </ul>
                       ) : (
-                        <p className="m-0 px-0.5 text-[11px] leading-snug text-muted">{L.scentIdeasDropHere}</p>
+                        <p className="m-0 px-0.5 text-[12px] leading-snug text-muted">{L.scentIdeasDropHere}</p>
                       )}
                     </div>
                   );

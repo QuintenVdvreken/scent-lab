@@ -1,52 +1,90 @@
 'use client';
 
-import { useState, useTransition } from 'react';
-import { useRouter } from 'next/navigation';
+import { useEffect, useRef, useState } from 'react';
 import { saveVersionNotes } from '@/app/actions/formulas';
-import { Button, Notice, Textarea } from '@/components/ui';
+import { Textarea, cx } from '@/components/ui';
 
-export default function IdeaBrief({ versionId, initial, L }: { versionId: string; initial: string; L: Record<string, string> }) {
+export default function IdeaBrief({
+  versionId,
+  initial,
+  L,
+}: {
+  versionId: string;
+  initial: string;
+  L: Record<string, string>;
+}) {
   const [text, setText] = useState(initial);
-  const [saved, setSaved] = useState(false);
-  const [pending, startTransition] = useTransition();
-  const router = useRouter();
-  const dirty = text !== initial;
+  const [status, setStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
+  const lastSaved = useRef(initial);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const save = () =>
-    startTransition(async () => {
-      const result = await saveVersionNotes(versionId, text);
-      if (!result.ok) return;
-      setSaved(true);
-      router.refresh();
-    });
+  const persist = async (value: string) => {
+    if (value === lastSaved.current) return;
+    setStatus('saving');
+    const result = await saveVersionNotes(versionId, value);
+    if (result.ok) {
+      lastSaved.current = value;
+      setStatus('saved');
+    } else {
+      setStatus('error');
+    }
+  };
+
+  useEffect(() => {
+    if (text === lastSaved.current) return;
+    setStatus('saving');
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => {
+      void persist(text);
+    }, 700);
+    return () => {
+      if (timer.current) clearTimeout(timer.current);
+    };
+  }, [text, versionId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const flushOnBlur = () => {
+    if (timer.current) {
+      clearTimeout(timer.current);
+      timer.current = null;
+    }
+    void persist(text);
+  };
 
   return (
-    <section className="mb-4 rounded-card border border-line bg-surface p-5 backdrop-blur-xl" aria-labelledby="ib">
-      <div className="flex items-center justify-between gap-2">
+    <section
+      className="flex h-full flex-col rounded-card border border-line bg-surface p-5 shadow-soft backdrop-blur-xl"
+      aria-labelledby="ib"
+    >
+      <div className="mb-1 flex items-center justify-between gap-2">
         <h2 id="ib">{L.ideaTitle}</h2>
-        <Button variant="primary" size="sm" onClick={save} disabled={!dirty || pending}>
-          {pending ? L.loading : L.ideaSave}
-        </Button>
+        <span
+          aria-live="polite"
+          className={cx('text-[12px]', status === 'error' ? 'text-danger' : 'text-muted')}
+        >
+          {status === 'saving'
+            ? L.scentIdeasSaving
+            : status === 'saved'
+              ? L.scentIdeasSaved
+              : status === 'error'
+                ? L.scentIdeasError
+                : ''}
+        </span>
       </div>
-      <p className="mt-1 mb-3 text-[12px] text-muted">{L.ideaHelp}</p>
-      <label className="sr-only" htmlFor="ib-text">{L.ideaTitle}</label>
+      <p className="mt-0 mb-3 text-[12px] leading-snug text-muted">{L.ideaHelp}</p>
+      <label className="sr-only" htmlFor="ib-text">
+        {L.ideaTitle}
+      </label>
       <Textarea
         id="ib-text"
         value={text}
         rows={6}
         placeholder={L.ideaPlaceholder}
-        className="min-h-[180px] resize-y rounded-card bg-fill p-4 font-sans text-sm leading-relaxed"
+        onBlur={flushOnBlur}
+        className="min-h-[180px] flex-1 resize-y rounded-control border border-line/60 bg-fill/60 p-3.5 font-sans text-sm leading-relaxed focus:bg-solid"
         onChange={(event) => {
           setText(event.target.value);
-          setSaved(false);
         }}
       />
-      {!text.trim() && <p className="text-muted">{L.ideaEmpty}</p>}
-      {saved && !dirty && (
-        <Notice tone="ok" role="status">
-          {L.ideaSaved}
-        </Notice>
-      )}
     </section>
   );
 }

@@ -12,6 +12,7 @@ import {
   ExternalLink,
   GitCompare,
   Plus,
+  Sparkles,
   Trash2,
 } from 'lucide-react';
 import { analyse, resolveMaterials, FINISHED_DENSITY, type Line } from '@/lib/formulas/atelier';
@@ -314,6 +315,7 @@ export default function LabEditor({
   versions,
   items,
   materials,
+  scentIdeas,
   refs,
   stock,
   history,
@@ -327,6 +329,7 @@ export default function LabEditor({
   versions: { id: string; version: number }[];
   items: { material_id: string; grams: number; flag: 'strong' | 'weak' | null }[];
   materials: MaterialRow[];
+  scentIdeas?: { id: string; name: string; position: 'top' | 'heart' | 'base'; family?: string | null }[];
   refs: AllergenRef[];
   stock: Record<string, number>;
   history: { version: number; items: { material_id: string; grams: number }[] }[];
@@ -470,6 +473,44 @@ export default function LabEditor({
     if (!pick) return;
     setRows((current) => [...current, { key: nextKey(), material_id: pick, grams: '', flag: null }]);
     setPick('');
+    setPctDraft({});
+    touch();
+  };
+
+  const materialByName = useMemo(() => {
+    const map = new Map<string, (typeof materialsById)[number]>();
+    for (const m of materialsById) map.set(m.name.trim().toLowerCase(), m);
+    return map;
+  }, [materialsById]);
+
+  const usedMaterialIds = useMemo(() => new Set(rows.map((r) => r.material_id)), [rows]);
+
+  const pyramidMatches = useMemo(() => {
+    const tierOrder = { top: 0, heart: 1, base: 2 } as const;
+    const ready: { idea: NonNullable<typeof scentIdeas>[number]; material: (typeof materialsById)[number] }[] = [];
+    const missing: NonNullable<typeof scentIdeas> = [];
+    if (!scentIdeas?.length) return { ready, missing };
+    const sorted = [...scentIdeas].sort((a, b) => tierOrder[a.position] - tierOrder[b.position]);
+    for (const idea of sorted) {
+      const m = materialByName.get(idea.name.trim().toLowerCase());
+      if (m) {
+        if (!usedMaterialIds.has(m.id)) ready.push({ idea, material: m });
+      } else {
+        missing.push(idea);
+      }
+    }
+    return { ready, missing };
+  }, [scentIdeas, materialByName, usedMaterialIds]);
+
+  const loadPyramidItems = (list: (typeof materialsById)[number][]) => {
+    if (!list.length) return;
+    setRows((current) => {
+      const existing = new Set(current.map((r) => r.material_id));
+      const added = list
+        .filter((m) => !existing.has(m.id))
+        .map((m) => ({ key: nextKey(), material_id: m.id, grams: '', flag: null as 'strong' | 'weak' | null }));
+      return added.length ? [...current, ...added] : current;
+    });
     setPctDraft({});
     touch();
   };
@@ -894,6 +935,61 @@ export default function LabEditor({
                 </div>
               </div>
             </div>
+
+            {(pyramidMatches.ready.length > 0 || (rows.length === 0 && pyramidMatches.missing.length > 0)) && (
+              <div className="border-b border-line bg-tint/35 px-4 py-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 text-[12px] font-medium text-ink">
+                    <Sparkles className="size-3.5 shrink-0 text-accent-ink" aria-hidden="true" />
+                    <span>{L.labPyramidTitle}</span>
+                    {pyramidMatches.missing.length > 0 && (
+                      <span className="text-[11px] font-normal text-muted">
+                        · {L.labPyramidMissing.replace('{n}', String(pyramidMatches.missing.length))}
+                      </span>
+                    )}
+                  </div>
+                  {pyramidMatches.ready.length > 0 && (
+                    <Button
+                      size="sm"
+                      variant="tinted"
+                      onClick={() => loadPyramidItems(pyramidMatches.ready.map((x) => x.material))}
+                    >
+                      <Plus className="size-3.5" aria-hidden="true" />
+                      {L.labPyramidLoadAll.replace('{n}', String(pyramidMatches.ready.length))}
+                    </Button>
+                  )}
+                </div>
+
+                {pyramidMatches.ready.length > 0 && (
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    {pyramidMatches.ready.map(({ idea, material }) => (
+                      <button
+                        key={idea.id}
+                        type="button"
+                        onClick={() => loadPyramidItems([material])}
+                        className="inline-flex items-center gap-1 rounded-control border border-line bg-solid px-2 py-1 text-[11px] font-medium text-ink transition-colors hover:border-accent/50 hover:bg-fill"
+                      >
+                        <Plus className="size-3 text-accent-ink" aria-hidden="true" />
+                        <span>{material.name}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                {pyramidMatches.ready.length === 0 && pyramidMatches.missing.length > 0 && (
+                  <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted">
+                    <span>{pyramidMatches.missing.map((m) => m.name).join(', ')}</span>
+                    <Link
+                      href="/app/materials/edit/new"
+                      className="inline-flex items-center gap-1 font-medium text-accent-ink"
+                    >
+                      {L.labPyramidAddMat}
+                      <ExternalLink className="size-2.5" aria-hidden="true" />
+                    </Link>
+                  </div>
+                )}
+              </div>
+            )}
 
             {rows.length ? (
               <div>
