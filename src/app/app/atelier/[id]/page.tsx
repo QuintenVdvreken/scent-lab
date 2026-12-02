@@ -11,6 +11,7 @@ import IdeaBoard, { type IdeaBoardData } from '@/components/atelier/IdeaBoard';
 import ScentIdeas, { type ScentIdeaData } from '@/components/atelier/ScentIdeas';
 import BatchBoard, { type BoardItem } from '@/components/batches/BatchBoard';
 import LabEditor from '@/components/formulas/LabEditor';
+import BatchDialogButton from '@/components/formulas/BatchDialogButton';
 import IdeaBoardSettings from '@/components/atelier/IdeaBoardSettings';
 import { parseBoard, parseStages } from '@/lib/batches/calc';
 import { ButtonLink, PageHeader, Pill, listCard, tabBar, tabItem } from '@/components/ui';
@@ -133,11 +134,7 @@ export default async function IdeaPage({ params, searchParams }: { params: Promi
         title={<>{formula.name} <Pill>{formula.code}</Pill></>}
         children={<p className="text-[13px] text-muted"><Link href="/app/atelier">{t('atTitle')}</Link></p>}
         sub={`${statusLabel[formula.status] ?? formula.status} · ${t('version')} ${version.version} · ${new Date(version.created_at).toLocaleDateString(loc)}`}
-        actions={
-          <ButtonLink href={`/app/atelier/${formula.id}?tab=lab&v=${version.version}#make-batch`} variant="primary">
-            {t('batchNew')}
-          </ButtonLink>
-        }
+        actions={<BatchDialogButton label={t('batchNew')} labHref={`/app/atelier/${formula.id}?tab=lab&v=${version.version}`} />}
       />
 
       <nav className={tabBar} aria-label={t('atelier')}>

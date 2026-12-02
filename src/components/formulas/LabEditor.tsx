@@ -14,7 +14,7 @@ import { COLORS } from '@/lib/types';
 import { useUnsavedChanges } from '@/lib/utils/hooks';
 import { useToast } from '@/components/common/useToast';
 import MaterialPicker from '@/components/materials/MaterialPicker';
-import { Button, ButtonLink, Field, Input, Pill, Segmented, Select, chipClass, cx, listCard, table, td, th, Dialog } from '@/components/ui';
+import { Button, Field, Input, Pill, Segmented, Select, chipClass, cx, listCard, table, td, th, Dialog } from '@/components/ui';
 
 interface Row {
   key: string;
@@ -28,6 +28,14 @@ const panel = 'rounded-card border border-line bg-surface p-4 backdrop-blur-xl';
 let seq = 0;
 const nextKey = () => `l${++seq}`;
 
+/** Kies een praktisch doelgewicht: het volgende ronde formaat boven het huidige totaal. */
+const BATCH_SIZES = [10, 15, 20, 30, 50, 75, 100, 150, 200, 250, 500, 1000];
+const niceBatchSize = (grams: number, withSolvent: boolean) => {
+  if (grams <= 0) return 10;
+  const size = BATCH_SIZES.find((value) => (withSolvent ? value >= grams : value > grams));
+  return size ?? Math.ceil((grams + 1) / 100) * 100;
+};
+
 const IFRA_BADGE: Record<IfraStatus, { icon: string; tone: 'ok' | 'warn' | 'bad' | 'neutral' }> = {
   ok: { icon: '✓', tone: 'ok' },
   warn: { icon: '!', tone: 'warn' },
@@ -38,21 +46,24 @@ const IFRA_BADGE: Record<IfraStatus, { icon: string; tone: 'ok' | 'warn' | 'bad'
 
 /** De beker vult zich met de verhoudingen van je formule: elk laagje is een grondstof. */
 function FillBeaker({ layers, emptyLabel, label, referenceGrams }: { layers: { key: string; color: string; grams: number }[]; emptyLabel: string; label: string; referenceGrams?: number }) {
-  const uid = useId().replace(/:/g, '');
+  const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const total = layers.reduce((sum, layer) => sum + layer.grams, 0);
-  // Gebruik doelgewicht als referentie voor schaling, anders formule-totaal, met minimum 10g
-  const scaleRef = referenceGrams ?? Math.max(total, 10);
-  const top = 30;
-  const bottom = 274;
+  // De beker heeft een vaste maat: het doelgewicht (of 100 g) bepaalt hoe vol hij staat.
+  // Zo vult 0,2 g nooit het hele flesje.
+  const scaleRef = referenceGrams != null && referenceGrams > 0 ? referenceGrams : 100;
+  // Nooit meer vloeistof dan de buis hoog is: boven het doelgewicht is de beker vol, zonder over te lopen.
+  const scale = Math.max(total, scaleRef);
+  const top = 26;
+  const bottom = 290;
   const height = bottom - top;
   let y = bottom;
 
   return (
     <>
-      <svg viewBox="0 0 220 300" role="img" aria-label={label} className="mx-auto block w-full max-w-[250px]">
+      <svg viewBox="0 0 220 300" role="img" aria-label={label} className="mx-auto block w-full max-w-[230px]">
         <defs>
           <clipPath id={`cp${uid}`}>
-            <path d="M54 22V274Q54 296 82 296H138Q166 296 166 274V22Z" />
+            <path d="M58 24V272Q58 294 80 294H140Q162 294 162 272V24Z" />
           </clipPath>
           <linearGradient id={`gl${uid}`} x1="0" x2="1">
             <stop offset="0" stopColor="#fff" stopOpacity=".32" />
@@ -62,23 +73,22 @@ function FillBeaker({ layers, emptyLabel, label, referenceGrams }: { layers: { k
         </defs>
         <g clipPath={`url(#cp${uid})`}>
           {[...layers].reverse().map((layer) => {
-            // Schaal relatief aan referentie (doelgewicht of min 10g), niet aan formule-totaal
-            const layerHeight = scaleRef > 0 ? (layer.grams / scaleRef) * height : 0;
+            const layerHeight = scale > 0 ? (layer.grams / scale) * height : 0;
             y -= layerHeight;
             return (
               <rect
                 key={layer.key}
-                x="46"
-                width="128"
+                x="58"
+                width="104"
                 fill={layer.color}
                 className="[transition:y_300ms_var(--ease),height_300ms_var(--ease)]"
-                style={{ y: `${y}px`, height: `${layerHeight + 0.6}px` }}
+                style={{ y: `${y}px`, height: `${Math.max(layerHeight, layer.grams > 0 ? 1.2 : 0) + 0.6}px` }}
               />
             );
           })}
-          <rect x="46" y="22" width="128" height="274" fill={`url(#gl${uid})`} />
+          <rect x="58" y="24" width="104" height="270" fill={`url(#gl${uid})`} />
         </g>
-        <path d="M54 12H166M58 12V274Q58 298 82 298H138Q162 298 162 274V12" className="fill-none stroke-current stroke-[1.6] opacity-60" />
+        <path d="M54 12H166M58 12V274Q58 298 84 298H136Q162 298 162 274V12" className="fill-none stroke-current stroke-[1.6] opacity-60" />
       </svg>
       {!total && <p className="mt-1 mb-0 text-center text-[12px] text-muted">{emptyLabel}</p>}
     </>
@@ -93,27 +103,28 @@ function Pyramid({ analysis, color, L }: { analysis: ReturnType<typeof analyse>;
   ] as const;
 
   return (
-    <>
-      {tiers.map(([tier, label], index) => (
-        <div key={tier} className={cx('mx-auto mb-2 rounded-card bg-fill px-3 py-2', index === 0 && 'w-2/3', index === 1 && 'w-5/6')}>
-          <small className="block text-[12px] font-medium text-muted">{L[label]}</small>
+    <div className="grid gap-3">
+      {tiers.map(([tier, label]) => (
+        <div key={tier} className="grid gap-1.5">
+          <small className="text-[11px] font-semibold tracking-[.04em] text-muted uppercase">{L[label]}</small>
           {analysis.pyramid[tier].length ? (
-            analysis.pyramid[tier].map((note) => (
-              <span
-                key={note.key}
-                className="mr-1 inline-block rounded-full border-[1.5px] bg-solid px-3 leading-[1.7]"
-                style={{ borderColor: color(note.key), fontSize: `${0.88 + Math.min(note.weight / 10, 1) * 0.3}rem` }}
-              >
-                {note.name}
-              </span>
-            ))
+            <div className="flex flex-wrap gap-1">
+              {analysis.pyramid[tier].map((note) => (
+                <span key={note.key} className="inline-flex items-center gap-1.5 rounded-full bg-fill px-2.5 py-1 text-[12px] leading-none">
+                  <span className="size-1.5 shrink-0 rounded-full" style={{ background: color(note.key) }} aria-hidden="true" />
+                  {note.name}
+                </span>
+              ))}
+            </div>
           ) : (
             <span className="text-[12px] text-muted">{L.noNotes}</span>
           )}
         </div>
       ))}
-      {analysis.unplaced.length > 0 && <p className="text-[12px] text-muted">{L.unplaced.replace('{names}', analysis.unplaced.join(', '))}</p>}
-    </>
+      {analysis.unplaced.length > 0 && (
+        <p className="m-0 text-[12px] text-muted">{L.unplaced.replace('{names}', analysis.unplaced.join(', '))}</p>
+      )}
+    </div>
   );
 }
 
@@ -174,12 +185,18 @@ export default function LabEditor({
   const [pctErrors, setPctErrors] = useState<Record<string, string>>({});
 
   const [batchMode, setBatchMode] = useState<'g' | 'bottles'>('g');
-  const [batchTarget, setBatchTarget] = useState('');
+  const [batchTarget, setBatchTarget] = useState(() => {
+    const total = items.reduce((sum, item) => sum + Number(item.grams || 0), 0);
+    const withSolvent = items.some((item) => by.get(item.material_id)?.isSolvent);
+    return String(niceBatchSize(total, withSolvent));
+  });
   const [bottles, setBottles] = useState('');
   const [bottleMl, setBottleMl] = useState('');
   const [batchError, setBatchError] = useState('');
   const [batchBusy, setBatchBusy] = useState(false);
   const [batchDialogOpen, setBatchDialogOpen] = useState(false);
+  const [diffOpen, setDiffOpen] = useState(false);
+  const [flashRow, setFlashRow] = useState<string | null>(null);
 
   const older = useMemo(() => versions.filter((item) => item.version < version.version).sort((a, b) => b.version - a.version), [versions, version.version]);
   const [compareVersion, setCompareVersion] = useState<number | null>(older[0]?.version ?? versions.find((item) => item.version !== version.version)?.version ?? null);
@@ -251,7 +268,7 @@ export default function LabEditor({
 
   /** Vult de rest van het doelgewicht aan met het geselecteerde oplosmiddel. */
   const fillRestWithSolvent = () => {
-    const target = targetGrams();
+    const target = pageTarget();
     if (target == null || !solventMaterial) return;
     const currentTotal = rows.reduce((sum, row) => sum + (num(row.grams) ?? 0), 0);
     const needed = target - currentTotal;
@@ -274,7 +291,9 @@ export default function LabEditor({
   /* Grammen zijn de waarheid; een aandeel intypen rekent de grammen om en laat de andere regels staan. */
   const shareOf = (row: Row) => {
     const grams = num(row.grams) ?? 0;
-    return totals.totalGrams > 0 ? (grams / totals.totalGrams) * 100 : 0;
+    // Met een doelgewicht is een aandeel een percentage van de batch; zonder doel van wat er nu in de beker zit.
+    const base = pageTarget() ?? totals.totalGrams;
+    return base > 0 ? (grams / base) * 100 : 0;
   };
   const pctText = (row: Row) => pctDraft[row.key] ?? (row.grams.trim() !== '' ? String(round(shareOf(row), 2)) : '');
   const editPct = (row: Row, value: string) => {
@@ -289,12 +308,13 @@ export default function LabEditor({
     const raw = pctDraft[row.key];
     if (raw === undefined) return;
     const pct = num(raw);
+    const target = pageTarget();
     const others = rows.filter((item) => item.key !== row.key).reduce((sum, item) => sum + (num(item.grams) ?? 0), 0);
-    if (pct == null || pct < 0 || pct > 100 || (pct >= 100 && others > 0)) {
+    if (pct == null || pct < 0 || pct > 100 || (target == null && pct >= 100 && others > 0)) {
       setPctErrors((current) => ({ ...current, [row.key]: L.errMatPct }));
       return;
     }
-    const grams = others > 0 ? (pct / (100 - pct)) * others : pct;
+    const grams = target != null ? (pct / 100) * target : others > 0 ? (pct / (100 - pct)) * others : pct;
     setRows((current) => current.map((item) => (item.key === row.key ? { ...item, grams: String(round(grams, decimals)) } : item)));
     setPctDraft({});
     setPctErrors((current) => {
@@ -303,6 +323,13 @@ export default function LabEditor({
       return copy;
     });
     touch();
+  };
+
+  /** Scroll naar een regel en licht hem even op, zodat een IFRA-melding concrete houvast geeft. */
+  const jumpToRow = (key: string) => {
+    setFlashRow(key);
+    document.getElementById(`lab-row-${key}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    window.setTimeout(() => setFlashRow((current) => (current === key ? null : current)), 1800);
   };
 
   async function save(): Promise<boolean> {
@@ -342,11 +369,14 @@ export default function LabEditor({
     router.push(`/app/atelier/${formula.id}?tab=lab&v=${result.version}`);
   }
 
+  /** Het doelgewicht op de pagina: de beker, de percentages en het aanvullen gebruiken dit. */
+  const pageTarget = (): number | null => {
+    const grams = num(batchTarget);
+    return grams != null && grams > 0 ? grams : null;
+  };
+
   const targetGrams = (): number | null => {
-    if (batchMode === 'g') {
-      const grams = num(batchTarget);
-      return grams != null && grams > 0 ? grams : null;
-    }
+    if (batchMode === 'g') return pageTarget();
     const count = num(bottles);
     const ml = num(bottleMl);
     return count != null && count > 0 && Number.isInteger(count) && ml != null && ml > 0 ? count * ml * FINISHED_DENSITY : null;
@@ -388,7 +418,10 @@ export default function LabEditor({
 
   const tracked = rows.filter((row) => stock[row.material_id] != null && (num(row.grams) ?? 0) > 0);
   const shortage = tracked.filter((row) => (num(row.grams) ?? 0) > (stock[row.material_id] ?? 0));
-  const over = analysis.ifra.results.filter((result) => result.status === 'over').length;
+  const overRows = analysis.ifra.results.filter((result) => result.status === 'over');
+  const over = overRows.length;
+  const target = pageTarget();
+  const restFill = target != null ? target - totals.totalGrams : null;
 
   const compareItems = compareVersion != null ? (history.find((entry) => entry.version === compareVersion)?.items ?? []) : [];
   const diff =
@@ -409,7 +442,7 @@ export default function LabEditor({
 
   return (
     <>
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
         <div className="flex flex-wrap items-center gap-2">
           <Pill tone="accent">
             {L.version} {version.version}
@@ -436,6 +469,37 @@ export default function LabEditor({
           </Button>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {versions.length > 1 && (
+            <div className="flex items-center gap-1.5 text-[12px] text-muted">
+              <span className="max-sm:hidden">{L.diffPick}</span>
+              <Select
+                aria-label={L.diffPick}
+                value={compareVersion ?? ''}
+                className="!h-7 !w-auto !px-2 text-[12px]"
+                onChange={(event) => setCompareVersion(Number(event.target.value))}
+              >
+                {versions
+                  .filter((item) => item.version !== version.version)
+                  .map((item) => (
+                    <option key={item.id} value={item.version}>
+                      {L.version} {item.version}
+                    </option>
+                  ))}
+              </Select>
+              <button
+                type="button"
+                aria-expanded={diffOpen}
+                onClick={() => setDiffOpen((current) => !current)}
+                className={cx(
+                  'rounded-full border border-line px-2 py-0.5 text-[12px] transition-colors hover:bg-fill',
+                  changed.length ? 'font-medium text-ink' : 'text-muted',
+                  diffOpen && 'bg-fill',
+                )}
+              >
+                {changed.length ? L.labDiffRows.replace('{n}', String(changed.length)) : L.labDiffSame.replace('{n}', String(compareVersion ?? ''))}
+              </button>
+            </div>
+          )}
           <label className="flex items-center gap-1.5 text-[12px] text-muted">
             {L.ifraCategory}
             <Select
@@ -452,84 +516,66 @@ export default function LabEditor({
               ))}
             </Select>
           </label>
-          <Button size="sm" onClick={() => setBatchDialogOpen(true)} disabled={saving} aria-busy={batchBusy}>
+          <Button id="lab-batch-trigger" size="sm" onClick={() => setBatchDialogOpen(true)} disabled={saving} aria-busy={batchBusy}>
             {L.batchNew}
           </Button>
         </div>
       </div>
 
-      {versions.length > 1 && (
-        <div className="mb-4 flex flex-wrap items-center gap-2 rounded-card border border-line bg-surface px-3 py-2 text-[12px] backdrop-blur-xl">
-          <span className="font-medium">{L.diffPick}</span>
-          <Select
-            aria-label={L.diffPick}
-            value={compareVersion ?? ''}
-            className="!h-7 !w-auto !px-2 text-[12px]"
-            onChange={(event) => setCompareVersion(Number(event.target.value))}
-          >
-            {versions
-              .filter((item) => item.version !== version.version)
-              .map((item) => (
-                <option key={item.id} value={item.version}>
-                  {L.version} {item.version}
-                </option>
-              ))}
-          </Select>
-          <details className="w-full">
-            <summary className={cx('cursor-pointer', changed.length ? 'text-ink' : 'text-muted')}>
-              {changed.length ? L.labDiffRows.replace('{n}', String(changed.length)) : L.labDiffSame.replace('{n}', String(compareVersion ?? ''))}
-            </summary>
-            {diff && changed.length > 0 && (
-              <div className="mt-2 overflow-x-auto">
-                <table className={cx(table, 'text-[12px]')}>
-                  <thead>
-                    <tr>
-                      <th className={th}>{L.colMaterial}</th>
-                      <th className={th}>
-                        {L.version} {compareVersion}
-                      </th>
-                      <th className={th}>
-                        {L.version} {version.version}
-                      </th>
-                      <th className={th}>{L.diffDelta}</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {changed.map((change) => (
-                      <tr key={change.id}>
-                        <td className={td}>{by.get(change.id)?.name ?? '—'}</td>
-                        <td className={td}>
-                          {fmt(change.gramsA, decimals)} g <span className="text-muted">({fmt(change.pctA, 1)}%)</span>
-                        </td>
-                        <td className={td}>
-                          {fmt(change.gramsB, decimals)} g <span className="text-muted">({fmt(change.pctB, 1)}%)</span>
-                        </td>
-                        <td className={cx(td, change.delta > 0 ? 'text-[#B25E00]' : 'text-success')}>
-                          {change.delta > 0 ? '+' : ''}
-                          {fmt(change.delta, decimals)} g
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                  <tfoot>
-                    <tr>
-                      <td className={td}>{L.diffTotal}</td>
-                      <td className={td}>{fmt(diff.totalA, decimals)} g</td>
-                      <td className={td}>{fmt(diff.totalB, decimals)} g</td>
-                      <td className={cx(td, diff.totalB - diff.totalA > 0 ? 'text-[#B25E00]' : 'text-success')}>
-                        {diff.totalB - diff.totalA > 0 ? '+' : ''}
-                        {fmt(diff.totalB - diff.totalA, decimals)} g
+      {diffOpen && versions.length > 1 && (
+        <div className="mb-3 rounded-card border border-line bg-surface px-3 py-2 text-[12px] backdrop-blur-xl">
+          {diff && changed.length > 0 ? (
+            <div className="overflow-x-auto">
+              <table className={cx(table, 'text-[12px]')}>
+                <thead>
+                  <tr>
+                    <th className={th}>{L.colMaterial}</th>
+                    <th className={th}>
+                      {L.version} {compareVersion}
+                    </th>
+                    <th className={th}>
+                      {L.version} {version.version}
+                    </th>
+                    <th className={th}>{L.diffDelta}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {changed.map((change) => (
+                    <tr key={change.id}>
+                      <td className={td}>{by.get(change.id)?.name ?? '—'}</td>
+                      <td className={td}>
+                        {fmt(change.gramsA, decimals)} g <span className="text-muted">({fmt(change.pctA, 1)}%)</span>
+                      </td>
+                      <td className={td}>
+                        {fmt(change.gramsB, decimals)} g <span className="text-muted">({fmt(change.pctB, 1)}%)</span>
+                      </td>
+                      <td className={cx(td, change.delta > 0 ? 'text-[#B25E00]' : 'text-success')}>
+                        {change.delta > 0 ? '+' : ''}
+                        {fmt(change.delta, decimals)} g
                       </td>
                     </tr>
-                  </tfoot>
-                </table>
-              </div>
-            )}
-          </details>
+                  ))}
+                </tbody>
+                <tfoot>
+                  <tr>
+                    <td className={td}>{L.diffTotal}</td>
+                    <td className={td}>{fmt(diff.totalA, decimals)} g</td>
+                    <td className={td}>{fmt(diff.totalB, decimals)} g</td>
+                    <td className={cx(td, diff.totalB - diff.totalA > 0 ? 'text-[#B25E00]' : 'text-success')}>
+                      {diff.totalB - diff.totalA > 0 ? '+' : ''}
+                      {fmt(diff.totalB - diff.totalA, decimals)} g
+                    </td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+          ) : (
+            <p className="m-0 text-muted">{L.labDiffSame.replace('{n}', String(compareVersion ?? ''))}</p>
+          )}
         </div>
       )}
 
-      <div className="grid items-start gap-5 lg:grid-cols-[minmax(270px,330px)_minmax(190px,1fr)_minmax(240px,300px)] max-[1060px]:grid-cols-1">
+      <div className="grid items-start gap-5 lg:grid-cols-[minmax(310px,370px)_minmax(190px,1fr)_minmax(250px,320px)] max-[1060px]:grid-cols-1">
         <section className={cx(listCard, 'bg-solid')} aria-labelledby="lab-scale">
           <div className="flex items-center justify-between gap-2 border-b border-line px-4 py-3">
             <h2 id="lab-scale" className="m-0">
@@ -540,7 +586,7 @@ export default function LabEditor({
 
           {rows.length ? (
             <div>
-              <div className="grid grid-cols-[minmax(0,1fr)_58px_54px_24px] items-center gap-1.5 border-b border-line px-3 py-1.5 text-[11px] font-medium text-muted">
+              <div className="grid grid-cols-[minmax(0,1fr)_64px_56px_24px] items-center gap-1.5 border-b border-line px-2 py-1.5 text-[11px] font-medium text-muted">
                 <span>{L.colMaterial}</span>
                 <span className="text-right">{L.colGrams}</span>
                 <span className="text-right">{L.labPct}</span>
@@ -553,7 +599,7 @@ export default function LabEditor({
                 const badge = result ? IFRA_BADGE[result.status] : null;
                 const tip = result ? ifraTip(result.status, result.actualPct, result.limitPct) : '';
                 return (
-                  <div key={row.key} className="grid grid-cols-[minmax(0,1fr)_58px_54px_24px] items-start gap-1.5 border-b border-line px-2 py-2 last:border-0">
+                  <div key={row.key} id={`lab-row-${row.key}`} className={cx('grid scroll-mt-24 grid-cols-[minmax(0,1fr)_64px_56px_24px] items-start gap-1.5 border-b border-line px-2 py-2 transition-colors last:border-0', flashRow === row.key && 'bg-danger/10')}>
                     <div className="min-w-0">
                       <div className="flex min-w-0 items-center gap-1.5">
                         <span className="size-2 shrink-0 rounded-full" style={{ background: color(row.key) }} aria-hidden="true" />
@@ -592,6 +638,7 @@ export default function LabEditor({
                       aria-label={`${L.colGrams}: ${material?.name ?? ''}`}
                       aria-invalid={Boolean(message)}
                       className="!h-8 !px-1.5 text-right"
+                      onFocus={(event) => event.currentTarget.select()}
                       onChange={(event) => {
                         setRow(row.key, { grams: event.target.value });
                         setPctDraft({});
@@ -618,9 +665,10 @@ export default function LabEditor({
                       type="text"
                       inputMode="decimal"
                       value={pctText(row)}
-                      aria-label={`${L.labPct}: ${material?.name ?? ''}`}
+                      aria-label={`${L.labPctAria}: ${material?.name ?? ''}`}
                       aria-invalid={Boolean(pctErrors[row.key])}
                       className="!h-8 !px-1.5 text-right"
+                      onFocus={(event) => event.currentTarget.select()}
                       onChange={(event) => editPct(row, event.target.value)}
                       onBlur={() => applyPct(row)}
                       onKeyDown={(event) => {
@@ -669,15 +717,10 @@ export default function LabEditor({
                 {L.labAdd}
               </Button>
             </div>
-            <div className="mt-2 flex items-start justify-between gap-2">
+            <div className="mt-2">
               <Button variant="quiet" size="sm" onClick={() => addRow(true)}>
                 {L.addSolvent}
               </Button>
-              {solventMaterial && targetGrams() != null && (
-                <Button variant="quiet" size="sm" onClick={fillRestWithSolvent} className="text-[11px]">
-                  {L.fillRestWithSolvent}
-                </Button>
-              )}
             </div>
             {tracked.length > 0 && (
               <p className={cx('mt-2 mb-0 text-[11px]', shortage.length ? 'text-danger' : 'text-muted')} role="status">
@@ -686,11 +729,20 @@ export default function LabEditor({
             )}
             {over > 0 && (
               <p className="mt-1 mb-0 text-[11px] text-danger" role="status">
-                {L.ifraSummaryBad.replace('{n}', String(over)).replace('{cat}', category)}
-                {' '}
-                <span className="underline cursor-pointer" onClick={() => document.getElementById('lab-scale')?.scrollIntoView({ behavior: 'smooth' })}>
-                  {L.ifraViewRows}
-                </span>
+                {L.ifraSummaryBad.replace('{n}', String(over)).replace('{cat}', category)}{' '}
+                {overRows.map((result, index) => (
+                  <span key={result.id}>
+                    {index > 0 && ', '}
+                    <button
+                      type="button"
+                      onClick={() => jumpToRow(result.id)}
+                      title={ifraTip(result.status, result.actualPct, result.limitPct)}
+                      className="font-medium underline underline-offset-2 hover:no-underline"
+                    >
+                      {result.name}
+                    </button>
+                  </span>
+                ))}
               </p>
             )}
           </div>
@@ -705,9 +757,9 @@ export default function LabEditor({
             })}
             emptyLabel={L.labBeakerEmpty}
             label={`${L.labBeaker}: ${fmt(totals.totalGrams, decimals)} g`}
-            referenceGrams={targetGrams() ?? undefined}
+            referenceGrams={target ?? undefined}
           />
-          <div className="mx-auto mt-3 grid max-w-[250px] grid-cols-2 gap-2 text-center">
+          <div className="mx-auto mt-3 grid max-w-[230px] grid-cols-2 gap-2 text-center">
             <div>
               <b className="block text-[1.25rem] leading-tight font-bold tabular-nums">{fmt(totals.totalGrams, decimals)} g</b>
               <span className="text-[12px] text-muted">{L.totalGrams}</span>
@@ -717,10 +769,35 @@ export default function LabEditor({
               <span className="text-[12px] text-muted">{L.concentrate}</span>
             </div>
           </div>
-          <div className="mx-auto mt-3 flex max-w-[250px] items-center justify-between gap-2 text-[12px] text-muted">
+          <div className="mx-auto mt-2.5 flex max-w-[230px] items-center justify-between gap-2 text-[12px] text-muted">
             <span>{L.costTitle}</span>
             <span className="tabular-nums">{money(analysis.cost.total)}</span>
           </div>
+          <div className="mx-auto mt-2.5 flex max-w-[230px] items-center justify-between gap-2 text-[12px]">
+            <label htmlFor="lab-target" className="text-muted">
+              {L.labTarget}
+            </label>
+            <span className="flex items-center gap-1">
+              <Input
+                id="lab-target"
+                type="text"
+                inputMode="decimal"
+                value={batchTarget}
+                aria-label={L.labTarget}
+                className="!h-7 !w-16 !px-1.5 text-right tabular-nums"
+                onFocus={(event) => event.currentTarget.select()}
+                onChange={(event) => setBatchTarget(event.target.value)}
+              />
+              <span className="text-[12px] text-muted">g</span>
+            </span>
+          </div>
+          {solventMaterial && restFill != null && restFill > 0.001 && (
+            <div className="mx-auto mt-2 max-w-[230px]">
+              <Button variant="outline" size="sm" className="w-full text-[12px]" onClick={fillRestWithSolvent}>
+                {L.fillRestWithSolvent}
+              </Button>
+            </div>
+          )}
         </div>
 
         <aside className="grid gap-4">
