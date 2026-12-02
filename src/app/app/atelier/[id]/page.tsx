@@ -9,7 +9,7 @@ import IdeaBrief from '@/components/IdeaBrief';
 import IdeaBoard, { type IdeaBoardData } from '@/components/IdeaBoard';
 import ScentIdeas, { type ScentIdeaData } from '@/components/ScentIdeas';
 import BatchBoard, { type BoardItem } from '@/components/BatchBoard';
-import LabEditor, { type LabMode } from '@/components/LabEditor';
+import LabEditor from '@/components/LabEditor';
 import IdeaBoardSettings from '@/components/IdeaBoardSettings';
 import { parseBoard, parseStages } from '@/lib/batchcalc';
 import { ButtonLink, PageHeader, Pill, listCard, tabBar, tabItem } from '@/components/ui';
@@ -51,7 +51,7 @@ export default async function IdeaPage({ params, searchParams }: { params: Promi
   const versionIds = versions.map((item) => item.id);
   const tab: Tab = sp.tab === 'lab' || sp.tab === 'iterations' ? sp.tab : 'inspiration';
 
-  const [{ data: items }, { data: materials }, { data: refs }, { data: batchRows }, { data: evalRows }, { data: profile }, { data: lots }] = await Promise.all([
+  const [{ data: items }, { data: materials }, { data: refs }, { data: batchRows }, { data: evalRows }, { data: profile }, { data: lots }, { data: allItems }] = await Promise.all([
     supabase.from('formula_items').select('material_id,grams,flag').eq('version_id', version.id).order('position'),
     supabase.from('materials').select(MATERIAL_COLS),
     supabase.from('allergen_refs').select('cas,inci,threshold_leave_on,threshold_rinse_off'),
@@ -64,7 +64,16 @@ export default async function IdeaPage({ params, searchParams }: { params: Promi
     supabase.from('evaluations').select('timepoint_min,intensity,notes,created_at').in('formula_version_id', versionIds).order('created_at', { ascending: false }).limit(3),
     supabase.from('profiles').select('currency,layout,weigh_mode').single(),
     supabase.from('material_lots').select('material_id,qty_g'),
+    supabase.from('formula_items').select('version_id,material_id,grams').in('version_id', versionIds),
   ]);
+
+  /* Alle versies in het geheugen, zodat het lab het verschil met de open versie kan tonen. */
+  const history = versions.map((item) => ({
+    version: item.version,
+    items: ((allItems ?? []) as { version_id: string; material_id: string; grams: number }[])
+      .filter((line) => line.version_id === item.id)
+      .map((line) => ({ material_id: line.material_id, grams: Number(line.grams) })),
+  }));
 
   const loc = l === 'nl' ? 'nl-BE' : 'en-GB';
   const when = (minutes: number) => {
@@ -113,7 +122,6 @@ export default async function IdeaPage({ params, searchParams }: { params: Promi
   const accountBoard = parseBoard(layout);
   const boardInherited = !Array.isArray(formula.board_stages);
   const ideaBoard = boardInherited ? accountBoard : parseStages(formula.board_stages);
-  const labMode: LabMode = layout.lab_mode === 'table' ? 'table' : 'board';
 
   const stock: Record<string, number> = {};
   for (const lot of lots ?? []) stock[lot.material_id as string] = (stock[lot.material_id as string] ?? 0) + Number(lot.qty_g ?? 0);
@@ -125,12 +133,9 @@ export default async function IdeaPage({ params, searchParams }: { params: Promi
         children={<p className="text-[13px] text-muted"><Link href="/app/atelier">{t('atTitle')}</Link></p>}
         sub={`${statusLabel[formula.status] ?? formula.status} · ${t('version')} ${version.version} · ${new Date(version.created_at).toLocaleDateString(loc)}`}
         actions={
-          <>
-            <ButtonLink href={`/app/atelier/${formula.id}/edit?v=${version.version}#make-batch`}>{t('batchNew')}</ButtonLink>
-            <ButtonLink href={`/app/atelier/${formula.id}/edit?v=${version.version}`} variant="primary">
-              {t('openEditor')}
-            </ButtonLink>
-          </>
+          <ButtonLink href={`/app/atelier/${formula.id}?tab=lab&v=${version.version}#make-batch`} variant="primary">
+            {t('batchNew')}
+          </ButtonLink>
         }
       />
 
@@ -185,9 +190,11 @@ export default async function IdeaPage({ params, searchParams }: { params: Promi
 
       {tab === 'lab' && (
         <LabEditor
+          key={version.id}
           formula={{ id: formula.id as string, code: formula.code as string, name: formula.name as string }}
-          version={{ id: version.id, version: version.version, notes: version.notes, ifra_category: version.ifra_category }}
+          version={{ id: version.id, version: version.version, notes: version.notes, ifra_category: version.ifra_category, created_at: version.created_at }}
           versions={versions.map((item) => ({ id: item.id, version: item.version }))}
+          history={history}
           items={(items ?? []) as { material_id: string; grams: number; flag: 'strong' | 'weak' | null }[]}
           materials={(materials ?? []) as unknown as MaterialRow[]}
           refs={(refs ?? []).map((reference) => ({
@@ -197,7 +204,6 @@ export default async function IdeaPage({ params, searchParams }: { params: Promi
             thresholdRinseOff: Number(reference.threshold_rinse_off),
           }))}
           stock={stock}
-          initialMode={labMode}
           decimals={profile?.weigh_mode === 'g2' ? 2 : 3}
           currency={(profile?.currency as string) ?? 'EUR'}
           locale={l}
