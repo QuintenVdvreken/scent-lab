@@ -1,4 +1,4 @@
-import type { Tier } from '@/lib/types/formulas';
+import type { Tier } from '@/lib/types/materials';
 import type { MaterialInsert } from '@/lib/materials';
 /** CAS-nummers hebben een controlecijfer. Dit vangt typefouten, het bevestigt niet welke stof erbij hoort. */
 export function isValidCas(cas: string) {

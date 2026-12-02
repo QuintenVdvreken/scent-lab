@@ -1,8 +1,7 @@
 import { totals, pureGrams, type FormulaLine } from '@/lib/formulas/calc';
 import { checkIfra, type IfraLine } from '@/lib/ifra/check';
 import { allergenDeclaration, type AllergenRef, type AllergenLine } from '@/lib/formulas/allergens';
-import type { MaterialRow, Mat, MATERIAL_COLS } from '@/lib/types/materials';
-import type { Tier } from '@/lib/types/formulas';
+import type { MaterialRow, Mat, MATERIAL_COLS, Tier } from '@/lib/types/materials';
 
 /** Een verdunning erft beperkingen, allergenen, positie en sterkte van het moedermateriaal. IFRA en allergenen gaan over de pure stof. */
 export function resolveMaterials(rows: MaterialRow[]): Mat[] {

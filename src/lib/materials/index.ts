@@ -1,6 +1,4 @@
-import type { MaterialRow } from '@/lib/types/materials';
-import type { Tier } from '@/lib/types/formulas';
-import type { Mat } from '@/lib/types/materials';
+import type { MaterialRow, Mat, Tier } from '@/lib/types/materials';
 export const IFRA_CATS = ['1', '2', '3', '4', '5A', '5B', '5C', '5D', '6', '7A', '7B', '8', '9', '10A', '10B', '11A', '11B', '12'];
 export const num = (s?: string | null) => { if (s == null || s.trim() === '') return null; const n = Number(s.trim().replace(',', '.')); return Number.isFinite(n) ? n : null; };
 export function parseCsv(text: string): Record<string, string>[] {

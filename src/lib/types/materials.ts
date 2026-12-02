@@ -1,4 +1,5 @@
-import type { Tier } from './formulas';
+/** Tier in de geurpiramide. */
+export type Tier = 'top' | 'heart' | 'base';
 
 /** Ruwe rij uit de `materials`-tabel (Supabase). */
 export interface MaterialRow {

@@ -1,7 +1,7 @@
 /** Gecentraliseerde domein-types. Alle domein-specifieke types leven hier. */
 
-export type { MaterialRow, Mat, MaterialInsert, MATERIAL_COLS } from './materials';
-export type { FormulaLine, Line, Tier, ScaleTarget, DiffRow, FormulaTotals } from './formulas';
+export type { MaterialRow, Mat, MaterialInsert, MATERIAL_COLS, Tier } from './materials';
+export type { FormulaLine, Line, ScaleTarget, DiffRow, FormulaTotals } from './formulas';
 export type {
   STAGES,
   Stage,

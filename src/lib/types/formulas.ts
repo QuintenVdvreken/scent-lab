@@ -1,4 +1,4 @@
-import type { Mat } from './materials';
+import type { Mat, Tier } from './materials';
 
 /** Een lijn in een formule/recept. */
 export interface FormulaLine {
@@ -15,9 +15,6 @@ export interface Line {
   grams: number;
   flag?: 'strong' | 'weak' | null;
 }
-
-/** Tier in de geurpiramide. */
-export type Tier = 'top' | 'heart' | 'base';
 
 /** Resultaat van `scaleFormula`. */
 export type ScaleTarget =
