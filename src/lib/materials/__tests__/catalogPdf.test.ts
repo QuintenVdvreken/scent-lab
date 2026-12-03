@@ -6,6 +6,7 @@ import { extractText } from 'unpdf';
 import { isValidCas } from '@/lib/materials/starter';
 import { EU_ALLERGENS, EXTRA_CATALOG, findCatalogMatch, findEuAllergenByCas } from '@/lib/materials/catalog';
 import { parseDocumentText } from '@/lib/materials/pdfParse';
+import { extractFromDescription, inferScentProfileFromMeta } from '@/lib/materials/textExtract';
 
 test('uitgebreide catalogus en EU-allergenen hebben geldige unieke CAS-nummers', () => {
   const badCat = EXTRA_CATALOG.filter((c) => !isValidCas(c.cas)).map((c) => `${c.name} ${c.cas}`);
@@ -146,3 +147,67 @@ test('pdfParse scheidt EU-allergenen van oplosmiddelen bij meerregelige REACH Ru
     ],
   );
 });
+
+test('pdfParse leest Oud (Firbest) REACH SDS nauwkeurig (Myrrh 2.5%, Styrene 0.5%, Isoeugenol 0.1%, zonder No.: ruis)', async () => {
+  const pdfPath = join(process.cwd(), 'public/assets/aistudio/sds-23123-oud-firbest-pdf_a1231802.pdf');
+  const bytes = new Uint8Array(readFileSync(pdfPath));
+  const res = await extractText(bytes, { mergePages: true });
+  const rawText = Array.isArray(res.text) ? res.text.join('\n') : String(res.text ?? '');
+
+  const parsed = parseDocumentText(rawText);
+  assert.equal(parsed.docType, 'sds');
+  assert.equal(parsed.productForm, 'mixture');
+  assert.equal(parsed.kind, 'fragrance_oil');
+  assert.equal(parsed.name, 'Oud (Firbest)');
+  assert.equal(parsed.supplier, 'De Hekserij');
+  assert.equal(parsed.inci, 'PARFUM');
+  assert.equal(parsed.ufi, 'T6K0-F0GJ-C004-D647');
+  assert.equal(parsed.cas, null);
+
+  /* Controleer dat afgebroken CAS/EC-nummers (zoals 9000-\n45-7 en EC Index-No) geen foutieve % geven en namen geen "No.:" bevatten */
+  assert.equal(parsed.constituents.some((c) => /\bNo\.?:/i.test(c.name)), false);
+
+  const byCas = new Map(parsed.constituents.map((c) => [c.cas, c]));
+  assert.equal(byCas.get('58096-47-2')?.pct, 20);
+  assert.equal(byCas.get('8016-37-3')?.pct, 2.5);
+  assert.equal(byCas.get('100-42-5')?.pct, 0.5);
+  assert.equal(byCas.get('97-54-1')?.pct, 0.1);
+  assert.equal(byCas.get('11031-45-1')?.pct, 2.5);
+
+  /* Alle 3 EU-allergenen aanwezig: Santalol (2.5%), Farnesol (1%), Isoeugenol (0.1%) */
+  assert.deepEqual(
+    parsed.allergens.map((a) => ({ cas: a.cas, pct: a.pct })),
+    [
+      { cas: '11031-45-1', pct: 2.5 },
+      { cas: '4602-84-0', pct: 1 },
+      { cas: '97-54-1', pct: 0.1 },
+    ],
+  );
+
+  const inferred = inferScentProfileFromMeta(parsed.name, parsed.constituents, 'nl');
+  assert.equal(inferred.family, 'Houtig');
+  assert.equal(inferred.note_position, 'base');
+  assert.equal(inferred.strength, 4);
+  assert.ok(inferred.odor_desc && !inferred.odor_desc.includes('UFI:'));
+});
+
+test('extractFromDescription haalt geurprofiel, piramide, sterkte, verdunning en IFRA uit vrije omschrijving', () => {
+  const copy = `
+    Oud (Firbest) van Firmenich is een rokerige, warme houtige basisnoot met mirre en leer.
+    Geur: diep oudh, droog cederhout, harsachtig
+    Sterkte 4, houdbaarheid 72 uur. Verdunt vaak 10% in DPG.
+    Relatieve dichtheid: 0.945 g/cm3.
+    IFRA Category 4: 18%
+  `;
+  const res = extractFromDescription(copy, 'nl');
+  assert.equal(res.family, 'Houtig');
+  assert.equal(res.note_position, 'base');
+  assert.equal(res.strength, 4);
+  assert.equal(res.tenacity_hours, 72);
+  assert.equal(res.dilution_pct, 10);
+  assert.equal(res.solvent, 'DPG');
+  assert.equal(res.density, 0.945);
+  assert.equal(res.ifra['4'], 18);
+  assert.ok(res.odor_desc?.includes('diep oudh'));
+});
+

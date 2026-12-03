@@ -15,7 +15,12 @@ import {
   Upload,
 } from 'lucide-react';
 import { saveMaterial, type MatState } from '@/app/actions/formulas';
-import { lookupMaterial, parseMaterialPdfs, type MaterialLookupHit } from '@/app/actions/lookup';
+import {
+  analyzeMaterialDescription,
+  lookupMaterial,
+  parseMaterialPdfs,
+  type MaterialLookupHit,
+} from '@/app/actions/lookup';
 import { FULL_CATALOG, EU_ALLERGENS } from '@/lib/materials/catalog';
 import { isValidCas } from '@/lib/materials/starter';
 import { SCENT_FAMILIES, scentLabel } from '@/lib/materials/families';
@@ -106,6 +111,9 @@ export default function MaterialForm({
   const [dragOver, setDragOver] = useState(false);
   const [lastSources, setLastSources] = useState<string[]>([]);
   const [lastHit, setLastHit] = useState<MaterialLookupHit | null>(null);
+  const [descOpen, setDescOpen] = useState(false);
+  const [descText, setDescText] = useState('');
+  const [descBusy, setDescBusy] = useState(false);
 
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [dirty, setDirty] = useState(false);
@@ -168,6 +176,8 @@ export default function MaterialForm({
     if (hit.cas && (overwriteExisting || !cas.trim())) {
       setCas(hit.cas);
       filled.push('CAS');
+    } else if (overwriteExisting && !hit.cas) {
+      setCas('');
     }
     if (hit.supplier && (overwriteExisting || !supplier.trim())) {
       setSupplier(hit.supplier);
@@ -177,17 +187,30 @@ export default function MaterialForm({
       setDensity(String(hit.density));
       filled.push(L.mDensity);
     }
+    if (hit.dilution_pct != null && (overwriteExisting || Number(dilutionPct) === 100)) {
+      setDilutionPct(String(hit.dilution_pct));
+      filled.push(L.mDilution);
+    }
+    if (hit.solvent && (overwriteExisting || !solvent.trim())) {
+      setSolvent(hit.solvent);
+    }
     if (hit.family && (overwriteExisting || !family.trim())) {
       setFamily(hit.family);
       filled.push(L.mFamily);
+    } else if (overwriteExisting && !hit.family) {
+      setFamily('');
     }
     if (hit.note_position && (overwriteExisting || !notePos)) {
       setNotePos(hit.note_position);
       filled.push(L.mPos);
+    } else if (overwriteExisting && !hit.note_position) {
+      setNotePos('');
     }
     if (hit.strength != null && (overwriteExisting || !strength)) {
       setStrength(String(hit.strength));
       filled.push(L.mStrength);
+    } else if (overwriteExisting && hit.strength == null) {
+      setStrength('');
     }
     if (hit.tenacity_hours != null && (overwriteExisting || !tenacity.trim())) {
       setTenacity(String(hit.tenacity_hours));
@@ -196,6 +219,8 @@ export default function MaterialForm({
     if (hit.odor_desc && (overwriteExisting || !odorDesc.trim())) {
       setOdorDesc(hit.odor_desc);
       filled.push(L.mOdor);
+    } else if (overwriteExisting && !hit.odor_desc) {
+      setOdorDesc('');
     }
     if (hit.ifra && Object.keys(hit.ifra).length) {
       const next: Record<string, string> = overwriteExisting ? {} : { ...ifraMap };
@@ -308,6 +333,36 @@ export default function MaterialForm({
       });
     } finally {
       setPdfBusy(false);
+    }
+  };
+
+  const runDescriptionExtract = async () => {
+    const txt = descText.trim();
+    if (!txt) return;
+    setDescBusy(true);
+    try {
+      const res = await analyzeMaterialDescription(txt, name.trim() || null);
+      if (!res.ok) {
+        pushToast({
+          message: nl ? 'Kon geen eigenschappen uit deze tekst halen.' : 'Could not extract properties from this text.',
+          tone: 'warn',
+        });
+        return;
+      }
+      const filled = applyHit(res.hit, false);
+      pushToast({
+        message: filled.length
+          ? L.lookupDone.replace('{what}', filled.join(', '))
+          : L.lookupNothing,
+        tone: filled.length ? 'ok' : 'warn',
+      });
+    } catch {
+      pushToast({
+        message: nl ? 'Fout bij het analyseren van de tekst.' : 'Failed to analyze description text.',
+        tone: 'bad',
+      });
+    } finally {
+      setDescBusy(false);
     }
   };
 
@@ -494,7 +549,61 @@ export default function MaterialForm({
           </div>
         </div>
 
-        {/* Extractie-overzicht: toont direct gevonden velden, IFRA 51-status en Rubriek 3 samenstelling */}
+        {/* Optionele omschrijving / leverancierstekst voor extra geur-, IFRA- of verdunningsinfo */}
+        <div className="mt-3 rounded-card border border-line bg-solid/45 px-3.5 py-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={() => setDescOpen((v) => !v)}
+              aria-expanded={descOpen}
+              className="flex items-center gap-2 text-left text-[13px] font-medium text-ink hover:text-accent-ink"
+            >
+              <Sparkles className="size-3.5 text-accent-ink" aria-hidden="true" />
+              <span>
+                {nl
+                  ? 'Extra productomschrijving plakken (optioneel)'
+                  : 'Paste extra product description (optional)'}
+              </span>
+              <ChevronDown className={cx('size-3.5 text-muted transition-transform', descOpen && 'rotate-180')} aria-hidden="true" />
+            </button>
+            {!descOpen && (
+              <span className="hidden text-[12px] text-muted sm:inline">
+                {nl ? 'Haalt geurnoten, piramide, sterkte & dosering eruit' : 'Extracts scent notes, pyramid, strength & dosage'}
+              </span>
+            )}
+          </div>
+
+          {descOpen && (
+            <div className="mt-2.5 space-y-2 border-t border-line/70 pt-2.5">
+              <textarea
+                rows={3}
+                value={descText}
+                onChange={(e) => setDescText(e.target.value)}
+                placeholder={
+                  nl
+                    ? 'Plak hier de webshoptekst of eigen notities (bijv. "Rokerig oudh, mirre en leer. Basisnoot, sterkte 4, 10% in DPG, IFRA Cat 4 max 15%...")'
+                    : 'Paste supplier/webshop copy or your notes (e.g. "Smoky oud, myrrh resin, dry wood. Base note, strength 4, 10% in DPG, IFRA Cat 4 max 15%...")'
+                }
+                className="w-full rounded-control border border-line bg-solid px-3 py-2 text-[13px] text-ink placeholder:text-muted focus:border-accent focus:outline-none"
+              />
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-[12px] text-muted">
+                  {nl
+                    ? 'Vult lege velden aan zonder reeds geladen PDF-gegevens te overschrijven.'
+                    : 'Fills missing fields without overwriting already loaded PDF data.'}
+                </span>
+                <Button size="sm" variant="tinted" onClick={() => void runDescriptionExtract()} aria-busy={descBusy} disabled={descBusy || descText.trim().length < 4}>
+                  {descBusy ? <Loader2 className="size-3.5 animate-spin" aria-hidden="true" /> : <Sparkles className="size-3.5" aria-hidden="true" />}
+                  {descBusy
+                    ? nl ? 'Analyseren…' : 'Analyzing…'
+                    : nl ? 'Haal info eruit' : 'Extract info'}
+                </Button>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Extractie-overzicht: toont direct gevonden velden, UFI, IFRA 51-status en Rubriek 3 samenstelling */}
         {lastHit && (
           <div className="mt-4 rounded-card border border-line bg-solid/70 p-3.5 text-[13px]">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -511,6 +620,11 @@ export default function MaterialForm({
                 {lastHit.cas && (
                   <span className="text-muted">
                     CAS <span className="font-mono text-ink">{lastHit.cas}</span>
+                  </span>
+                )}
+                {lastHit.ufi && (
+                  <span className="text-muted">
+                    UFI <span className="font-mono text-ink">{lastHit.ufi}</span>
                   </span>
                 )}
                 {lastHit.supplier && (

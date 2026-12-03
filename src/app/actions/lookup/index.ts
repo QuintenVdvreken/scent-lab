@@ -12,13 +12,18 @@ import {
   type MaterialKind,
   type ParsedConstituent,
 } from '@/lib/materials/pdfParse';
-import { aiExtractMaterialFromPdfs, aiSuggestScentProfile } from '@/lib/materials/pdfAi';
+import {
+  aiExtractFromDescription,
+  aiExtractMaterialFromPdfs,
+  aiSuggestScentProfile,
+} from '@/lib/materials/pdfAi';
+import { extractFromDescription, inferScentProfileFromMeta } from '@/lib/materials/textExtract';
 import type { Tier } from '@/lib/types/materials';
 
 export type IfraLookupStatus = 'parsed' | 'from_ifra_db' | 'no_restriction' | 'missing_cert';
 
 export interface MaterialLookupHit {
-  sources: ('catalog' | 'ifra' | 'allergen' | 'pubchem' | 'pdf' | 'ai')[];
+  sources: ('catalog' | 'ifra' | 'allergen' | 'pubchem' | 'pdf' | 'ai' | 'text')[];
   kind: MaterialKind | null;
   docType?: 'ifra' | 'sds' | 'combined' | 'unknown';
   name: string | null;
@@ -27,6 +32,8 @@ export interface MaterialLookupHit {
   supplier: string | null;
   ufi: string | null;
   density: number | null;
+  dilution_pct?: number | null;
+  solvent?: string | null;
   family: string | null;
   note_position: Tier | null;
   strength: number | null;
@@ -301,11 +308,18 @@ export async function parseMaterialPdfs(
   if (pubchem) sources.push('pubchem');
 
   let aiScent = null;
-  if (shouldCrossEnrich && !catalog && (resolvedCas || pubchem)) {
-    aiScent = await aiSuggestScentProfile(name || pubchem?.displayName || '', det?.iupac ?? pubchem?.iupac ?? null, l).catch(() => null);
+  const inferred = inferScentProfileFromMeta(name || catalog?.name || null, mergedConstituents, l);
+  if (!catalog && (resolvedCas || pubchem || (name && mergedConstituents.length > 0))) {
+    const scentQuery = mergedConstituents.length
+      ? `${name || ''} (contains: ${mergedConstituents.slice(0, 6).map((c) => c.name).join(', ')})`
+      : name || pubchem?.displayName || '';
+    aiScent = await aiSuggestScentProfile(scentQuery, det?.iupac ?? pubchem?.iupac ?? null, l).catch(() => null);
+    if (aiScent && (aiScent.odorDesc || aiScent.family || aiScent.notePosition) && !sources.includes('ai')) {
+      sources.push('ai');
+    }
   }
 
-  const rawFamily = catalog?.family ?? aiScent?.family ?? null;
+  const rawFamily = catalog?.family ?? aiScent?.family ?? inferred.family ?? null;
   const family = rawFamily ? scentLabel(rawFamily, l) : null;
 
   return {
@@ -325,10 +339,10 @@ export async function parseMaterialPdfs(
       ufi,
       density: det?.density ?? aiDoc?.density ?? catalog?.density ?? pubchem?.density ?? null,
       family,
-      note_position: catalog?.pos ?? aiScent?.notePosition ?? null,
-      strength: catalog?.strength ?? aiScent?.strength ?? null,
+      note_position: catalog?.pos ?? aiScent?.notePosition ?? inferred.note_position ?? null,
+      strength: catalog?.strength ?? aiScent?.strength ?? inferred.strength ?? null,
       tenacity_hours: catalog?.tenacity ?? null,
-      odor_desc: catalog?.odor ?? aiScent?.odorDesc ?? (ufi ? `UFI: ${ufi}` : null),
+      odor_desc: catalog?.odor ?? aiScent?.odorDesc ?? inferred.odor_desc ?? null,
       is_solvent: kind === 'solvent' || Boolean(catalog?.solvent),
       ifra,
       ifra_amendment: ifraAmendment,
@@ -338,6 +352,91 @@ export async function parseMaterialPdfs(
       iupac: det?.iupac ?? aiDoc?.iupac ?? pubchem?.iupac ?? null,
       formula: det?.formula ?? aiDoc?.formula ?? pubchem?.formula ?? null,
       molWeight: pubchem?.molWeight ?? null,
+    },
+  };
+}
+
+/**
+ * Haalt snel geurprofiel, dichtheid, verdunning, leverancier en evt. IFRA/allergenen uit een productomschrijving.
+ * Werkt eerst met een lichte deterministische tekstparser en vult optioneel aan via Gemini.
+ */
+export async function analyzeMaterialDescription(
+  description: string,
+  contextName?: string | null,
+): Promise<{ ok: true; hit: MaterialLookupHit } | { ok: false }> {
+  const user = await getUser();
+  if (!user) return { ok: false };
+
+  const text = String(description ?? '').trim().slice(0, 8000);
+  if (text.length < 4) return { ok: false };
+
+  const { l } = await getT();
+  const det = extractFromDescription(text, l);
+  const ai = await aiExtractFromDescription(text, contextName?.trim() || det.name, l).catch(() => null);
+
+  const sources: MaterialLookupHit['sources'] = ['text'];
+  if (ai) sources.push('ai');
+
+  const mergedIfra: Record<string, number> = {
+    ...(ai?.ifra ?? {}),
+    ...det.ifra,
+  };
+  const cas = det.cas ?? ai?.cas ?? null;
+  const catalog = cas ? findCatalogMatch(cas) : undefined;
+  if (catalog) sources.push('catalog');
+
+  let ifra: Record<string, number> | null = Object.keys(mergedIfra).length ? mergedIfra : null;
+  let ifraAmendment: string | null = ifra ? 'Tekst' : null;
+  let ifraStatus: IfraLookupStatus | null = ifra ? 'parsed' : null;
+
+  if (!ifra && cas) {
+    const ifraIndex = await getIfraIndex().catch(() => null);
+    const hit = ifraIndex?.byCas.get(cas);
+    if (hit && Object.keys(hit.limits).length) {
+      ifra = hit.limits;
+      ifraAmendment = hit.amendment ?? 'IFRA 51';
+      ifraStatus = 'from_ifra_db';
+      sources.push('ifra');
+    } else if (ifraIndex) {
+      ifraAmendment = 'IFRA 51';
+      ifraStatus = 'no_restriction';
+      sources.push('ifra');
+    }
+  } else if (ifra) {
+    sources.push('ifra');
+  }
+
+  const rawFamily = ai?.family ?? det.family ?? catalog?.family ?? null;
+  const family = rawFamily ? scentLabel(rawFamily, l) : null;
+  const kind = det.kind ?? ai?.kind ?? null;
+
+  return {
+    ok: true,
+    hit: {
+      sources,
+      kind,
+      name: det.name ?? ai?.name ?? null,
+      inci: det.inci ?? catalog?.inci ?? null,
+      cas,
+      supplier: det.supplier ?? ai?.supplier ?? null,
+      ufi: null,
+      density: det.density ?? ai?.density ?? catalog?.density ?? null,
+      dilution_pct: det.dilution_pct ?? null,
+      solvent: det.solvent ?? null,
+      family,
+      note_position: ai?.notePosition ?? det.note_position ?? catalog?.pos ?? null,
+      strength: ai?.strength ?? det.strength ?? catalog?.strength ?? null,
+      tenacity_hours: det.tenacity_hours ?? ai?.tenacityHours ?? catalog?.tenacity ?? null,
+      odor_desc: ai?.odorDesc ?? det.odor_desc ?? catalog?.odor ?? null,
+      is_solvent: kind === 'solvent',
+      ifra,
+      ifra_amendment: ifraAmendment,
+      ifraStatus,
+      allergens: det.allergens.length ? det.allergens : null,
+      constituents: null,
+      iupac: null,
+      formula: null,
+      molWeight: null,
     },
   };
 }

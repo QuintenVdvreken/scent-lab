@@ -257,3 +257,113 @@ export async function aiSuggestScentProfile(query: string, iupac: string | null,
     return null;
   }
 }
+
+export interface AiDescriptionExtraction {
+  kind: MaterialKind | null;
+  name: string | null;
+  supplier: string | null;
+  family: string | null;
+  notePosition: 'top' | 'heart' | 'base' | null;
+  strength: number | null;
+  tenacityHours: number | null;
+  odorDesc: string | null;
+  density: number | null;
+  cas: string | null;
+  ifra: Record<string, number>;
+}
+
+/** Lichte optionele AI-extractor voor geplakte webshop-/leveranciersomschrijvingen. */
+export async function aiExtractFromDescription(
+  description: string,
+  contextName: string | null,
+  locale: 'nl' | 'en',
+): Promise<AiDescriptionExtraction | null> {
+  const ai = getClient();
+  if (!ai || !description.trim()) return null;
+
+  try {
+    const langHint = locale === 'nl' ? 'Dutch' : 'English';
+    const response = await ai.models.generateContent({
+      model: MODEL,
+      contents:
+        `Extract perfumery material properties from this user/supplier product description` +
+        `${contextName ? ` (for "${contextName}")` : ''}. Respond with odorDesc and family in ${langHint}. ` +
+        `Only include IFRA limits or CAS numbers explicitly mentioned in the text.\n\n` +
+        description.slice(0, 6000),
+      config: {
+        systemInstruction:
+          'Extract perfumery attributes accurately from free-form text. Never fabricate CAS numbers or IFRA limits.',
+        responseMimeType: 'application/json',
+        responseSchema: {
+          type: Type.OBJECT,
+          properties: {
+            kind: { type: Type.STRING, description: 'aroma, essential, fragrance_oil, or solvent' },
+            name: { type: Type.STRING },
+            supplier: { type: Type.STRING },
+            family: { type: Type.STRING },
+            notePosition: { type: Type.STRING, description: 'top, heart, or base' },
+            strength: { type: Type.INTEGER, description: '1 to 4' },
+            tenacityHours: { type: Type.NUMBER },
+            odorDesc: { type: Type.STRING },
+            density: { type: Type.NUMBER },
+            cas: { type: Type.STRING },
+            ifraLimits: {
+              type: Type.ARRAY,
+              items: {
+                type: Type.OBJECT,
+                properties: {
+                  category: { type: Type.STRING },
+                  limitPct: { type: Type.NUMBER },
+                },
+              },
+            },
+          },
+        },
+      },
+    });
+
+    const p = JSON.parse((response.text ?? '{}').trim()) as {
+      kind?: string;
+      name?: string;
+      supplier?: string;
+      family?: string;
+      notePosition?: string;
+      strength?: number;
+      tenacityHours?: number;
+      odorDesc?: string;
+      density?: number;
+      cas?: string;
+      ifraLimits?: { category?: string; limitPct?: number }[];
+    };
+
+    const ifra: Record<string, number> = {};
+    for (const row of p.ifraLimits ?? []) {
+      const cat = String(row.category ?? '').trim().toUpperCase();
+      const val = Number(row.limitPct);
+      if (IFRA_CATS.includes(cat) && Number.isFinite(val) && val >= 0 && val <= 100) {
+        ifra[cat] = Math.round(val * 10000) / 10000;
+      }
+    }
+
+    const pos = p.notePosition === 'top' || p.notePosition === 'heart' || p.notePosition === 'base' ? p.notePosition : null;
+    const str = typeof p.strength === 'number' && p.strength >= 1 && p.strength <= 4 ? Math.round(p.strength) : null;
+    const kind = (['aroma', 'essential', 'fragrance_oil', 'solvent'].includes(String(p.kind)) ? p.kind : null) as MaterialKind | null;
+    const rawCas = p.cas?.trim() ?? '';
+
+    return {
+      kind,
+      name: p.name?.trim().slice(0, 120) || null,
+      supplier: p.supplier?.trim().slice(0, 100) || null,
+      family: p.family?.trim().slice(0, 40) || null,
+      notePosition: pos,
+      strength: str,
+      tenacityHours: typeof p.tenacityHours === 'number' && p.tenacityHours > 0 && p.tenacityHours <= 2000 ? Math.round(p.tenacityHours) : null,
+      odorDesc: p.odorDesc?.trim().slice(0, 120) || null,
+      density: typeof p.density === 'number' && p.density >= 0.5 && p.density <= 2.2 ? Math.round(p.density * 10000) / 10000 : null,
+      cas: rawCas && isValidCas(rawCas) ? rawCas : null,
+      ifra,
+    };
+  } catch {
+    return null;
+  }
+}

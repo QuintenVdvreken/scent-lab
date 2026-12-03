@@ -1,6 +1,8 @@
-import { IFRA_CATS } from '@/lib/materials';
+import { IFRA_CATS, STARTER_ALLERGENS } from '@/lib/materials';
 import { findCatalogMatch, findEuAllergenByCas } from '@/lib/materials/catalog';
 import { isValidCas } from '@/lib/materials/starter';
+
+const STARTER_ALLERGEN_CAS = new Set(STARTER_ALLERGENS.map(([, cas]) => cas));
 
 export type MaterialKind = 'aroma' | 'essential' | 'fragrance_oil' | 'solvent';
 
@@ -147,12 +149,16 @@ function sliceSectionLines(lines: string[], startRe: RegExp, endRe: RegExp): str
  * Schoont een Rubriek 3-blok op van EC/REACH/Index/CLP-nummers zodat percentages (met of zonder %) zuiver blijven.
  */
 function extractPctFromCompositionSlice(slice: string, allowBarePct: boolean): number | null {
-  /* Voeg afgebroken registratienummers samen ("01-2119965149- 27" -> "01-2119965149-27") */
+  /* Voeg afgebroken registratie-, EC- en CAS-nummers samen ("9000- 45-7" -> "9000-45-7", "01-2119965149- 27" -> "01-2119965149-27") */
   const joined = slice
-    .replace(/(\d{2}-\d{6,12}-)\s+(\d{2})\b/g, '$1$2')
-    /* Verwijder EC-, REACH-, Index- en CAS-nummers */
-    .replace(/\b(?:CAS|EC|EG|EINECS|Index|REACH)[\s-]*(?:No|Nr|Number|nummer)?\.?\s*[:#-]?\s*[0-9A-Z-]+/gi, ' ')
+    .replace(/(\d+)-\s+(\d+(?:-\d+)?)\b/g, '$1-$2')
+    /* Verwijder CAS-, EC-, EC Index-, EG-, EINECS- en REACH-identificatienummers (inclusief ; lijsten) */
+    .replace(
+      /\b(?:CAS|EC|EG|EINECS|Index|REACH)(?:[\s-]*(?:Index|No|Nr|Number|nummer))?\.?\s*[:#-]?\s*[0-9A-Z-]+(?:\s*;\s*[0-9A-Z-]+)*/gi,
+      ' ',
+    )
     .replace(/\b\d{2}-\d{6,12}-\d{2}\b/g, ' ')
+    .replace(/\b\d{3}-\d{3}-\d{2}-\d\b/g, ' ')
     .replace(/\b\d{3}-\d{3}-\d\b/g, ' ')
     .replace(/\b\d{2,7}-\d{2}-\d\b/g, ' ')
     /* Verwijder CLP H-codes en gevarencategorieën */
@@ -200,7 +206,7 @@ function resolveConstituentName(cas: string, rowLines: string[], beforeOnSameLin
 
   /* Probeer naam direct voor het CAS-nummer op dezelfde regel of voorgaande regels in Rubriek 3 */
   const cleanedInline = beforeOnSameLine
-    .replace(/\b(?:CAS|EC|EG|Product identifier|Name)[\s:\-]*/gi, ' ')
+    .replace(/\b(?:CAS|EC|EG|REACH|Index|Product\s+identifier|Name)(?:[\s-]*(?:Index|No|Nr|Number|nummer))?\.?\s*[:\-]*/gi, ' ')
     .replace(/\s+/g, ' ')
     .trim();
   if (cleanedInline.length >= 3 && !/^(?:no\.?|nr\.?)$/i.test(cleanedInline)) {
@@ -401,7 +407,20 @@ export function parseDocumentText(text: string): ParsedMaterialDocument {
 
   /* Rubriek 3 samenstelling (constituents + EU-allergenen) */
   const section3Lines = sliceSectionLines(lines, /^(?:SECTION|RUBRIEK)\s*3\b/i, /^(?:SECTION|RUBRIEK)\s*4\b/i);
-  const compLines = section3Lines ?? lines;
+  const rawCompLines = section3Lines ?? lines;
+  const compLines: string[] = [];
+  for (let i = 0; i < rawCompLines.length; i++) {
+    let cur = rawCompLines[i];
+    while (
+      i + 1 < rawCompLines.length &&
+      /\d-$/.test(cur) &&
+      /^\d+(?:-\d+)?\b/.test(rawCompLines[i + 1])
+    ) {
+      cur = `${cur}${rawCompLines[i + 1]}`;
+      i++;
+    }
+    compLines.push(cur);
+  }
   const headerHasPctSymbol = Boolean(
     section3Lines?.some((l) => /\b%\b|conc(?:entration)?\.?\s*\(?%\)?|weight\s*%/i.test(l)),
   );
@@ -434,23 +453,42 @@ export function parseDocumentText(text: string): ParsedMaterialDocument {
       backwardLines.unshift(prevL);
     }
 
-    for (let hIdx = 0; hIdx < validHits.length; hIdx++) {
-      const cas = validHits[hIdx][1];
-      const casPos = validHits[hIdx].index ?? 0;
-      const nextCasPos = validHits[hIdx + 1]?.index;
+    /* Onderscheid één ingrediënt met meerdere synoniem-CAS-nummers ("CAS-No.: 5932-68-3; 97-54-1")
+       van een losse regel met meerdere ingrediënten+percentages op één regel ("Linalool 78-70-6 2%, Limonene 5989-27-5 1%"). */
+    const isSynonymCasList =
+      validHits.length > 1 && !/%/.test(line.slice(validHits[0].index ?? 0));
+
+    const hitsToProcess = isSynonymCasList
+      ? [
+          validHits.find((h) => STARTER_ALLERGEN_CAS.has(h[1])) ??
+            validHits.find((h) => Boolean(findEuAllergenByCas(h[1]))) ??
+            validHits[0],
+        ]
+      : validHits;
+
+    for (let hIdx = 0; hIdx < hitsToProcess.length; hIdx++) {
+      const cas = hitsToProcess[hIdx][1];
+      const casPos = hitsToProcess[hIdx].index ?? 0;
+      const nextCasPos = !isSynonymCasList ? hitsToProcess[hIdx + 1]?.index : undefined;
 
       let sliceText: string;
-      if (validHits.length > 1) {
+      if (!isSynonymCasList && hitsToProcess.length > 1) {
         sliceText = line.slice(casPos + cas.length, nextCasPos);
       } else {
-        const afterCasOnLine = line.slice(casPos + cas.length);
+        const lastHit = validHits[validHits.length - 1];
+        const tailStart = (lastHit.index ?? casPos) + lastHit[1].length;
+        const afterCasOnLine = line.slice(tailStart);
         sliceText = [afterCasOnLine, ...forwardLines.slice(1)].join(' ');
       }
 
-      const pct = extractPctFromCompositionSlice(sliceText, Boolean(section3Lines && (headerHasPctSymbol || /CAS-No\.?/i.test(line))));
+      const pct = extractPctFromCompositionSlice(
+        sliceText,
+        Boolean(section3Lines && (headerHasPctSymbol || /CAS-No\.?/i.test(line))),
+      );
       if (pct == null || pct <= 0) continue;
 
-      const beforeOnSameLine = line.slice(0, casPos);
+      const firstCasPos = validHits[0].index ?? casPos;
+      const beforeOnSameLine = line.slice(0, isSynonymCasList ? firstCasPos : casPos);
       const labelName = resolveConstituentName(cas, backwardLines, beforeOnSameLine);
       const isAllergen = Boolean(findEuAllergenByCas(cas));
 
