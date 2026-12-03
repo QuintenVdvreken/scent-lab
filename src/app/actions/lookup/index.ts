@@ -6,7 +6,7 @@ import { getT } from '@/lib/i18n';
 import { lookupPubChem } from '@/lib/ai/pubchem';
 import { getIfraIndex } from '@/lib/ifra';
 import { findCatalogMatch, findEuAllergenByCas } from '@/lib/materials/catalog';
-import { scentLabel } from '@/lib/materials/families';
+import { SCENT_FAMILIES, scentLabel } from '@/lib/materials/families';
 import {
   parseDocumentText,
   type MaterialKind,
@@ -129,7 +129,7 @@ export async function lookupMaterial(query: string): Promise<{ ok: true; hit: Ma
   const family = rawFamily ? scentLabel(rawFamily, l) : null;
 
   const isNaturalOil =
-    Boolean(cas && /^(?:8\d{3}|9\d{4})-\d{2}-\d$/.test(cas)) ||
+    Boolean(cas && /^(?:8\d{3}|9\d{3,4})-\d{2}-\d$/.test(cas)) ||
     /\b(?:olie|oil|absolue|absolute|resinoïde|resinoid|extract)\b/i.test(resolvedName ?? '');
 
   const kind: MaterialKind | null = catalog?.solvent
@@ -207,33 +207,40 @@ export async function parseMaterialPdfs(
     ...(det?.ifra ?? {}),
   };
 
+  const docCas = det?.cas ?? aiDoc?.cas ?? null;
+
+  /* Wat letterlijk in het document staat (deterministische parser) wint; AI vult alleen ontbrekende stoffen aan. */
   const constituentMap = new Map<string, ParsedConstituent>();
-  for (const row of [...(aiDoc?.constituents ?? []), ...(det?.constituents ?? [])]) {
+  for (const row of det?.constituents ?? []) constituentMap.set(row.cas, row);
+  for (const row of aiDoc?.constituents ?? []) {
+    if (constituentMap.has(row.cas) || row.cas === docCas || row.pct >= 100) continue;
     const knownAllergen = findEuAllergenByCas(row.cas);
-    const isAllergen = row.isAllergen || Boolean(knownAllergen);
-    const label = knownAllergen?.name ?? row.name;
-    const prev = constituentMap.get(row.cas);
-    if (!prev || row.pct > prev.pct) {
-      constituentMap.set(row.cas, { name: label, cas: row.cas, pct: row.pct, isAllergen });
-    }
+    constituentMap.set(row.cas, {
+      name: knownAllergen?.name ?? row.name,
+      cas: row.cas,
+      pct: row.pct,
+      isAllergen: row.isAllergen || Boolean(knownAllergen),
+    });
   }
   const mergedConstituents = [...constituentMap.values()].sort((a, b) => b.pct - a.pct);
 
-  const allergenMap = new Map<string, { name: string; cas: string; pct: number }>();
-  for (const a of [...(aiDoc?.allergens ?? []), ...(det?.allergens ?? [])]) {
-    const prev = allergenMap.get(a.cas);
-    if (!prev || a.pct > prev.pct) allergenMap.set(a.cas, a);
-  }
-  for (const c of mergedConstituents) {
-    if (c.isAllergen) {
-      const prev = allergenMap.get(c.cas);
-      if (!prev || c.pct > prev.pct) allergenMap.set(c.cas, { name: c.name, cas: c.cas, pct: c.pct });
+  let mergedAllergens: { name: string; cas: string; pct: number }[];
+  if (det?.allergenSource === 'declared' && det.allergens.length) {
+    mergedAllergens = [...det.allergens];
+  } else {
+    const allergenMap = new Map<string, { name: string; cas: string; pct: number }>();
+    for (const a of det?.allergens ?? []) allergenMap.set(a.cas, a);
+    for (const a of aiDoc?.allergens ?? []) {
+      if (!allergenMap.has(a.cas) && a.cas !== docCas && a.pct < 100) allergenMap.set(a.cas, a);
     }
+    for (const c of mergedConstituents) {
+      if (c.isAllergen && !allergenMap.has(c.cas)) allergenMap.set(c.cas, { name: c.name, cas: c.cas, pct: c.pct });
+    }
+    mergedAllergens = [...allergenMap.values()].sort((a, b) => b.pct - a.pct);
   }
-  const mergedAllergens = [...allergenMap.values()].sort((a, b) => b.pct - a.pct);
 
   const docType = det?.docType && det.docType !== 'unknown' ? det.docType : aiDoc?.docType ?? 'unknown';
-  const cas = det?.cas ?? aiDoc?.cas ?? null;
+  const cas = docCas;
   const ufi = det?.ufi ?? aiDoc?.ufi ?? null;
   const supplier = det?.supplier ?? aiDoc?.supplier ?? null;
   const name = det?.name ?? aiDoc?.name ?? rawFiles[0].name.replace(/\.pdf$/i, '').replace(/[_-]+/g, ' ').trim();
@@ -241,7 +248,7 @@ export async function parseMaterialPdfs(
   let kind: MaterialKind | null = det?.kind ?? aiDoc?.kind ?? null;
   if (!kind) {
     if (ufi || (!cas && (Object.keys(mergedIfra).length || mergedAllergens.length))) kind = 'fragrance_oil';
-    else if (cas) kind = /^(?:8\d{3}|9\d{4})-\d{2}-\d$/.test(cas) ? 'essential' : 'aroma';
+    else if (cas) kind = /^(?:8\d{3}|9\d{3,4})-\d{2}-\d$/.test(cas) ? 'essential' : 'aroma';
   }
 
   const { l } = await getT();
@@ -256,7 +263,7 @@ export async function parseMaterialPdfs(
   if (!kind && catalog) {
     kind = catalog.solvent
       ? 'solvent'
-      : /^(?:8\d{3}|9\d{4})-\d{2}-\d$/.test(catalog.cas)
+      : /^(?:8\d{3}|9\d{3,4})-\d{2}-\d$/.test(catalog.cas)
         ? 'essential'
         : 'aroma';
   }
@@ -264,7 +271,7 @@ export async function parseMaterialPdfs(
   const resolvedCas = cas ?? (kind !== 'fragrance_oil' ? catalog?.cas ?? null : null);
 
   let ifra: Record<string, number> | null = Object.keys(mergedIfra).length ? mergedIfra : null;
-  let ifraAmendment: string | null = ifra ? 'PDF' : null;
+  let ifraAmendment: string | null = ifra ? det?.ifraAmendment ?? 'PDF' : null;
   let ifraStatus: IfraLookupStatus | null = ifra ? 'parsed' : null;
 
   const [ifraIndex, pubchem] = await Promise.all([
@@ -319,7 +326,13 @@ export async function parseMaterialPdfs(
     }
   }
 
-  const rawFamily = catalog?.family ?? aiScent?.family ?? inferred.family ?? null;
+  const odorFamily =
+    det?.odor
+      ?.split(/[,;/]+/)
+      .map((w) => w.trim().toLowerCase())
+      .map((w) => SCENT_FAMILIES.find((f) => f.en.toLowerCase() === w || f.nl.toLowerCase() === w || f.key === w)?.key)
+      .find(Boolean) ?? null;
+  const rawFamily = catalog?.family ?? odorFamily ?? aiScent?.family ?? inferred.family ?? null;
   const family = rawFamily ? scentLabel(rawFamily, l) : null;
 
   return {
@@ -342,7 +355,7 @@ export async function parseMaterialPdfs(
       note_position: catalog?.pos ?? aiScent?.notePosition ?? inferred.note_position ?? null,
       strength: catalog?.strength ?? aiScent?.strength ?? inferred.strength ?? null,
       tenacity_hours: catalog?.tenacity ?? null,
-      odor_desc: catalog?.odor ?? aiScent?.odorDesc ?? inferred.odor_desc ?? null,
+      odor_desc: det?.odor ?? catalog?.odor ?? aiScent?.odorDesc ?? inferred.odor_desc ?? null,
       is_solvent: kind === 'solvent' || Boolean(catalog?.solvent),
       ifra,
       ifra_amendment: ifraAmendment,
