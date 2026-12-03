@@ -37,6 +37,7 @@ const CAS_GLOBAL_RE = /\b(\d{2,7}-\d{2}-\d)\b/g;
 
 const IFRA_LINE_RE =
   /\b(?:category|categorie|cat\.?)\s*(11[ab]|10[ab]|5[abcd]|7[ab]|1[0-2]|[1-9])\b(.*)$/i;
+const IFRA_CLASS_RE = /^\s*(\d{1,2}[a-dA-D]?)\s+.*:\s*(\d+(?:[.,]\d+)?)\s*%\s*$/i;
 
 const IFRA_CONTEXT_RE =
   /(?:%|no\s*restriction|not\s*restricted|geen\s*beperking|unlimited|prohibited|not\s*permitted|verboden|niet\s*toegestaan|not\s*applicable|n\.?a\.?|finished\s*product|leave[- ]on|rinse[- ]off|lip\b|deodorant|candles?|reed\s*diffusers?)/i;
@@ -366,6 +367,47 @@ export function parseDocumentText(text: string): ParsedMaterialDocument {
               if (val != null) ifra[cat] = val;
             }
           }
+        }
+      }
+    }
+  }
+
+  /* IFRA Class formaat (1Doc/IFRA-certificaat): "1 Products applied to the lips. : 0,0 %" of over twee regels */
+  let inIfraSection = false;
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (/\bIFRA\s*(?:QRE|Class|Limitation|standard)/i.test(line) || /maximum\s*use\s*level/i.test(line)) {
+      inIfraSection = true;
+      continue;
+    }
+    if (inIfraSection && /^(?:please\s*note|IFRA\s*-|this\s*product\s*contains)/i.test(line)) {
+      inIfraSection = false;
+      continue;
+    }
+    if (!inIfraSection) continue;
+
+    // Probeer match op dezelfde regel
+    let m = line.match(IFRA_CLASS_RE);
+    if (m) {
+      const cat = m[1].toUpperCase();
+      if (CAT_SET.has(cat)) {
+        const val = normalizePct(m[2]);
+        if (val != null) ifra[cat] = val;
+      }
+      continue;
+    }
+
+    // Probeer match over twee regels: "12 ... skin." + ": 18.697 %"
+    const numMatch = line.match(/^\s*(\d{1,2}[a-dA-D]?)\b/);
+    if (numMatch) {
+      const cat = numMatch[1].toUpperCase();
+      if (CAT_SET.has(cat)) {
+        const nextLine = lines[i + 1] ?? '';
+        const pctMatch = nextLine.match(/^\s*:\s*(\d+(?:[.,]\d+)?)\s*%/);
+        if (pctMatch) {
+          const val = normalizePct(pctMatch[1]);
+          if (val != null) ifra[cat] = val;
+          i++; // skip next line
         }
       }
     }
