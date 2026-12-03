@@ -1,5 +1,5 @@
 import { IFRA_CATS, STARTER_ALLERGENS } from '@/lib/materials';
-import { findCatalogMatch, findEuAllergenByCas } from '@/lib/materials/catalog';
+import { EU_ALLERGENS, findCatalogMatch, findEuAllergenByCas } from '@/lib/materials/catalog';
 import { isValidCas } from '@/lib/materials/starter';
 
 const STARTER_ALLERGEN_CAS = new Set(STARTER_ALLERGENS.map(([, cas]) => cas));
@@ -26,9 +26,105 @@ export interface ParsedMaterialDocument {
   iupac: string | null;
   formula: string | null;
   ifra: Record<string, number>;
+  ifraAmendment?: string | null;
+  odor?: string | null;
+  /** 'declared' = exacte allergenenlijst uit het document (1Doc-tabel / SDS rubriek 2), 'composition' = afgeleid uit Sectie 3-bereiken. */
+  allergenSource?: 'declared' | 'composition' | null;
   allergens: { name: string; cas: string; pct: number }[];
   constituents: ParsedConstituent[];
   notes: string[];
+}
+
+const normName = (v: string) => v.toLowerCase().replace(/\([^)]*\)/g, ' ').replace(/[^a-z0-9]+/g, ' ').trim();
+
+/**
+ * Koppelt een allergeennaam uit een document aan de EU-lijst. De CAS-kolom in 1Doc-tabellen plakt synoniemen aan elkaar
+ * ("138-86-37705-14-85989-27-5"), dus eerst zoeken we bekende allergeen-CAS-nummers als deelstring.
+ */
+function resolveDeclaredAllergen(rawName: string, casField: string): { name: string; cas: string } | null {
+  const digits = casField.replace(/\s+/g, '');
+  if (digits) {
+    const byCas = EU_ALLERGENS.filter(([, c]) => digits.includes(c)).sort((a, b) => b[1].length - a[1].length);
+    const preferred = byCas.find(([, c]) => digits.startsWith(c)) ?? byCas[0];
+    if (preferred) return { name: preferred[0], cas: preferred[1] };
+  }
+  const key = normName(rawName);
+  if (!key) return null;
+  const byName =
+    EU_ALLERGENS.find(([n]) => normName(n) === key) ??
+    EU_ALLERGENS.find(([n]) => normName(n).split(' ')[0] === key) ??
+    EU_ALLERGENS.find(([n]) => normName(n).replace(/\s+/g, '') === key.replace(/\s+/g, ''));
+  if (byName) return { name: byName[0], cas: byName[1] };
+  const firstCas = digits.match(/^\d{2,7}-\d{2}-\d/)?.[0];
+  if (firstCas && isValidCas(firstCas)) return { name: titleCase(rawName), cas: firstCas };
+  return null;
+}
+
+function titleCase(v: string): string {
+  const s = v.trim().toLowerCase();
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
+
+/**
+ * Leest exacte allergenendeclaraties:
+ * - 1Doc/leveranciers-tabel: "LIMONENE:138-86-37705-14-85989-27-5:27.00" ("-" = niet aanwezig)
+ * - SDS rubriek 2 "Allergenic fragrances > 0.01 %:" gevolgd door regels "0,5839  TERPINOLENE"
+ */
+function extractDeclaredAllergens(lines: string[]): { name: string; cas: string; pct: number }[] {
+  const out = new Map<string, { name: string; cas: string; pct: number }>();
+  const add = (rawName: string, casField: string, rawPct: string) => {
+    const pct = normalizePct(rawPct);
+    if (pct == null || pct <= 0) return;
+    const hit = resolveDeclaredAllergen(rawName, casField);
+    if (!hit) return;
+    const prev = out.get(hit.cas);
+    if (!prev || pct > prev.pct) out.set(hit.cas, { ...hit, pct });
+  };
+
+  let inTable = false;
+  let inSdsList = false;
+  for (const line of lines) {
+    if (/ingredient\s*name\s*cas\s*number|fragrance\s+allergens|allergens,\s*eu\s*cosmetics/i.test(line)) {
+      inTable = true;
+      continue;
+    }
+    if (inTable && /^(?:these\s+values|this\s+product\s+contains\s+the\s+following\s+additional|ifra\b|natural\b|disclaimer)/i.test(line)) {
+      inTable = false;
+    }
+    if (inTable) {
+      const m = line.match(/^([A-Z0-9][A-Z0-9 ,()/'.&+-]{1,90}?)\s*:\s*([\d\s-]*)\s*:\s*(-|\d+(?:[.,]\d+)?)\s*%?\s*$/);
+      if (m && m[3] !== '-') add(m[1], m[2], m[3]);
+      continue;
+    }
+
+    const sdsStart = line.match(/allergenic\s+fragrances?\s*(?:>|&gt;)\s*0[.,]0?1\s*%\s*:?\s*(.*)$/i);
+    if (sdsStart) {
+      inSdsList = true;
+      const rest = sdsStart[1]?.trim();
+      const m = rest?.match(/^(\d+(?:[.,]\d+)?)\s+(.+?)\.?$/);
+      if (m) add(m[2], '', m[1]);
+      continue;
+    }
+    if (inSdsList) {
+      const m = line.match(/^(\d+(?:[.,]\d+)?)\s+([A-Za-z][A-Za-z0-9 ,()'-]{1,80}?)\.?$/);
+      if (m) add(m[2], '', m[1]);
+      else inSdsList = false;
+    }
+  }
+  return [...out.values()].sort((a, b) => b.pct - a.pct);
+}
+
+function extractOdor(lines: string[]): string | null {
+  for (const line of lines) {
+    const m = line.match(/^(?:odou?r|geur|olfactory\s+description|odou?r\s+description)\s*:\s*(.+)$/i);
+    if (m && !isPlaceholderText(m[1]) && m[1].trim().length >= 3) return m[1].trim().replace(/\.$/, '').slice(0, 120);
+  }
+  return null;
+}
+
+function extractIfraAmendment(text: string): string | null {
+  const m = text.match(/\b(\d{2})(?:st|nd|rd|th|e|ste)?\s*(?:amendment|amendement|wijziging)/i);
+  return m ? `IFRA ${m[1]}` : null;
 }
 
 const CAT_SET = new Set(IFRA_CATS);
@@ -68,6 +164,20 @@ function isPlaceholderText(v: string): boolean {
  * Haalt bedrijfsnaam uit REACH Rubriek 1.3 of een adresblok (postcode / e-mail / telefoon op pag. 1).
  */
 function extractSupplier(lines: string[]): string | null {
+  const raw = extractSupplierRaw(lines);
+  if (!raw) return null;
+  const cleaned = raw
+    .replace(/\s*\d{3,}\s*-\s*.*$/, '')
+    .replace(/\s*1Doc\b.*$/i, '')
+    .trim();
+  return cleaned.length >= 2 ? cleaned : null;
+}
+
+function extractSupplierRaw(lines: string[]): string | null {
+  for (const line of lines.slice(0, 40)) {
+    const copy = line.match(/©\s*([^|]{2,60}?)\s*(?:\||$)/);
+    if (copy && !isPlaceholderText(copy[1])) return copy[1].trim();
+  }
   for (let i = 0; i < Math.min(lines.length, 130); i++) {
     const line = lines[i];
     const sp = line.match(
@@ -308,10 +418,10 @@ export function parseDocumentText(text: string): ParsedMaterialDocument {
 
     if (!name) {
       const nm = line.match(
-        /^(?:product\s*name|productnaam|handelsnaam|trade\s*name|material\s*name|fragrance\s*name|substance\s*name|stofnaam|commercial\s*name)\s*[:\-]\s*(.+)$/i,
+        /^(?:product\s*name|product|productnaam|handelsnaam|trade\s*name|material\s*name|fragrance\s*name|substance\s*name|stofnaam|commercial\s*name)\s*[:\-]\s*(.+)$/i,
       );
       if (nm) {
-        const cand = nm[1].trim().replace(/[;|]+$/, '');
+        const cand = nm[1].trim().replace(/[;|]+$/, '').replace(/\s*\[[^\]]*\]\s*$/, '').trim();
         if (cand.length >= 2 && cand.length <= 120 && !isPlaceholderText(cand) && !/^(?:trade\s+product|substance|mixture)$/i.test(cand)) {
           name = cand;
         }
@@ -430,7 +540,7 @@ export function parseDocumentText(text: string): ParsedMaterialDocument {
   const section1Lines = sliceSectionLines(lines, /^(?:SECTION|RUBRIEK)\s*1\b/i, /^(?:SECTION|RUBRIEK)\s*2\b/i) ?? lines.slice(0, 60);
   let headerCas: string | null = null;
   for (const line of section1Lines) {
-    const cm = line.match(/\bCAS(?:\s*(?:No|Nr|Number|nummer))?\.?\s*[:\-]\s*(\d{2,7}-\d{2}-\d)\b/i);
+    const cm = line.match(/\bCAS(?:\s*(?:No|Nr|Number|nummer))?\.?(?:\s*EU)?\s*[:\-]\s*(\d{2,7}-\d{2}-\d)\b/i);
     if (cm && isValidCas(cm[1])) {
       headerCas = cm[1];
       break;
@@ -440,6 +550,15 @@ export function parseDocumentText(text: string): ParsedMaterialDocument {
     const sec3HeaderLines = sliceSectionLines(lines, /^(?:3\.1\.?\s*Substances|3\.1\.?\s*Stoffen)/i, /^(?:Name\s+Product\s+identifier|SECTION\s*4|RUBRIEK\s*4)/i);
     for (const line of sec3HeaderLines ?? []) {
       const cm = line.match(/\bCAS(?:\s*(?:No|Nr|Number|nummer))?\.?\s*[:\-]\s*(\d{2,7}-\d{2}-\d)\b/i);
+      if (cm && isValidCas(cm[1])) {
+        headerCas = cm[1];
+        break;
+      }
+    }
+  }
+  if (!headerCas) {
+    for (const line of lines) {
+      const cm = line.match(/\bCAS\s*(?:No|Nr|Number|nummer)?\.?\s*EU\s*[:\-]\s*(\d{2,7}-\d{2}-\d)\b/i);
       if (cm && isValidCas(cm[1])) {
         headerCas = cm[1];
         break;
@@ -541,10 +660,46 @@ export function parseDocumentText(text: string): ParsedMaterialDocument {
     }
   }
 
-  const constituents = [...constituentMap.values()].sort((a, b) => b.pct - a.pct);
-  const allergens = constituents
-    .filter((c) => c.isAllergen)
-    .map(({ name: aName, cas: aCas, pct }) => ({ name: aName, cas: aCas, pct }));
+  /* De stof zelf (bijv. "Elemi resinoid pure 100%") is geen bestanddeel van zichzelf. */
+  if (!headerCas) {
+    const self = [...constituentMap.values()].find((c) => c.pct >= 100);
+    if (self) headerCas = self.cas;
+  }
+  if (headerCas) constituentMap.delete(headerCas);
+
+  /* Losse 1Doc-regels als "METHYLEUGENOL 93-15-2 :0.3530 %" (Annex/IFRA-stoffen) */
+  for (const line of lines) {
+    const m = line.match(/^([A-Z][A-Z0-9 ,()'-]{2,60}?)\s+(\d{2,7}-\d{2}-\d)\s*:\s*(\d+(?:[.,]\d+)?)\s*%/);
+    if (!m || !isValidCas(m[2]) || m[2] === headerCas) continue;
+    const pct = normalizePct(m[3]);
+    if (pct == null || pct <= 0) continue;
+    const known = findEuAllergenByCas(m[2]);
+    constituentMap.set(m[2], { name: known?.name ?? titleCase(m[1]), cas: m[2], pct, isAllergen: Boolean(known) });
+  }
+
+  /* Exacte allergenendeclaratie heeft voorrang op bovengrenzen uit Sectie 3. */
+  const declared = extractDeclaredAllergens(lines).filter((a) => a.cas !== headerCas);
+  for (const a of declared) {
+    const base = normName(a.name).split(' ')[0];
+    for (const [k, c] of constituentMap) {
+      if (k !== a.cas && c.isAllergen && normName(c.name).split(' ')[0] === base) constituentMap.delete(k);
+    }
+    constituentMap.set(a.cas, { name: a.name, cas: a.cas, pct: a.pct, isAllergen: true });
+  }
+
+  const constituents = [...constituentMap.values()]
+    .filter((c) => c.cas !== headerCas && c.pct < 100)
+    .sort((a, b) => b.pct - a.pct);
+  const allergenSource: ParsedMaterialDocument['allergenSource'] = declared.length
+    ? 'declared'
+    : constituents.some((c) => c.isAllergen)
+      ? 'composition'
+      : null;
+  const allergens = declared.length
+    ? declared
+    : constituents
+        .filter((c) => c.isAllergen)
+        .map(({ name: aName, cas: aCas, pct }) => ({ name: aName, cas: aCas, pct }));
 
   /* Bepaal definitieve primaire CAS voor enkelvoudige stoffen (behou ook als Rubriek 3 bijproducten/isomeren toont) */
   const allCasList = [...new Set([...clean.matchAll(CAS_GLOBAL_RE)].map((m) => m[1]).filter(isValidCas))];
@@ -564,8 +719,8 @@ export function parseDocumentText(text: string): ParsedMaterialDocument {
   if (isClearMixture) {
     kind = 'fragrance_oil';
   } else if (
-    /\b(?:essential\s*oil|etherische\s*olie|peel\s*oil|flower\s*oil|wood\s*oil|leaf\s*oil)\b/i.test(clean) ||
-    (primaryCas != null && /^(?:8\d{3}|9\d{4})-\d{2}-\d$/.test(primaryCas))
+    /\b(?:essential\s*oil|etherische\s*olie|peel\s*oil|flower\s*oil|wood\s*oil|leaf\s*oil|resinoid|absolute|natural\s+aromatic\s+raw\s+material)\b/i.test(clean) ||
+    (primaryCas != null && /^(?:8\d{3}|9\d{3,4})-\d{2}-\d$/.test(primaryCas))
   ) {
     kind = 'essential';
   } else if (
@@ -598,6 +753,9 @@ export function parseDocumentText(text: string): ParsedMaterialDocument {
     iupac,
     formula,
     ifra,
+    ifraAmendment: Object.keys(ifra).length ? extractIfraAmendment(clean) : null,
+    odor: extractOdor(lines),
+    allergenSource,
     allergens,
     constituents,
     notes,
