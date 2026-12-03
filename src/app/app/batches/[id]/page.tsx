@@ -23,6 +23,7 @@ import {
 import BatchWeigh, { type WeighItem } from '@/components/batches/BatchWeigh';
 import BatchComposition from '@/components/batches/BatchComposition';
 import BatchScentProfile from '@/components/batches/BatchScentProfile';
+import BatchReviewCard from '@/components/batches/BatchReviewCard';
 import BatchNotesCard from '@/components/batches/BatchNotesCard';
 import BatchActions from '@/components/batches/BatchActions';
 import BatchEvaluations from '@/components/batches/BatchEvaluations';
@@ -35,6 +36,7 @@ import { PageHeader } from '@/components/ui';
 
 interface Item {
   id: string;
+  material_id: string;
   planned_g: number;
   actual_g: number | null;
   lot_code?: string | null;
@@ -81,7 +83,7 @@ export default async function BatchPage({ params }: { params: Promise<{ id: stri
   const batch = batchRaw as unknown as BatchRow | null;
   if (!batch) notFound();
 
-  const itemCols = `id,planned_g,actual_g,${schema.lotCode ? 'lot_code,' : ''}materials(name,inci,dilution_pct,is_solvent,allergens,note_position,strength,tenacity_hours)`;
+  const itemCols = `id,material_id,planned_g,actual_g,${schema.lotCode ? 'lot_code,' : ''}materials(name,inci,dilution_pct,is_solvent,allergens,note_position,strength,tenacity_hours)`;
   const itemQuery = supabase.from('batch_items').select(itemCols).eq('batch_id', id);
   const [{ data: itemRows }, { data: refs }, { data: profile }, { data: evals }] = await Promise.all([
     schema.position ? itemQuery.order('position') : itemQuery,
@@ -229,6 +231,7 @@ export default async function BatchPage({ params }: { params: Promise<{ id: stri
 
   const showLots = activeModules.includes('lotNumbers');
   const showWeighTable = activeModules.includes('weighTable');
+  const showBatchReview = activeModules.includes('batchReview');
   const showComposition = activeModules.includes('composition');
   const showScentProfile = activeModules.includes('scentProfile');
   const showNotesCard = activeModules.includes('batchNotes');
@@ -303,6 +306,27 @@ export default async function BatchPage({ params }: { params: Promise<{ id: stri
               L={dict[l]}
               decimals={decimals}
               locale={l}
+            />
+          )}
+
+          {showBatchReview && (
+            <BatchReviewCard
+              batchId={batch.id}
+              initialReview={batch.label?.review ?? null}
+              items={items.map((item) => ({
+                id: item.id,
+                materialId: item.material_id,
+                name: item.materials.name,
+                dilution: item.materials.dilution_pct,
+                isSolvent: item.materials.is_solvent,
+                notePosition: item.materials.note_position,
+                grams: Number(item.actual_g ?? item.planned_g ?? 0),
+              }))}
+              locked={Boolean(batch.locked)}
+              formulaVersion={formulaVersion?.version ?? snapshot.version ?? null}
+              hasFormula={Boolean(batch.formula_version_id)}
+              locale={l}
+              L={dict[l]}
             />
           )}
 

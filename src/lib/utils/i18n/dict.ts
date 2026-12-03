@@ -219,7 +219,7 @@ const nlMore = {
   wfCustomize: 'Proces aanpassen', wfTitle: 'Jouw batchproces', wfHelp: 'Kies welke stappen je batches doorlopen en welke onderdelen je per stap ziet.',
   wfPresets: 'Snelkeuze', wfPresetStandard: 'Atelier (standaard)', wfPresetFast: 'Snelle mix', wfPresetPro: 'Productie + loten',
   wfStepsTitle: 'Stappen & volgorde', wfModulesTitle: 'Onderdelen per stap', wfModulesHelp: 'Klik op een stap links om te kiezen wat je op die batchpagina ziet.', wfSaved: 'Batchproces bewaard.',
-  modWeighTable: 'Weegtabel (invoer)', modComposition: 'Samenstelling (overzicht)', modScentProfile: 'Geurpiramide & profiel', modBatchNotes: 'Notities (bewerkbaar)', modLotNumbers: 'Lotnummers tonen', modPackagingQr: 'Verpakking, Etiket & QR', modEvaluations: 'Beoordelingen',
+  modWeighTable: 'Weegtabel (invoer)', modComposition: 'Samenstelling (overzicht)', modScentProfile: 'Geurpiramide & profiel', modBatchReview: 'Batch-review (oordeel & geurbalans)', modBatchNotes: 'Notities (bewerkbaar)', modLotNumbers: 'Lotnummers tonen', modPackagingQr: 'Verpakking, Etiket & QR', modEvaluations: 'Beoordelingen',
   wfBatchScopeHelp: 'Alleen voor deze batch. Je idee-overzicht en andere batches blijven ongewijzigd.', wfResetToInherited: 'Standaard van idee gebruiken', wfBadgeBatch: 'Eigen batchproces', wfBadgeIdea: 'Idee-proces',
   wfPreviewTitle: 'Mini-voorbeeld van deze pagina', wfPreviewEmpty: 'Geen hoofdonderdelen gekozen voor deze stap.', wfPreviewAction: 'Volgende actie',
   ideaSettingsTitle: 'Idee-instellingen', ideaSettingsHelp: 'Bepaal de naam, standaard batchmaten en het proces voor alle batches van dit idee.',
@@ -228,6 +228,14 @@ const nlMore = {
   ideaDefaultTargetG: 'Standaard batchgrootte (g)', ideaTargetConc: 'Doelconcentratie (%)', ideaDefaultMatDays: 'Standaard maceratietijd (dagen)', ideaDefaultBottleMl: 'Standaard flacon (ml)', ideaTolerancePct: 'Weegtolerantie (±%)',
   ideaWorkflowTitle: 'Batchproces & indeling voor dit idee', ideaWorkflowHelp: 'Geldt voor de iteraties van dit idee en voor nieuwe batches, tenzij je het op één batch aanpast.',
   ideaInheritAccount: 'Accountstandaard volgen', ideaInheritHint: 'Zet uit om dit idee zijn eigen stappen en paginablokken te geven.', ideaSettingsSaved: 'Idee-instellingen bewaard.', ideaCodeTaken: 'Deze code is al in gebruik bij een ander idee.', labTargetConcRef: 'Doel',
+  revTitle: 'Batch-review', revHelp: 'Geef je mening over deze batch en tik aan welke geuren er te sterk of te zwak uitkomen.',
+  revVerdictLabel: 'Algeheel oordeel', revVerdictKeep: 'Klopt (klaar)', revVerdictAdjust: 'Bijsturen', revVerdictReject: 'Werkt niet',
+  revSummaryLabel: 'Wat valt je op?', revSummaryPh: 'Bijv. frisse opening klopt, maar ceder overheerst in de dry-down…',
+  revScentsTitle: 'Geurbalans per ingrediënt', revTooStrong: 'Te sterk', revBalanced: 'Goed', revTooWeak: 'Te zwak',
+  revAddNote: 'Opmerking', revNotePh: 'Korte opmerking bij deze geur…', revShowSolvents: 'Oplosmiddel tonen', revFlaggedCount: '{n} gemarkeerd',
+  revApplyVersion: 'Nieuwe formuleversie met aanpassingen', revApplyVersionBusy: 'Versie wordt aangemaakt…',
+  revApplyVersionHint: 'Maakt direct versie {next} aan vanuit v{v} en zet “Te sterk” / “Te zwak” klaar in The Lab.',
+  revLocked: 'Deze batch is vergrendeld; de review is alleen-lezen.',
 } as const;
 
 const enMore: Record<keyof typeof nlMore, string> = {
@@ -375,7 +383,7 @@ const enMore: Record<keyof typeof nlMore, string> = {
   wfCustomize: 'Customize process', wfTitle: 'Your batch process', wfHelp: 'Choose which stages your batches follow and which blocks appear at each stage.',
   wfPresets: 'Presets', wfPresetStandard: 'Atelier (default)', wfPresetFast: 'Quick blend', wfPresetPro: 'Production + lots',
   wfStepsTitle: 'Stages & order', wfModulesTitle: 'Blocks per stage', wfModulesHelp: 'Click a stage on the left to choose what appears on the batch page.', wfSaved: 'Batch process saved.',
-  modWeighTable: 'Weighing table (editable)', modComposition: 'Composition summary', modScentProfile: 'Scent pyramid & profile', modBatchNotes: 'Notes (editable)', modLotNumbers: 'Show lot numbers', modPackagingQr: 'Packaging, Label & QR', modEvaluations: 'Evaluations',
+  modWeighTable: 'Weighing table (editable)', modComposition: 'Composition summary', modScentProfile: 'Scent pyramid & profile', modBatchReview: 'Batch review (verdict & balance)', modBatchNotes: 'Notes (editable)', modLotNumbers: 'Show lot numbers', modPackagingQr: 'Packaging, Label & QR', modEvaluations: 'Evaluations',
   wfBatchScopeHelp: 'Applies only to this batch. Your idea iterations and other batches remain unchanged.', wfResetToInherited: 'Use idea default', wfBadgeBatch: 'Custom batch process', wfBadgeIdea: 'Idea process',
   wfPreviewTitle: 'Mini page layout preview', wfPreviewEmpty: 'No main blocks selected for this stage.', wfPreviewAction: 'Next action',
   ideaSettingsTitle: 'Idea settings', ideaSettingsHelp: 'Configure identity, batch defaults, and the workflow for all batches of this idea.',
@@ -384,6 +392,14 @@ const enMore: Record<keyof typeof nlMore, string> = {
   ideaDefaultTargetG: 'Default batch size (g)', ideaTargetConc: 'Target concentration (%)', ideaDefaultMatDays: 'Default maturation (days)', ideaDefaultBottleMl: 'Default bottle (ml)', ideaTolerancePct: 'Weighing tolerance (±%)',
   ideaWorkflowTitle: 'Batch process & layout for this idea', ideaWorkflowHelp: 'Applies to this idea’s iterations and batches unless overridden on a single batch.',
   ideaInheritAccount: 'Follow account default', ideaInheritHint: 'Turn off to customize stages and page blocks just for this idea.', ideaSettingsSaved: 'Idea settings saved.', ideaCodeTaken: 'This code is already used by another idea.', labTargetConcRef: 'Target',
+  revTitle: 'Batch review', revHelp: 'Record your opinion on this batch and tap which scents stand out too strongly or too weakly.',
+  revVerdictLabel: 'Overall verdict', revVerdictKeep: 'Spot on', revVerdictAdjust: 'Adjust', revVerdictReject: 'Does not work',
+  revSummaryLabel: 'What stands out?', revSummaryPh: 'E.g. fresh opening works, but cedar dominates the dry-down…',
+  revScentsTitle: 'Scent balance per ingredient', revTooStrong: 'Too strong', revBalanced: 'Good', revTooWeak: 'Too weak',
+  revAddNote: 'Note', revNotePh: 'Short note on this scent…', revShowSolvents: 'Show solvent', revFlaggedCount: '{n} flagged',
+  revApplyVersion: 'New formula version with adjustments', revApplyVersionBusy: 'Creating version…',
+  revApplyVersionHint: 'Creates v{next} directly from v{v} with “Too strong” / “Too weak” pre-marked in The Lab.',
+  revLocked: 'This batch is locked; the review is read-only.',
 };
 export const nl = { ...nlBase, ...nlMore } as const;
 type Dict = Record<keyof typeof nl, string>;

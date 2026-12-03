@@ -131,8 +131,11 @@ test('batch: zes fasen, oude statussen, eigen modules en instelbaar bord', () =>
   assert.equal(b[0].key, 'review'); assert.equal(b[1].label, 'Idee'); assert.equal(b.length, 6); assert.equal(b.find((s) => s.key === 'macerating')?.hidden, true);
   assert.equal(parseBoard({ board: STAGES.map((key) => ({ key, hidden: true })) }).filter((s) => !s.hidden).length, 1);
   assert.equal(nextActiveStage('bottled', [{ key: 'planned' }, { key: 'bottled' }, { key: 'macerating', hidden: true }, { key: 'review' }]), 'review');
-  const mods = parseStageModules({ batch_modules: { bottled: ['composition', 'invalidModule'] } });
+  const mods = parseStageModules({ batch_modules: { bottled: ['composition', 'invalidModule'], review: ['batchReview', 'evaluations'] } });
   assert.deepEqual(mods.bottled, ['composition']);
+  assert.deepEqual(mods.review, ['batchReview', 'evaluations']);
+  assert.equal(DEFAULT_STAGE_MODULES.review.includes('batchReview'), true);
+  assert.equal(DEFAULT_STAGE_MODULES.finished.includes('batchReview'), true);
   assert.deepEqual(mods.planned, DEFAULT_STAGE_MODULES.planned);
   assert.equal(deviationPct(10, 10.1)! > 0.99 && deviationPct(10, 10.1)! < 1.01, true); assert.equal(deviationPct(10, null), null);
   assert.deepEqual([0.5, 2, 5].map((p) => devLevel(p)), ['ok', 'warn', 'over']);

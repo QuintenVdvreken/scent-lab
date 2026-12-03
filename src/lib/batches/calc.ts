@@ -98,6 +98,7 @@ export const BATCH_MODULES = [
   'weighTable',
   'composition',
   'scentProfile',
+  'batchReview',
   'batchNotes',
   'lotNumbers',
   'packagingQr',
@@ -114,8 +115,8 @@ export const DEFAULT_STAGE_MODULES: StageModules = {
   weighed: ['weighTable', 'batchNotes'],
   bottled: ['composition', 'scentProfile', 'packagingQr', 'batchNotes'],
   macerating: ['composition', 'scentProfile', 'packagingQr', 'batchNotes'],
-  review: ['batchNotes', 'evaluations', 'scentProfile', 'packagingQr'],
-  finished: ['composition', 'scentProfile', 'evaluations', 'batchNotes', 'packagingQr'],
+  review: ['batchReview', 'evaluations', 'batchNotes', 'scentProfile', 'packagingQr'],
+  finished: ['batchReview', 'composition', 'scentProfile', 'evaluations', 'batchNotes', 'packagingQr'],
 };
 
 export function parseStageModules(layout: unknown): StageModules {
@@ -172,8 +173,8 @@ export const WORKFLOW_PRESETS: {
       weighed: ['weighTable', 'batchNotes'],
       bottled: ['composition', 'packagingQr'],
       macerating: ['composition', 'packagingQr'],
-      review: ['batchNotes', 'evaluations', 'scentProfile', 'packagingQr'],
-      finished: ['composition', 'scentProfile', 'evaluations', 'batchNotes', 'packagingQr'],
+      review: ['batchReview', 'evaluations', 'batchNotes', 'scentProfile', 'packagingQr'],
+      finished: ['batchReview', 'composition', 'scentProfile', 'evaluations', 'batchNotes', 'packagingQr'],
     },
   },
   {
@@ -184,8 +185,8 @@ export const WORKFLOW_PRESETS: {
       weighed: ['weighTable', 'lotNumbers', 'batchNotes'],
       bottled: ['composition', 'lotNumbers', 'scentProfile', 'packagingQr', 'batchNotes'],
       macerating: ['composition', 'scentProfile', 'packagingQr', 'batchNotes'],
-      review: ['batchNotes', 'evaluations', 'composition', 'scentProfile', 'packagingQr'],
-      finished: ['composition', 'lotNumbers', 'scentProfile', 'evaluations', 'batchNotes', 'packagingQr'],
+      review: ['batchReview', 'evaluations', 'composition', 'batchNotes', 'scentProfile', 'packagingQr'],
+      finished: ['batchReview', 'composition', 'lotNumbers', 'scentProfile', 'evaluations', 'batchNotes', 'packagingQr'],
     },
   },
 ];

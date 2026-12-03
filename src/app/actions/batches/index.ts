@@ -65,7 +65,7 @@ export async function createBatch(versionId: string, targetG: number, pack?: { b
     return { ok: false, reason: 'db', detail: (e instanceof Error ? e.message : 'onbekende fout').slice(0, 180) };
   }
 }
-const Weights = z.object({ items: z.array(z.object({ id: z.string().uuid(), actual_g: z.number().min(0).max(1_000_000).nullable(), lot_code: z.string().max(60) })).max(80), notes: z.string().max(2000) });
+const Weights = z.object({ items: z.array(z.object({ id: z.string().uuid(), actual_g: z.number().min(0).max(1_000_000).nullable(), lot_code: z.string().max(60) })).max(80), notes: z.string().max(2000).optional() });
 /** Boekt het verschil tussen de oude en nieuwe weging af op de loten (eerst wat het eerst verloopt). */
 async function adjustStock(
   s: Awaited<ReturnType<typeof createClient>>,
@@ -129,7 +129,7 @@ export async function saveWeights(batchId: string, payload: z.input<typeof Weigh
   let st = String(b.status);
   if (!missing && b.status === 'planned') st = 'weighed';
   const patch: Record<string, unknown> = { status: st };
-  if (schema.notes) patch.notes = p.data.notes;
+  if (schema.notes && p.data.notes !== undefined) patch.notes = p.data.notes;
   const { error } = await s.from('batches').update(patch).eq('id', batchId);
   if (error) return { ok: false, detail: `${error.code ?? ''} ${error.message ?? ''}`.trim().slice(0, 180) };
   const short = await adjustStock(s, (before ?? []) as unknown as { id: string; material_id: string; actual_g: number | null }[], effectiveItems);
@@ -184,6 +184,128 @@ export async function saveBatchWorkflowOverride(
   const { error } = await s.from('batches').update({ label: prevLabel }).eq('id', batchId);
   refresh();
   return { ok: !error };
+}
+
+const BatchReviewSchema = z.object({
+  verdict: z.enum(['keep', 'adjust', 'reject']).nullable().optional(),
+  summary: z.string().max(2000).optional(),
+  items: z.record(
+    z.string().min(1).max(64),
+    z.object({
+      balance: z.enum(['too_strong', 'balanced', 'too_weak']).nullable().optional(),
+      note: z.string().max(400).optional(),
+    }),
+  ).optional(),
+});
+
+/** Slaat de review-beoordeling (eindoordeel, indruk en geurbalans per ingrediënt) op in batches.label.review. */
+export async function saveBatchReview(
+  batchId: string,
+  payload: z.input<typeof BatchReviewSchema>,
+): Promise<{ ok: boolean }> {
+  const s = await auth();
+  if (!uuid.safeParse(batchId).success) return { ok: false };
+  const parsed = BatchReviewSchema.safeParse(payload);
+  if (!parsed.success) return { ok: false };
+
+  const { data: b } = await s.from('batches').select('locked,label').eq('id', batchId).single();
+  if (!b || b.locked) return { ok: false };
+
+  const prevLabel =
+    b.label && typeof b.label === 'object'
+      ? { ...(b.label as Record<string, unknown>) }
+      : ({} as Record<string, unknown>);
+
+  const cleanItems: Record<string, { balance?: 'too_strong' | 'balanced' | 'too_weak' | null; note?: string }> = {};
+  for (const [key, val] of Object.entries(parsed.data.items ?? {})) {
+    const cleanNote = val.note?.trim() ?? '';
+    const bal = val.balance ?? null;
+    if (bal || cleanNote) {
+      cleanItems[key] = {
+        ...(bal ? { balance: bal } : {}),
+        ...(cleanNote ? { note: cleanNote } : {}),
+      };
+    }
+  }
+
+  prevLabel.review = {
+    verdict: parsed.data.verdict ?? null,
+    summary: (parsed.data.summary ?? '').trim(),
+    items: cleanItems,
+    updated_at: new Date().toISOString(),
+  };
+
+  const { error } = await s.from('batches').update({ label: prevLabel }).eq('id', batchId);
+  refresh();
+  return { ok: !error };
+}
+
+/** Maakt vanuit de batch-review meteen een nieuwe formuleversie aan met "Te sterk" / "Te zwak" markeringen in The Lab. */
+export async function createVersionFromBatchReview(
+  batchId: string,
+): Promise<{ ok: boolean; formulaId?: string; version?: number }> {
+  const s = await auth();
+  if (!uuid.safeParse(batchId).success) return { ok: false };
+
+  const { data: b } = await s
+    .from('batches')
+    .select('number,formula_version_id,label')
+    .eq('id', batchId)
+    .single();
+  if (!b?.formula_version_id) return { ok: false };
+
+  const { data: newVerId, error: cloneErr } = await s.rpc('clone_formula_version', {
+    p_from: b.formula_version_id,
+  });
+  if (cloneErr || !newVerId) return { ok: false };
+
+  const { data: newVer } = await s
+    .from('formula_versions')
+    .select('id,formula_id,version,notes')
+    .eq('id', newVerId as string)
+    .single();
+  if (!newVer) return { ok: false };
+
+  const labelObj = (b.label && typeof b.label === 'object' ? b.label : {}) as {
+    review?: { summary?: string; items?: Record<string, { balance?: string | null; note?: string }> };
+  };
+  const reviewItems = labelObj.review?.items ?? {};
+
+  const { data: bItems } = await s
+    .from('batch_items')
+    .select('id,material_id')
+    .eq('batch_id', batchId);
+
+  const flagByMaterial = new Map<string, 'strong' | 'weak' | null>();
+  for (const row of bItems ?? []) {
+    const mid = String(row.material_id);
+    const entry = reviewItems[mid] ?? reviewItems[String(row.id)];
+    if (entry?.balance === 'too_strong') flagByMaterial.set(mid, 'strong');
+    else if (entry?.balance === 'too_weak') flagByMaterial.set(mid, 'weak');
+    else if (entry?.balance === 'balanced') flagByMaterial.set(mid, null);
+  }
+
+  for (const [mid, flag] of flagByMaterial.entries()) {
+    await s
+      .from('formula_items')
+      .update({ flag })
+      .eq('version_id', newVer.id)
+      .eq('material_id', mid);
+  }
+
+  const summary = labelObj.review?.summary?.trim();
+  if (summary) {
+    const prefix = newVer.notes ? `${String(newVer.notes).trim()}\n\n` : '';
+    const nextNotes = `${prefix}[Review ${b.number}]: ${summary}`.slice(0, 2000);
+    await s.from('formula_versions').update({ notes: nextNotes }).eq('id', newVer.id);
+  }
+
+  refresh();
+  return {
+    ok: true,
+    formulaId: String(newVer.formula_id),
+    version: Number(newVer.version),
+  };
 }
 
 export type MoveResult = { ok: true; filled?: number; short?: number } | { ok: false; reason: 'locked' | 'db' };

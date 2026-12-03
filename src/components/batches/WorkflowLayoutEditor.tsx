@@ -34,6 +34,7 @@ const MODULE_LABEL_KEY: Record<BatchModule, string> = {
   weighTable: 'modWeighTable',
   composition: 'modComposition',
   scentProfile: 'modScentProfile',
+  batchReview: 'modBatchReview',
   batchNotes: 'modBatchNotes',
   lotNumbers: 'modLotNumbers',
   packagingQr: 'modPackagingQr',
@@ -119,11 +120,12 @@ export default function WorkflowLayoutEditor({
   const hasWeigh = selectedModules.includes('weighTable');
   const hasComp = selectedModules.includes('composition');
   const hasScent = selectedModules.includes('scentProfile');
+  const hasReview = selectedModules.includes('batchReview');
   const hasNotes = selectedModules.includes('batchNotes');
   const hasLots = selectedModules.includes('lotNumbers');
   const hasPack = selectedModules.includes('packagingQr');
   const hasEvals = selectedModules.includes('evaluations');
-  const hasMainContent = hasWeigh || hasComp || hasScent || hasNotes || hasLots;
+  const hasMainContent = hasWeigh || hasComp || hasScent || hasReview || hasNotes || hasLots;
 
   const activeVisIdx = Math.max(
     0,
@@ -306,6 +308,32 @@ export default function WorkflowLayoutEditor({
               {!hasMainContent && (
                 <div className="rounded-control border border-dashed border-line px-3 py-5 text-center text-[11px] text-muted">
                   {L.wfPreviewEmpty}
+                </div>
+              )}
+
+              {hasReview && (
+                <div className="rounded-control border border-line/80 bg-fill/20 p-2">
+                  <div className="mb-1.5 flex items-center justify-between text-[10px] font-semibold text-ink">
+                    <span>{L.revTitle}</span>
+                    <span className="rounded bg-tint px-1.5 py-px text-[8px] font-semibold text-accent-ink">
+                      {L.revVerdictAdjust}
+                    </span>
+                  </div>
+                  <div className="space-y-1">
+                    {[L.revTooStrong, L.revBalanced].map((tag, i) => (
+                      <div key={tag} className="flex items-center justify-between rounded bg-solid px-1.5 py-1">
+                        <span className="h-1.5 w-16 rounded-full bg-fill" />
+                        <span
+                          className={cx(
+                            'rounded px-1.5 py-px text-[8px] font-medium',
+                            i === 0 ? 'bg-[#FF9F0A]/15 text-[#9A5200]' : 'bg-success/15 text-success',
+                          )}
+                        >
+                          {tag}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
                 </div>
               )}
 

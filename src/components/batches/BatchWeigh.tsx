@@ -114,7 +114,7 @@ export default function BatchWeigh({
 
     const result = await saveWeights(batchId, {
       items: snap.rows.map((row) => ({ id: row.id, actual_g: num(row.actual), lot_code: row.lot })),
-      notes: snap.note,
+      ...(showNotes ? { notes: snap.note } : {}),
     });
 
     savingRef.current = false;

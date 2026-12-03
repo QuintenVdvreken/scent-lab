@@ -2,6 +2,21 @@ import type { AllergenRef } from '@/lib/formulas/allergens';
 import { suggestLabel, type BoardStage, type LabelItem, type StageModules } from '@/lib/batches/calc';
 import { FINISHED_DENSITY, STRENGTH_FACTOR } from '@/lib/formulas/atelier';
 
+export type BatchVerdict = 'keep' | 'adjust' | 'reject';
+export type ScentBalance = 'too_strong' | 'balanced' | 'too_weak';
+
+export interface BatchReviewItemNote {
+  balance?: ScentBalance | null;
+  note?: string;
+}
+
+export interface BatchReviewPayload {
+  verdict?: BatchVerdict | null;
+  summary?: string;
+  items?: Record<string, BatchReviewItemNote>;
+  updated_at?: string;
+}
+
 export interface BatchLabelPayload {
   ingredients?: string[];
   allergens?: string[];
@@ -17,6 +32,7 @@ export interface BatchLabelPayload {
   longevity_hours?: number | null;
   created_on?: string;
   finished_at?: string | null;
+  review?: BatchReviewPayload | null;
   workflow?: {
     stages: BoardStage[];
     modules: StageModules;
