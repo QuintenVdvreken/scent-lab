@@ -37,6 +37,8 @@ export const EU_ALLERGENS: [string, string][] = [
   ['Jasmine oil/extract', '8022-96-6'],
   ['Juniperus virginiana oil', '8000-27-9'],
   ['Lavandula oil/extract', '8000-28-0'],
+  ['Limonene (d-Limonene)', '5989-27-5'],
+  ['Limonene (l-Limonene)', '5989-54-8'],
   ['Linalyl acetate', '115-95-7'],
   ['Menthol', '89-78-1'],
   ['Methyl salicylate', '119-36-8'],

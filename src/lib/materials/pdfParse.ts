@@ -1,11 +1,19 @@
 import { IFRA_CATS } from '@/lib/materials';
-import { findEuAllergenByCas } from '@/lib/materials/catalog';
+import { findCatalogMatch, findEuAllergenByCas } from '@/lib/materials/catalog';
 import { isValidCas } from '@/lib/materials/starter';
 
 export type MaterialKind = 'aroma' | 'essential' | 'fragrance_oil' | 'solvent';
 
+export interface ParsedConstituent {
+  name: string;
+  cas: string;
+  pct: number;
+  isAllergen: boolean;
+}
+
 export interface ParsedMaterialDocument {
   docType: 'ifra' | 'sds' | 'combined' | 'unknown';
+  productForm: 'substance' | 'mixture' | null;
   kind: MaterialKind | null;
   name: string | null;
   supplier: string | null;
@@ -13,8 +21,11 @@ export interface ParsedMaterialDocument {
   cas: string | null;
   ufi: string | null;
   density: number | null;
+  iupac: string | null;
+  formula: string | null;
   ifra: Record<string, number>;
   allergens: { name: string; cas: string; pct: number }[];
+  constituents: ParsedConstituent[];
   notes: string[];
 }
 
@@ -22,14 +33,199 @@ const CAT_SET = new Set(IFRA_CATS);
 const UFI_RE = /\bUFI\s*[:#-]?\s*([A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4})\b/i;
 const CAS_GLOBAL_RE = /\b(\d{2,7}-\d{2}-\d)\b/g;
 
-function normalizeNum(raw: string): number | null {
+const IFRA_LINE_RE =
+  /\b(?:category|categorie|cat\.?)\s*(11[ab]|10[ab]|5[abcd]|7[ab]|1[0-2]|[1-9])\b(.*)$/i;
+
+const IFRA_CONTEXT_RE =
+  /(?:%|no\s*restriction|not\s*restricted|geen\s*beperking|unlimited|prohibited|not\s*permitted|verboden|niet\s*toegestaan|not\s*applicable|n\.?a\.?|finished\s*product|leave[- ]on|rinse[- ]off|lip\b|deodorant|candles?|reed\s*diffusers?)/i;
+
+const CLP_HAZARD_RE =
+  /\b(?:chronic|acute|aquatic|skin|eye|repro|stot|aspiration|flam|hazard|regulation|1272\/2008|H\d{3}|EUH\d{3}|CLP)\b/i;
+
+function normalizePct(raw: string): number | null {
   const n = Number(raw.trim().replace(',', '.'));
   return Number.isFinite(n) && n >= 0 && n <= 100 ? Math.round(n * 10000) / 10000 : null;
 }
 
+function isPlaceholderText(v: string): boolean {
+  const s = v.trim().toLowerCase();
+  return (
+    !s ||
+    s === '-' ||
+    s === ':' ||
+    /^no\s+additional\s+information/i.test(s) ||
+    /^not\s+(?:available|applicable|determined|classified|regulated)/i.test(s) ||
+    /^geen\s+aanvullende\s+informatie/i.test(s) ||
+    /^niet\s+(?:beschikbaar|van\s+toepassing)/i.test(s) ||
+    /^n\/?a$/i.test(s)
+  );
+}
+
+/**
+ * Haalt bedrijfsnaam uit REACH Rubriek 1.3 of een adresblok (postcode / e-mail / telefoon op pag. 1).
+ */
+function extractSupplier(lines: string[]): string | null {
+  for (let i = 0; i < Math.min(lines.length, 130); i++) {
+    const line = lines[i];
+    const sp = line.match(
+      /^(?:supplier|company(?:\s+name)?|manufacturer|importer|leverancier|bedrijf|verstrekker)\s*[:\-]\s*(.+)$/i,
+    );
+    if (sp) {
+      const candidate = sp[1].trim();
+      if (candidate.length >= 2 && candidate.length <= 100 && !isPlaceholderText(candidate)) {
+        return candidate;
+      }
+    }
+  }
+
+  /* REACH Rubriek 1.3 direct gevolgd door bedrijfsnaam */
+  for (let i = 0; i < Math.min(lines.length, 90); i++) {
+    if (/^(?:1\.3\.?\s*)?(?:details\s+of\s+the\s+supplier|gegevens\s+betreffende\s+de\s+verstrekker)/i.test(lines[i])) {
+      for (let j = i + 1; j <= Math.min(i + 4, lines.length - 1); j++) {
+        const cand = lines[j].trim();
+        if (/^1\.4\.?\b|^section\s+2\b|^rubriek\s+2\b/i.test(cand)) break;
+        if (isPlaceholderText(cand)) continue;
+        if (/^[A-Za-zÀ-ÿ0-9].{1,80}$/.test(cand) && !/^(?:tel|t\s*\+|e-?mail|www\.|http|\d{4}\s*[A-Z]{2})/i.test(cand)) {
+          return cand;
+        }
+      }
+    }
+  }
+
+  /* Adresblok-heuristiek op pagina 1 (bij zwevende PDF-tekstkolommen zoals ChemADVISOR/Lisam):
+     zoek postcode/e-mail/website en loop omhoog voorbij straat/land om de bedrijfsnaam te vinden. */
+  const limit = Math.min(lines.length, 100);
+  for (let i = 0; i < limit; i++) {
+    const isContactAnchor =
+      /[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/i.test(lines[i]) ||
+      /\b\d{4}\s*[A-Z]{2}\b/.test(lines[i]) ||
+      /^T\s*\+\d{1,3}[\s\d-]{6,}$/i.test(lines[i]);
+    if (!isContactAnchor) continue;
+
+    for (let j = i - 1; j >= Math.max(0, i - 5); j--) {
+      const cand = lines[j].trim();
+      if (!cand || cand.length < 2 || cand.length > 80) continue;
+      if (
+        /^(?:nederland|netherlands|belgi[eë]|belgium|germany|deutschland|france|united\s+kingdom|usa)$/i.test(cand) ||
+        /\b\d{4}\s*[A-Z]{2}\b/.test(cand) ||
+        /^T\s*\+\d|^\+\d|@|www\./i.test(cand) ||
+        /\d{1,4}[a-z]?$/i.test(cand) /* straat + huisnummer zoals Spoorstraat 57 */
+      ) {
+        continue;
+      }
+      if (
+        /(?:section|rubriek|safety\s+data|veiligheidsinformatie|according\s+to|contains\s+no|p\d{3}|h\d{3}|eu\s*-\s*en|clp|reach)/i.test(
+          cand,
+        )
+      ) {
+        break;
+      }
+      return cand;
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Extraheert sectieregels tussen twee koppen (bijv. SECTION 3 ... SECTION 4).
+ */
+function sliceSectionLines(lines: string[], startRe: RegExp, endRe: RegExp): string[] | null {
+  const startIdx = lines.findIndex((l) => startRe.test(l));
+  if (startIdx < 0) return null;
+  let endIdx = lines.length;
+  for (let i = startIdx + 1; i < lines.length; i++) {
+    if (endRe.test(lines[i])) {
+      endIdx = i;
+      break;
+    }
+  }
+  return lines.slice(startIdx, endIdx);
+}
+
+/**
+ * Schoont een Rubriek 3-blok op van EC/REACH/Index/CLP-nummers zodat percentages (met of zonder %) zuiver blijven.
+ */
+function extractPctFromCompositionSlice(slice: string, allowBarePct: boolean): number | null {
+  /* Voeg afgebroken registratienummers samen ("01-2119965149- 27" -> "01-2119965149-27") */
+  const joined = slice
+    .replace(/(\d{2}-\d{6,12}-)\s+(\d{2})\b/g, '$1$2')
+    /* Verwijder EC-, REACH-, Index- en CAS-nummers */
+    .replace(/\b(?:CAS|EC|EG|EINECS|Index|REACH)[\s-]*(?:No|Nr|Number|nummer)?\.?\s*[:#-]?\s*[0-9A-Z-]+/gi, ' ')
+    .replace(/\b\d{2}-\d{6,12}-\d{2}\b/g, ' ')
+    .replace(/\b\d{3}-\d{3}-\d\b/g, ' ')
+    .replace(/\b\d{2,7}-\d{2}-\d\b/g, ' ')
+    /* Verwijder CLP H-codes en gevarencategorieën */
+    .replace(/\b(?:EU)?H\d{3}\b/gi, ' ')
+    .replace(/\b(?:Category|Categorie|Chronic|Acute(?:\s+Tox\.?)?|Skin\s+\w+\.?|Eye\s+\w+\.?|Flam\.?\s+\w+\.?|STOT\s+\w+)\s*\d+\b/gi, ' ')
+    .replace(/Regulation\s*\(EC\)\s*No\.?\s*1272\/2008/gi, ' ');
+
+  /* 1. Bereik met % (bijv. "1 - < 5%", ">= 10 - <= 25%") */
+  const rangePct = joined.match(
+    /(?:>=?|≤|≥|<)?\s*\d+(?:[.,]\d+)?\s*%?\s*[-–to]+\s*(?:<=?|≤|<)?\s*(\d+(?:[.,]\d+)?)\s*%/i,
+  );
+  if (rangePct) return normalizePct(rangePct[1]);
+
+  /* 2. Enkel percentage met % (bijv. ">= 80%", "<= 20%", "0.45%") */
+  const singlePct = joined.match(/(?:<=?|>=?|≤|≥|<|>)?\s*(\d+(?:[.,]\d+)?)\s*%/);
+  if (singlePct) return normalizePct(singlePct[1]);
+
+  if (!allowBarePct) return null;
+
+  /* 3. Bereik zonder % in een Rubriek 3-tabel waarvan de kolomkop "%" vermeldt */
+  const bareRange = joined.match(
+    /(?:^|\s)(?:>=?|≤|≥|<)?\s*\d+(?:[.,]\d+)?\s*[-–to]+\s*(?:<=?|≤|<)?\s*(\d+(?:[.,]\d+)?)(?:\s|$)/i,
+  );
+  if (bareRange) {
+    const v = normalizePct(bareRange[1]);
+    if (v != null && v > 0) return v;
+  }
+
+  /* 4. Los getal in een Rubriek 3-tabelcel (zoals "80 Aquatic Chronic 3" of "<= 20") */
+  const bareMatches = [...joined.matchAll(/(?:^|\s)(?:<=?|>=?|≤|≥|<|>)?\s*(\d+(?:[.,]\d+)?)(?=\s|$)/g)];
+  for (const m of bareMatches) {
+    const v = normalizePct(m[1]);
+    if (v != null && v > 0 && v <= 100) return v;
+  }
+
+  return null;
+}
+
+function resolveConstituentName(cas: string, rowLines: string[], beforeOnSameLine: string): string {
+  const knownAllergen = findEuAllergenByCas(cas);
+  if (knownAllergen) return knownAllergen.name;
+
+  const catalogHit = findCatalogMatch(cas);
+  if (catalogHit) return catalogHit.name;
+
+  /* Probeer naam direct voor het CAS-nummer op dezelfde regel of voorgaande regels in Rubriek 3 */
+  const cleanedInline = beforeOnSameLine
+    .replace(/\b(?:CAS|EC|EG|Product identifier|Name)[\s:\-]*/gi, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (cleanedInline.length >= 3 && !/^(?:no\.?|nr\.?)$/i.test(cleanedInline)) {
+    return cleanedInline.slice(0, 80);
+  }
+
+  const prevCombined = rowLines
+    .map((l) => l.trim())
+    .filter(
+      (l) =>
+        l.length >= 2 &&
+        !/^(?:CAS|EC|EG|REACH|Index|Name|Product|Classification|Regulation|\[CLP\]|%)/i.test(l) &&
+        !CAS_GLOBAL_RE.test(l),
+    )
+    .join(' ')
+    .replace(/-\s+/g, '-')
+    .trim();
+
+  if (prevCombined.length >= 3) return prevCombined.slice(0, 80);
+  return `CAS ${cas}`;
+}
+
 /**
  * Deterministische parser voor IFRA-certificaten en SDS/MSDS-documenten (NL & EN).
- * Haalt veilig categorieën (1 t/m 12), UFI-code, dichtheid, INCI en Rubriek 3 CAS-allergenen uit ruwe tekst.
+ * Ondersteunt zowel enkelvoudige aromachemicaliën (mono-constituent REACH SDS) als parfumolie-mengsels + IFRA-certificaten.
  */
 export function parseDocumentText(text: string): ParsedMaterialDocument {
   const clean = text.replace(/\r/g, '\n');
@@ -38,13 +234,19 @@ export function parseDocumentText(text: string): ParsedMaterialDocument {
     .map((l) => l.replace(/\s+/g, ' ').trim())
     .filter(Boolean);
 
-  const hasIfraSignals =
-    /\bifra\b/i.test(clean) ||
-    /\bcategory\s*(?:1|2|3|4|5a|10a|12)\b/i.test(clean) ||
-    /\bcategorie\s*(?:1|2|3|4|5a|10a|12)\b/i.test(clean);
+  /* Detecteer IFRA zonder te verwarren met CLP "Category 1/2/3/4" gevarencategorieën */
+  const hasExplicitIfra = /\bifra\b/i.test(clean);
+  const hasIfraCategoryLine = lines.some((line) => {
+    const m = line.match(IFRA_LINE_RE);
+    if (!m || !CAT_SET.has(m[1].toUpperCase())) return false;
+    const tail = m[2] ?? '';
+    return !CLP_HAZARD_RE.test(line) && IFRA_CONTEXT_RE.test(tail);
+  });
+  const hasIfraSignals = hasExplicitIfra || hasIfraCategoryLine;
+
   const hasSdsSignals =
     /\b(?:safety data sheet|veiligheidsinformatieblad|msds)\b/i.test(clean) ||
-    /\b(?:section\s*3|rubriek\s*3)\b/i.test(clean) ||
+    /\b(?:section\s*[123]|rubriek\s*[123])\b/i.test(clean) ||
     UFI_RE.test(clean);
 
   const docType: ParsedMaterialDocument['docType'] =
@@ -56,36 +258,67 @@ export function parseDocumentText(text: string): ParsedMaterialDocument {
           ? 'sds'
           : 'unknown';
 
+  let productForm: ParsedMaterialDocument['productForm'] = null;
+  if (
+    /\b(?:product\s*form|productvorm)\s*[:\-]\s*(?:substance|stof)\b/i.test(clean) ||
+    /\bsubstance\s*type\s*[:\-]\s*(?:mono|multi)[-\s]?constituent\b/i.test(clean)
+  ) {
+    productForm = 'substance';
+  } else if (
+    /\b(?:product\s*form|productvorm)\s*[:\-]\s*(?:mixture|mengsel)\b/i.test(clean) ||
+    UFI_RE.test(clean) ||
+    /\b(?:fragrance\s*oil|parfumolie|fragrance\s*compound|geurstofmengsel)\b/i.test(clean)
+  ) {
+    productForm = 'mixture';
+  }
+
   let name: string | null = null;
-  let supplier: string | null = null;
   let inci: string | null = null;
   let ufi: string | null = null;
   let density: number | null = null;
+  let iupac: string | null = null;
+  let formula: string | null = null;
   const ifra: Record<string, number> = {};
-  const allergenMap = new Map<string, { name: string; cas: string; pct: number }>();
 
   const ufiMatch = clean.match(UFI_RE);
   if (ufiMatch) ufi = ufiMatch[1].toUpperCase();
 
-  if (/\b(?:parfum|fragrance(?:\s+oil|\s+concentrate|\s+compound)?|geurstofmengsel)\b/i.test(clean)) {
+  /* INCI alleen op PARFUM zetten bij expliciete INCI: PARFUM of een echt parfumolie-mengsel (niet "Fragrance raw material") */
+  const explicitInci = clean.match(/\bINCI(?:\s*name)?\s*[:\-]\s*([A-Za-z0-9À-ÿ ,\-()/]{2,80})/i);
+  if (explicitInci && !isPlaceholderText(explicitInci[1])) {
+    const rawInci = explicitInci[1].trim();
+    inci = /^parfum\b|^fragrance\b/i.test(rawInci) ? 'PARFUM' : rawInci.toUpperCase();
+  } else if (
+    ufi ||
+    (productForm !== 'substance' &&
+      /\b(?:parfumolie|fragrance\s+(?:oil|concentrate|compound)|geurstofmengsel)\b/i.test(clean))
+  ) {
     inci = 'PARFUM';
   }
 
-  for (const line of lines) {
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+
     if (!name) {
       const nm = line.match(
-        /^(?:product\s*name|productnaam|handelsnaam|trade\s*name|material\s*name|fragrance\s*name|substance\s*name)\s*[:\-]\s*(.+)$/i,
+        /^(?:product\s*name|productnaam|handelsnaam|trade\s*name|material\s*name|fragrance\s*name|substance\s*name|stofnaam|commercial\s*name)\s*[:\-]\s*(.+)$/i,
       );
-      if (nm && nm[1].trim().length >= 2 && nm[1].trim().length <= 120) {
-        name = nm[1].trim().replace(/[;|]+$/, '');
+      if (nm) {
+        const cand = nm[1].trim().replace(/[;|]+$/, '');
+        if (cand.length >= 2 && cand.length <= 120 && !isPlaceholderText(cand) && !/^(?:trade\s+product|substance|mixture)$/i.test(cand)) {
+          name = cand;
+        }
       }
     }
 
-    if (!supplier) {
-      const sp = line.match(/^(?:supplier|company|manufacturer|leverancier|bedrijf)\s*[:\-]\s*(.+)$/i);
-      if (sp && sp[1].trim().length >= 2 && sp[1].trim().length <= 100) {
-        supplier = sp[1].trim();
-      }
+    if (!iupac) {
+      const im = line.match(/^IUPAC\s*(?:name)?\s*[:\-]\s*(.+)$/i);
+      if (im && !isPlaceholderText(im[1])) iupac = im[1].trim().slice(0, 140);
+    }
+
+    if (!formula) {
+      const fm = line.match(/^(?:molecular\s*)?formula\s*[:\-]\s*([A-Z][A-Za-z0-9]+)$/i);
+      if (fm) formula = fm[1].trim();
     }
 
     if (density == null) {
@@ -94,97 +327,199 @@ export function parseDocumentText(text: string): ParsedMaterialDocument {
       );
       if (dm) {
         const d = Number(dm[1].replace(',', '.'));
-        if (Number.isFinite(d) && d >= 0.55 && d <= 2.2) density = Math.round(d * 1000) / 1000;
+        if (Number.isFinite(d) && d >= 0.55 && d <= 2.2) density = Math.round(d * 10000) / 10000;
       }
     }
 
-    /* IFRA Categorie-regels: ondersteunt "Category 4 ... 12.5%", "Cat 5A: Not restricted", "Categorie 12 - 100%" */
-    const catMatch = line.match(/\b(?:category|categorie|cat\.?)\s*(11[ab]|10[ab]|5[abcd]|7[ab]|1[0-2]|[1-9])\b(.*)$/i);
-    if (catMatch) {
+    /* IFRA Categorie-regels (sla CLP-gevarencategorieën uit Rubriek 2/3/16 over) */
+    const catMatch = line.match(IFRA_LINE_RE);
+    if (catMatch && !CLP_HAZARD_RE.test(line)) {
       const cat = catMatch[1].toUpperCase();
       if (CAT_SET.has(cat)) {
-        const tail = catMatch[2] ?? '';
+        const sameLineTail = catMatch[2] ?? '';
+        const nextLine = lines[i + 1] ?? '';
+        const tail = IFRA_CONTEXT_RE.test(sameLineTail)
+          ? sameLineTail
+          : hasExplicitIfra && nextLine && !IFRA_LINE_RE.test(nextLine) && !CLP_HAZARD_RE.test(nextLine)
+            ? `${sameLineTail} ${nextLine}`
+            : sameLineTail;
+
         if (/\b(?:no\s*restriction|not\s*restricted|geen\s*beperking|unlimited)\b/i.test(tail)) {
           ifra[cat] = 100;
         } else if (/\b(?:prohibited|not\s*permitted|verboden|niet\s*toegestaan)\b/i.test(tail)) {
           ifra[cat] = 0;
         } else {
-          const pctMatch = tail.match(/(?:<=?|max\.?)?\s*(\d+(?:[.,]\d+)?)\s*%/i) ?? tail.match(/\b(\d+(?:[.,]\d+)?)\b/);
+          const pctMatch = tail.match(/(?:<=?|max\.?)?\s*(\d+(?:[.,]\d+)?)\s*%/i);
           if (pctMatch) {
-            const val = normalizeNum(pctMatch[1]);
+            const val = normalizePct(pctMatch[1]);
             if (val != null) ifra[cat] = val;
+          } else if (hasExplicitIfra && /\b\d+(?:[.,]\d+)?\b/.test(tail) && !/\b(?:amendment|version|section|page|ec|cas)\b/i.test(tail)) {
+            const bare = tail.match(/^\s*[:\-–]?\s*(\d+(?:[.,]\d+)?)\s*$/);
+            if (bare) {
+              const val = normalizePct(bare[1]);
+              if (val != null) ifra[cat] = val;
+            }
           }
         }
       }
     }
   }
 
-  /* SDS Rubriek 3 / ingrediëntentabel: zoek geldige CAS-nummers met concentratie of bereik (pak bovengrens voor veiligheid). */
-  for (let i = 0; i < lines.length; i++) {
-    const casHits = [...lines[i].matchAll(CAS_GLOBAL_RE)].map((m) => m[1]).filter(isValidCas);
-    if (!casHits.length) continue;
-
-    const lineHasPct = /%/.test(lines[i]);
-    const searchSlice = lineHasPct ? lines[i] : `${lines[i]} ${lines[i + 1] ?? ''}`;
-
-    for (const cas of casHits) {
-      /* Als meerdere CAS-regels op één regel zouden staan, pak het stuk vanaf dit CAS-nummer */
-      const fromCas = lineHasPct ? lines[i].slice(lines[i].indexOf(cas) + cas.length) : searchSlice;
-      const target = /%/.test(fromCas) ? fromCas : searchSlice;
-      /* Bereik zoals "1 - < 5%" / "0.1 - 1%" / ">= 10 - <= 25%" -> pak bovengrens */
-      const rangeMatch = target.match(/(?:>=?|≤|<)?\s*\d+(?:[.,]\d+)?\s*%?\s*[-–to]+\s*(?:<=?|<)?\s*(\d+(?:[.,]\d+)?)\s*%/i);
-      const singlePct = target.match(/(?:<=?|>=?|<)?\s*(\d+(?:[.,]\d+)?)\s*%/);
-      const rawPct = rangeMatch?.[1] ?? singlePct?.[1];
-      const pct = rawPct ? normalizeNum(rawPct) : null;
-      if (pct == null || pct <= 0) continue;
-
-      const knownAllergen = findEuAllergenByCas(cas);
-      let labelName = knownAllergen?.name ?? '';
-      if (!labelName) {
-        const beforeCas = lines[i].split(cas)[0].replace(/[^a-zA-Z0-9À-ÿ,\-\s()]/g, ' ').trim();
-        const words = beforeCas.split(/\s+/).slice(-4).join(' ').trim();
-        labelName = words.length >= 3 ? words : `CAS ${cas}`;
-      }
-
-      const prev = allergenMap.get(cas);
-      if (!prev || pct > prev.pct) {
-        allergenMap.set(cas, { name: labelName.slice(0, 80), cas, pct });
+  /* Fallback naam uit kopregel van de PDF als er geen gelabelde naamregel was (bijv. regel 1 boven "Safety Data Sheet") */
+  if (!name) {
+    const sdsLineIdx = lines.findIndex((l) => /^(?:safety\s+data\s+sheet|veiligheidsinformatieblad|ifra\s+certificate)/i.test(l));
+    if (sdsLineIdx > 0 && sdsLineIdx <= 3) {
+      const top = lines[0].trim();
+      if (top.length >= 2 && top.length <= 80 && !/^(?:section|page|date)/i.test(top)) {
+        name = top;
       }
     }
   }
 
-  /* Filter: als we > 1 CAS vinden en het document is duidelijk SDS/IFRA voor een parfumolie of olie */
-  const allergens = [...allergenMap.values()].sort((a, b) => b.pct - a.pct);
-  const casList = [...new Set([...clean.matchAll(CAS_GLOBAL_RE)].map((m) => m[1]).filter(isValidCas))];
-  const singleCas = casList.length === 1 && !ufi && inci !== 'PARFUM' ? casList[0] : null;
+  const supplier = extractSupplier(lines);
+
+  /* Primaire CAS-nummer zoeken in Rubriek 1 / 3.1 header (vóór Rubriek 2 of in Rubriek 3.1 kop) */
+  const section1Lines = sliceSectionLines(lines, /^(?:SECTION|RUBRIEK)\s*1\b/i, /^(?:SECTION|RUBRIEK)\s*2\b/i) ?? lines.slice(0, 60);
+  let headerCas: string | null = null;
+  for (const line of section1Lines) {
+    const cm = line.match(/\bCAS(?:\s*(?:No|Nr|Number|nummer))?\.?\s*[:\-]\s*(\d{2,7}-\d{2}-\d)\b/i);
+    if (cm && isValidCas(cm[1])) {
+      headerCas = cm[1];
+      break;
+    }
+  }
+  if (!headerCas) {
+    const sec3HeaderLines = sliceSectionLines(lines, /^(?:3\.1\.?\s*Substances|3\.1\.?\s*Stoffen)/i, /^(?:Name\s+Product\s+identifier|SECTION\s*4|RUBRIEK\s*4)/i);
+    for (const line of sec3HeaderLines ?? []) {
+      const cm = line.match(/\bCAS(?:\s*(?:No|Nr|Number|nummer))?\.?\s*[:\-]\s*(\d{2,7}-\d{2}-\d)\b/i);
+      if (cm && isValidCas(cm[1])) {
+        headerCas = cm[1];
+        break;
+      }
+    }
+  }
+
+  /* Rubriek 3 samenstelling (constituents + EU-allergenen) */
+  const section3Lines = sliceSectionLines(lines, /^(?:SECTION|RUBRIEK)\s*3\b/i, /^(?:SECTION|RUBRIEK)\s*4\b/i);
+  const compLines = section3Lines ?? lines;
+  const headerHasPctSymbol = Boolean(
+    section3Lines?.some((l) => /\b%\b|conc(?:entration)?\.?\s*\(?%\)?|weight\s*%/i.test(l)),
+  );
+
+  const constituentMap = new Map<string, ParsedConstituent>();
+
+  for (let i = 0; i < compLines.length; i++) {
+    const line = compLines[i];
+    const casMatches = [...line.matchAll(CAS_GLOBAL_RE)];
+    const validHits = casMatches.filter((m) => isValidCas(m[1]));
+    if (!validHits.length) continue;
+
+    /* Bouw voorwaartse rij-slice tot het volgende CAS-nummer of einde van de tabel */
+    const forwardLines: string[] = [line];
+    for (let k = i + 1; k < Math.min(i + 7, compLines.length); k++) {
+      const nextL = compLines[k];
+      if (/^(?:Full\s+text|Volledige\s+tekst|SECTION|RUBRIEK)/i.test(nextL)) break;
+      const nextHasCas = [...nextL.matchAll(CAS_GLOBAL_RE)].some((m) => isValidCas(m[1]));
+      if (nextHasCas) break;
+      forwardLines.push(nextL);
+    }
+
+    /* Kijk max 2 regels terug voor chemische/IUPAC naam als CAS aan het begin van de regel staat */
+    const backwardLines: string[] = [];
+    for (let k = i - 1; k >= Math.max(0, i - 2); k--) {
+      const prevL = compLines[k];
+      if (/^(?:SECTION|RUBRIEK|3\.[12]\.|\[CLP\]|Name\s+Product)/i.test(prevL)) break;
+      const prevHasCas = [...prevL.matchAll(CAS_GLOBAL_RE)].some((m) => isValidCas(m[1]));
+      if (prevHasCas || /\bH\d{3}\b/.test(prevL) || /\bAquatic\s+\w+\s+\d\b/i.test(prevL)) break;
+      backwardLines.unshift(prevL);
+    }
+
+    for (let hIdx = 0; hIdx < validHits.length; hIdx++) {
+      const cas = validHits[hIdx][1];
+      const casPos = validHits[hIdx].index ?? 0;
+      const nextCasPos = validHits[hIdx + 1]?.index;
+
+      let sliceText: string;
+      if (validHits.length > 1) {
+        sliceText = line.slice(casPos + cas.length, nextCasPos);
+      } else {
+        const afterCasOnLine = line.slice(casPos + cas.length);
+        sliceText = [afterCasOnLine, ...forwardLines.slice(1)].join(' ');
+      }
+
+      const pct = extractPctFromCompositionSlice(sliceText, Boolean(section3Lines && (headerHasPctSymbol || /CAS-No\.?/i.test(line))));
+      if (pct == null || pct <= 0) continue;
+
+      const beforeOnSameLine = line.slice(0, casPos);
+      const labelName = resolveConstituentName(cas, backwardLines, beforeOnSameLine);
+      const isAllergen = Boolean(findEuAllergenByCas(cas));
+
+      const prev = constituentMap.get(cas);
+      if (!prev || pct > prev.pct) {
+        constituentMap.set(cas, { name: labelName, cas, pct, isAllergen });
+      }
+    }
+  }
+
+  const constituents = [...constituentMap.values()].sort((a, b) => b.pct - a.pct);
+  const allergens = constituents
+    .filter((c) => c.isAllergen)
+    .map(({ name: aName, cas: aCas, pct }) => ({ name: aName, cas: aCas, pct }));
+
+  /* Bepaal definitieve primaire CAS voor enkelvoudige stoffen (behou ook als Rubriek 3 bijproducten/isomeren toont) */
+  const allCasList = [...new Set([...clean.matchAll(CAS_GLOBAL_RE)].map((m) => m[1]).filter(isValidCas))];
+  const isClearMixture = productForm === 'mixture' || Boolean(ufi) || inci === 'PARFUM';
+  let primaryCas: string | null = null;
+  if (!isClearMixture) {
+    if (headerCas) {
+      primaryCas = headerCas;
+    } else if (allCasList.length === 1) {
+      primaryCas = allCasList[0];
+    } else if (productForm === 'substance' && constituents.length > 0 && constituents[0].pct >= 50) {
+      primaryCas = constituents[0].cas;
+    }
+  }
 
   let kind: MaterialKind | null = null;
-  if (ufi || inci === 'PARFUM' || /\b(?:fragrance\s*oil|parfumolie|fragrance\s*compound)\b/i.test(clean)) {
+  if (isClearMixture) {
     kind = 'fragrance_oil';
-  } else if (/\b(?:essential\s*oil|etherische\s*olie|peel\s*oil|flower\s*oil)\b/i.test(clean)) {
+  } else if (
+    /\b(?:essential\s*oil|etherische\s*olie|peel\s*oil|flower\s*oil|wood\s*oil|leaf\s*oil)\b/i.test(clean) ||
+    (primaryCas != null && /^(?:8\d{3}|9\d{4})-\d{2}-\d$/.test(primaryCas))
+  ) {
     kind = 'essential';
-  } else if (singleCas && Object.keys(ifra).length > 0) {
+  } else if (
+    name &&
+    /\b(?:dipropylene\s*glycol|ethanol|isopropyl\s*myristate|triethyl\s*citrate|oplosmiddel|solvent)\b/i.test(name)
+  ) {
+    kind = 'solvent';
+  } else if (primaryCas || productForm === 'substance') {
     kind = 'aroma';
-  } else if (Object.keys(ifra).length > 0) {
+  } else if (Object.keys(ifra).length > 0 || allergens.length > 0) {
     kind = 'fragrance_oil';
   }
 
   const notes: string[] = [];
   if (Object.keys(ifra).length) notes.push(`ifra:${Object.keys(ifra).length}`);
   if (allergens.length) notes.push(`allergens:${allergens.length}`);
+  if (constituents.length) notes.push(`constituents:${constituents.length}`);
   if (ufi) notes.push(`ufi:${ufi}`);
 
   return {
     docType,
+    productForm,
     kind,
     name,
     supplier,
     inci,
-    cas: singleCas,
+    cas: primaryCas,
     ufi,
     density,
+    iupac,
+    formula,
     ifra,
     allergens,
+    constituents,
     notes,
   };
 }

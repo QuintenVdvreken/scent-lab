@@ -7,9 +7,15 @@ import { lookupPubChem } from '@/lib/ai/pubchem';
 import { getIfraIndex } from '@/lib/ifra';
 import { findCatalogMatch, findEuAllergenByCas } from '@/lib/materials/catalog';
 import { scentLabel } from '@/lib/materials/families';
-import { parseDocumentText, type MaterialKind } from '@/lib/materials/pdfParse';
-import { aiExtractMaterialFromPdfText, aiSuggestScentProfile } from '@/lib/materials/pdfAi';
+import {
+  parseDocumentText,
+  type MaterialKind,
+  type ParsedConstituent,
+} from '@/lib/materials/pdfParse';
+import { aiExtractMaterialFromPdfs, aiSuggestScentProfile } from '@/lib/materials/pdfAi';
 import type { Tier } from '@/lib/types/materials';
+
+export type IfraLookupStatus = 'parsed' | 'from_ifra_db' | 'no_restriction' | 'missing_cert';
 
 export interface MaterialLookupHit {
   sources: ('catalog' | 'ifra' | 'allergen' | 'pubchem' | 'pdf' | 'ai')[];
@@ -29,7 +35,9 @@ export interface MaterialLookupHit {
   is_solvent: boolean;
   ifra: Record<string, number> | null;
   ifra_amendment: string | null;
+  ifraStatus?: IfraLookupStatus | null;
   allergens: { name: string; cas: string; pct: number }[] | null;
+  constituents?: ParsedConstituent[] | null;
   iupac: string | null;
   formula: string | null;
   molWeight: number | null;
@@ -66,6 +74,7 @@ export async function lookupMaterial(query: string): Promise<{ ok: true; hit: Ma
   /* IFRA-limieten ophalen uit officiële IFRA-index op CAS of genormaliseerde naam */
   let ifra: Record<string, number> | null = null;
   let ifraAmendment: string | null = null;
+  let ifraStatus: IfraLookupStatus | null = null;
   if (ifraIndex) {
     const byCas = cas ? ifraIndex.byCas.get(cas) : undefined;
     const normKey = q.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
@@ -74,6 +83,11 @@ export async function lookupMaterial(query: string): Promise<{ ok: true; hit: Ma
     if (hit && Object.keys(hit.limits).length > 0) {
       ifra = hit.limits;
       ifraAmendment = hit.amendment ?? 'IFRA 51';
+      ifraStatus = 'from_ifra_db';
+      sources.push('ifra');
+    } else if (cas && !catalog?.solvent) {
+      ifraAmendment = 'IFRA 51';
+      ifraStatus = 'no_restriction';
       sources.push('ifra');
     }
   }
@@ -136,7 +150,9 @@ export async function lookupMaterial(query: string): Promise<{ ok: true; hit: Ma
       is_solvent: Boolean(catalog?.solvent),
       ifra,
       ifra_amendment: ifraAmendment,
+      ifraStatus,
       allergens,
+      constituents: null,
       iupac: pubchem?.iupac ?? null,
       formula: pubchem?.formula ?? null,
       molWeight: pubchem?.molWeight ?? null,
@@ -146,7 +162,7 @@ export async function lookupMaterial(query: string): Promise<{ ok: true; hit: Ma
 
 /**
  * Leest één of meerdere geüploade IFRA-certificaten / SDS-documenten (PDF) uit.
- * Ideaal voor parfumoliën (mengsels) en etherische oliën.
+ * Combineert deterministische parsing + multimodale Gemini PDF-extractie + automatische verrijking via eigen parfumdatabank, IFRA 51 en PubChem.
  */
 export async function parseMaterialPdfs(
   formData: FormData,
@@ -158,12 +174,14 @@ export async function parseMaterialPdfs(
   if (!rawFiles.length) return { ok: false, reason: 'empty' };
   if (rawFiles.some((f) => f.size > 8 * 1024 * 1024)) return { ok: false, reason: 'size' };
 
+  const pdfParts: { name: string; bytes: Uint8Array }[] = [];
   const texts: string[] = [];
   for (const file of rawFiles) {
     try {
       const buf = new Uint8Array(await file.arrayBuffer());
-      const res = await extractText(buf, { mergePages: true });
-      const text = Array.isArray(res.text) ? res.text.join('\n') : String(res.text ?? '');
+      pdfParts.push({ name: file.name, bytes: buf });
+      const res = await extractText(buf, { mergePages: true }).catch(() => null);
+      const text = res ? (Array.isArray(res.text) ? res.text.join('\n') : String(res.text ?? '')) : '';
       if (text.trim()) texts.push(`--- ${file.name} ---\n${text}`);
     } catch {
       /* negeer onleesbaar PDF-deel en ga door met andere bestanden */
@@ -171,56 +189,155 @@ export async function parseMaterialPdfs(
   }
 
   const combinedText = texts.join('\n\n').trim();
-  if (!combinedText) return { ok: false, reason: 'parse' };
+  const det = combinedText ? parseDocumentText(combinedText) : null;
+  const aiDoc = await aiExtractMaterialFromPdfs(pdfParts, combinedText).catch(() => null);
 
-  const det = parseDocumentText(combinedText);
-  const aiDoc = await aiExtractMaterialFromPdfText(combinedText).catch(() => null);
+  if (!det && !aiDoc) return { ok: false, reason: 'parse' };
 
   /* Combineer deterministische parser met AI-extractie (expliciete IFRA/CAS-matches blijven leidend). */
   const mergedIfra: Record<string, number> = {
     ...(aiDoc?.ifra ?? {}),
-    ...det.ifra,
+    ...(det?.ifra ?? {}),
   };
 
+  const constituentMap = new Map<string, ParsedConstituent>();
+  for (const row of [...(aiDoc?.constituents ?? []), ...(det?.constituents ?? [])]) {
+    const knownAllergen = findEuAllergenByCas(row.cas);
+    const isAllergen = row.isAllergen || Boolean(knownAllergen);
+    const label = knownAllergen?.name ?? row.name;
+    const prev = constituentMap.get(row.cas);
+    if (!prev || row.pct > prev.pct) {
+      constituentMap.set(row.cas, { name: label, cas: row.cas, pct: row.pct, isAllergen });
+    }
+  }
+  const mergedConstituents = [...constituentMap.values()].sort((a, b) => b.pct - a.pct);
+
   const allergenMap = new Map<string, { name: string; cas: string; pct: number }>();
-  for (const a of [...(aiDoc?.allergens ?? []), ...det.allergens]) {
+  for (const a of [...(aiDoc?.allergens ?? []), ...(det?.allergens ?? [])]) {
     const prev = allergenMap.get(a.cas);
     if (!prev || a.pct > prev.pct) allergenMap.set(a.cas, a);
   }
+  for (const c of mergedConstituents) {
+    if (c.isAllergen) {
+      const prev = allergenMap.get(c.cas);
+      if (!prev || c.pct > prev.pct) allergenMap.set(c.cas, { name: c.name, cas: c.cas, pct: c.pct });
+    }
+  }
   const mergedAllergens = [...allergenMap.values()].sort((a, b) => b.pct - a.pct);
 
-  const name = det.name ?? aiDoc?.name ?? rawFiles[0].name.replace(/\.pdf$/i, '').replace(/[_-]+/g, ' ').trim();
-  const kind = det.kind ?? aiDoc?.kind ?? (Object.keys(mergedIfra).length || mergedAllergens.length ? 'fragrance_oil' : null);
+  const docType = det?.docType && det.docType !== 'unknown' ? det.docType : aiDoc?.docType ?? 'unknown';
+  const cas = det?.cas ?? aiDoc?.cas ?? null;
+  const ufi = det?.ufi ?? aiDoc?.ufi ?? null;
+  const supplier = det?.supplier ?? aiDoc?.supplier ?? null;
+  const name = det?.name ?? aiDoc?.name ?? rawFiles[0].name.replace(/\.pdf$/i, '').replace(/[_-]+/g, ' ').trim();
 
+  let kind: MaterialKind | null = det?.kind ?? aiDoc?.kind ?? null;
+  if (!kind) {
+    if (ufi || (!cas && (Object.keys(mergedIfra).length || mergedAllergens.length))) kind = 'fragrance_oil';
+    else if (cas) kind = /^(?:8\d{3}|9\d{4})-\d{2}-\d$/.test(cas) ? 'essential' : 'aroma';
+  }
+
+  const { l } = await getT();
   const sources: MaterialLookupHit['sources'] = ['pdf'];
-  if (Object.keys(mergedIfra).length) sources.push('ifra');
-  if (mergedAllergens.length) sources.push('allergen');
   if (aiDoc) sources.push('ai');
+
+  /* Automatische verrijking via eigen catalogus, officiële IFRA 51-databank en PubChem zodra CAS of stofnaam bekend is */
+  const shouldCrossEnrich = Boolean(cas) || kind !== 'fragrance_oil';
+  const catalog = shouldCrossEnrich ? findCatalogMatch(cas ?? name ?? '') : undefined;
+  if (catalog) sources.push('catalog');
+
+  if (!kind && catalog) {
+    kind = catalog.solvent
+      ? 'solvent'
+      : /^(?:8\d{3}|9\d{4})-\d{2}-\d$/.test(catalog.cas)
+        ? 'essential'
+        : 'aroma';
+  }
+
+  const resolvedCas = cas ?? (kind !== 'fragrance_oil' ? catalog?.cas ?? null : null);
+
+  let ifra: Record<string, number> | null = Object.keys(mergedIfra).length ? mergedIfra : null;
+  let ifraAmendment: string | null = ifra ? 'PDF' : null;
+  let ifraStatus: IfraLookupStatus | null = ifra ? 'parsed' : null;
+
+  const [ifraIndex, pubchem] = await Promise.all([
+    !ifra && (resolvedCas || (name && kind !== 'fragrance_oil')) ? getIfraIndex().catch(() => null) : Promise.resolve(null),
+    shouldCrossEnrich && (resolvedCas || name)
+      ? lookupPubChem(resolvedCas ?? name ?? '').catch(() => null)
+      : Promise.resolve(null),
+  ]);
+
+  if (!ifra && ifraIndex) {
+    const byCas = resolvedCas ? ifraIndex.byCas.get(resolvedCas) : undefined;
+    const normKey = (name ?? '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+    const byName = !byCas && normKey && kind !== 'fragrance_oil' ? ifraIndex.byName.get(normKey) : undefined;
+    const hit = byCas ?? byName;
+    if (hit && Object.keys(hit.limits).length > 0) {
+      ifra = hit.limits;
+      ifraAmendment = hit.amendment ?? 'IFRA 51';
+      ifraStatus = 'from_ifra_db';
+      sources.push('ifra');
+    } else if (resolvedCas && kind !== 'solvent' && kind !== 'fragrance_oil') {
+      ifraAmendment = 'IFRA 51';
+      ifraStatus = 'no_restriction';
+      sources.push('ifra');
+    }
+  } else if (ifra) {
+    sources.push('ifra');
+  }
+
+  if (!ifraStatus && kind === 'fragrance_oil' && docType === 'sds') {
+    ifraStatus = 'missing_cert';
+  }
+
+  /* Als enkelvoudige stof zelf EU-allergeen is (bijv. pure Linalool SDS), voeg ook toe als nog leeg */
+  if (mergedAllergens.length === 0 && resolvedCas && kind !== 'fragrance_oil') {
+    const selfAllergen = findEuAllergenByCas(resolvedCas);
+    if (selfAllergen) {
+      mergedAllergens.push({ name: catalog?.inci ?? selfAllergen.name, cas: resolvedCas, pct: 100 });
+    }
+  }
+  if (mergedAllergens.length) sources.push('allergen');
+  if (pubchem) sources.push('pubchem');
+
+  let aiScent = null;
+  if (shouldCrossEnrich && !catalog && (resolvedCas || pubchem)) {
+    aiScent = await aiSuggestScentProfile(name || pubchem?.displayName || '', det?.iupac ?? pubchem?.iupac ?? null, l).catch(() => null);
+  }
+
+  const rawFamily = catalog?.family ?? aiScent?.family ?? null;
+  const family = rawFamily ? scentLabel(rawFamily, l) : null;
 
   return {
     ok: true,
     hit: {
       sources,
       kind,
-      docType: det.docType,
-      name: name || null,
-      inci: det.inci ?? aiDoc?.inci ?? (kind === 'fragrance_oil' ? 'PARFUM' : null),
-      cas: det.cas ?? null,
-      supplier: det.supplier ?? aiDoc?.supplier ?? null,
-      ufi: det.ufi ?? aiDoc?.ufi ?? null,
-      density: det.density ?? aiDoc?.density ?? null,
-      family: null,
-      note_position: null,
-      strength: null,
-      tenacity_hours: null,
-      odor_desc: det.ufi ? `UFI: ${det.ufi}` : null,
-      is_solvent: kind === 'solvent',
-      ifra: Object.keys(mergedIfra).length ? mergedIfra : null,
-      ifra_amendment: Object.keys(mergedIfra).length ? 'PDF' : null,
+      docType,
+      name: name || catalog?.name || null,
+      inci:
+        det?.inci ??
+        aiDoc?.inci ??
+        catalog?.inci ??
+        (kind === 'fragrance_oil' ? 'PARFUM' : resolvedCas ? findEuAllergenByCas(resolvedCas)?.name?.toUpperCase() ?? null : null),
+      cas: resolvedCas,
+      supplier,
+      ufi,
+      density: det?.density ?? aiDoc?.density ?? catalog?.density ?? pubchem?.density ?? null,
+      family,
+      note_position: catalog?.pos ?? aiScent?.notePosition ?? null,
+      strength: catalog?.strength ?? aiScent?.strength ?? null,
+      tenacity_hours: catalog?.tenacity ?? null,
+      odor_desc: catalog?.odor ?? aiScent?.odorDesc ?? (ufi ? `UFI: ${ufi}` : null),
+      is_solvent: kind === 'solvent' || Boolean(catalog?.solvent),
+      ifra,
+      ifra_amendment: ifraAmendment,
+      ifraStatus,
       allergens: mergedAllergens.length ? mergedAllergens : null,
-      iupac: null,
-      formula: null,
-      molWeight: null,
+      constituents: mergedConstituents.length ? mergedConstituents : null,
+      iupac: det?.iupac ?? aiDoc?.iupac ?? pubchem?.iupac ?? null,
+      formula: det?.formula ?? aiDoc?.formula ?? pubchem?.formula ?? null,
+      molWeight: pubchem?.molWeight ?? null,
     },
   };
 }

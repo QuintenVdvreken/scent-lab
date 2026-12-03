@@ -105,6 +105,7 @@ export default function MaterialForm({
   const [pdfBusy, setPdfBusy] = useState(false);
   const [dragOver, setDragOver] = useState(false);
   const [lastSources, setLastSources] = useState<string[]>([]);
+  const [lastHit, setLastHit] = useState<MaterialLookupHit | null>(null);
 
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [dirty, setDirty] = useState(false);
@@ -204,6 +205,9 @@ export default function MaterialForm({
       setIfraMap(next);
       if (hit.ifra_amendment) setIfraAmendment(hit.ifra_amendment);
       filled.push(`IFRA (${Object.keys(hit.ifra).length})`);
+    } else if (overwriteExisting) {
+      setIfraMap({});
+      setIfraAmendment(hit.ifra_amendment ?? '');
     }
     if (hit.allergens && hit.allergens.length) {
       setAllergens((cur) => {
@@ -215,9 +219,12 @@ export default function MaterialForm({
         return [...map.values()];
       });
       filled.push(`${L.allergens} (${hit.allergens.length})`);
+    } else if (overwriteExisting) {
+      setAllergens([]);
     }
-    if (hit.cas || hit.inci || hit.density != null) setShowTech(true);
+    if (hit.cas || hit.inci || hit.density != null || hit.supplier) setShowTech(true);
     setLastSources(hit.sources);
+    setLastHit(hit);
     setDirty(true);
     setErrors((e) => {
       const next = { ...e };
@@ -233,19 +240,24 @@ export default function MaterialForm({
     if (!q) return;
     if (overrideQuery) setLookup(overrideQuery);
     setLookupBusy(true);
-    const res = await lookupMaterial(q);
-    setLookupBusy(false);
-    if (!res.ok) {
-      pushToast({ message: L.lookupNone, tone: 'warn' });
-      return;
+    try {
+      const res = await lookupMaterial(q);
+      if (!res.ok) {
+        pushToast({ message: L.lookupNone, tone: 'warn' });
+        return;
+      }
+      const filled = applyHit(res.hit, !initial);
+      pushToast({
+        message: filled.length
+          ? L.lookupDone.replace('{what}', filled.join(', '))
+          : L.lookupNothing,
+        tone: 'ok',
+      });
+    } catch {
+      pushToast({ message: L.lookupNone, tone: 'bad' });
+    } finally {
+      setLookupBusy(false);
     }
-    const filled = applyHit(res.hit, !initial);
-    pushToast({
-      message: filled.length
-        ? L.lookupDone.replace('{what}', filled.join(', '))
-        : L.lookupNothing,
-      tone: 'ok',
-    });
   };
 
   const handlePdfUpload = async (fileList: FileList | File[]) => {
@@ -258,37 +270,45 @@ export default function MaterialForm({
       return;
     }
     setPdfBusy(true);
-    const fd = new FormData();
-    for (const file of files.slice(0, 3)) fd.append('files', file);
-    const res = await parseMaterialPdfs(fd);
-    setPdfBusy(false);
+    try {
+      const fd = new FormData();
+      for (const file of files.slice(0, 3)) fd.append('files', file);
+      const res = await parseMaterialPdfs(fd);
 
-    if (!res.ok) {
+      if (!res.ok) {
+        pushToast({
+          message:
+            res.reason === 'size'
+              ? nl ? 'PDF is groter dan 8 MB.' : 'PDF exceeds 8 MB limit.'
+              : nl ? 'Kon geen IFRA- of SDS-gegevens uit deze PDF lezen.' : 'Could not extract IFRA or SDS data from this PDF.',
+          tone: 'bad',
+        });
+        return;
+      }
+
+      const filled = applyHit(res.hit, true);
+      const docLabel =
+        res.hit.docType === 'combined'
+          ? 'IFRA + SDS'
+          : res.hit.docType === 'ifra'
+            ? 'IFRA'
+            : res.hit.docType === 'sds'
+              ? 'SDS'
+              : 'PDF';
       pushToast({
-        message:
-          res.reason === 'size'
-            ? nl ? 'PDF is groter dan 8 MB.' : 'PDF exceeds 8 MB limit.'
-            : nl ? 'Kon geen IFRA- of SDS-gegevens uit deze PDF lezen.' : 'Could not extract IFRA or SDS data from this PDF.',
+        message: nl
+          ? `${docLabel} uitgelezen: ${filled.join(', ') || 'basisgegevens ingevuld'}.`
+          : `Parsed ${docLabel}: ${filled.join(', ') || 'basic info filled'}.`,
+        tone: 'ok',
+      });
+    } catch {
+      pushToast({
+        message: nl ? 'Fout bij het uitlezen van het PDF-bestand.' : 'Failed to parse PDF file.',
         tone: 'bad',
       });
-      return;
+    } finally {
+      setPdfBusy(false);
     }
-
-    const filled = applyHit(res.hit, true);
-    const docLabel =
-      res.hit.docType === 'combined'
-        ? 'IFRA + SDS'
-        : res.hit.docType === 'ifra'
-          ? 'IFRA'
-          : res.hit.docType === 'sds'
-            ? 'SDS'
-            : 'PDF';
-    pushToast({
-      message: nl
-        ? `${docLabel} uitgelezen: ${filled.join(', ') || 'basisgegevens ingevuld'}.`
-        : `Parsed ${docLabel}: ${filled.join(', ') || 'basic info filled'}.`,
-      tone: 'ok',
-    });
   };
 
   const addAllergenRow = () => {
@@ -473,6 +493,106 @@ export default function MaterialForm({
             </div>
           </div>
         </div>
+
+        {/* Extractie-overzicht: toont direct gevonden velden, IFRA 51-status en Rubriek 3 samenstelling */}
+        {lastHit && (
+          <div className="mt-4 rounded-card border border-line bg-solid/70 p-3.5 text-[13px]">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                {lastHit.docType && lastHit.docType !== 'unknown' && (
+                  <span className="font-semibold text-ink">
+                    {lastHit.docType === 'combined'
+                      ? 'IFRA + SDS'
+                      : lastHit.docType === 'ifra'
+                        ? nl ? 'IFRA-certificaat' : 'IFRA certificate'
+                        : 'SDS'}
+                  </span>
+                )}
+                {lastHit.cas && (
+                  <span className="text-muted">
+                    CAS <span className="font-mono text-ink">{lastHit.cas}</span>
+                  </span>
+                )}
+                {lastHit.supplier && (
+                  <span className="text-muted">
+                    {nl ? 'Leverancier:' : 'Supplier:'} <span className="text-ink">{lastHit.supplier}</span>
+                  </span>
+                )}
+                {lastHit.density != null && (
+                  <span className="text-muted">
+                    {nl ? 'Dichtheid:' : 'Density:'} <span className="font-mono text-ink">{lastHit.density}</span>
+                  </span>
+                )}
+              </div>
+              <span className="text-[12px] text-muted">
+                {nl ? 'EU-allergenen:' : 'EU allergens:'}{' '}
+                <strong className="font-mono text-ink">{lastHit.allergens?.length ?? 0}</strong>
+              </span>
+            </div>
+
+            {lastHit.ifraStatus && (
+              <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-control border border-line bg-fill/40 px-3 py-2 text-[12px]">
+                <span className="text-ink">
+                  {lastHit.ifraStatus === 'parsed' &&
+                    (nl
+                      ? `IFRA-limieten uit PDF geladen (${Object.keys(lastHit.ifra ?? {}).length} categorieën).`
+                      : `IFRA limits loaded from PDF (${Object.keys(lastHit.ifra ?? {}).length} categories).`)}
+                  {lastHit.ifraStatus === 'from_ifra_db' &&
+                    (nl
+                      ? `IFRA 51-limieten automatisch gekoppeld via CAS (${Object.keys(lastHit.ifra ?? {}).length} categorieën).`
+                      : `IFRA 51 limits matched by CAS (${Object.keys(lastHit.ifra ?? {}).length} categories).`)}
+                  {lastHit.ifraStatus === 'no_restriction' &&
+                    (nl
+                      ? `Geen IFRA-beperking gevonden in IFRA 51 voor CAS ${lastHit.cas ?? ''} (onbeperkt / max 100%). Een SDS zelf bevat geen IFRA-limietentabel.`
+                      : `No IFRA restriction found in IFRA 51 for CAS ${lastHit.cas ?? ''} (unrestricted / max 100%). An SDS itself does not include an IFRA limit table.`)}
+                  {lastHit.ifraStatus === 'missing_cert' &&
+                    (nl
+                      ? 'Dit SDS bevat geen IFRA-tabel. Upload ook het IFRA-certificaat van deze parfumolie voor max. % per categorie.'
+                      : 'This SDS has no IFRA table. Upload the fragrance oil IFRA certificate too for category limits.')}
+                </span>
+                {lastHit.ifraStatus === 'no_restriction' && !ifraMap['4'] && (
+                  <Button
+                    size="sm"
+                    variant="tinted"
+                    onClick={() => {
+                      setIfraMap((c) => ({ ...c, '4': '100' }));
+                      setIfraAmendment('IFRA 51');
+                      setDirty(true);
+                    }}
+                  >
+                    {nl ? 'Zet Cat. 4 op 100%' : 'Set Cat. 4 to 100%'}
+                  </Button>
+                )}
+              </div>
+            )}
+
+            {lastHit.constituents && lastHit.constituents.length > 0 && (
+              <div className="mt-2.5 border-t border-line pt-2.5">
+                <p className="m-0 mb-1.5 text-[12px] font-medium text-muted">
+                  {nl
+                    ? `Rubriek 3 samenstelling (${lastHit.constituents.length}):`
+                    : `Section 3 composition (${lastHit.constituents.length}):`}
+                </p>
+                <div className="grid gap-1 sm:grid-cols-2">
+                  {lastHit.constituents.map((c) => (
+                    <div
+                      key={c.cas}
+                      className="flex items-center justify-between gap-2 rounded-control border border-line/70 bg-surface px-2.5 py-1 text-[12px]"
+                    >
+                      <span className="truncate text-ink" title={c.name}>
+                        {c.name}{' '}
+                        <span className="font-mono text-[11px] text-muted">{c.cas}</span>
+                      </span>
+                      <span className="shrink-0 font-mono text-muted tabular-nums">
+                        {c.pct}% · {c.isAllergen ? (nl ? 'EU-allergeen' : 'EU allergen') : nl ? 'Bestanddeel' : 'Constituent'}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
       </section>
 
       {/* Type grondstof */}
