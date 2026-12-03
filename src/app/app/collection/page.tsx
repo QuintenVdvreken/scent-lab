@@ -3,7 +3,8 @@ import { dict } from '@/lib/i18n/dict';
 import { createClient } from '@/lib/db/server';
 import { PERFUME_COLS, type PerfumeRow } from '@/lib/types';
 import CollectionList from '@/components/CollectionList';
-import { ButtonLink, Notice, PageHeader } from '@/components/ui';
+import { ButtonLink, PageHeader } from '@/components/ui';
+import SavedToast from '@/components/ui/SavedToast';
 
 export default async function CollectionPage({ searchParams }: { searchParams: Promise<{ saved?: string }> }) {
   const { t, l } = await getT();
@@ -12,6 +13,7 @@ export default async function CollectionPage({ searchParams }: { searchParams: P
 
   return (
     <>
+      <SavedToast message={sp.saved ? t('perfumeSaved').replace('{name}', sp.saved) : null} />
       <PageHeader
         title={t('collTitle')}
         actions={
@@ -20,11 +22,6 @@ export default async function CollectionPage({ searchParams }: { searchParams: P
           </ButtonLink>
         }
       />
-      {sp.saved && (
-        <Notice tone="ok" role="status">
-          {t('perfumeSaved').replace('{name}', sp.saved)}
-        </Notice>
-      )}
       <CollectionList rows={(data ?? []) as unknown as PerfumeRow[]} L={dict[l]} />
     </>
   );

@@ -7,7 +7,7 @@ import { saveWeights } from '@/app/actions/batches';
 import { deviationPct, devLevel } from '@/lib/batches/calc';
 import { num } from '@/lib/materials';
 import { useToast } from '@/components/common/useToast';
-import { Button, Field, Input, Notice, Textarea, cx, table, td, th } from '@/components/ui';
+import { Button, Field, Input, Textarea, cx, table, td, th } from '@/components/ui';
 
 export interface WeighItem {
   id: string;
@@ -459,11 +459,6 @@ export default function BatchWeigh({
         )}
       </div>
 
-      {locked && (
-        <Notice tone="ok" role="status">
-          {L.bLocked}
-        </Notice>
-      )}
       {node}
     </section>
   );

@@ -7,9 +7,10 @@
     "build": "next build",
     "start": "next start",
     "typecheck": "tsc --noEmit",
-    "test": "tsx --test src/lib/__tests__/calc.test.ts src/lib/formulas/__tests__/constituents.test.ts src/lib/ai/__tests__/pubchem.test.ts src/lib/ifra/__tests__/table.test.ts"
+    "test": "tsx --test src/lib/__tests__/calc.test.ts src/lib/formulas/__tests__/constituents.test.ts src/lib/ai/__tests__/pubchem.test.ts src/lib/ifra/__tests__/table.test.ts src/lib/materials/__tests__/catalogPdf.test.ts"
   },
   "dependencies": {
+    "@google/genai": "^3.7.0",
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.119.2",
     "fflate": "^0.8.3",
@@ -18,6 +19,7 @@
     "qrcode": "^1.5.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
+    "unpdf": "^2.2.3",
     "zod": "^3.25.76"
   },
   "devDependencies": {

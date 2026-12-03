@@ -14,7 +14,7 @@ import {
 } from '@/lib/batches/calc';
 import { useToast } from '@/components/common/useToast';
 import WorkflowLayoutEditor, { cloneStageModules } from '@/components/batches/WorkflowLayoutEditor';
-import { Button, Notice } from '@/components/ui';
+import { Button } from '@/components/ui';
 
 export function BatchWorkflowDialog({
   open,
@@ -135,9 +135,7 @@ export function BatchWorkflowDialog({
 
             <div className="space-y-4 p-5">
               {scope === 'batch' && (
-                <Notice tone="ok" role="status">
-                  {L.wfBatchScopeHelp}
-                </Notice>
+                <p className="m-0 text-[12px] text-muted">{L.wfBatchScopeHelp}</p>
               )}
 
               <WorkflowLayoutEditor

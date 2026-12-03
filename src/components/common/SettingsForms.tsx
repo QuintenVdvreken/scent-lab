@@ -1,12 +1,13 @@
 'use client';
 
-import { useActionState, useEffect, useState } from 'react';
+import { useActionState, useEffect, useRef, useState } from 'react';
 import { saveSettings, updatePassword, importLegacy, deleteAccount } from '@/app/actions/prefs';
 import type { FormState } from '@/app/actions/auth';
 import { DEFAULT_BOARD, parseBoard, type BoardStage, type Stage } from '@/lib/batches/calc';
 import { LEVELS, LEVEL_LABEL } from '@/lib/experience';
 import { useUnsavedChanges } from '@/lib/utils/hooks';
-import { Notice, cx, ButtonLink, Input, Button, Card, Field, Select, Textarea } from '@/components/ui';
+import { Notice, cx, describedBy, ButtonLink, Input, Button, Card, Field, Select, Textarea } from '@/components/ui';
+import { pushToast } from '@/components/ui/ToastProvider';
 
 type L = Record<string, string>;
 
@@ -39,19 +40,19 @@ export interface ProfileData {
 }
 
 function Feedback({ state }: { state: FormState }) {
+  const lastInfo = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (state.info && state.info !== lastInfo.current) {
+      lastInfo.current = state.info;
+      pushToast({ message: state.info, tone: 'ok' });
+    }
+  }, [state.info]);
+
+  if (!state.error) return null;
   return (
-    <>
-      {state.error && (
-        <Notice tone="bad" role="alert">
-          {state.error}
-        </Notice>
-      )}
-      {state.info && (
-        <Notice tone="ok" role="status">
-          {state.info}
-        </Notice>
-      )}
-    </>
+    <Notice tone="bad" role="alert">
+      {state.error}
+    </Notice>
   );
 }
 
@@ -194,7 +195,7 @@ export function SettingsForm({
             type="text"
             value={format}
             aria-invalid={Boolean(formatError)}
-            aria-describedby="bf-h bf-e"
+            aria-describedby={describedBy('batch_format', L.sBatchHelp, formatError)}
             onChange={(event) => {
               setFormat(event.target.value);
               if (formatError && /\{(NN|NNN)\}/.test(event.target.value)) setFormatError('');
@@ -280,9 +281,7 @@ export function SettingsForm({
           >
             {L.sBoardReset}
           </Button>
-          <span className="text-[12px] text-muted">{L.sBoardHideHelp}</span>
         </div>
-        <p className="text-[12px] text-muted">{L.sBoardOrderHelp}</p>
       </Card>
 
       <Card title={L.sModules}>
@@ -290,7 +289,6 @@ export function SettingsForm({
           <input id="mixlab" name="mixlab" type="checkbox" defaultChecked={p.layout?.mixlab === true} className="size-[18px] accent-[var(--blue)]" />
           <span>{L.sMixlab}</span>
         </label>
-        <p className="text-[12px] text-muted">{L.sMixlabHelp}</p>
       </Card>
 
       <Card title={L.sCalendar}>

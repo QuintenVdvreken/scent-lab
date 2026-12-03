@@ -42,7 +42,7 @@ export default async function EditMaterial({ params }: { params: Promise<{ id: s
         parents={(parents ?? []).filter((parent) => parent.id !== initial?.id) as { id: string; name: string }[]}
       />
       {initial && (
-        <div className="mt-6 max-w-[600px]">
+        <div className="mt-6 max-w-[960px]">
           <MaterialStock materialId={initial.id} lots={(lots ?? []) as unknown as Lot[]} L={dict[l]} locale={l} />
         </div>
       )}

@@ -3,28 +3,27 @@
 import { useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { importMaterials, importAllergens } from '@/app/actions/formulas';
-import { Button, Field, Notice, Textarea } from '@/components/ui';
+import { Button, Field, Textarea } from '@/components/ui';
+import { pushToast } from '@/components/ui/ToastProvider';
 
 export default function CsvImport({ L, kind, help }: { L: Record<string, string>; kind: 'materials' | 'allergens'; help: string }) {
   const router = useRouter();
   const [text, setText] = useState('');
-  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const file = useRef<HTMLInputElement>(null);
 
   const run = async () => {
     setBusy(true);
-    setMessage(null);
     const result = kind === 'materials' ? await importMaterials(text) : await importAllergens(text);
     setBusy(false);
     if ('error' in result) {
-      setMessage({ ok: false, text: L.csvBad });
+      pushToast({ message: L.csvBad, tone: 'bad' });
       return;
     }
     const skipped = 's' in result ? result.s : 0;
-    setMessage({
-      ok: true,
-      text:
+    pushToast({
+      tone: 'ok',
+      message:
         kind === 'materials'
           ? L.csvDone.replace('{n}', String(result.n)).replace('{s}', String(skipped))
           : L.allergenDone.replace('{n}', String(result.n)),
@@ -40,12 +39,7 @@ export default function CsvImport({ L, kind, help }: { L: Record<string, string>
   return (
     <details className="rounded-card border border-line bg-surface p-4 backdrop-blur-xl">
       <summary className="font-semibold">{L.csvImport}</summary>
-      <p className="text-[12px] text-muted">{help}</p>
-      {message && (
-        <Notice tone={message.ok ? 'ok' : 'bad'} role="status">
-          {message.text}
-        </Notice>
-      )}
+      <p className="mt-1.5 text-[12px] text-muted">{help}</p>
       <Field label={<span className="sr-only">{L.csvPaste}</span>} htmlFor={`csv-${kind}`}>
         <Textarea
           id={`csv-${kind}`}

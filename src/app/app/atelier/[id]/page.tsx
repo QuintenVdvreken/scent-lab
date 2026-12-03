@@ -186,7 +186,7 @@ export default async function IdeaPage({ params, searchParams }: { params: Promi
   const iterationsPanel = (
     <>
       <section className="rounded-card border border-line bg-surface p-5 backdrop-blur-xl" aria-labelledby="bf">
-        <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <h2 id="bf">{t('iterations')}</h2>
           <div className="flex items-center gap-2">
             <AtelierTabButton targetTab="settings" size="sm" variant="outline">
@@ -197,7 +197,6 @@ export default async function IdeaPage({ params, searchParams }: { params: Promi
             </ButtonLink>
           </div>
         </div>
-        <p className="mt-1 mb-3 text-[12px] text-muted">{t('iterationsHelp')}</p>
         <BatchBoard items={boardItems} L={dict[l]} loc={loc} variant="idea" board={ideaBoard} />
         {!boardItems.length && <p className="mt-2 text-[12px] text-muted">{t('noBatchesFormula')}</p>}
       </section>

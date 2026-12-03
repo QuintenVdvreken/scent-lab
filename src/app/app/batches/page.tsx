@@ -71,7 +71,6 @@ export default async function BatchesPage() {
     <>
       <PageHeader
         title={t('batchesTitle')}
-        sub={t('boardHelp')}
         actions={
           <>
             <BatchWorkflowButton stages={board} modules={stageModules} L={dict[l]} />

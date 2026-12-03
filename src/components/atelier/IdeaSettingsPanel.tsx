@@ -17,7 +17,7 @@ import WorkflowLayoutEditor, {
   STAGE_LABEL_KEY,
   cloneStageModules,
 } from '@/components/batches/WorkflowLayoutEditor';
-import { Button, Card, Field, Input, Notice, Pill, Select, chipClass } from '@/components/ui';
+import { Button, Card, Field, Input, Pill, Select, chipClass } from '@/components/ui';
 
 const TARGET_CHIPS = ['10', '30', '50', '100'] as const;
 const CONC_CHIPS = ['10', '15', '20', '25'] as const;
@@ -356,18 +356,16 @@ export default function IdeaSettingsPanel({
         </label>
 
         {inheritWorkflow ? (
-          <Notice tone="ok" role="status">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-[13px]">{L.boardInherited}</span>
-              <div className="flex flex-wrap gap-1.5">
-                {accountStages
-                  .filter((s) => !s.hidden)
-                  .map((s) => (
-                    <Pill key={s.key}>{s.label?.trim() || L[STAGE_LABEL_KEY[s.key]]}</Pill>
-                  ))}
-              </div>
+          <div className="flex flex-wrap items-center gap-2 rounded-control border border-line bg-solid px-3.5 py-2.5 text-[13px] text-muted">
+            <span>{L.boardInherited}</span>
+            <div className="flex flex-wrap gap-1.5">
+              {accountStages
+                .filter((s) => !s.hidden)
+                .map((s) => (
+                  <Pill key={s.key}>{s.label?.trim() || L[STAGE_LABEL_KEY[s.key]]}</Pill>
+                ))}
             </div>
-          </Notice>
+          </div>
         ) : (
           <WorkflowLayoutEditor
             stages={stages}
@@ -380,13 +378,6 @@ export default function IdeaSettingsPanel({
           />
         )}
       </Card>
-
-      <div className="flex justify-end">
-        <Button variant="primary" onClick={save} aria-busy={pending}>
-          <Check className="size-4" aria-hidden="true" />
-          {L.save}
-        </Button>
-      </div>
 
       {node}
     </div>

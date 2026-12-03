@@ -1,0 +1,189 @@
+import type { Tier } from '@/lib/types/materials';
+import { STARTER_ALLERGENS } from '@/lib/materials';
+import { STARTER } from '@/lib/materials/starter';
+
+export interface CatalogEntry {
+  name: string;
+  cas: string;
+  inci?: string;
+  family: string;
+  pos?: Tier;
+  strength?: number;
+  tenacity?: number;
+  density?: number;
+  odor: string;
+  solvent?: boolean;
+  allergen?: boolean;
+  aliases?: string[];
+}
+
+/** Uitgebreide Europese allergenenlijst (klassieke 26 + belangrijke uitbreiding Verordening EU 2023/1545). */
+export const EU_ALLERGENS: [string, string][] = [
+  ...STARTER_ALLERGENS,
+  ['Acetyl cedrene', '32388-55-9'],
+  ['Amyl salicylate', '2050-08-0'],
+  ['Anethole', '104-46-1'],
+  ['Benzaldehyde', '100-52-7'],
+  ['Beta-caryophyllene', '87-44-5'],
+  ['Camphor', '76-22-2'],
+  ['Carvone', '99-49-0'],
+  ['Citrus aurantium bergamia peel oil', '8007-75-8'],
+  ['Citrus limon peel oil', '8008-56-8'],
+  ['Citrus sinensis peel oil', '8008-57-9'],
+  ['Dimethyl phenethyl acetate', '151-05-3'],
+  ['Eugenia caryophyllus oil', '8000-34-8'],
+  ['Hexadecanolactone', '109-29-5'],
+  ['Hexamethylindanopyran (Galaxolide)', '1222-05-5'],
+  ['Jasmine oil/extract', '8022-96-6'],
+  ['Juniperus virginiana oil', '8000-27-9'],
+  ['Lavandula oil/extract', '8000-28-0'],
+  ['Linalyl acetate', '115-95-7'],
+  ['Menthol', '89-78-1'],
+  ['Methyl salicylate', '119-36-8'],
+  ['Pelargonium graveolens flower oil', '8000-46-2'],
+  ['Pinene (alpha)', '80-56-8'],
+  ['Pinene (beta)', '127-91-3'],
+  ['Pogostemon cablin oil', '8014-09-3'],
+  ['Rose ketones (Damascenone)', '23696-85-7'],
+  ['Santalol (alpha)', '115-71-9'],
+  ['Terpineol', '98-55-5'],
+  ['Terpinolene', '586-62-9'],
+  ['Tetramethyl acetyloctahydronaphthalenes (Iso E Super)', '54464-57-2'],
+  ['Trimethylbenzenepropanol (Majantol)', '103694-68-4'],
+  ['Vanillin', '121-33-5'],
+  ['Cananga odorata oil/extract', '8006-81-3'],
+];
+
+/** Curated parfum-databank met veelgebruikte aromachemicaliën, harsen en etherische oliën. */
+export const EXTRA_CATALOG: CatalogEntry[] = [
+  { name: 'Galaxolide (HHCB)', cas: '1222-05-5', inci: 'HEXAMETHYLINDANOPYRAN', family: 'muskus', pos: 'base', strength: 2, tenacity: 400, density: 1.0, odor: 'schone witte muskus, bloemig, zacht', allergen: true, aliases: ['galaxolide', 'hhcb'] },
+  { name: 'Habanolide', cas: '111879-80-2', family: 'muskus', pos: 'base', strength: 2, tenacity: 350, density: 0.945, odor: 'zilverachtige muskus, metaalachtig, peer' },
+  { name: 'Exaltolide', cas: '106-02-5', family: 'muskus', pos: 'base', strength: 2, tenacity: 320, density: 0.94, odor: 'fijne poederige muskus, warm, huidachtig' },
+  { name: 'Ambrettolide', cas: '28645-51-4', family: 'muskus', pos: 'base', strength: 3, tenacity: 340, density: 0.955, odor: 'plantaardige muskus, fruitig, peer' },
+  { name: 'Muscenone', cas: '82356-51-2', family: 'muskus', pos: 'base', strength: 3, tenacity: 300, density: 0.92, odor: 'dierlijke en schone muskus, poederig' },
+  { name: 'Vertofix Coeur (Acetylcedreen)', cas: '32388-55-9', inci: 'ACETYL CEDRENE', family: 'houtig', pos: 'base', strength: 2, tenacity: 240, density: 1.005, odor: 'warm cederhout, amber, leerachtig', allergen: true, aliases: ['vertofix'] },
+  { name: 'Javanol', cas: '198404-98-7', family: 'houtig', pos: 'base', strength: 4, tenacity: 400, density: 0.918, odor: 'romig sandelhout, transparant, grapefruit' },
+  { name: 'Ebanol', cas: '67801-20-1', family: 'houtig', pos: 'base', strength: 3, tenacity: 320, density: 0.922, odor: 'rijk sandelhout, muskus' },
+  { name: 'Sandalore', cas: '65113-99-7', family: 'houtig', pos: 'base', strength: 2, tenacity: 280, density: 0.896, odor: 'zacht sandelhout, warm, melkachtig' },
+  { name: 'Bacdanol', cas: '28219-61-6', family: 'houtig', pos: 'base', strength: 3, tenacity: 260, density: 0.914, odor: 'helder sandelhout, bloemig hout' },
+  { name: 'Norlimbanol', cas: '70788-30-6', family: 'houtig', pos: 'base', strength: 4, tenacity: 380, density: 0.916, odor: 'droog houtig, ambergris, zeer krachtig' },
+  { name: 'Ambrocenide', cas: '211299-54-6', family: 'amber', pos: 'base', strength: 4, tenacity: 400, density: 0.99, odor: 'krachtig droog amberhout, wierook' },
+  { name: 'Cetalox', cas: '3738-00-9', family: 'amber', pos: 'base', strength: 3, tenacity: 360, density: 0.96, odor: 'ambergris, mineraal, cederhout' },
+  { name: 'Kephalis', cas: '36306-87-3', family: 'houtig', pos: 'base', strength: 2, tenacity: 220, density: 0.955, odor: 'warm houtig, tabak, amber' },
+  { name: 'gamma-Nonalacton (Aldehyde C-18)', cas: '104-61-0', family: 'zoet', pos: 'base', strength: 3, tenacity: 160, density: 0.967, odor: 'kokosnoot, romig, perzik', aliases: ['aldehyde c18', 'c-18'] },
+  { name: 'delta-Decalacton', cas: '705-86-2', family: 'fruitig', pos: 'base', strength: 2, tenacity: 140, density: 0.954, odor: 'romig, melk, zoete perzik' },
+  { name: 'Heliotropine (Piperonal)', cas: '120-57-0', family: 'poederig', pos: 'base', strength: 3, tenacity: 120, density: 1.33, odor: 'poederig, heliotroop, amandel, vanille', aliases: ['piperonal'] },
+  { name: 'p-Anijsaldehyde', cas: '123-11-5', family: 'poederig', pos: 'heart', strength: 3, tenacity: 80, density: 1.12, odor: 'zoet bloemig, meidoorn, anijs' },
+  { name: 'Benzaldehyde', cas: '100-52-7', inci: 'BENZALDEHYDE', family: 'fruitig', pos: 'top', strength: 3, tenacity: 8, density: 1.044, odor: 'bittere amandel, kers', allergen: true },
+  { name: 'Kaneelaldehyde (Cinnamal)', cas: '104-55-2', inci: 'CINNAMAL', family: 'kruidig', pos: 'heart', strength: 4, tenacity: 64, density: 1.05, odor: 'warme kaneel, kruidig', allergen: true, aliases: ['cinnamal'] },
+  { name: 'beta-Ionon', cas: '14901-07-6', family: 'poederig', pos: 'heart', strength: 3, tenacity: 96, density: 0.945, odor: 'viooltje, framboos, warm hout' },
+  { name: 'alfa-Ionon', cas: '127-41-3', family: 'poederig', pos: 'heart', strength: 3, tenacity: 88, density: 0.931, odor: 'viooltje, iris, zoet poederig' },
+  { name: 'beta-Damascenon', cas: '23696-85-7', inci: 'ROSE KETONES', family: 'bloemig', pos: 'heart', strength: 4, tenacity: 140, density: 0.942, odor: 'diepe roos, pruim, gedroogd fruit', allergen: true, aliases: ['damascenone'] },
+  { name: 'beta-Damascon', cas: '23726-92-3', family: 'bloemig', pos: 'heart', strength: 4, tenacity: 110, density: 0.934, odor: 'roos, appel, zwart fruit' },
+  { name: 'cis-Jasmon', cas: '488-10-8', family: 'bloemig', pos: 'heart', strength: 3, tenacity: 72, density: 0.943, odor: 'warme jasmijn, kruidig' },
+  { name: 'Indol', cas: '120-72-9', family: 'bloemig', pos: 'base', strength: 4, tenacity: 120, density: 1.07, odor: 'witte bloemen, jasmijn, dierlijk' },
+  { name: 'Helional', cas: '1205-17-0', family: 'marien', pos: 'heart', strength: 3, tenacity: 96, density: 1.16, odor: 'ozon, watermeloen, hooi, cyclaam' },
+  { name: 'Floralozone', cas: '67634-15-5', family: 'marien', pos: 'top', strength: 3, tenacity: 48, density: 0.94, odor: 'frisse zeelucht, ozon, schoon' },
+  { name: 'Triplal (Ligustral)', cas: '68039-49-6', family: 'groen', pos: 'top', strength: 4, tenacity: 24, density: 0.96, odor: 'intens groen, gekneusde bladeren, citrus' },
+  { name: 'Aldehyde C-10 (Decanal)', cas: '112-31-2', family: 'citrus', pos: 'top', strength: 4, tenacity: 20, density: 0.828, odor: 'sinaasappelschil, zeepachtig, helder', aliases: ['aldehyde c10'] },
+  { name: 'Aldehyde C-11 Undecyleen', cas: '112-45-8', family: 'fris', pos: 'top', strength: 4, tenacity: 36, density: 0.84, odor: 'wasachtig, roos, iris, aldehyde', aliases: ['aldehyde c11'] },
+  { name: 'Aldehyde C-12 MNA', cas: '110-41-8', family: 'fris', pos: 'top', strength: 4, tenacity: 48, density: 0.831, odor: 'schoon metaalachtig, ambergris, dennenaald', aliases: ['aldehyde c12 mna'] },
+  { name: 'Allyl-amylglycolaat', cas: '67634-00-8', family: 'fruitig', pos: 'top', strength: 4, tenacity: 36, density: 0.94, odor: 'groene ananas, galbanum, metaal' },
+  { name: 'Manzanate', cas: '39255-32-8', family: 'fruitig', pos: 'top', strength: 3, tenacity: 12, density: 0.875, odor: 'groene appel, ananas, sprankelend' },
+  { name: 'Fructone', cas: '6413-10-1', family: 'fruitig', pos: 'top', strength: 2, tenacity: 24, density: 1.078, odor: 'zoete appel, aardbei, houtig fruit' },
+  { name: 'Furaneol (Aardbeifuranon)', cas: '3658-77-3', family: 'zoet', pos: 'base', strength: 4, tenacity: 160, density: 1.15, odor: 'karamel, geroosterde suiker, aardbei', aliases: ['furaneol'] },
+  { name: 'Methylbenzoaat', cas: '93-58-3', family: 'bloemig', pos: 'top', strength: 3, tenacity: 16, density: 1.088, odor: 'ylang-ylang, fenolisch zoet' },
+  { name: 'Fenylethylacetaat', cas: '103-45-7', family: 'bloemig', pos: 'heart', strength: 2, tenacity: 36, density: 1.032, odor: 'zoete roos, honing, appel' },
+  { name: 'Geranylacetaat', cas: '105-87-3', family: 'bloemig', pos: 'top', strength: 2, tenacity: 24, density: 0.916, odor: 'frisse roos, lavendel, peer' },
+  { name: 'Citronellylacetaat', cas: '150-84-5', family: 'bloemig', pos: 'top', strength: 2, tenacity: 20, density: 0.892, odor: 'citrusroos, peer, fris' },
+  { name: 'Benzylcinnamaat', cas: '103-41-3', inci: 'BENZYL CINNAMATE', family: 'balsamico', pos: 'base', strength: 2, tenacity: 220, density: 1.109, odor: 'zoet balsemachtig, cacao, kaneel', allergen: true },
+  { name: 'Anisylalcohol', cas: '105-13-5', inci: 'ANISE ALCOHOL', family: 'zoet', pos: 'heart', strength: 1, tenacity: 60, density: 1.113, odor: 'zacht zoet, bloemig, vanille', allergen: true },
+  { name: 'alpha-Pineen', cas: '80-56-8', inci: 'PINENE', family: 'aromatisch', pos: 'top', strength: 3, tenacity: 6, density: 0.858, odor: 'dennenaald, terpeen, fris harsig', allergen: true },
+  { name: 'beta-Caryofylleen', cas: '87-44-5', inci: 'BETA-CARYOPHYLLENE', family: 'kruidig', pos: 'heart', strength: 2, tenacity: 48, density: 0.902, odor: 'peper, kruidnagel, droog hout', allergen: true },
+  { name: 'Eucalyptol (1,8-Cineol)', cas: '470-82-6', family: 'aromatisch', pos: 'top', strength: 3, tenacity: 8, density: 0.924, odor: 'eucalyptus, kamfer, fris medicinaal', aliases: ['cineol', 'eucalyptol'] },
+  { name: 'Menthol', cas: '89-78-1', inci: 'MENTHOL', family: 'aromatisch', pos: 'top', strength: 4, tenacity: 16, density: 0.89, odor: 'pepermunt, verkoelend', allergen: true },
+  { name: 'Kamfer', cas: '76-22-2', inci: 'CAMPHOR', family: 'aromatisch', pos: 'top', strength: 3, tenacity: 12, density: 0.99, odor: 'kamfer, scherp fris', allergen: true },
+  { name: 'Methylsalicylaat', cas: '119-36-8', inci: 'METHYL SALICYLATE', family: 'aromatisch', pos: 'top', strength: 4, tenacity: 24, density: 1.174, odor: 'wintergroen, zoete munt', allergen: true },
+  { name: 'Carvon', cas: '99-49-0', inci: 'CARVONE', family: 'aromatisch', pos: 'top', strength: 3, tenacity: 20, density: 0.96, odor: 'groene munt / karwij', allergen: true },
+  { name: 'Anethol', cas: '104-46-1', inci: 'ANETHOLE', family: 'kruidig', pos: 'top', strength: 3, tenacity: 24, density: 0.988, odor: 'zoete anijs, venkel, drop', allergen: true },
+  { name: 'Mandarijnolie', cas: '8008-31-9', family: 'citrus', pos: 'top', strength: 2, tenacity: 8, density: 0.85, odor: 'zoete mandarijn, bloemige schil' },
+  { name: 'Grapefruitolie', cas: '8016-20-4', family: 'citrus', pos: 'top', strength: 3, tenacity: 6, density: 0.855, odor: 'bittere grapefruit, fris zwavelig' },
+  { name: 'Limoenolie (gedestilleerd)', cas: '8008-26-2', family: 'citrus', pos: 'top', strength: 3, tenacity: 6, density: 0.86, odor: 'frisse limoen, snoepachtig citrus' },
+  { name: 'Neroliolie', cas: '8016-38-4', family: 'bloemig', pos: 'top', strength: 3, tenacity: 36, density: 0.875, odor: 'oranjebloesem, honing, groen' },
+  { name: 'Petitgrainolie', cas: '8014-17-3', family: 'groen', pos: 'top', strength: 3, tenacity: 24, density: 0.89, odor: 'groene takjes, bittere sinaasappel' },
+  { name: 'Rozemarijnolie', cas: '8000-25-7', family: 'aromatisch', pos: 'top', strength: 3, tenacity: 18, density: 0.908, odor: 'kruidige rozemarijn, kamfer' },
+  { name: 'Scharleiolie (Clary Sage)', cas: '8016-63-5', family: 'aromatisch', pos: 'heart', strength: 3, tenacity: 72, density: 0.90, odor: 'kruidig, amber, hooi, thee' },
+  { name: 'Kardemomolie', cas: '8000-66-6', family: 'kruidig', pos: 'top', strength: 3, tenacity: 36, density: 0.93, odor: 'koele specerij, kamferig zoet' },
+  { name: 'Zwarte peperolie', cas: '8006-82-4', family: 'kruidig', pos: 'top', strength: 3, tenacity: 24, density: 0.875, odor: 'droge peper, warm houtig' },
+  { name: 'Roze peperolie', cas: '949619-20-9', family: 'kruidig', pos: 'top', strength: 3, tenacity: 24, density: 0.865, odor: 'fruitige peper, bloemig, jeneverbes' },
+  { name: 'Kruidnagelolie', cas: '8000-34-8', inci: 'EUGENIA CARYOPHYLLUS OIL', family: 'kruidig', pos: 'heart', strength: 4, tenacity: 96, density: 1.045, odor: 'warme kruidnagel, eugenol', allergen: true },
+  { name: 'Rozenolie (Rosa damascena)', cas: '8007-01-0', family: 'bloemig', pos: 'heart', strength: 3, tenacity: 120, density: 0.855, odor: 'rijke roos, honing, kruidig' },
+  { name: 'Sandelhoutolie (Mysore/Album)', cas: '8006-87-9', family: 'houtig', pos: 'base', strength: 2, tenacity: 300, density: 0.975, odor: 'melkachtig sandelhout, fluweel' },
+  { name: 'Cederhoutolie (Atlas)', cas: '8000-27-9', family: 'houtig', pos: 'base', strength: 3, tenacity: 200, density: 0.935, odor: 'zoet harsig cederhout', aliases: ['ceder atlas'] },
+  { name: 'Guaiachoutolie', cas: '8016-23-7', family: 'houtig', pos: 'base', strength: 2, tenacity: 240, density: 0.968, odor: 'rokerig, roosachtig hout, vanille' },
+  { name: 'Wierookolie (Olibanum)', cas: '8016-36-2', family: 'balsamico', pos: 'base', strength: 2, tenacity: 140, density: 0.875, odor: 'citrus-harsig, kerkwierook, peper' },
+  { name: 'Mirre-olie', cas: '8016-37-3', family: 'balsamico', pos: 'base', strength: 3, tenacity: 180, density: 1.005, odor: 'bittere balsem, drop, aards' },
+  { name: 'Labdanum resinoïde', cas: '8016-26-0', family: 'amber', pos: 'base', strength: 3, tenacity: 360, density: 1.04, odor: 'diepe amber, leer, honing, rokerig' },
+  { name: 'Benzoë resinoïde (Siam)', cas: '9000-72-0', family: 'balsamico', pos: 'base', strength: 2, tenacity: 260, density: 1.09, odor: 'vanillebalsem, kaneel, romig' },
+  { name: 'Tonkaboon absolue', cas: '8046-22-8', family: 'zoet', pos: 'base', strength: 3, tenacity: 280, density: 1.05, odor: 'coumarine, amandel, tabak, vanille' },
+  { name: 'Galbanumolie', cas: '8023-91-4', family: 'groen', pos: 'top', strength: 4, tenacity: 48, density: 0.88, odor: 'bitter groen, gekneusde stengel, hars' },
+  { name: 'Eikenmos absolue (IFRA-conform)', cas: '90028-68-5', inci: 'EVERNIA PRUNASTRI EXTRACT', family: 'houtig', pos: 'base', strength: 4, tenacity: 320, density: 0.98, odor: 'vochtig bos, chypre, inkt, aards', allergen: true },
+  { name: 'Evernyl (Veramoss)', cas: '4707-47-5', family: 'houtig', pos: 'base', strength: 2, tenacity: 260, density: 1.25, odor: 'schoon eikenmos, poederig, houtig', aliases: ['veramoss', 'evernyl'] },
+];
+
+export const FULL_CATALOG: CatalogEntry[] = [
+  ...STARTER.map((s) => ({
+    name: s.name,
+    cas: s.cas,
+    inci: s.inci,
+    family: s.family,
+    pos: s.pos,
+    strength: s.strength,
+    odor: s.odor,
+    solvent: s.solvent,
+    allergen: s.allergen,
+  })),
+  ...EXTRA_CATALOG,
+];
+
+const norm = (v: string) =>
+  v
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+
+export function findCatalogMatch(query: string): CatalogEntry | null {
+  const q = query.trim();
+  if (!q) return null;
+  const byCas = FULL_CATALOG.find((c) => c.cas === q);
+  if (byCas) return byCas;
+
+  const nq = norm(q);
+  if (!nq) return null;
+
+  const exact = FULL_CATALOG.find(
+    (c) =>
+      norm(c.name) === nq ||
+      (c.inci && norm(c.inci) === nq) ||
+      c.aliases?.some((a) => norm(a) === nq),
+  );
+  if (exact) return exact;
+
+  return (
+    FULL_CATALOG.find(
+      (c) =>
+        norm(c.name).includes(nq) ||
+        (c.inci && norm(c.inci).includes(nq)) ||
+        c.aliases?.some((a) => norm(a).includes(nq)),
+    ) ?? null
+  );
+}
+
+export function findEuAllergenByCas(cas: string): { name: string; cas: string } | null {
+  const clean = cas.trim();
+  if (!clean) return null;
+  const hit = EU_ALLERGENS.find(([, c]) => c === clean);
+  return hit ? { name: hit[0], cas: hit[1] } : null;
+}

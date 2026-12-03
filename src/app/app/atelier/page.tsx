@@ -52,7 +52,6 @@ export default async function Atelier() {
     <>
       <PageHeader
         title={t('atTitle')}
-        sub={t('atelierHelp')}
         actions={
           <ButtonLink href="/app/atelier/new" variant="primary">
             {t('ideaNew')}

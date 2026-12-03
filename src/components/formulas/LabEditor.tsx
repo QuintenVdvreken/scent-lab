@@ -1081,11 +1081,28 @@ export default function LabEditor({
                             </div>
                           </div>
                           {(material?.dilutionPct !== undefined && material.dilutionPct < 100) ||
+                          row.flag ||
                           message ||
                           pctErrors[row.key] ? (
-                            <div className="mt-0.5 flex flex-wrap items-center gap-x-2 pl-3 text-[11px]">
+                            <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 pl-3 text-[11px]">
                               {material && material.dilutionPct < 100 && (
                                 <span className="font-mono text-muted tabular-nums">{material.dilutionPct}%</span>
+                              )}
+                              {row.flag && (
+                                <button
+                                  type="button"
+                                  onClick={() => setRow(row.key, { flag: null })}
+                                  title={L.removeLine}
+                                  className={cx(
+                                    'inline-flex items-center gap-1 rounded-control px-1.5 py-0.5 text-[10px] font-semibold leading-none transition-opacity hover:opacity-75',
+                                    row.flag === 'strong'
+                                      ? 'bg-[#FF9F0A]/15 text-[#B25E00]'
+                                      : 'bg-tint text-accent-ink',
+                                  )}
+                                >
+                                  <span>{row.flag === 'strong' ? L.flagStrong : L.flagWeak}</span>
+                                  <span aria-hidden="true">×</span>
+                                </button>
                               )}
                               {message && <span className="text-danger">{message}</span>}
                               {pctErrors[row.key] && <span className="text-danger">{pctErrors[row.key]}</span>}

@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { CheckCircle2, RotateCcw } from 'lucide-react';
 import { setFormulaStatus } from '@/app/actions/formulas';
 import { useToast } from '@/components/common/useToast';
-import { Button, Notice } from '@/components/ui';
+import { Button } from '@/components/ui';
 
 export function IdeaCloseButton({
   formulaId,
@@ -59,43 +59,15 @@ export function IdeaCloseButton({
 }
 
 export function IdeaClosedBanner({
-  formulaId,
   L,
 }: {
-  formulaId: string;
+  formulaId?: string;
   L: Record<string, string>;
 }) {
-  const router = useRouter();
-  const { flash, node } = useToast();
-  const [busy, setBusy] = useState(false);
-
-  const reopen = async () => {
-    setBusy(true);
-    const res = await setFormulaStatus(formulaId, 'testing');
-    setBusy(false);
-    if (!res.ok) {
-      flash(L.errSave);
-      return;
-    }
-    flash(L.bReopenIdea);
-    router.refresh();
-  };
-
   return (
-    <>
-      <Notice tone="ok" role="status">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <span className="inline-flex items-center gap-2 font-medium">
-            <CheckCircle2 className="size-4 text-success" aria-hidden="true" />
-            {L.ideaClosedBanner}
-          </span>
-          <Button size="sm" variant="outline" onClick={() => void reopen()} aria-busy={busy}>
-            <RotateCcw className="size-3.5" aria-hidden="true" />
-            {L.ideaReopenBtn}
-          </Button>
-        </div>
-      </Notice>
-      {node}
-    </>
+    <div className="mb-4 flex items-center gap-2 rounded-control border border-success/25 bg-success/8 px-3.5 py-2 text-[13px] font-medium text-ink" role="status">
+      <CheckCircle2 className="size-4 shrink-0 text-success" aria-hidden="true" />
+      <span>{L.ideaClosedBanner}</span>
+    </div>
   );
 }

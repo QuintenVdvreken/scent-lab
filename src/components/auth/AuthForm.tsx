@@ -4,7 +4,7 @@ import { useActionState, useEffect, useRef, useState, useTransition } from 'reac
 import Link from 'next/link';
 import { login, signup, forgot, startOAuth, type FormState } from '@/app/actions/auth';
 import { LEVELS, INTENTS, LEVEL_LABEL, LEVEL_DESC, INTENT_LABEL } from '@/lib/experience';
-import { Button, ButtonLink, ErrorSummary, Field, Input, Notice, cx } from '@/components/ui';
+import { Button, ButtonLink, ErrorSummary, Field, Input, Notice, cx, describedBy } from '@/components/ui';
 
 type L = Record<string, string>;
 type Errs = { email?: string; password?: string };
@@ -253,7 +253,7 @@ function SignupForm({ L }: { L: L }) {
             autoComplete="email"
             inputMode="email"
             aria-invalid={Boolean(errs.email)}
-            aria-describedby="email-e"
+            aria-describedby={describedBy('email', undefined, errs.email)}
             value={email}
             onChange={(event) => {
               setEmail(event.target.value);
@@ -272,7 +272,7 @@ function SignupForm({ L }: { L: L }) {
               type={show ? 'text' : 'password'}
               autoComplete="new-password"
               aria-invalid={Boolean(errs.password)}
-              aria-describedby="password-h password-e"
+              aria-describedby={describedBy('password', L.errPassword, errs.password)}
               value={password}
               onChange={(event) => {
                 setPassword(event.target.value);
@@ -453,7 +453,7 @@ function CredentialForm({ mode, L, notice }: { mode: 'login' | 'forgot'; L: L; n
             autoComplete="email"
             inputMode="email"
             aria-invalid={Boolean(errs.email)}
-            aria-describedby="email-e"
+            aria-describedby={describedBy('email', undefined, errs.email)}
             onChange={validateOnChange('email')}
             onBlur={validateOnBlur('email')}
           />
@@ -474,7 +474,7 @@ function CredentialForm({ mode, L, notice }: { mode: 'login' | 'forgot'; L: L; n
                 type={show ? 'text' : 'password'}
                 autoComplete="current-password"
                 aria-invalid={Boolean(errs.password)}
-                aria-describedby="password-e"
+                aria-describedby={describedBy('password', undefined, errs.password)}
                 onChange={validateOnChange('password')}
                 onBlur={validateOnBlur('password')}
                 className="pr-[84px]"

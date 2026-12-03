@@ -1,12 +1,12 @@
 import Link from 'next/link';
+import { ArrowRight, Beaker, CheckCircle2, Clock, FlaskConical, PackageCheck, ShieldAlert } from 'lucide-react';
 import { getT } from '@/lib/i18n';
 import { dict, type Key } from '@/lib/i18n/dict';
 import { createClient } from '@/lib/db/server';
 import { stageOf } from '@/lib/batches/calc';
 import { lowStock } from '@/lib/formulas/stock';
-import { LEVEL_LABEL, isLevel } from '@/lib/experience';
-import Notifications, { type AppNotification } from '@/components/Notifications';
-import { ButtonLink, Card, Empty, PageHeader, Pill, listCard, listRow, muted } from '@/components/ui';
+import Notifications, { type AppNotification } from '@/components/layout/Notifications';
+import { ButtonLink, Card, Empty, PageHeader, cx, listCard, listRow } from '@/components/ui';
 
 interface Batch {
   id: string;
@@ -18,13 +18,16 @@ interface Batch {
   created_at: string;
   label?: { finished_at?: string | null } | null;
 }
+
 interface Formula {
   id: string;
   code: string;
   name: string;
   status: string;
   created_at: string;
+  formula_versions?: { id: string; version: number; created_at: string }[];
 }
+
 interface Evaluation {
   id: string;
   timepoint_min: number;
@@ -34,28 +37,7 @@ interface Evaluation {
   batches: { id: string; number: string; product_name: string | null }[] | null;
 }
 
-const ACTIVE = ['planned', 'weighed', 'bottled', 'maturing', 'filtered'];
-const STATUS_KEY: Record<string, Key> = {
-  draft: 'stDraft',
-  testing: 'stTesting',
-  approved: 'stApproved',
-  archived: 'stArchived',
-  planned: 'bsPlanned',
-  weighed: 'bsWeighed',
-  maturing: 'bsMacerating',
-  filtered: 'bsBottled',
-  bottled: 'bsBottled',
-  released: 'bsReview',
-  finished: 'bsFinished',
-  rejected: 'bsRejected',
-};
-
-const NEXT_ACTION: Record<string, Key> = {
-  planned: 'dashActionWeigh',
-  weighed: 'dashActionBottle',
-  bottled: 'dashActionMacerate',
-  macerating: 'dashActionReview',
-};
+const ACTIVE_STAGES = new Set(['planned', 'weighed', 'bottled', 'macerating']);
 
 const ONBOARD = [
   ['/app/materials', 'onboard1'],
@@ -64,81 +46,123 @@ const ONBOARD = [
   ['/app/collection', 'onboard4'],
 ] as const;
 
-const STATS = ['statMaterials', 'statFormulas', 'dashActive', 'dashReleased'] as const;
+const STATUS_KEY: Record<string, Key> = {
+  draft: 'stDraft',
+  testing: 'stTesting',
+  approved: 'stApproved',
+  archived: 'stArchived',
+  planned: 'bsPlanned',
+  weighed: 'bsWeighed',
+  bottled: 'bsBottled',
+  macerating: 'bsMacerating',
+  review: 'bsReview',
+  finished: 'bsFinished',
+  rejected: 'bsRejected',
+};
 
-export default async function Home() {
+export default async function DashboardPage() {
   const { t, l } = await getT();
+  const nl = l === 'nl';
   const supabase = await createClient();
-  const locale = l === 'nl' ? 'nl-BE' : 'en-GB';
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  const level = isLevel(user?.user_metadata?.experience) ? user.user_metadata.experience : null;
+  const locale = nl ? 'nl-BE' : 'en-GB';
 
   const [
     { data: profile },
-    { count: materialCount },
-    { count: formulaCount },
     { data: formulas },
     { data: batches },
     { data: evals },
     { data: matRows },
     { data: lotRows },
   ] = await Promise.all([
-      supabase.from('profiles').select('display_name').single(),
-      supabase.from('materials').select('id', { count: 'exact', head: true }),
-      supabase.from('formulas').select('id', { count: 'exact', head: true }),
-      supabase.from('formulas').select('id,code,name,status,created_at').order('created_at', { ascending: false }).limit(4),
-      supabase
-        .from('batches')
-        .select('id,number,product_name,status,target_g,maturation_until,created_at,label')
-        .order('created_at', { ascending: false }),
-      supabase
-        .from('evaluations')
-        .select('id,timepoint_min,intensity,notes,created_at,batches(id,number,product_name)')
-        .order('created_at', { ascending: false })
-        .limit(4),
-      supabase.from('materials').select('id,name,low_stock_g').order('name'),
-      supabase.from('material_lots').select('material_id,qty_g'),
-    ]);
+    supabase.from('profiles').select('display_name').single(),
+    supabase
+      .from('formulas')
+      .select('id,code,name,status,created_at,formula_versions(id,version,created_at)')
+      .order('created_at', { ascending: false }),
+    supabase
+      .from('batches')
+      .select('id,number,product_name,status,target_g,maturation_until,created_at,label')
+      .order('created_at', { ascending: false }),
+    supabase
+      .from('evaluations')
+      .select('id,timepoint_min,intensity,notes,created_at,batches(id,number,product_name)')
+      .order('created_at', { ascending: false })
+      .limit(4),
+    supabase.from('materials').select('id,name,ifra,ifra_amendment,low_stock_g').order('name'),
+    supabase.from('material_lots').select('material_id,qty_g'),
+  ]);
 
   const rows = (batches ?? []) as unknown as Batch[];
-  const active = rows.filter((batch) => ACTIVE.includes(batch.status));
-  const released = rows.filter((batch) => {
-    const st = stageOf(batch.status, batch.label);
-    return st === 'review' || st === 'finished';
-  });
-  const isEmpty = !materialCount && !formulaCount && !rows.length;
+  const formulaRows = (formulas ?? []) as unknown as Formula[];
+  const materials = (matRows ?? []) as { id: string; name: string; ifra: Record<string, number> | null; ifra_amendment: string | null; low_stock_g: number | null }[];
+  const isEmpty = !materials.length && !formulaRows.length && !rows.length;
 
-  /* Wat vraagt nu een handeling? Een batch staat op de eerste stap die nog open is. */
-  const next = rows.flatMap((batch): { batch: Batch; key: Key }[] => {
-    const key = NEXT_ACTION[stageOf(batch.status, batch.label) ?? ''];
-    return key ? [{ batch, key }] : [];
-  }).slice(0, 6);
+  /* Voorraad & geplande batch-regels */
+  const plannedOrActiveIds = rows.filter((b) => b.status === 'planned').map((b) => b.id);
+  const { data: plannedItems } = plannedOrActiveIds.length
+    ? await supabase.from('batch_items').select('batch_id,material_id,planned_g,actual_g').in('batch_id', plannedOrActiveIds)
+    : { data: [] as { batch_id: string; material_id: string; planned_g: number; actual_g: number | null }[] };
 
-  const stats = [materialCount ?? 0, formulaCount ?? 0, active.length, released.length];
+  const weighProgress = new Map<string, { done: number; total: number }>();
+  for (const item of (plannedItems ?? []) as { batch_id: string; actual_g: number | null }[]) {
+    const cur = weighProgress.get(item.batch_id) ?? { done: 0, total: 0 };
+    cur.total += 1;
+    if (item.actual_g != null) cur.done += 1;
+    weighProgress.set(item.batch_id, cur);
+  }
 
-  /* Voorraad: wat is op, bijna op of niet genoeg voor wat er gepland staat. */
-  const plannedIds = rows.filter((batch) => batch.status === 'planned').map((batch) => batch.id);
-  const { data: plannedItems } = plannedIds.length
-    ? await supabase.from('batch_items').select('material_id,planned_g').in('batch_id', plannedIds)
-    : { data: [] as { material_id: string; planned_g: number }[] };
   const stockByMaterial: Record<string, number> = {};
   for (const lot of lotRows ?? []) {
     const key = lot.material_id as string;
     stockByMaterial[key] = (stockByMaterial[key] ?? 0) + Number(lot.qty_g ?? 0);
   }
-  const alerts = lowStock(
-    (matRows ?? []).map((material) => ({ id: material.id as string, name: material.name as string, pricePerG: null, limit: material.low_stock_g == null ? null : Number(material.low_stock_g) })),
-    stockByMaterial,
-    (plannedItems ?? []).map((item) => ({ material_id: item.material_id as string, grams: Number(item.planned_g) })),
-  );
-  const grams = (value: number) => (Math.round(value * 100) / 100).toLocaleString(locale, { maximumFractionDigits: 2 });
 
-  /* Meldingen rechtsonder: voorraad die aandacht vraagt en rijping die bijna klaar is. */
+  const alerts = lowStock(
+    materials.map((m) => ({ id: m.id, name: m.name, pricePerG: null, limit: m.low_stock_g == null ? null : Number(m.low_stock_g) })),
+    stockByMaterial,
+    (plannedItems ?? []).map((item) => ({ material_id: String(item.material_id), grams: Number(item.planned_g) })),
+  );
+
   const today = new Date();
   today.setHours(0, 0, 0, 0);
   const daysLeft = (date: string) => Math.round((new Date(`${date.slice(0, 10)}T00:00:00`).getTime() - today.getTime()) / 86400000);
+  const daysSince = (date: string) => Math.max(0, Math.round((today.getTime() - new Date(date).getTime()) / 86400000));
+
+  /* Batch-indeling per fase */
+  const staged = rows.map((batch) => ({
+    batch,
+    stage: stageOf(batch.status, batch.label) ?? 'planned',
+  }));
+
+  const activeBatches = staged.filter((b) => ACTIVE_STAGES.has(b.stage));
+  const plannedCount = staged.filter((b) => b.stage === 'planned').length;
+  const maturingBatches = staged.filter((b) => b.stage === 'macerating');
+  const reviewOrReady = staged.filter(
+    (b) => b.stage === 'review' || (b.stage === 'macerating' && b.batch.maturation_until && daysLeft(b.batch.maturation_until) <= 0),
+  );
+
+  /* Prioriteitenlijst "Vandaag in het lab" */
+  const actionQueue = staged
+    .filter(({ batch, stage }) => {
+      if (stage === 'planned' || stage === 'weighed' || stage === 'bottled' || stage === 'review') return true;
+      if (stage === 'macerating' && batch.maturation_until && daysLeft(batch.maturation_until) <= 2) return true;
+      return false;
+    })
+    .sort((a, b) => {
+      const rank = (s: string) => (s === 'review' ? 0 : s === 'macerating' ? 1 : s === 'planned' ? 2 : s === 'weighed' ? 3 : 4);
+      return rank(a.stage) - rank(b.stage);
+    })
+    .slice(0, 6);
+
+  const ifraCovered = materials.filter((m) => (m.ifra && Object.keys(m.ifra).length > 0) || m.ifra_amendment === 'none').length;
+  const ifraMissing = Math.max(0, materials.length - ifraCovered);
+  const ifraPct = materials.length ? Math.round((ifraCovered / materials.length) * 100) : 0;
+
+  const latestFormula = formulaRows[0] ?? null;
+  const latestVersion = latestFormula?.formula_versions?.slice().sort((a, b) => b.version - a.version)[0];
+
+  const grams = (v: number) => (Math.round(v * 100) / 100).toLocaleString(locale, { maximumFractionDigits: 2 });
+
   const notifications: AppNotification[] = alerts.slice(0, 8).map((alert) => ({
     id: `stock-${alert.id}-${alert.reason}`,
     title: alert.name,
@@ -146,8 +170,8 @@ export default async function Home() {
     href: `/app/materials/edit/${alert.id}`,
     tone: alert.reason === 'low' ? 'warn' : 'bad',
   }));
-  for (const batch of rows) {
-    if (batch.status !== 'maturing' || !batch.maturation_until) continue;
+  for (const { batch, stage } of staged) {
+    if (stage !== 'macerating' || !batch.maturation_until) continue;
     const left = daysLeft(batch.maturation_until);
     if (left > 3) continue;
     notifications.push({
@@ -159,37 +183,79 @@ export default async function Home() {
     });
   }
 
+  const greeting = profile?.display_name ? `${t('welcome')}, ${profile.display_name}` : t('dashboard');
+
+  const kpis = [
+    {
+      href: '/app/batches',
+      value: activeBatches.length,
+      label: nl ? 'Actieve batches' : 'Active batches',
+      detail: nl ? `${plannedCount} te wegen · ${maturingBatches.length} in rijping` : `${plannedCount} to weigh · ${maturingBatches.length} maturing`,
+      icon: Beaker,
+    },
+    {
+      href: '/app/batches',
+      value: reviewOrReady.length,
+      label: nl ? 'Klaar voor review' : 'Ready for review',
+      detail: reviewOrReady.length
+        ? nl ? 'Beoordeel geur en sluit af' : 'Evaluate and finish'
+        : nl ? 'Niets wacht op review' : 'Nothing awaiting review',
+      icon: PackageCheck,
+    },
+    {
+      href: '/app/stock',
+      value: alerts.length,
+      label: nl ? 'Voorraadwaarschuwingen' : 'Stock alerts',
+      detail: ifraMissing
+        ? nl ? `${ifraMissing} zonder IFRA-data` : `${ifraMissing} missing IFRA`
+        : nl ? 'Alle IFRA-data compleet' : 'All IFRA data complete',
+      icon: ShieldAlert,
+    },
+    {
+      href: '/app/atelier',
+      value: formulaRows.length,
+      label: t('statFormulas'),
+      detail: nl ? `${materials.length} grondstoffen in bib` : `${materials.length} materials in library`,
+      icon: FlaskConical,
+    },
+  ];
+
+  const actionMeta = (stage: string, batch: Batch) => {
+    if (stage === 'planned') {
+      const prog = weighProgress.get(batch.id);
+      return {
+        cta: nl ? 'Wegen' : 'Weigh',
+        sub: prog?.total ? `${prog.done}/${prog.total} ${nl ? 'gewogen' : 'weighed'}` : t('bsPlanned'),
+      };
+    }
+    if (stage === 'weighed') return { cta: nl ? 'Bottelen' : 'Bottle', sub: t('bsWeighed') };
+    if (stage === 'bottled') return { cta: nl ? 'Start rijping' : 'Macerate', sub: t('bsBottled') };
+    if (stage === 'macerating') {
+      const left = batch.maturation_until ? daysLeft(batch.maturation_until) : null;
+      return {
+        cta: nl ? 'Bekijken' : 'Open',
+        sub: left != null && left <= 0 ? (nl ? 'Rijping voltooid' : 'Maturation complete') : `${nl ? 'Nog' : ''} ${left}d`,
+      };
+    }
+    return { cta: nl ? 'Reviewen' : 'Review', sub: t('bsReview') };
+  };
+
   return (
     <>
       <PageHeader
-        title={t('dashboard')}
+        title={greeting}
+        sub={nl ? 'Overzicht van lopende batches, rijping en voorraad.' : 'Overview of active batches, maceration, and stock.'}
         actions={
           <>
-            <ButtonLink href="/app/atelier" variant="primary">
-              {t('dashQuickAtelier')}
+            <ButtonLink href="/app/materials" variant="outline">
+              {t('matNew')}
             </ButtonLink>
-            <ButtonLink href="/app/materials">{t('dashQuickMaterials')}</ButtonLink>
+            <ButtonLink href="/app/atelier/new" variant="primary">
+              {t('newFormula')}
+            </ButtonLink>
           </>
         }
       />
-
-      {!isEmpty && (
-        <div className="mb-6 overflow-hidden rounded-shell border border-line bg-surface p-5 shadow-soft backdrop-blur-xl">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <p className="text-[13px] font-medium text-muted">{t('welcomeKicker')}</p>
-              <h2 className="mt-0.5 flex flex-wrap items-center gap-2 text-[1.25rem]">
-                {profile?.display_name ? `${profile.display_name}` : t('welcome')}
-                {level ? <Pill tone="accent">{t(LEVEL_LABEL[level])}</Pill> : null}
-              </h2>
-              <p className={`mt-1 text-[13px] ${muted}`}>{t('welcomeSub')}</p>
-            </div>
-            <ButtonLink href="/app/atelier" variant="primary">
-              {t('dashQuickAtelier')}
-            </ButtonLink>
-          </div>
-        </div>
-      )}
 
       {isEmpty ? (
         <Empty>
@@ -206,131 +272,277 @@ export default async function Home() {
           </ul>
         </Empty>
       ) : (
-        <>
-          {!formulaCount && (
-            <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-card border border-line bg-surface p-4 shadow-soft backdrop-blur-xl">
-              <div>
-                <p className="m-0 text-[13px] font-medium">{t('fEmptyTitle')}</p>
-                <p className="m-0 text-[12px] text-muted">{t('fEmpty')}</p>
-              </div>
-              <ButtonLink href="/app/atelier/new" variant="primary">
-                {t('startFormula')}
-              </ButtonLink>
-            </div>
-          )}
+        <div className="space-y-5">
+          {/* 4 Actionable KPI Cards */}
+          <div className="grid grid-cols-2 gap-3.5 lg:grid-cols-4">
+            {kpis.map((kpi) => {
+              const Icon = kpi.icon;
+              return (
+                <Link
+                  key={kpi.label}
+                  href={kpi.href}
+                  className="group rounded-card border border-line bg-surface p-4 text-ink no-underline shadow-soft backdrop-blur-xl transition-all duration-150 hover:border-accent/50 hover:no-underline hover:shadow-lift"
+                >
+                  <div className="flex items-center justify-between gap-2 text-muted">
+                    <span className="text-[12px] font-medium">{kpi.label}</span>
+                    <Icon className="size-4 text-accent-ink opacity-80" aria-hidden="true" />
+                  </div>
+                  <b className="mt-1.5 block font-mono text-[1.85rem] font-bold leading-none tracking-tight text-ink tabular-nums">
+                    {kpi.value}
+                  </b>
+                  <span className="mt-2 block truncate text-[12px] text-muted">{kpi.detail}</span>
+                </Link>
+              );
+            })}
+          </div>
 
-          <div className="my-4 grid grid-cols-[repeat(auto-fit,minmax(150px,1fr))] gap-4">
-            {STATS.map((key, index) => (
-              <div
-                key={key}
-                className="group rounded-card border border-line bg-surface p-4 shadow-soft backdrop-blur-xl transition-all duration-300 hover:-translate-y-0.5 hover:shadow-lift"
+          {/* 2-Column Asymmetric Command Center */}
+          <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.45fr)_minmax(310px,1fr)]">
+            {/* Linkerkolom: Vandaag in het lab, Rijpingsvoortgang & Evaluaties */}
+            <div className="space-y-5">
+              <Card
+                title={nl ? 'Vandaag in het lab' : 'Today in the lab'}
+                actions={
+                  <Link href="/app/batches" className="text-[12px] font-medium text-accent-ink">
+                    {t('batchesTitle')} →
+                  </Link>
+                }
               >
-                <b className="block text-[1.9rem] font-bold tracking-tight text-ink">{stats[index]}</b>
-                <span className={`text-[12px] font-medium uppercase tracking-wide ${muted}`}>{t(key)}</span>
-              </div>
-            ))}
-          </div>
+                {actionQueue.length ? (
+                  <ul className={`m-0 ${listCard}`}>
+                    {actionQueue.map(({ batch, stage }) => {
+                      const info = actionMeta(stage, batch);
+                      return (
+                        <li key={batch.id} className={cx(listRow, 'flex-wrap py-2.5')}>
+                          <div className="min-w-0 flex-1">
+                            <Link href={`/app/batches/${batch.id}`} className="font-mono text-[13px] font-semibold text-ink hover:text-accent-ink">
+                              {batch.number}
+                            </Link>
+                            <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[12px] text-muted">
+                              {batch.product_name && <span className="font-medium text-ink/85">{batch.product_name}</span>}
+                              {batch.product_name && <span aria-hidden="true">·</span>}
+                              <span>{info.sub}</span>
+                              {batch.target_g != null && (
+                                <>
+                                  <span aria-hidden="true">·</span>
+                                  <span className="font-mono tabular-nums">{batch.target_g} g</span>
+                                </>
+                              )}
+                            </div>
+                          </div>
+                          <ButtonLink href={`/app/batches/${batch.id}`} size="sm" variant="tinted">
+                            {info.cta}
+                            <ArrowRight className="size-3.5" aria-hidden="true" />
+                          </ButtonLink>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                ) : (
+                  <div className="flex items-center gap-2.5 py-2 text-[13px] text-muted">
+                    <CheckCircle2 className="size-4 text-success" aria-hidden="true" />
+                    <span>{t('dashNextNone')}</span>
+                  </div>
+                )}
+              </Card>
 
-          <Card title={t('dashNext')} labelledBy="nx" as="section">
-            {next.length ? (
-              <ul className={`m-0 ${listCard}`}>
-                {next.map(({ batch, key }) => (
-                  <li key={batch.id} className={`${listRow} flex-wrap`}>
-                    <span>
-                      <Link href={`/app/batches/${batch.id}`}>
-                        <strong className="font-mono">{batch.number}</strong>
-                      </Link>
-                      {batch.product_name ? ` · ${batch.product_name}` : ''}
-                      {batch.target_g ? ` · ${batch.target_g} g` : ''}
-                    </span>
-                    <span className="flex items-center gap-2">
-                      <Pill tone="accent">{t(key)}</Pill>
-                      <ButtonLink href={`/app/batches/${batch.id}`} size="sm">
-                        {t('open')}
-                      </ButtonLink>
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className={`m-0 ${muted}`}>{t('dashNextNone')}</p>
-            )}
-          </Card>
+              {/* Maceratie-tijdlijn */}
+              <Card title={nl ? 'Rijping & maceratie' : 'Maceration progress'}>
+                {maturingBatches.length ? (
+                  <div className="space-y-3">
+                    {maturingBatches.slice(0, 5).map(({ batch }) => {
+                      const elapsed = daysSince(batch.created_at);
+                      const left = batch.maturation_until ? daysLeft(batch.maturation_until) : null;
+                      const totalDays = left != null ? Math.max(1, elapsed + left) : 28;
+                      const pct = Math.max(6, Math.min(100, Math.round((elapsed / totalDays) * 100)));
+                      const ready = left != null && left <= 0;
 
-          <div className="grid gap-4 md:grid-cols-2">
-            <Card title={t('dashRecentFormulas')} labelledBy="rf">
-              {(formulas ?? []).length ? (
-                <ul className={`m-0 ${listCard}`}>
-                  {(formulas as unknown as Formula[]).map((formula) => (
-                    <li key={formula.id} className={listRow}>
-                      <Link href={`/app/atelier/${formula.id}`}>
-                        <strong>{formula.name}</strong> <Pill>{formula.code}</Pill>
-                      </Link>
-                      <Pill>{t(STATUS_KEY[formula.status] ?? 'stDraft')}</Pill>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className={`m-0 ${muted}`}>{t('dashNoFormulas')}</p>
-              )}
-            </Card>
-
-            <Card title={t('dashRecentBatches')} labelledBy="rb">
-              {rows.length ? (
-                <ul className={`m-0 ${listCard}`}>
-                  {rows.slice(0, 4).map((batch) => {
-                    const st = stageOf(batch.status, batch.label);
-                    const badgeKey = st === 'finished' ? 'bsFinished' : (STATUS_KEY[batch.status] ?? 'bsPlanned');
-                    return (
-                      <li key={batch.id} className={listRow}>
-                        <Link href={`/app/batches/${batch.id}`}>
-                          <strong className="font-mono">{batch.number}</strong>
-                          {batch.product_name ? <span className={muted}> · {batch.product_name}</span> : null}
+                      return (
+                        <Link
+                          key={batch.id}
+                          href={`/app/batches/${batch.id}`}
+                          className="block rounded-control border border-line bg-solid/50 p-3 text-ink no-underline transition-colors hover:border-accent/40 hover:no-underline"
+                        >
+                          <div className="flex items-center justify-between gap-2 text-[13px]">
+                            <span className="min-w-0 truncate font-medium">
+                              <span className="font-mono">{batch.number}</span>
+                              {batch.product_name ? ` · ${batch.product_name}` : ''}
+                            </span>
+                            <span className={cx('shrink-0 font-mono text-[12px] tabular-nums', ready ? 'font-semibold text-success' : 'text-muted')}>
+                              {ready
+                                ? nl ? 'Klaar voor review' : 'Ready for review'
+                                : left != null
+                                  ? nl ? `Nog ${left} d` : `${left}d left`
+                                  : `${elapsed}d`}
+                            </span>
+                          </div>
+                          <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-fill">
+                            <div
+                              className={cx('h-full rounded-full transition-all', ready ? 'bg-success' : 'bg-accent')}
+                              style={{ width: `${pct}%` }}
+                            />
+                          </div>
+                          {batch.maturation_until && (
+                            <div className="mt-1.5 flex items-center justify-between text-[11px] text-muted">
+                              <span>
+                                <Clock className="mr-1 inline size-3" aria-hidden="true" />
+                                {nl ? `Dag ${elapsed} van ${totalDays}` : `Day ${elapsed} of ${totalDays}`}
+                              </span>
+                              <span>{new Date(batch.maturation_until).toLocaleDateString(locale)}</span>
+                            </div>
+                          )}
                         </Link>
-                        <Pill>{t(badgeKey)}</Pill>
-                      </li>
-                    );
-                  })}
-                </ul>
-              ) : (
-                <p className={`m-0 ${muted}`}>{t('dashNoBatches')}</p>
-              )}
-            </Card>
-          </div>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <p className="m-0 text-[13px] text-muted">
+                    {nl ? 'Geen batches in rijping op dit moment.' : 'No batches currently maturing.'}
+                  </p>
+                )}
+              </Card>
 
-          <Card title={t('dashRecentEvals')} labelledBy="re">
-            {(evals ?? []).length ? (
-              <ul className={`m-0 ${listCard}`}>
-                {(evals as unknown as Evaluation[]).map((evaluation) => {
-                  const batch = evaluation.batches?.[0];
-                  const hours = Math.round((evaluation.timepoint_min / 60) * 10) / 10;
-                  return (
-                    <li key={evaluation.id} className={`${listRow} flex-wrap`}>
-                      <span>
-                        {batch ? (
-                          <Link href={`/app/batches/${batch.id}`}>
-                            <span className="font-mono">{batch.number}</span>
-                          </Link>
-                        ) : (
-                          '—'
-                        )}
-                        {batch?.product_name ? ` · ${batch.product_name}` : ''}
-                      </span>
-                      <span className={muted}>
-                        {t('evalAt').replace('{h}', String(hours))}
-                        {evaluation.intensity != null ? ` · ${evaluation.intensity}/5` : ''}
-                        {evaluation.notes ? ` · ${evaluation.notes.slice(0, 60)}` : ''} ·{' '}
-                        {new Date(evaluation.created_at).toLocaleDateString(locale)}
-                      </span>
-                    </li>
-                  );
-                })}
-              </ul>
-            ) : (
-              <p className={`m-0 ${muted}`}>{t('dashEvalsNone')}</p>
-            )}
-          </Card>
-        </>
+              {/* Laatste beoordelingen */}
+              <Card title={t('dashRecentEvals')}>
+                {(evals ?? []).length ? (
+                  <ul className={`m-0 ${listCard}`}>
+                    {(evals as unknown as Evaluation[]).map((evaluation) => {
+                      const batch = evaluation.batches?.[0];
+                      const hours = Math.round((evaluation.timepoint_min / 60) * 10) / 10;
+                      return (
+                        <li key={evaluation.id} className={cx(listRow, 'flex-wrap py-2.5')}>
+                          <div className="min-w-0 flex-1">
+                            <span className="text-[13px] font-medium">
+                              {batch ? (
+                                <Link href={`/app/batches/${batch.id}`} className="font-mono text-ink hover:text-accent-ink">
+                                  {batch.number}
+                                </Link>
+                              ) : '—'}
+                              {batch?.product_name ? ` · ${batch.product_name}` : ''}
+                            </span>
+                            {evaluation.notes && <p className="m-0 mt-0.5 truncate text-[12px] text-muted">{evaluation.notes}</p>}
+                          </div>
+                          <span className="font-mono text-[12px] text-muted tabular-nums">
+                            {t('evalAt').replace('{h}', String(hours))}
+                            {evaluation.intensity != null ? ` · ${evaluation.intensity}/5` : ''}
+                          </span>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                ) : (
+                  <p className="m-0 text-[13px] text-muted">{t('dashEvalsNone')}</p>
+                )}
+              </Card>
+            </div>
+
+            {/* Rechterkolom: Verder werken, Voorraad & IFRA-gezondheid, Recente formules */}
+            <div className="space-y-5">
+              {latestFormula && (
+                <Card title={nl ? 'Verder werken' : 'Pick up where you left off'}>
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <span className="font-mono text-[12px] font-semibold text-accent-ink">{latestFormula.code}</span>
+                      <h3 className="mt-0.5 truncate text-base font-semibold text-ink">{latestFormula.name}</h3>
+                      <p className="m-0 mt-1 text-[12px] text-muted">
+                        {t('version')} {latestVersion?.version ?? 1} · {t(STATUS_KEY[latestFormula.status] ?? 'stDraft')}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="mt-4 flex flex-wrap gap-2">
+                    <ButtonLink
+                      href={`/app/atelier/${latestFormula.id}?tab=lab&v=${latestVersion?.version ?? 1}`}
+                      variant="primary"
+                      size="sm"
+                    >
+                      {t('tabLab')}
+                      <ArrowRight className="size-3.5" aria-hidden="true" />
+                    </ButtonLink>
+                    <ButtonLink href={`/app/atelier/${latestFormula.id}`} variant="outline" size="sm">
+                      {nl ? 'Idee-overzicht' : 'Idea overview'}
+                    </ButtonLink>
+                  </div>
+                </Card>
+              )}
+
+              {/* Voorraad & Compliance */}
+              <Card
+                title={nl ? 'Voorraad & IFRA-gezondheid' : 'Stock & IFRA health'}
+                actions={
+                  <Link href="/app/stock" className="text-[12px] font-medium text-accent-ink">
+                    {t('stockTab')} →
+                  </Link>
+                }
+              >
+                <div className="mb-4">
+                  <div className="flex items-center justify-between text-[12px]">
+                    <span className="text-muted">{nl ? 'IFRA-dekking bibliotheek' : 'Library IFRA coverage'}</span>
+                    <span className="font-mono font-semibold text-ink tabular-nums">
+                      {ifraCovered} / {materials.length} ({ifraPct}%)
+                    </span>
+                  </div>
+                  <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-fill">
+                    <div className="h-full rounded-full bg-accent transition-all" style={{ width: `${ifraPct}%` }} />
+                  </div>
+                  {ifraMissing > 0 && (
+                    <p className="m-0 mt-1.5 text-[12px] text-muted">
+                      {nl
+                        ? `${ifraMissing} grondstoffen missen nog IFRA-data.`
+                        : `${ifraMissing} materials still have no IFRA data.`}{' '}
+                      <Link href="/app/materials#bibliotheken">{nl ? 'Bijwerken' : 'Update'}</Link>
+                    </p>
+                  )}
+                </div>
+
+                {alerts.length > 0 ? (
+                  <ul className={`m-0 ${listCard}`}>
+                    {alerts.slice(0, 5).map((alert) => (
+                      <li key={alert.id} className={cx(listRow, 'py-2 text-[13px]')}>
+                        <Link href={`/app/materials/edit/${alert.id}`} className="min-w-0 flex-1 truncate font-medium text-ink">
+                          {alert.name}
+                        </Link>
+                        <span className={cx('font-mono text-[12px] tabular-nums', alert.reason === 'low' ? 'text-[#B25E00]' : 'font-semibold text-danger')}>
+                          {grams(alert.stock)} g · {alert.reason === 'out' ? t('stockAlertOut') : alert.reason === 'short' ? t('stockAlertShort') : t('stockAlertLow')}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="m-0 text-[13px] text-muted">
+                    {nl ? 'Alle voorraadniveaus zijn voldoende.' : 'All tracked stock levels look healthy.'}
+                  </p>
+                )}
+              </Card>
+
+              {/* Recente formules */}
+              <Card
+                title={t('dashRecentFormulas')}
+                actions={
+                  <Link href="/app/atelier" className="text-[12px] font-medium text-accent-ink">
+                    {nl ? 'Alles' : 'All'} →
+                  </Link>
+                }
+              >
+                {formulaRows.length ? (
+                  <ul className={`m-0 ${listCard}`}>
+                    {formulaRows.slice(0, 5).map((f) => (
+                      <li key={f.id} className={cx(listRow, 'py-2 text-[13px]')}>
+                        <Link href={`/app/atelier/${f.id}`} className="min-w-0 flex-1 truncate font-medium text-ink">
+                          {f.name}
+                        </Link>
+                        <span className="shrink-0 text-[12px] text-muted">
+                          <span className="font-mono">{f.code}</span> · {t(STATUS_KEY[f.status] ?? 'stDraft')}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="m-0 text-[13px] text-muted">{t('dashNoFormulas')}</p>
+                )}
+              </Card>
+            </div>
+          </div>
+        </div>
       )}
 
       <Notifications items={notifications} L={dict[l]} footHref="/app/stock" footLabel={t('stockAlertsOpen')} />

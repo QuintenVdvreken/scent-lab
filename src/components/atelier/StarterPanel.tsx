@@ -3,7 +3,8 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { loadStarterMaterials } from '@/app/actions/formulas';
-import { Button, Notice, libraryCard } from '@/components/ui';
+import { Button, libraryCard } from '@/components/ui';
+import { pushToast } from '@/components/ui/ToastProvider';
 
 export default function StarterPanel({
   L,
@@ -18,22 +19,20 @@ export default function StarterPanel({
 }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
 
   const run = async () => {
     setBusy(true);
-    setMessage(null);
     try {
       const result = await loadStarterMaterials();
-      setMessage({
-        ok: result.ok,
-        text: result.ok
+      pushToast({
+        tone: result.ok ? 'ok' : 'bad',
+        message: result.ok
           ? L.starterDone.replace('{n}', String(result.n)).replace('{s}', String(result.s))
           : L.starterFail,
       });
       router.refresh();
     } catch {
-      setMessage({ ok: false, text: L.starterFail });
+      pushToast({ tone: 'bad', message: L.starterFail });
     }
     setBusy(false);
   };
@@ -41,11 +40,6 @@ export default function StarterPanel({
   const body = (
     <>
       <p className="mt-0 text-[12px] text-muted">{L.starterHelp.replace('{n}', String(total))}</p>
-      {message && (
-        <Notice tone={message.ok ? 'ok' : 'bad'} role="status">
-          {message.text}
-        </Notice>
-      )}
       <Button variant="primary" onClick={run} aria-busy={busy}>
         {busy ? L.loading : L.starterLoad}
       </Button>

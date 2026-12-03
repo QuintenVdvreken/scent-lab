@@ -93,6 +93,10 @@ interface FieldProps {
   children: ReactNode;
 }
 
+/** Geeft alleen aria-describedby IDs terug die ook echt in de DOM staan. */
+export const describedBy = (id: string, help?: unknown, error?: unknown) =>
+  [Boolean(help) && `${id}-h`, Boolean(error) && `${id}-e`].filter(Boolean).join(' ') || undefined;
+
 export function Field({ label, htmlFor, help, error, action, className, hidden, children }: FieldProps) {
   return (
     <div className={cx('mb-4', className)} hidden={hidden}>
@@ -103,8 +107,16 @@ export function Field({ label, htmlFor, help, error, action, className, hidden, 
         {action}
       </div>
       {children}
-      {help && <p className="mt-1 text-[12px] leading-snug text-muted">{help}</p>}
-      {error && <p className="mt-1 text-[12px] text-danger">{error}</p>}
+      {help && (
+        <p id={htmlFor ? `${htmlFor}-h` : undefined} className="mt-1 text-[12px] leading-snug text-muted">
+          {help}
+        </p>
+      )}
+      {error && (
+        <p id={htmlFor ? `${htmlFor}-e` : undefined} className="mt-1 text-[12px] text-danger">
+          {error}
+        </p>
+      )}
     </div>
   );
 }

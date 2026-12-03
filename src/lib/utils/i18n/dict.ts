@@ -4,7 +4,7 @@ const nlBase = {
   heroTitle: 'Meng wat je hebt. Maak wat je wilt.', heroSub: 'Meng je flesjes, zie wat er domineert en bouw daarna je eigen formules met grondstoffen, veiligheidscontrole en batchnummers. Alles in de cloud, gekoppeld aan je account.',
   ctaStart: 'Maak een gratis account', ctaDemo: 'Probeer de demo',
   demoTitle: 'Probeer het meteen', demoSub: 'Tik op een flesje om een spray in de beaker te doen. Er wordt niets bewaard.',
-  demoEmpty: 'Lege beaker. Kies een flesje.', sprays: 'sprays', reset: 'Leegmaken', dominant: 'domineert met', mainly: 'Overwegend', withA: 'met een', side: 'kant',
+  demoEmpty: 'Lege beaker. Kies een flesje.', sprays: 'sprays', reset: 'Leegmaken', dominant: 'domineert met', mainly: 'Overwegend', withA: 'met een', side: 'karakter',
   projection: 'Projectie', longevity: 'Houdbaarheid', noteTop: 'Top', noteHeart: 'Hart', noteBase: 'Basis', notes: 'Noten van de mix', strength: 'Sterkte',
   f1t: 'Verzamelen', f1d: 'Je collectie en testers als flesjes op een rek, met noten, profiel en sterkte per parfum.',
   f2t: 'Mengen', f2d: 'Meng tot 12 sprays, zie per laag welke noot uit welk parfum komt, en werk samen met de AI-assistent JARVIS. Alles is terug te draaien.',

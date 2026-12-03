@@ -26,7 +26,7 @@ import {
 } from '@/lib/batches/calc';
 import { num } from '@/lib/materials';
 import { useToast } from '@/components/common/useToast';
-import { Button, Field, Input, Notice, Pill, Textarea, chipClass, cx } from '@/components/ui';
+import { Button, Field, Input, Pill, Textarea, chipClass, cx } from '@/components/ui';
 import BottleLabelDialog from '@/components/batches/BottleLabelDialog';
 import type { BottleLabelStudioProps } from '@/components/batches/BottleLabelStudio';
 
@@ -442,9 +442,6 @@ export default function BatchActions({
 
         {stage === 'review' && (
           <div className="space-y-3">
-            <Notice tone="ok" role="status" >
-              {L.reviewHelp}
-            </Notice>
             {formula && !ideaClosed && (
               <label className="flex cursor-pointer items-start gap-2.5 rounded-control border border-line/70 bg-fill/30 px-3 py-2.5 text-[13px]">
                 <input
@@ -473,9 +470,6 @@ export default function BatchActions({
 
         {stage === 'finished' && (
           <div className="space-y-3">
-            <Notice tone="ok" role="status">
-              {L.finishedHelp}
-            </Notice>
             {!batch.locked && (
               <Button variant="outline" onClick={() => void handleReopenBatch()} aria-busy={busy} className="w-full">
                 <RotateCcw className="size-4" aria-hidden="true" />
@@ -677,10 +671,12 @@ export default function BatchActions({
             )}
           </div>
 
-          <Button variant="primary" onClick={() => void openLabelDialog()} aria-busy={busy} className="w-full">
-            <QrCode className="size-4" aria-hidden="true" />
-            {L.labelOpen}
-          </Button>
+          {!labelModal && (
+            <Button variant="primary" onClick={() => void openLabelDialog()} aria-busy={busy} className="w-full">
+              <QrCode className="size-4" aria-hidden="true" />
+              {L.labelOpen}
+            </Button>
+          )}
         </section>
       )}
 

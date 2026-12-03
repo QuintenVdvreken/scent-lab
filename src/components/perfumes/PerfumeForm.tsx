@@ -5,7 +5,7 @@ import { savePerfume, type PerfumeState } from '@/app/actions/perfumes';
 import { profileFromDb, type DbPerfume } from '@/lib/formulas/profile';
 import { COLORS, type PerfumeRow } from '@/lib/types';
 import { useUnsavedChanges } from '@/lib/utils/hooks';
-import { Button, ButtonLink, ErrorSummary, Field, Input, chipClass, cx, fieldset, legend } from '@/components/ui';
+import { Button, ButtonLink, ErrorSummary, Field, Input, chipClass, cx, describedBy, fieldset, legend } from '@/components/ui';
 
 const API = 'https://mcp.10ml.com/api/v1/perfumes';
 
@@ -154,7 +154,7 @@ export default function PerfumeForm({
             value={name}
             autoComplete="off"
             aria-invalid={Boolean(allErrors.name)}
-            aria-describedby="f-name-e"
+            aria-describedby={describedBy('f-name', undefined, allErrors.name)}
             onChange={(event) => {
               touch(setName)(event.target.value);
               if (errors.name && event.target.value.trim()) setErrors((current) => ({ ...current, name: undefined }));
@@ -170,7 +170,7 @@ export default function PerfumeForm({
             value={house}
             autoComplete="off"
             aria-invalid={Boolean(allErrors.house)}
-            aria-describedby="f-house-h f-house-e"
+            aria-describedby={describedBy('f-house', L.fHouseHelp, allErrors.house)}
             onChange={(event) => {
               touch(setHouse)(event.target.value);
               if (errors.house && event.target.value.trim()) setErrors((current) => ({ ...current, house: undefined }));

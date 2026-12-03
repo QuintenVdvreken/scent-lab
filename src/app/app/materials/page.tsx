@@ -10,7 +10,8 @@ import IfraPanel from '@/components/materials/IfraPanel';
 import AllergenPanel from '@/components/common/AllergenPanel';
 import { STARTER } from '@/lib/materials/starter';
 import RouteTabs from '@/components/ui/RouteTabs';
-import { ButtonLink, Card, Notice, PageHeader } from '@/components/ui';
+import SavedToast from '@/components/ui/SavedToast';
+import { ButtonLink, Card, PageHeader } from '@/components/ui';
 
 export default async function MaterialsPage({
   searchParams,
@@ -46,6 +47,7 @@ export default async function MaterialsPage({
         { href: '/app/stock', label: t('stockTab') },
       ]}
     >
+      <SavedToast message={sp.saved ? t('perfumeSaved').replace('{name}', sp.saved) : null} />
 
       <PageHeader
         title={t('matTitle')}
@@ -58,12 +60,6 @@ export default async function MaterialsPage({
           </>
         }
       />
-
-      {sp.saved && (
-        <Notice tone="ok" role="status">
-          {t('perfumeSaved').replace('{name}', sp.saved)}
-        </Notice>
-      )}
 
       {!error && !rows.length ? (
         <StarterPanel L={dict[l]} total={STARTER.length} have={starterHave} prominent />
@@ -90,7 +86,6 @@ export default async function MaterialsPage({
       </div>
 
       <Card id="bibliotheken" title={t('sLibraries')} labelledBy="libs-h" className="mt-6">
-        <p className="mt-0 mb-4 text-[12px] text-muted">{t('libsHelp')}</p>
         <div className="grid items-start gap-4 [grid-template-columns:repeat(auto-fit,minmax(260px,1fr))]">
           {rows.length > 0 && <StarterPanel L={dict[l]} total={STARTER.length} have={starterHave} />}
           <IfraPanel L={dict[l]} n={ifraHave} total={rows.length} />

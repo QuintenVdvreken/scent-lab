@@ -27,7 +27,7 @@ export async function saveMaterial(_: MatState, fd: FormData): Promise<MatState>
   const row = {
     name: name.slice(0, 160), inci: txt('inci'), cas: txt('cas'), supplier_name: txt('supplier_name'), parent_id: txt('parent_id'), dilution_pct: dil, solvent: txt('solvent'), is_solvent: fd.get('is_solvent') === 'on',
     price, pack_g: pack, density, odor_desc: txt('odor_desc'), family: txt('family'), note_position: ['top', 'heart', 'base'].includes(pos) ? pos : null, tenacity_hours: tenacity,
-    strength: st && st >= 1 && st <= 4 ? Math.round(st) : null, ifra: parseIfra(String(fd.get('ifra') ?? '')), allergens: parseAllergens(String(fd.get('allergens') ?? '')),
+    strength: st && st >= 1 && st <= 4 ? Math.round(st) : null, ifra: parseIfra(String(fd.get('ifra') ?? '')), ifra_amendment: txt('ifra_amendment'), allergens: parseAllergens(String(fd.get('allergens') ?? '')),
     low_stock_g: lowStockG,
   };
   const id = String(fd.get('id') ?? '');

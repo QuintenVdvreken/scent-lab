@@ -6,7 +6,7 @@ import { Plus, Trash2 } from 'lucide-react';
 import { addEvaluation, deleteEvaluation } from '@/app/actions/evaluations';
 import { num } from '@/lib/materials';
 import { useToast } from '@/components/common/useToast';
-import { Button, Field, Input, Select, Textarea, chipClass, cx, table, td, th } from '@/components/ui';
+import { Button, Field, Input, Textarea, chipClass, cx, table, td, th } from '@/components/ui';
 
 export interface EvalRow {
   id: string;
@@ -43,8 +43,8 @@ export default function BatchEvaluations({
   const { flash, node } = useToast();
   const [open, setOpen] = useState(true);
   void stageNum;
-  const [hours, setHours] = useState('');
-  const [intensity, setIntensity] = useState('3');
+  const [hours, setHours] = useState('24');
+  const [intensity, setIntensity] = useState(3);
   const [notes, setNotes] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -79,7 +79,7 @@ export default function BatchEvaluations({
     setBusy(true);
     const result = await addEvaluation(batchId, {
       timepoint_min: Math.round(value * 60),
-      intensity: Number(intensity),
+      intensity,
       notes,
     });
     setBusy(false);
@@ -87,7 +87,6 @@ export default function BatchEvaluations({
       setError(L.evalErr);
       return;
     }
-    setHours('');
     setNotes('');
     flash(L.evalSaved);
     router.refresh();
@@ -122,12 +121,9 @@ export default function BatchEvaluations({
   return (
     <section className="rounded-card border border-line bg-surface p-5 shadow-soft backdrop-blur-xl" aria-labelledby="ev">
       <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
-        <div>
-          <h2 id="ev" className="m-0 text-[15px] font-semibold">
-            {L.evalTitle}
-          </h2>
-          <p className="m-0 mt-0.5 text-[12px] text-muted">{L.evalHelp}</p>
-        </div>
+        <h2 id="ev" className="m-0 text-[15px] font-semibold">
+          {L.evalTitle}
+        </h2>
         {rows.length > 0 && (
           <span className="font-mono text-[12px] text-muted tabular-nums">
             {L.evalCount.replace('{n}', String(rows.length))}
@@ -137,7 +133,7 @@ export default function BatchEvaluations({
       </div>
 
       {rows.length > 0 && (
-        <div className="mb-5 overflow-hidden rounded-control border border-line bg-solid">
+        <div className="mb-4 overflow-x-auto rounded-control border border-line bg-solid">
           <table className={table}>
             <thead>
               <tr className="bg-fill/40">
@@ -156,10 +152,10 @@ export default function BatchEvaluations({
                       {new Date(evaluation.created_at).toLocaleDateString(loc)}
                     </small>
                   </td>
-                  <td className={cx(td, 'font-mono text-[13px] tabular-nums')}>
+                  <td className={cx(td, 'whitespace-nowrap font-mono text-[13px] tabular-nums')}>
                     {evaluation.intensity != null ? `${evaluation.intensity} / 5` : <span className="text-muted">—</span>}
                   </td>
-                  <td className={cx(td, 'text-[13px]')}>
+                  <td className={cx(td, 'min-w-[160px] text-[13px]')}>
                     {evaluation.notes || <span className="text-muted">—</span>}
                   </td>
                   <td className={cx(td, 'text-right')}>
@@ -180,7 +176,7 @@ export default function BatchEvaluations({
       )}
 
       <div className="rounded-control border border-line bg-fill/30 p-4">
-        <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_160px]">
+        <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_auto]">
           <Field label={L.evalWhen} htmlFor="ev-h" error={error} className="mb-0">
             <div className="flex flex-wrap items-center gap-2">
               <Input
@@ -194,7 +190,7 @@ export default function BatchEvaluations({
                 }}
                 aria-invalid={Boolean(error)}
                 placeholder={L.hours}
-                className="!w-24 bg-solid font-mono tabular-nums"
+                className="!w-20 bg-solid font-mono tabular-nums"
               />
               <div className="flex flex-wrap gap-1.5">
                 {PRESETS.map((preset) => {
@@ -202,9 +198,7 @@ export default function BatchEvaluations({
                   const label =
                     'weeks' in preset
                       ? `${preset.weeks}${L.week.charAt(0)}`
-                      : preset.hours === 24
-                        ? `24${L.hours.charAt(0)}`
-                        : `${preset.hours}${L.hours.charAt(0)}`;
+                      : `${preset.hours}${L.hours.charAt(0)}`;
                   return (
                     <button
                       key={preset.hours}
@@ -224,14 +218,26 @@ export default function BatchEvaluations({
             </div>
           </Field>
 
-          <Field label={L.evalIntensity} htmlFor="ev-i" className="mb-0">
-            <Select id="ev-i" value={intensity} onChange={(event) => setIntensity(event.target.value)} className="bg-solid font-mono tabular-nums">
-              {[0, 1, 2, 3, 4, 5].map((value) => (
-                <option key={value} value={value}>
-                  {value} / 5
-                </option>
-              ))}
-            </Select>
+          <Field label={L.evalIntensity} className="mb-0">
+            <div role="group" aria-label={L.evalIntensity} className="inline-flex h-[34px] items-center rounded-control border border-line bg-solid p-0.5">
+              {[0, 1, 2, 3, 4, 5].map((value) => {
+                const active = intensity === value;
+                return (
+                  <button
+                    key={value}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => setIntensity(value)}
+                    className={cx(
+                      'h-full rounded-[6px] px-2.5 font-mono text-[12px] font-medium tabular-nums transition-colors',
+                      active ? 'bg-accent font-semibold text-on-accent' : 'text-muted hover:text-ink',
+                    )}
+                  >
+                    {value}
+                  </button>
+                );
+              })}
+            </div>
           </Field>
         </div>
 
@@ -246,8 +252,7 @@ export default function BatchEvaluations({
           />
         </Field>
 
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-[11px] text-muted">{L.evalMatureHelp}</span>
+        <div className="flex justify-end">
           <Button variant="primary" size="sm" onClick={add} aria-busy={busy}>
             {L.evalAdd}
           </Button>

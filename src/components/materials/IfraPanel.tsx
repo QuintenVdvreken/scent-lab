@@ -3,7 +3,8 @@
 import { useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { applyIfraStandards, loadIfraTable } from '@/app/actions/formulas';
-import { Button, Field, Notice, Textarea, libraryCard } from '@/components/ui';
+import { Button, Field, Textarea, libraryCard } from '@/components/ui';
+import { pushToast } from '@/components/ui/ToastProvider';
 
 export default function IfraPanel({ L, n, total }: { L: Record<string, string>; n: number; total: number }) {
   const router = useRouter();
@@ -11,36 +12,33 @@ export default function IfraPanel({ L, n, total }: { L: Record<string, string>; 
   const [overwrite, setOverwrite] = useState(false);
   const [busy, setBusy] = useState(false);
   const [auto, setAuto] = useState<'idle' | 'busy'>('idle');
-  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const file = useRef<HTMLInputElement>(null);
 
   const load = async () => {
     setAuto('busy');
-    setMessage(null);
     const result = await loadIfraTable(overwrite);
     setAuto('idle');
     if ('error' in result) {
-      setMessage({ ok: false, text: L.ifraAutoFail });
+      pushToast({ message: L.ifraAutoFail, tone: 'bad' });
       return;
     }
     let done = L.ifraAutoDone.replace('{n}', String(result.standards)).replace('{m}', String(result.matched));
     if (result.unsure) done += ` ${L.ifraAutoUnknown.replace('{n}', String(result.unsure))}`;
     if (result.groups) done += ` ${L.ifraAutoGroups.replace('{n}', String(result.groups))}`;
-    setMessage({ ok: true, text: done });
+    pushToast({ message: done, tone: 'ok' });
     router.refresh();
   };
 
   const run = async () => {
     if (!text.trim()) return;
     setBusy(true);
-    setMessage(null);
     const result = await applyIfraStandards(text, overwrite);
     setBusy(false);
     if ('error' in result) {
-      setMessage({ ok: false, text: L.ifraRefBad });
+      pushToast({ message: L.ifraRefBad, tone: 'bad' });
       return;
     }
-    setMessage({ ok: true, text: L.ifraRefDone.replace('{n}', String(result.n)).replace('{m}', String(result.matched)) });
+    pushToast({ message: L.ifraRefDone.replace('{n}', String(result.n)).replace('{m}', String(result.matched)), tone: 'ok' });
     setText('');
     router.refresh();
   };
@@ -51,31 +49,22 @@ export default function IfraPanel({ L, n, total }: { L: Record<string, string>; 
       <p className="text-[13px] text-muted">
         {total ? L.libIfraCount.replace('{n}', String(n)).replace('{total}', String(total)) : L.libNotLoaded}
       </p>
-      <p className="mt-0 text-[12px] text-muted">{L.ifraAutoHelp}</p>
 
-      <div role="status">
-        {message && (
-          <Notice tone={message.ok ? 'ok' : 'bad'} role="status">
-            {message.text}
-          </Notice>
-        )}
-      </div>
-
-      <label className="mb-2 flex items-center gap-3">
+      <label className="mb-2 flex items-center gap-3 text-[13px]">
         <input id="ifra-over" type="checkbox" checked={overwrite} onChange={(event) => setOverwrite(event.target.checked)} className="size-[18px] accent-[var(--blue)]" />
         <span>{L.ifraRefOverwrite}</span>
       </label>
 
-      <div className="mt-2 flex flex-wrap gap-2">
+      <div className="mt-1 flex flex-wrap gap-2">
         <Button variant="primary" onClick={load} aria-busy={auto === 'busy'} disabled={auto === 'busy'}>
           {auto === 'busy' ? L.ifraAutoBusy : L.ifraAutoBtn}
         </Button>
       </div>
-      <p className="mt-2 text-[12px] text-muted">{L.ifraAutoSource}</p>
+      <p className="mt-2 text-[11px] text-muted">{L.ifraAutoSource}</p>
 
-      <details className="mt-3">
-        <summary className="font-semibold">{L.ifraOwnTitle}</summary>
-        <p className="text-[12px] text-muted">{L.ifraRefHelp}</p>
+      <details className="mt-2">
+        <summary className="text-[13px] font-semibold">{L.ifraOwnTitle}</summary>
+        <p className="mt-1 text-[12px] text-muted">{L.ifraRefHelp}</p>
         <Field label={<span className="sr-only">{L.ifraRefPaste}</span>} htmlFor="ifra-csv">
           <Textarea
             id="ifra-csv"

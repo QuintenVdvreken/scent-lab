@@ -1,17 +1,51 @@
 'use client';
 
-import { useActionState, useEffect, useRef, useState } from 'react';
+import { useActionState, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Check,
+  ChevronDown,
+  FileText,
+  FlaskConical,
+  Loader2,
+  Plus,
+  Search,
+  ShieldCheck,
+  Sparkles,
+  Trash2,
+  Upload,
+} from 'lucide-react';
 import { saveMaterial, type MatState } from '@/app/actions/formulas';
-import { lookupMaterial } from '@/app/actions/lookup';
+import { lookupMaterial, parseMaterialPdfs, type MaterialLookupHit } from '@/app/actions/lookup';
+import { FULL_CATALOG, EU_ALLERGENS } from '@/lib/materials/catalog';
 import { isValidCas } from '@/lib/materials/starter';
 import { SCENT_FAMILIES, scentLabel } from '@/lib/materials/families';
+import type { MaterialKind } from '@/lib/materials/pdfParse';
 import type { Locale } from '@/lib/utils/i18n/dict';
-import { allergensToText, ifraToText, num } from '@/lib/materials';
-import type { MaterialRow } from '@/lib/types/materials';
+import { IFRA_CATS, allergensToText, ifraToText, num, parseAllergens, parseIfra } from '@/lib/materials';
+import type { MaterialRow, Tier } from '@/lib/types/materials';
 import { useUnsavedChanges } from '@/lib/utils/hooks';
-import { Button, ButtonLink, ErrorSummary, Field, Input, Notice, Select, Textarea, cx, fieldset, legend } from '@/components/ui';
+import { pushToast } from '@/components/ui/ToastProvider';
+import {
+  Button,
+  ButtonLink,
+  ErrorSummary,
+  Field,
+  Input,
+  Select,
+  cx,
+  describedBy,
+} from '@/components/ui';
 
-type Values = Record<string, string | boolean>;
+type AllergenItem = { name: string; cas: string; pct: number };
+
+const KIND_OPTIONS: { value: MaterialKind; nl: string; en: string; descNl: string; descEn: string }[] = [
+  { value: 'aroma', nl: 'Aromachemical', en: 'Aroma chemical', descNl: 'Enkelvoudige stof met CAS', descEn: 'Single molecule with CAS' },
+  { value: 'essential', nl: 'Etherische olie', en: 'Essential oil', descNl: 'Natuurlijke olie / absolue', descEn: 'Natural oil / absolute' },
+  { value: 'fragrance_oil', nl: 'Parfumolie', en: 'Fragrance oil', descNl: 'Kant-en-klaar mengsel (PDF)', descEn: 'Ready blend (IFRA/SDS PDF)' },
+  { value: 'solvent', nl: 'Oplosmiddel', en: 'Solvent', descNl: 'Drager zoals ethanol / DPG', descEn: 'Carrier like ethanol / DPG' },
+];
+
+const DILUTION_CHIPS = [100, 50, 20, 10, 1];
 
 export default function MaterialForm({
   L,
@@ -25,36 +59,58 @@ export default function MaterialForm({
   locale: Locale;
 }) {
   const [state, action, pending] = useActionState<MatState, FormData>(saveMaterial, {});
-  const text = (value: unknown) => (value == null ? '' : String(value));
+  const text = (v: unknown) => (v == null ? '' : String(v));
+  const nl = locale === 'nl';
 
-  const [values, setValues] = useState({
-    name: text(initial?.name),
-    inci: text(initial?.inci),
-    cas: text(initial?.cas),
-    supplier_name: text(initial?.supplier_name),
-    price: text(initial?.price),
-    pack_g: text(initial?.pack_g),
-    density: text(initial?.density),
-    family: initial?.family ? scentLabel(initial.family, locale) : '',
-    note_position: text(initial?.note_position),
-    strength: text(initial?.strength),
-    tenacity_hours: text(initial?.tenacity_hours),
-    odor_desc: text(initial?.odor_desc),
-    ifra: ifraToText(initial?.ifra ?? null),
-    allergens: allergensToText(initial?.allergens ?? null),
-    is_solvent: initial?.is_solvent ?? false,
-    dilution_pct: text(initial?.dilution_pct ?? 100),
-    parent_id: text(initial?.parent_id),
-    solvent: text(initial?.solvent),
-    low_stock_g: text(initial?.low_stock_g),
+  const guessInitialKind = (): MaterialKind => {
+    if (initial?.is_solvent) return 'solvent';
+    if (initial?.inci?.toUpperCase() === 'PARFUM' || (!initial?.cas && (initial?.ifra || initial?.allergens))) return 'fragrance_oil';
+    if (initial?.cas && /^(?:8\d{3}|9\d{4})-\d{2}-\d$/.test(initial.cas)) return 'essential';
+    return 'aroma';
+  };
+
+  const [kind, setKind] = useState<MaterialKind>(guessInitialKind);
+  const [name, setName] = useState(text(initial?.name));
+  const [inci, setInci] = useState(text(initial?.inci));
+  const [cas, setCas] = useState(text(initial?.cas));
+  const [supplier, setSupplier] = useState(text(initial?.supplier_name));
+  const [price, setPrice] = useState(text(initial?.price));
+  const [packG, setPackG] = useState(text(initial?.pack_g));
+  const [density, setDensity] = useState(text(initial?.density));
+  const [family, setFamily] = useState(initial?.family ? scentLabel(initial.family, locale) : '');
+  const [notePos, setNotePos] = useState<Tier | ''>((initial?.note_position as Tier | null) ?? '');
+  const [strength, setStrength] = useState<string>(text(initial?.strength));
+  const [tenacity, setTenacity] = useState(text(initial?.tenacity_hours));
+  const [odorDesc, setOdorDesc] = useState(text(initial?.odor_desc));
+  const [dilutionPct, setDilutionPct] = useState(text(initial?.dilution_pct ?? 100));
+  const [parentId, setParentId] = useState(text(initial?.parent_id));
+  const [solvent, setSolvent] = useState(text(initial?.solvent));
+  const [lowStockG, setLowStockG] = useState(text(initial?.low_stock_g));
+  const [ifraMap, setIfraMap] = useState<Record<string, string>>(() => {
+    const out: Record<string, string> = {};
+    for (const [k, v] of Object.entries(initial?.ifra ?? {})) out[k] = String(v);
+    return out;
   });
+  const [ifraAmendment, setIfraAmendment] = useState(text(initial?.ifra_amendment));
+  const [allergens, setAllergens] = useState<AllergenItem[]>(() => initial?.allergens ?? []);
+
+  const [showAllCats, setShowAllCats] = useState(false);
+  const [showTech, setShowTech] = useState(Boolean(initial?.cas || initial?.inci || initial?.density));
+  const [newAllergenName, setNewAllergenName] = useState('');
+  const [newAllergenCas, setNewAllergenCas] = useState('');
+  const [newAllergenPct, setNewAllergenPct] = useState('');
+
+  const [lookup, setLookup] = useState('');
+  const [lookupBusy, setLookupBusy] = useState(false);
+  const [pdfBusy, setPdfBusy] = useState(false);
+  const [dragOver, setDragOver] = useState(false);
+  const [lastSources, setLastSources] = useState<string[]>([]);
+
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [dirty, setDirty] = useState(false);
   const [leaving, setLeaving] = useState(false);
-  const [lookup, setLookup] = useState('');
-  const [lookupBusy, setLookupBusy] = useState(false);
-  const [lookupMsg, setLookupMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const summary = useRef<HTMLDivElement>(null);
+  const pdfInputRef = useRef<HTMLInputElement>(null);
 
   const allErrors = { ...errors, ...state.errors };
   useUnsavedChanges(dirty);
@@ -63,274 +119,969 @@ export default function MaterialForm({
     if (state.errors || state.error) summary.current?.focus();
   }, [state]);
 
-  const set =
-    (key: keyof typeof values) =>
-    (event: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
-      const next = event.target.type === 'checkbox' ? (event.target as HTMLInputElement).checked : event.target.value;
-      setValues((current) => ({ ...current, [key]: next }));
-      setDirty(true);
-      if (errors[key] && (event.target.value || event.target.type === 'checkbox')) {
-        setErrors((current) => {
-          const copy = { ...current };
-          delete copy[key];
-          return copy;
-        });
-      }
-    };
+  /* Serialiseer IFRA & allergenen naar het exacte formaat dat saveMaterial verwacht */
+  const serializedIfra = useMemo(() => {
+    const clean = Object.entries(ifraMap)
+      .map(([k, v]) => `${k}=${v.trim().replace(',', '.')}`)
+      .filter((entry) => parseIfra(entry) != null)
+      .join(', ');
+    return clean;
+  }, [ifraMap]);
 
-  const checkNumber = (key: string, min = 0, max = 1e9) => (event: React.FocusEvent<HTMLInputElement>) => {
-    const raw = event.target.value.trim();
-    const value = num(raw);
-    setErrors((current) => {
-      const next = { ...current };
-      if (raw && (value == null || value < min || value > max)) next[key] = L.errMatNum;
-      else delete next[key];
+  const serializedAllergens = useMemo(
+    () => allergensToText(allergens.length ? allergens : null),
+    [allergens],
+  );
+
+  /* Live suggesties uit ingebouwde parfum-databank tijdens het typen */
+  const suggestions = useMemo(() => {
+    const q = lookup.trim().toLowerCase();
+    if (q.length < 2) return [];
+    return FULL_CATALOG.filter(
+      (c) =>
+        c.name.toLowerCase().includes(q) ||
+        c.cas.includes(q) ||
+        (c.inci && c.inci.toLowerCase().includes(q)) ||
+        c.aliases?.some((a) => a.toLowerCase().includes(q)),
+    ).slice(0, 5);
+  }, [lookup]);
+
+  const pricePerG = useMemo(() => {
+    const p = num(price);
+    const g = num(packG);
+    if (p != null && g != null && g > 0) return Math.round((p / g) * 100) / 100;
+    return null;
+  }, [price, packG]);
+
+  const applyHit = (hit: MaterialLookupHit, overwriteExisting: boolean) => {
+    const filled: string[] = [];
+    if (hit.kind) setKind(hit.kind);
+    if (hit.name && (overwriteExisting || !name.trim())) {
+      setName(hit.name);
+      filled.push(L.mName);
+    }
+    if (hit.inci && (overwriteExisting || !inci.trim())) {
+      setInci(hit.inci);
+      filled.push('INCI');
+    }
+    if (hit.cas && (overwriteExisting || !cas.trim())) {
+      setCas(hit.cas);
+      filled.push('CAS');
+    }
+    if (hit.supplier && (overwriteExisting || !supplier.trim())) {
+      setSupplier(hit.supplier);
+      filled.push(L.mSupplier);
+    }
+    if (hit.density != null && (overwriteExisting || !density.trim())) {
+      setDensity(String(hit.density));
+      filled.push(L.mDensity);
+    }
+    if (hit.family && (overwriteExisting || !family.trim())) {
+      setFamily(hit.family);
+      filled.push(L.mFamily);
+    }
+    if (hit.note_position && (overwriteExisting || !notePos)) {
+      setNotePos(hit.note_position);
+      filled.push(L.mPos);
+    }
+    if (hit.strength != null && (overwriteExisting || !strength)) {
+      setStrength(String(hit.strength));
+      filled.push(L.mStrength);
+    }
+    if (hit.tenacity_hours != null && (overwriteExisting || !tenacity.trim())) {
+      setTenacity(String(hit.tenacity_hours));
+      filled.push(L.mTenacity);
+    }
+    if (hit.odor_desc && (overwriteExisting || !odorDesc.trim())) {
+      setOdorDesc(hit.odor_desc);
+      filled.push(L.mOdor);
+    }
+    if (hit.ifra && Object.keys(hit.ifra).length) {
+      const next: Record<string, string> = overwriteExisting ? {} : { ...ifraMap };
+      for (const [k, v] of Object.entries(hit.ifra)) {
+        if (overwriteExisting || !next[k]) next[k] = String(v);
+      }
+      setIfraMap(next);
+      if (hit.ifra_amendment) setIfraAmendment(hit.ifra_amendment);
+      filled.push(`IFRA (${Object.keys(hit.ifra).length})`);
+    }
+    if (hit.allergens && hit.allergens.length) {
+      setAllergens((cur) => {
+        if (overwriteExisting || !cur.length) return hit.allergens!;
+        const map = new Map(cur.map((a) => [a.cas, a]));
+        for (const a of hit.allergens!) {
+          if (!map.has(a.cas)) map.set(a.cas, a);
+        }
+        return [...map.values()];
+      });
+      filled.push(`${L.allergens} (${hit.allergens.length})`);
+    }
+    if (hit.cas || hit.inci || hit.density != null) setShowTech(true);
+    setLastSources(hit.sources);
+    setDirty(true);
+    setErrors((e) => {
+      const next = { ...e };
+      delete next.name;
+      delete next.cas;
       return next;
+    });
+    return filled;
+  };
+
+  const runLookup = async (overrideQuery?: string) => {
+    const q = (overrideQuery ?? lookup).trim();
+    if (!q) return;
+    if (overrideQuery) setLookup(overrideQuery);
+    setLookupBusy(true);
+    const res = await lookupMaterial(q);
+    setLookupBusy(false);
+    if (!res.ok) {
+      pushToast({ message: L.lookupNone, tone: 'warn' });
+      return;
+    }
+    const filled = applyHit(res.hit, !initial);
+    pushToast({
+      message: filled.length
+        ? L.lookupDone.replace('{what}', filled.join(', '))
+        : L.lookupNothing,
+      tone: 'ok',
     });
   };
 
-  /* CAS-nummers hebben een controlecijfer: een typefout valt zo meteen op. */
-  const checkCas = (event: React.FocusEvent<HTMLInputElement>) => {
-    const raw = event.target.value.trim();
-    setErrors((current) => {
-      const next = { ...current };
-      if (raw && !isValidCas(raw)) next.cas = L.errCas;
-      else delete next.cas;
-      return next;
+  const handlePdfUpload = async (fileList: FileList | File[]) => {
+    const files = [...fileList].filter((f) => f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf'));
+    if (!files.length) {
+      pushToast({
+        message: nl ? 'Kies een geldig PDF-bestand (IFRA-certificaat of SDS).' : 'Please select a valid PDF file (IFRA certificate or SDS).',
+        tone: 'warn',
+      });
+      return;
+    }
+    setPdfBusy(true);
+    const fd = new FormData();
+    for (const file of files.slice(0, 3)) fd.append('files', file);
+    const res = await parseMaterialPdfs(fd);
+    setPdfBusy(false);
+
+    if (!res.ok) {
+      pushToast({
+        message:
+          res.reason === 'size'
+            ? nl ? 'PDF is groter dan 8 MB.' : 'PDF exceeds 8 MB limit.'
+            : nl ? 'Kon geen IFRA- of SDS-gegevens uit deze PDF lezen.' : 'Could not extract IFRA or SDS data from this PDF.',
+        tone: 'bad',
+      });
+      return;
+    }
+
+    const filled = applyHit(res.hit, true);
+    const docLabel =
+      res.hit.docType === 'combined'
+        ? 'IFRA + SDS'
+        : res.hit.docType === 'ifra'
+          ? 'IFRA'
+          : res.hit.docType === 'sds'
+            ? 'SDS'
+            : 'PDF';
+    pushToast({
+      message: nl
+        ? `${docLabel} uitgelezen: ${filled.join(', ') || 'basisgegevens ingevuld'}.`
+        : `Parsed ${docLabel}: ${filled.join(', ') || 'basic info filled'}.`,
+      tone: 'ok',
     });
+  };
+
+  const addAllergenRow = () => {
+    const n = newAllergenName.trim();
+    const c = newAllergenCas.trim();
+    const p = num(newAllergenPct);
+    if (!n || !c || !isValidCas(c) || p == null || p <= 0 || p > 100) {
+      pushToast({
+        message: nl ? 'Vul een geldige allergeennaam, CAS-nummer en percentage (0-100) in.' : 'Enter a valid allergen name, CAS number, and percentage (0-100).',
+        tone: 'warn',
+      });
+      return;
+    }
+    setAllergens((cur) => {
+      const rest = cur.filter((a) => a.cas !== c);
+      return [...rest, { name: n, cas: c, pct: p }];
+    });
+    setNewAllergenName('');
+    setNewAllergenCas('');
+    setNewAllergenPct('');
+    setDirty(true);
+  };
+
+  const markSelfAsAllergen = () => {
+    const cleanCas = cas.trim();
+    if (!cleanCas || !isValidCas(cleanCas)) {
+      setShowTech(true);
+      pushToast({
+        message: nl ? 'Vul eerst een geldig CAS-nummer in.' : 'Enter a valid CAS number first.',
+        tone: 'warn',
+      });
+      return;
+    }
+    const label = inci.trim() || name.trim() || cleanCas;
+    setAllergens((cur) => {
+      const rest = cur.filter((a) => a.cas !== cleanCas);
+      return [{ name: label, cas: cleanCas, pct: 100 }, ...rest];
+    });
+    setDirty(true);
   };
 
   const submit = (event: React.FormEvent<HTMLFormElement>) => {
     const next: Record<string, string> = {};
-    if (!values.name.trim()) next.name = L.errMatName;
-    if (values.cas.trim() && !isValidCas(values.cas.trim())) next.cas = L.errCas;
-    const merged = { ...errors, ...next };
-    if (!next.cas) delete merged.cas;
-    setErrors(merged);
-    if (Object.keys(merged).length) {
+    if (!name.trim()) next.name = L.errMatName;
+    if (cas.trim() && !isValidCas(cas.trim())) next.cas = L.errCas;
+    const dil = num(dilutionPct);
+    if (dil == null || dil <= 0 || dil > 100) next.dilution_pct = L.errMatPct;
+
+    setErrors(next);
+    if (Object.keys(next).length) {
       event.preventDefault();
+      if (next.cas) setShowTech(true);
       setTimeout(() => summary.current?.focus(), 0);
-    } else setDirty(false);
+    } else {
+      setDirty(false);
+    }
   };
 
-  /* Naam of CAS bij PubChem opzoeken: de identiteit hoef je niet over te typen. */
-  const runLookup = async () => {
-    if (!lookup.trim()) return;
-    setLookupBusy(true);
-    setLookupMsg(null);
-    const result = await lookupMaterial(lookup);
-    setLookupBusy(false);
-    if (!result.ok) {
-      setLookupMsg({ ok: false, text: L.lookupNone });
-      return;
-    }
-    const next = { ...values };
-    const filled: string[] = [];
-    const casQuery = /^\d{2,7}-\d{2}-\d$/.test(lookup.trim());
-    /* Bij een CAS-zoekopdracht nooit het nummer als naam invullen. */
-    if (!next.name.trim() && !casQuery) {
-      next.name = lookup.trim();
-      filled.push(L.mName);
-    }
-    if (!next.cas.trim() && result.hit.cas) {
-      next.cas = result.hit.cas;
-      filled.push('CAS');
-    }
-    setValues(next);
-    if (filled.length) setDirty(true);
-    const info = [result.hit.iupac, result.hit.formula, result.hit.molWeight != null ? `MW ${result.hit.molWeight}` : null, result.hit.cas ? `CAS ${result.hit.cas}` : null]
-      .filter(Boolean)
-      .join(' · ');
-    setLookupMsg({
-      ok: true,
-      text: `${filled.length ? L.lookupDone.replace('{what}', filled.join(', ')) : L.lookupNothing} ${info}`.trim(),
-    });
-  };
-
-  const textField = (
-    key: keyof typeof values,
-    label: string,
-    props: React.InputHTMLAttributes<HTMLInputElement> = {},
-    help?: string,
-    onBlur?: (event: React.FocusEvent<HTMLInputElement>) => void,
-  ) => (
-    <Field key={key} label={label} htmlFor={`m-${key}`} help={help} error={allErrors[key]}>
-      <Input
-        id={`m-${key}`}
-        name={key}
-        type="text"
-        value={String(values[key])}
-        onChange={set(key)}
-        onBlur={onBlur}
-        aria-invalid={Boolean(allErrors[key])}
-        aria-describedby={`m-${key}-h m-${key}-e`}
-        autoComplete="off"
-        {...props}
-      />
-    </Field>
-  );
+  const cat4Val = ifraMap['4'] ?? '';
+  const ifraCount = Object.values(ifraMap).filter((v) => v.trim() !== '').length;
 
   return (
-    <form action={action} onSubmit={submit} noValidate className="max-w-[600px]">
+    <form action={action} onSubmit={submit} noValidate className="max-w-[960px] space-y-5">
       <ErrorSummary ref={summary} title={state.error ?? L.summaryTitle} errors={allErrors} prefix="m-" />
       <input type="hidden" name="id" value={initial?.id ?? ''} />
+      <input type="hidden" name="ifra" value={serializedIfra} />
+      <input type="hidden" name="ifra_amendment" value={ifraAmendment} />
+      <input type="hidden" name="allergens" value={serializedAllergens} />
+      <input type="hidden" name="note_position" value={notePos} />
+      <input type="hidden" name="strength" value={strength} />
+      <input type="hidden" name="is_solvent" value={kind === 'solvent' ? 'on' : ''} />
 
-      <Field label={L.lookupTitle} htmlFor="m-lookup" help={L.lookupHelp}>
-        <div className="flex gap-2">
-          <Input
-            id="m-lookup"
-            type="text"
-            value={lookup}
-            placeholder={L.lookupPlaceholder}
-            onChange={(event) => setLookup(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter') {
-                event.preventDefault();
-                void runLookup();
-              }
+      {/* Slim starten: Zoek op CAS/naam OF sleep IFRA/SDS PDF */}
+      <section className="rounded-shell border border-line bg-surface p-5 shadow-soft backdrop-blur-xl">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Sparkles className="size-4 text-accent-ink" aria-hidden="true" />
+            <h2 className="m-0 text-base font-semibold">
+              {nl ? 'Automatisch invullen via CAS, naam of PDF' : 'Auto-fill from CAS, name, or PDF'}
+            </h2>
+          </div>
+          {lastSources.length > 0 && (
+            <span className="text-[12px] text-muted">
+              {nl ? 'Bron:' : 'Sources:'} {lastSources.join(' · ').toUpperCase()}
+            </span>
+          )}
+        </div>
+
+        <div className="grid gap-4 md:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
+          {/* Pad 1: CAS / naam zoeken */}
+          <div className="relative rounded-card border border-line bg-solid/60 p-3.5">
+            <label htmlFor="m-lookup" className="mb-1.5 block text-[12px] font-medium text-muted">
+              {nl ? 'Losse grondstof of olie (CAS-nummer of naam)' : 'Single material or oil (CAS number or name)'}
+            </label>
+            <div className="flex gap-2">
+              <div className="relative flex-1">
+                <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted" aria-hidden="true" />
+                <Input
+                  id="m-lookup"
+                  type="text"
+                  value={lookup}
+                  onChange={(e) => setLookup(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      void runLookup();
+                    }
+                  }}
+                  placeholder={L.lookupPlaceholder}
+                  className="pl-8"
+                  autoComplete="off"
+                />
+              </div>
+              <Button variant="primary" onClick={() => void runLookup()} aria-busy={lookupBusy} disabled={lookupBusy || !lookup.trim()}>
+                {lookupBusy ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : null}
+                {lookupBusy ? L.lookupBusy : L.lookupBtn}
+              </Button>
+            </div>
+            {suggestions.length > 0 && (
+              <div className="mt-2 flex flex-wrap gap-1.5" role="listbox" aria-label={nl ? 'Suggesties' : 'Suggestions'}>
+                {suggestions.map((s) => (
+                  <button
+                    key={s.cas}
+                    type="button"
+                    onClick={() => void runLookup(s.cas)}
+                    className="rounded-control border border-line bg-fill/60 px-2.5 py-1 text-left text-[12px] text-ink transition-colors hover:bg-tint hover:text-accent-ink"
+                  >
+                    <span className="font-medium">{s.name}</span>{' '}
+                    <span className="font-mono text-[11px] text-muted">{s.cas}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Pad 2: IFRA / SDS PDF dropzone */}
+          <div
+            onDragOver={(e) => {
+              e.preventDefault();
+              setDragOver(true);
             }}
-            autoComplete="off"
-            className="flex-1"
-          />
-          <Button onClick={runLookup} aria-busy={lookupBusy} disabled={lookupBusy || !lookup.trim()}>
-            {lookupBusy ? L.lookupBusy : L.lookupBtn}
-          </Button>
-        </div>
-      </Field>
-      {lookupMsg && (
-        <Notice tone={lookupMsg.ok ? 'ok' : 'bad'} role="status">
-          {lookupMsg.text}
-        </Notice>
-      )}
-
-      <div className="grid gap-x-4 md:grid-cols-2">
-        {textField('name', L.mName, {}, undefined, (event) =>
-          setErrors((current) => {
-            const next = { ...current };
-            if (!event.target.value.trim()) next.name = L.errMatName;
-            else delete next.name;
-            return next;
-          }),
-        )}
-        {textField('cas', L.mCas, {}, undefined, checkCas)}
-        {textField('inci', L.mInci)}
-        {textField('supplier_name', L.mSupplier)}
-      </div>
-
-      <fieldset className={fieldset}>
-        <legend className={legend}>{L.mDilution}</legend>
-        <div className="grid gap-x-4 md:grid-cols-2">
-          {textField('dilution_pct', L.mDilution, { inputMode: 'decimal' }, L.mDilutionHelp, (event) => {
-            const value = num(event.target.value);
-            setErrors((current) => {
-              const next = { ...current };
-              if (!(value != null && value > 0 && value <= 100)) next.dilution_pct = L.errMatPct;
-              else delete next.dilution_pct;
-              return next;
-            });
-          })}
-          <Field label={L.mParent} htmlFor="m-parent_id">
-            <Select id="m-parent_id" name="parent_id" value={values.parent_id} onChange={set('parent_id')}>
-              <option value="">{L.mNone}</option>
-              {parents.map((parent) => (
-                <option key={parent.id} value={parent.id}>
-                  {parent.name}
-                </option>
-              ))}
-            </Select>
-          </Field>
-        </div>
-        {textField('solvent', L.mSolvent.replace(/^Dit is een /, '').replace(/^This is a /, ''))}
-        <label className="mb-2 flex items-center gap-3">
-          <input
-            id="m-solv"
-            name="is_solvent"
-            type="checkbox"
-            checked={values.is_solvent}
-            onChange={set('is_solvent')}
-            className="size-[18px] accent-[var(--blue)]"
-          />
-          <span>{L.mSolvent}</span>
-        </label>
-      </fieldset>
-
-      <div className="grid gap-x-4 md:grid-cols-2">
-        {textField('price', L.mPrice, { inputMode: 'decimal' }, undefined, checkNumber('price'))}
-        {textField('pack_g', L.mPack, { inputMode: 'decimal' }, undefined, checkNumber('pack_g'))}
-        {textField('density', L.mDensity, { inputMode: 'decimal' }, undefined, checkNumber('density', 0.01, 5))}
-        {textField('tenacity_hours', L.mTenacity, { inputMode: 'decimal' }, undefined, checkNumber('tenacity_hours', 0, 1000))}
-        {textField('low_stock_g', L.mLowStock, { inputMode: 'decimal' }, L.mLowStockHelp, checkNumber('low_stock_g'))}
-      </div>
-
-      <div className="grid gap-x-4 md:grid-cols-2">
-        <Field label={L.mPos} htmlFor="m-note_position">
-          <Select id="m-note_position" name="note_position" value={values.note_position} onChange={set('note_position')}>
-            <option value="">{L.unknown}</option>
-            <option value="top">{L.noteTop}</option>
-            <option value="heart">{L.noteHeart}</option>
-            <option value="base">{L.noteBase}</option>
-          </Select>
-        </Field>
-        <Field label={L.mStrength} htmlFor="m-strength">
-          <Select id="m-strength" name="strength" value={values.strength} onChange={set('strength')}>
-            <option value="">{L.unknown}</option>
-            {[1, 2, 3, 4].map((strength) => (
-              <option key={strength} value={strength}>
-                {L[`strength${strength}`]}
-              </option>
-            ))}
-          </Select>
-        </Field>
-      </div>
-
-      <div className="grid gap-x-4 md:grid-cols-2">
-        <Field label={L.mFamily} htmlFor="m-family" help={L.mFamilyHelp}>
-          <Input id="m-family" name="family" type="text" list="scent-families" value={values.family} onChange={set('family')} autoComplete="off" aria-describedby="m-family-h" />
-          <datalist id="scent-families">
-            {SCENT_FAMILIES.map((family) => (
-              <option key={family.key} value={locale === 'nl' ? family.nl : family.en} />
-            ))}
-          </datalist>
-        </Field>
-        {textField('odor_desc', L.mOdor)}
-      </div>
-
-      <Field label={L.mIfra} htmlFor="m-ifra" help={L.mIfraHelp}>
-        <Textarea id="m-ifra" name="ifra" value={values.ifra} onChange={set('ifra')} rows={2} aria-describedby="m-ifra-h" />
-      </Field>
-      <Field label={L.mAllergens} htmlFor="m-allergens" help={L.mAllergensHelp}>
-        <Textarea id="m-allergens" name="allergens" value={values.allergens} onChange={set('allergens')} rows={3} aria-describedby="m-allergens-h" />
-      </Field>
-
-      {dirty && !leaving && (
-        <p className="text-[12px] text-muted" role="status">
-          {L.unsaved}
-        </p>
-      )}
-      {leaving && (
-        <div className="mb-4 rounded-card bg-danger/10 p-4" role="alertdialog" aria-label={L.unsaved}>
-          <strong>{L.unsaved}</strong>
-          <div className="mt-2 flex gap-2">
-            <ButtonLink href="/app/materials" variant="danger" size="sm">
-              {L.discard}
-            </ButtonLink>
-            <Button size="sm" onClick={() => setLeaving(false)}>
-              {L.keepEditing}
-            </Button>
+            onDragLeave={() => setDragOver(false)}
+            onDrop={(e) => {
+              e.preventDefault();
+              setDragOver(false);
+              if (e.dataTransfer.files?.length) void handlePdfUpload(e.dataTransfer.files);
+            }}
+            className={cx(
+              'flex flex-col justify-between rounded-card border border-dashed p-3.5 transition-colors',
+              dragOver ? 'border-accent bg-tint/50' : 'border-line bg-solid/50 hover:border-accent/60',
+            )}
+          >
+            <div className="flex items-start gap-2.5">
+              <FileText className="mt-0.5 size-4 shrink-0 text-accent-ink" aria-hidden="true" />
+              <div className="min-w-0 flex-1">
+                <p className="m-0 text-[13px] font-medium text-ink">
+                  {nl ? 'Parfumolie? Sleep IFRA-certificaat + SDS (PDF)' : 'Fragrance oil? Drop IFRA certificate + SDS (PDF)'}
+                </p>
+                <p className="m-0 mt-0.5 text-[12px] text-muted">
+                  {nl ? 'Leest automatisch limieten (Cat. 1–12), allergenen en UFI.' : 'Extracts category limits (1–12), allergens, and UFI automatically.'}
+                </p>
+              </div>
+            </div>
+            <div className="mt-2.5 flex items-center gap-2">
+              <input
+                ref={pdfInputRef}
+                type="file"
+                accept=".pdf,application/pdf"
+                multiple
+                className="sr-only"
+                onChange={(e) => {
+                  if (e.target.files?.length) void handlePdfUpload(e.target.files);
+                  e.target.value = '';
+                }}
+              />
+              <Button size="sm" variant="tinted" onClick={() => pdfInputRef.current?.click()} aria-busy={pdfBusy} disabled={pdfBusy}>
+                {pdfBusy ? <Loader2 className="size-3.5 animate-spin" aria-hidden="true" /> : <Upload className="size-3.5" aria-hidden="true" />}
+                {pdfBusy
+                  ? nl ? 'Document lezen…' : 'Reading PDF…'
+                  : nl ? 'Kies PDF-bestand(en)' : 'Choose PDF file(s)'}
+              </Button>
+            </div>
           </div>
         </div>
-      )}
+      </section>
 
-      <div className="flex gap-2">
+      {/* Type grondstof */}
+      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4" role="radiogroup" aria-label={nl ? 'Type grondstof' : 'Material type'}>
+        {KIND_OPTIONS.map((opt) => {
+          const active = kind === opt.value;
+          return (
+            <button
+              key={opt.value}
+              type="button"
+              role="radio"
+              aria-checked={active}
+              onClick={() => {
+                setKind(opt.value);
+                if (opt.value === 'fragrance_oil' && !inci.trim()) setInci('PARFUM');
+                setDirty(true);
+              }}
+              className={cx(
+                'rounded-card border px-3.5 py-2.5 text-left transition-all',
+                active
+                  ? 'border-accent bg-tint/55 shadow-soft'
+                  : 'border-line bg-surface hover:bg-fill/40',
+              )}
+            >
+              <span className="block text-[13px] font-semibold text-ink">{nl ? opt.nl : opt.en}</span>
+              <span className="mt-0.5 block text-[11px] text-muted">{nl ? opt.descNl : opt.descEn}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* 2-Koloms formulier */}
+      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.3fr)_minmax(290px,1fr)]">
+        {/* Linkerkolom: Identiteit, geurprofiel & IFRA/allergenen */}
+        <div className="space-y-5">
+          <section className="rounded-card border border-line bg-surface p-5 backdrop-blur-xl">
+            <h2 className="mb-4 text-base font-semibold">{nl ? 'Identiteit & geurprofiel' : 'Identity & scent profile'}</h2>
+
+            <div className="grid gap-x-4 sm:grid-cols-2">
+              <Field label={L.mName} htmlFor="m-name" error={allErrors.name} className="sm:col-span-2">
+                <Input
+                  id="m-name"
+                  name="name"
+                  type="text"
+                  required
+                  value={name}
+                  onChange={(e) => {
+                    setName(e.target.value);
+                    setDirty(true);
+                    if (errors.name && e.target.value.trim()) setErrors((c) => { const n = { ...c }; delete n.name; return n; });
+                  }}
+                  aria-invalid={Boolean(allErrors.name)}
+                  aria-describedby={describedBy('m-name', undefined, allErrors.name)}
+                  placeholder={nl ? 'Bijv. Bergamotolie of Midnight Amber' : 'E.g. Bergamot oil or Midnight Amber'}
+                  autoComplete="off"
+                />
+              </Field>
+
+              {kind !== 'solvent' && (
+                <>
+                  <div className="mb-4">
+                    <span className="mb-1.5 block text-[13px] font-medium">{L.mPos}</span>
+                    <div className="grid grid-cols-4 gap-1 rounded-control bg-fill p-1">
+                      {([
+                        ['', '—'],
+                        ['top', L.fTop],
+                        ['heart', L.fHeart],
+                        ['base', L.fBase],
+                      ] as const).map(([val, label]) => (
+                        <button
+                          key={val || 'none'}
+                          type="button"
+                          aria-pressed={notePos === val}
+                          onClick={() => {
+                            setNotePos(val);
+                            setDirty(true);
+                          }}
+                          className={cx(
+                            'h-7 rounded-[6px] text-[12px] font-medium transition-colors',
+                            notePos === val ? 'bg-solid text-ink shadow-soft' : 'text-muted hover:text-ink',
+                          )}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="mb-4">
+                    <span className="mb-1.5 block text-[13px] font-medium">{L.mStrength}</span>
+                    <div className="grid grid-cols-4 gap-1 rounded-control bg-fill p-1">
+                      {(['1', '2', '3', '4'] as const).map((val) => {
+                        const active = strength === val;
+                        return (
+                          <button
+                            key={val}
+                            type="button"
+                            aria-pressed={active}
+                            onClick={() => {
+                              setStrength(active ? '' : val);
+                              setDirty(true);
+                            }}
+                            title={L[`strength${val}`]}
+                            className={cx(
+                              'h-7 rounded-[6px] font-mono text-[12px] font-medium tabular-nums transition-colors',
+                              active ? 'bg-solid text-ink shadow-soft' : 'text-muted hover:text-ink',
+                            )}
+                          >
+                            {val}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <Field label={L.mFamily} htmlFor="m-family">
+                    <Input
+                      id="m-family"
+                      name="family"
+                      type="text"
+                      list="scent-families"
+                      value={family}
+                      onChange={(e) => {
+                        setFamily(e.target.value);
+                        setDirty(true);
+                      }}
+                      placeholder={nl ? 'Bijv. citrus, houtig, amber…' : 'E.g. citrus, woody, amber…'}
+                      autoComplete="off"
+                    />
+                    <datalist id="scent-families">
+                      {SCENT_FAMILIES.map((f) => (
+                        <option key={f.key} value={locale === 'nl' ? f.nl : f.en} />
+                      ))}
+                    </datalist>
+                  </Field>
+
+                  <Field label={L.mOdor} htmlFor="m-odor_desc">
+                    <Input
+                      id="m-odor_desc"
+                      name="odor_desc"
+                      type="text"
+                      value={odorDesc}
+                      onChange={(e) => {
+                        setOdorDesc(e.target.value);
+                        setDirty(true);
+                      }}
+                      placeholder={nl ? 'Bijv. fris citrus, warm ceder…' : 'E.g. crisp citrus, dry cedar…'}
+                      autoComplete="off"
+                    />
+                  </Field>
+                </>
+              )}
+            </div>
+          </section>
+
+          {/* Blok 2: Veiligheid, IFRA & Allergenen */}
+          {kind !== 'solvent' && (
+            <section className="rounded-card border border-line bg-surface p-5 backdrop-blur-xl">
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <ShieldCheck className="size-4 text-accent-ink" aria-hidden="true" />
+                  <h2 className="m-0 text-base font-semibold">{nl ? 'Veiligheid, IFRA & Allergenen' : 'Safety, IFRA & Allergens'}</h2>
+                </div>
+                <span className="text-[12px] text-muted tabular-nums">
+                  {ifraCount ? `${ifraCount} / ${IFRA_CATS.length} IFRA` : nl ? 'Geen IFRA-limiet ingevuld' : 'No IFRA limits yet'}
+                </span>
+              </div>
+
+              {/* Cat 4 spotlight + uitklapbare 18-categorieën grid */}
+              <div className="rounded-control border border-line bg-solid/60 p-3.5">
+                <div className="flex flex-wrap items-end justify-between gap-3">
+                  <div className="min-w-[180px] flex-1">
+                    <label htmlFor="m-ifra-cat4" className="mb-1 block text-[13px] font-medium">
+                      {nl ? 'Max. in parfum (IFRA Cat. 4, %)' : 'Max in fine fragrance (IFRA Cat. 4, %)'}
+                    </label>
+                    <div className="flex items-center gap-2">
+                      <Input
+                        id="m-ifra-cat4"
+                        type="text"
+                        inputMode="decimal"
+                        value={cat4Val}
+                        onChange={(e) => {
+                          setIfraMap((c) => ({ ...c, '4': e.target.value }));
+                          setDirty(true);
+                        }}
+                        placeholder={nl ? 'Bijv. 12.5 of 100' : 'E.g. 12.5 or 100'}
+                        className="max-w-[140px] font-mono tabular-nums"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIfraMap((c) => ({ ...c, '4': '100' }));
+                          setDirty(true);
+                        }}
+                        className="h-[34px] rounded-control border border-line px-2.5 text-[12px] text-muted hover:bg-fill hover:text-ink"
+                      >
+                        100% ({nl ? 'vrij' : 'no limit'})
+                      </button>
+                    </div>
+                  </div>
+                  <Button size="sm" variant="quiet" onClick={() => setShowAllCats((v) => !v)}>
+                    {showAllCats
+                      ? nl ? 'Verberg alle 18 categorieën' : 'Hide all 18 categories'
+                      : nl ? `Alle 18 IFRA-categorieën (${ifraCount})` : `All 18 IFRA categories (${ifraCount})`}
+                    <ChevronDown className={cx('size-3.5 transition-transform', showAllCats && 'rotate-180')} aria-hidden="true" />
+                  </Button>
+                </div>
+
+                {showAllCats && (
+                  <div className="mt-3 grid grid-cols-3 gap-2 border-t border-line pt-3 sm:grid-cols-6">
+                    {IFRA_CATS.map((cat) => (
+                      <div key={cat}>
+                        <label htmlFor={`ifra-c-${cat}`} className="mb-0.5 block font-mono text-[11px] text-muted">
+                          Cat. {cat}
+                        </label>
+                        <Input
+                          id={`ifra-c-${cat}`}
+                          type="text"
+                          inputMode="decimal"
+                          value={ifraMap[cat] ?? ''}
+                          onChange={(e) => {
+                            setIfraMap((c) => ({ ...c, [cat]: e.target.value }));
+                            setDirty(true);
+                          }}
+                          placeholder="—"
+                          className="h-8 px-2 font-mono text-[12px] tabular-nums"
+                        />
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* Visuele allergenenlijst */}
+              <div className="mt-4">
+                <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[13px] font-medium">
+                    {L.allergens} ({allergens.length})
+                  </span>
+                  {kind !== 'fragrance_oil' && (
+                    <Button size="sm" variant="quiet" onClick={markSelfAsAllergen}>
+                      <Check className="size-3.5" aria-hidden="true" />
+                      {nl ? 'Zelf EU-allergeen (100%)' : 'Self is allergen (100%)'}
+                    </Button>
+                  )}
+                </div>
+
+                {allergens.length > 0 && (
+                  <ul className="mb-3 divide-y divide-line overflow-hidden rounded-control border border-line bg-solid/50 p-0">
+                    {allergens.map((item) => (
+                      <li key={item.cas} className="flex items-center justify-between gap-2 px-3 py-2 text-[13px]">
+                        <div className="min-w-0 flex-1">
+                          <span className="font-medium text-ink">{item.name}</span>
+                          <span className="ml-2 font-mono text-[12px] text-muted">{item.cas}</span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <Input
+                            type="text"
+                            inputMode="decimal"
+                            aria-label={`${item.name} %`}
+                            value={String(item.pct)}
+                            onChange={(e) => {
+                              const nextVal = num(e.target.value);
+                              if (nextVal != null && nextVal >= 0 && nextVal <= 100) {
+                                setAllergens((cur) => cur.map((a) => (a.cas === item.cas ? { ...a, pct: nextVal } : a)));
+                                setDirty(true);
+                              }
+                            }}
+                            className="h-7 w-20 px-2 text-right font-mono text-[12px] tabular-nums"
+                          />
+                          <span className="text-[12px] text-muted">%</span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setAllergens((cur) => cur.filter((a) => a.cas !== item.cas));
+                              setDirty(true);
+                            }}
+                            aria-label={`${L.del}: ${item.name}`}
+                            className="grid size-7 place-items-center rounded-control text-muted hover:bg-danger/10 hover:text-danger"
+                          >
+                            <Trash2 className="size-3.5" aria-hidden="true" />
+                          </button>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+
+                {/* Inline allergeen toevoegen zonder pipe-syntax */}
+                <div className="grid grid-cols-[minmax(0,1.2fr)_110px_76px_auto] gap-1.5">
+                  <Input
+                    type="text"
+                    list="eu-allergens-list"
+                    value={newAllergenName}
+                    onChange={(e) => {
+                      const v = e.target.value;
+                      setNewAllergenName(v);
+                      const match = EU_ALLERGENS.find(([an]) => an.toLowerCase() === v.toLowerCase());
+                      if (match) setNewAllergenCas(match[1]);
+                    }}
+                    placeholder={nl ? 'Allergeen (bijv. Linalool)' : 'Allergen (e.g. Linalool)'}
+                    className="h-8 text-[12px]"
+                  />
+                  <datalist id="eu-allergens-list">
+                    {EU_ALLERGENS.map(([an]) => (
+                      <option key={an} value={an} />
+                    ))}
+                  </datalist>
+                  <Input
+                    type="text"
+                    value={newAllergenCas}
+                    onChange={(e) => setNewAllergenCas(e.target.value)}
+                    placeholder="CAS"
+                    className="h-8 font-mono text-[12px]"
+                  />
+                  <Input
+                    type="text"
+                    inputMode="decimal"
+                    value={newAllergenPct}
+                    onChange={(e) => setNewAllergenPct(e.target.value)}
+                    placeholder="%"
+                    className="h-8 text-right font-mono text-[12px] tabular-nums"
+                  />
+                  <Button size="sm" variant="outline" onClick={addAllergenRow} className="h-8 px-2.5" aria-label={L.labAdd}>
+                    <Plus className="size-3.5" aria-hidden="true" />
+                  </Button>
+                </div>
+              </div>
+            </section>
+          )}
+        </div>
+
+        {/* Rechterkolom: Verdunning, Prijs & Technische chemie */}
+        <div className="space-y-5">
+          <section className="rounded-card border border-line bg-surface p-5 backdrop-blur-xl">
+            <div className="mb-3 flex items-center gap-2">
+              <FlaskConical className="size-4 text-accent-ink" aria-hidden="true" />
+              <h2 className="m-0 text-base font-semibold">{nl ? 'Concentratie & kosten' : 'Concentration & cost'}</h2>
+            </div>
+
+            {kind !== 'solvent' && (
+              <>
+                <div className="mb-2 flex flex-wrap gap-1.5">
+                  {DILUTION_CHIPS.map((pct) => (
+                    <button
+                      key={pct}
+                      type="button"
+                      onClick={() => {
+                        setDilutionPct(String(pct));
+                        setDirty(true);
+                      }}
+                      className={cx(
+                        'rounded-control border px-2.5 py-1 font-mono text-[12px] tabular-nums transition-colors',
+                        Number(dilutionPct) === pct
+                          ? 'border-accent bg-tint font-semibold text-accent-ink'
+                          : 'border-line bg-fill/40 text-muted hover:text-ink',
+                      )}
+                    >
+                      {pct}%
+                    </button>
+                  ))}
+                </div>
+                <div className="grid gap-x-3 sm:grid-cols-2">
+                  <Field label={L.mDilution} htmlFor="m-dilution_pct" error={allErrors.dilution_pct}>
+                    <Input
+                      id="m-dilution_pct"
+                      name="dilution_pct"
+                      type="text"
+                      inputMode="decimal"
+                      value={dilutionPct}
+                      onChange={(e) => {
+                        setDilutionPct(e.target.value);
+                        setDirty(true);
+                      }}
+                      aria-invalid={Boolean(allErrors.dilution_pct)}
+                      aria-describedby={describedBy('m-dilution_pct', undefined, allErrors.dilution_pct)}
+                      className="font-mono tabular-nums"
+                    />
+                  </Field>
+                  <Field label={L.sSolvent} htmlFor="m-solvent">
+                    <Input
+                      id="m-solvent"
+                      name="solvent"
+                      type="text"
+                      value={solvent}
+                      onChange={(e) => {
+                        setSolvent(e.target.value);
+                        setDirty(true);
+                      }}
+                      placeholder="Ethanol / DPG"
+                    />
+                  </Field>
+                </div>
+                {parents.length > 0 && Number(dilutionPct) < 100 && (
+                  <Field label={L.mParent} htmlFor="m-parent_id">
+                    <Select
+                      id="m-parent_id"
+                      name="parent_id"
+                      value={parentId}
+                      onChange={(e) => {
+                        setParentId(e.target.value);
+                        setDirty(true);
+                      }}
+                    >
+                      <option value="">{L.mNone}</option>
+                      {parents.map((p) => (
+                        <option key={p.id} value={p.id}>{p.name}</option>
+                      ))}
+                    </Select>
+                  </Field>
+                )}
+              </>
+            )}
+            {kind === 'solvent' && <input type="hidden" name="dilution_pct" value="100" />}
+
+            <div className="grid gap-x-3 sm:grid-cols-2">
+              <Field label={L.mPrice} htmlFor="m-price" error={allErrors.price}>
+                <Input
+                  id="m-price"
+                  name="price"
+                  type="text"
+                  inputMode="decimal"
+                  value={price}
+                  onChange={(e) => {
+                    setPrice(e.target.value);
+                    setDirty(true);
+                  }}
+                  aria-invalid={Boolean(allErrors.price)}
+                  aria-describedby={describedBy('m-price', undefined, allErrors.price)}
+                  className="font-mono tabular-nums"
+                />
+              </Field>
+              <Field label={L.mPack} htmlFor="m-pack_g" error={allErrors.pack_g}>
+                <Input
+                  id="m-pack_g"
+                  name="pack_g"
+                  type="text"
+                  inputMode="decimal"
+                  value={packG}
+                  onChange={(e) => {
+                    setPackG(e.target.value);
+                    setDirty(true);
+                  }}
+                  aria-invalid={Boolean(allErrors.pack_g)}
+                  aria-describedby={describedBy('m-pack_g', undefined, allErrors.pack_g)}
+                  className="font-mono tabular-nums"
+                />
+              </Field>
+            </div>
+            {pricePerG != null && (
+              <p className="mt-0 mb-3 font-mono text-[12px] text-muted tabular-nums">
+                {L.colPriceG}: {pricePerG} / g
+              </p>
+            )}
+
+            <Field label={L.mLowStock} htmlFor="m-low_stock_g" error={allErrors.low_stock_g} className="mb-0">
+              <Input
+                id="m-low_stock_g"
+                name="low_stock_g"
+                type="text"
+                inputMode="decimal"
+                value={lowStockG}
+                onChange={(e) => {
+                  setLowStockG(e.target.value);
+                  setDirty(true);
+                }}
+                placeholder={nl ? 'Optioneel (g)' : 'Optional (g)'}
+                aria-invalid={Boolean(allErrors.low_stock_g)}
+                aria-describedby={describedBy('m-low_stock_g', undefined, allErrors.low_stock_g)}
+                className="font-mono tabular-nums"
+              />
+            </Field>
+          </section>
+
+          {/* Inklapbare technische chemie */}
+          <section className="rounded-card border border-line bg-surface backdrop-blur-xl">
+            <button
+              type="button"
+              onClick={() => setShowTech((v) => !v)}
+              aria-expanded={showTech}
+              className="flex w-full items-center justify-between px-5 py-3.5 text-left"
+            >
+              <span className="text-[14px] font-semibold text-ink">
+                {nl ? 'Technische chemie & leverancier' : 'Technical chemistry & supplier'}
+              </span>
+              <span className="flex items-center gap-2 text-[12px] text-muted">
+                {cas ? <span className="font-mono">{cas}</span> : null}
+                <ChevronDown className={cx('size-4 transition-transform', showTech && 'rotate-180')} aria-hidden="true" />
+              </span>
+            </button>
+
+            <div className={cx('border-t border-line px-5 pt-4 pb-2', !showTech && 'hidden')}>
+              <div className="grid gap-x-3 sm:grid-cols-2">
+                <Field label={L.mCas} htmlFor="m-cas" error={allErrors.cas}>
+                  <Input
+                    id="m-cas"
+                    name="cas"
+                    type="text"
+                    value={cas}
+                    onChange={(e) => {
+                      setCas(e.target.value);
+                      setDirty(true);
+                    }}
+                    onBlur={() => {
+                      const clean = cas.trim();
+                      setErrors((c) => {
+                        const n = { ...c };
+                        if (clean && !isValidCas(clean)) n.cas = L.errCas;
+                        else delete n.cas;
+                        return n;
+                      });
+                    }}
+                    aria-invalid={Boolean(allErrors.cas)}
+                    aria-describedby={describedBy('m-cas', undefined, allErrors.cas)}
+                    className="font-mono"
+                    placeholder="78-70-6"
+                  />
+                </Field>
+                <Field label={L.mInci} htmlFor="m-inci">
+                  <Input
+                    id="m-inci"
+                    name="inci"
+                    type="text"
+                    value={inci}
+                    onChange={(e) => {
+                      setInci(e.target.value);
+                      setDirty(true);
+                    }}
+                    placeholder={kind === 'fragrance_oil' ? 'PARFUM' : 'LINALOOL'}
+                  />
+                </Field>
+                <Field label={L.mSupplier} htmlFor="m-supplier_name">
+                  <Input
+                    id="m-supplier_name"
+                    name="supplier_name"
+                    type="text"
+                    value={supplier}
+                    onChange={(e) => {
+                      setSupplier(e.target.value);
+                      setDirty(true);
+                    }}
+                  />
+                </Field>
+                <Field label={L.mDensity} htmlFor="m-density" error={allErrors.density}>
+                  <Input
+                    id="m-density"
+                    name="density"
+                    type="text"
+                    inputMode="decimal"
+                    value={density}
+                    onChange={(e) => {
+                      setDensity(e.target.value);
+                      setDirty(true);
+                    }}
+                    aria-invalid={Boolean(allErrors.density)}
+                    aria-describedby={describedBy('m-density', undefined, allErrors.density)}
+                    className="font-mono tabular-nums"
+                    placeholder="0.900"
+                  />
+                </Field>
+                <Field label={L.mTenacity} htmlFor="m-tenacity_hours" error={allErrors.tenacity_hours}>
+                  <Input
+                    id="m-tenacity_hours"
+                    name="tenacity_hours"
+                    type="text"
+                    inputMode="decimal"
+                    value={tenacity}
+                    onChange={(e) => {
+                      setTenacity(e.target.value);
+                      setDirty(true);
+                    }}
+                    aria-invalid={Boolean(allErrors.tenacity_hours)}
+                    aria-describedby={describedBy('m-tenacity_hours', undefined, allErrors.tenacity_hours)}
+                    className="font-mono tabular-nums"
+                  />
+                </Field>
+              </div>
+            </div>
+          </section>
+        </div>
+      </div>
+
+      {/* Opslaan / Annuleren */}
+      <div className="flex flex-wrap items-center gap-3 border-t border-line pt-4">
         <Button type="submit" variant="primary" aria-busy={pending}>
           {pending ? L.loading : L.mSave}
         </Button>
-        {dirty ? (
-          <Button onClick={() => setLeaving(true)}>{L.cancel}</Button>
+        {dirty && !leaving ? (
+          <Button variant="quiet" onClick={() => setLeaving(true)}>
+            {L.cancel}
+          </Button>
         ) : (
-          <ButtonLink href="/app/materials">{L.cancel}</ButtonLink>
+          <ButtonLink href="/app/materials" variant="quiet" onClick={() => setDirty(false)}>
+            {L.cancel}
+          </ButtonLink>
         )}
       </div>
+
+      {leaving && (
+        <div role="status" className="mt-2 rounded-card border border-line bg-solid p-3 text-sm shadow-soft">
+          <span>{L.unsaved} </span>
+          <ButtonLink href="/app/materials" variant="danger" size="sm" className="ml-2" onClick={() => setDirty(false)}>
+            {L.discard}
+          </ButtonLink>
+          <Button variant="quiet" size="sm" className="ml-1" onClick={() => setLeaving(false)}>
+            {L.keepEditing}
+          </Button>
+        </div>
+      )}
     </form>
   );
 }

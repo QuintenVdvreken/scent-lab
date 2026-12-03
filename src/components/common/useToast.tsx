@@ -1,43 +1,17 @@
 'use client';
 
-import { useCallback, useRef, useState } from 'react';
+import { useCallback } from 'react';
+import { pushToast, type ToastAction, type ToastTone } from '@/components/ui/ToastProvider';
 
-interface ToastAction {
-  label: string;
-  run: () => void;
-}
-
-/** Kleine melding onderaan met een optionele actie (bijvoorbeeld ongedaan maken). */
+/** Stuurt meldingen naar de globale ToastProvider; `node` blijft null voor compatibiliteit. */
 export function useToast() {
-  const [toast, setToast] = useState<{ msg: string; action?: ToastAction } | null>(null);
-  const timer = useRef<number | undefined>(undefined);
-
-  const flash = useCallback((msg: string, action?: ToastAction) => {
-    setToast({ msg, action });
-    window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => setToast(null), 6000);
+  const flash = useCallback((msg: string, actionOrTone?: ToastAction | ToastTone, maybeTone?: ToastTone) => {
+    if (typeof actionOrTone === 'string') {
+      pushToast({ message: msg, tone: actionOrTone });
+      return;
+    }
+    pushToast({ message: msg, action: actionOrTone, tone: maybeTone ?? 'ok' });
   }, []);
 
-  const node = toast ? (
-    <div
-      role="status"
-      className="fixed bottom-6 left-1/2 z-50 flex -translate-x-1/2 animate-rise items-center gap-6 rounded-full bg-[#1e1e20]/90 px-4 py-2 text-white shadow-lift backdrop-blur-md"
-    >
-      {toast.msg}
-      {toast.action && (
-        <button
-          type="button"
-          className="font-semibold text-[#6CB4FF]"
-          onClick={() => {
-            toast.action?.run();
-            setToast(null);
-          }}
-        >
-          {toast.action.label}
-        </button>
-      )}
-    </div>
-  ) : null;
-
-  return { flash, node };
+  return { flash, node: null };
 }

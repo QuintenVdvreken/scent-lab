@@ -2,7 +2,7 @@
 
 import { useActionState, useRef, useState } from 'react';
 import { createFormula, type FormulaState } from '@/app/actions/formulas';
-import { Button, Card, ErrorSummary, Field, Input, Textarea, cx } from '@/components/ui';
+import { Button, Card, ErrorSummary, Field, Input, Textarea, cx, describedBy } from '@/components/ui';
 
 /**
  * Een idee begint met een naam. De inspiratie is optioneel en klapt pas open als je erop duwt.
@@ -40,7 +40,7 @@ export default function NewFormulaForm({ L }: { L: Record<string, string> }) {
             placeholder={L.fNamePh}
             autoComplete="off"
             aria-invalid={Boolean(allErrors.name)}
-            aria-describedby="nf-name-h nf-name-e"
+            aria-describedby={describedBy('nf-name', L.fNameHelp, allErrors.name)}
             onChange={(event) => {
               setName(event.target.value);
               if (errors.name) setErrors((current) => ({ ...current, name: undefined }));
