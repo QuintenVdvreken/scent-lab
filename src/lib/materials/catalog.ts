@@ -1,6 +1,14 @@
 import type { Tier } from '@/lib/types/materials';
-import { STARTER_ALLERGENS } from '@/lib/materials';
 import { STARTER } from '@/lib/materials/starter';
+
+/** Klassieke lijst van 26 geurallergenen. */
+export const STARTER_ALLERGENS: [string, string][] = [
+  ['Amyl cinnamal', '122-40-7'], ['Amylcinnamyl alcohol', '101-85-9'], ['Anise alcohol', '105-13-5'], ['Benzyl alcohol', '100-51-6'], ['Benzyl benzoate', '120-51-4'], ['Benzyl cinnamate', '103-41-3'],
+  ['Benzyl salicylate', '118-58-1'], ['Butylphenyl methylpropional', '80-54-6'], ['Cinnamal', '104-55-2'], ['Cinnamyl alcohol', '104-54-1'], ['Citral', '5392-40-5'], ['Citronellol', '106-22-9'],
+  ['Coumarin', '91-64-5'], ['Eugenol', '97-53-0'], ['Evernia furfuracea extract', '90028-67-4'], ['Evernia prunastri extract', '90028-68-5'], ['Farnesol', '4602-84-0'], ['Geraniol', '106-24-1'],
+  ['Hexyl cinnamal', '101-86-0'], ['Hydroxycitronellal', '107-75-5'], ['Hydroxyisohexyl 3-cyclohexene carboxaldehyde', '31906-04-4'], ['Isoeugenol', '97-54-1'], ['Limonene', '138-86-3'],
+  ['Linalool', '78-70-6'], ['Methyl 2-octynoate', '111-12-6'], ['Alpha-isomethyl ionone', '127-51-5'],
+];
 
 export interface CatalogEntry {
   name: string;
@@ -58,6 +66,24 @@ export const EU_ALLERGENS: [string, string][] = [
   ['Vanillin', '121-33-5'],
   ['Cananga odorata oil/extract', '8006-81-3'],
 ];
+
+export type AllergenRefRow = {
+  cas: string;
+  inci: string;
+  threshold_leave_on: number;
+  threshold_rinse_off: number;
+};
+
+export const DEFAULT_ALLERGEN_REF_ROWS: AllergenRefRow[] = EU_ALLERGENS.map(([inci, cas]) => ({
+  inci,
+  cas,
+  threshold_leave_on: 0.001,
+  threshold_rinse_off: 0.01,
+}));
+
+export function withDefaultAllergenRefs<T extends { cas: string | null }>(rows: T[] | null | undefined): (T | AllergenRefRow)[] {
+  return rows && rows.length > 0 ? rows : DEFAULT_ALLERGEN_REF_ROWS;
+}
 
 /** Curated parfum-databank met veelgebruikte aromachemicaliën, harsen en etherische oliën. */
 export const EXTRA_CATALOG: CatalogEntry[] = [

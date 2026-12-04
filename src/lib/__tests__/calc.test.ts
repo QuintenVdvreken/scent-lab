@@ -93,6 +93,38 @@ test('csv: scheidingsteken, aanhalingstekens en kolommen', () => {
   const m = materialFromRow(rows[0])!; assert.equal(m.price, 12.5); assert.equal(m.note_position, 'top'); assert.deepEqual(m.ifra, { '4': 0.5 }); assert.equal(m.is_solvent, false);
   assert.equal(materialFromRow(rows[1])!.is_solvent, true); assert.equal(materialFromRow({ name: '' }), null); assert.equal(num('x'), null);
 });
+import { parseFlexibleTable, parseMaterialEntries, suggestColumnMapping } from '@/lib/materials/csv';
+import { withDefaultAllergenRefs } from '@/lib/materials/catalog';
+test('csv-flex: herkent willekeurige NL/EN-kolommen, tab/Excel, prijzen, verdunning en voorraad', () => {
+  const tsv = [
+    'Mijn Geurvoorraad',
+    'Geurstof\tCAS nr.\tPiramide\tVerdunning\tPrijs (€)\tVoorraad\tIFRA Cat 4\tAllergenen',
+    'Eikenmos Absoluut\t90028-68-5\tBasis\t10% in DPG\t€ 18,50\t25 g\t0,1%\tAtranol',
+    'Iso E Super\t54464-57-2\tHart\t100%\t$12.00\t0.5 kg\t21.4\tTetramethyl acetyloctahydronaphthalenes 100%',
+  ].join('\n');
+  const table = parseFlexibleTable(tsv);
+  assert.equal(table.delimiter, '\t');
+  assert.equal(table.rows.length, 2);
+  const mapping = suggestColumnMapping(table.headers, table.rows);
+  assert.equal(mapping[0], 'name');
+  assert.equal(mapping[1], 'cas');
+  assert.equal(mapping[2], 'note_position');
+  assert.equal(mapping[3], 'dilution_pct');
+  assert.equal(mapping[4], 'price');
+  assert.equal(mapping[5], 'stock_g');
+  const entries = parseMaterialEntries(tsv);
+  assert.equal(entries.length, 2);
+  assert.equal(entries[0].material.name, 'Eikenmos Absoluut');
+  assert.equal(entries[0].material.note_position, 'base');
+  assert.equal(entries[0].material.dilution_pct, 10);
+  assert.equal(entries[0].material.solvent, 'DPG');
+  assert.equal(entries[0].material.price, 18.5);
+  assert.equal(entries[0].stockG, 25);
+  assert.deepEqual(entries[0].material.ifra, { '4': 0.1 });
+  assert.equal(entries[1].stockG, 500);
+  assert.equal(entries[1].material.allergens?.[0]?.cas, '54464-57-2');
+  assert.ok(withDefaultAllergenRefs([]).length >= 50);
+});
 test('formulier: IFRA en allergenen tekst', () => {
   assert.deepEqual(parseIfra('4=0.5, 1=0.1, 99=2, x=3'), { '4': 0.5, '1': 0.1 }); assert.equal(parseIfra(''), null);
   assert.deepEqual(parseAllergens('Linalool|78-70-6|12.5\nkapot'), [{ name: 'Linalool', cas: '78-70-6', pct: 12.5 }]);

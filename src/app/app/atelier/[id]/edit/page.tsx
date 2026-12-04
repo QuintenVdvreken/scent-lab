@@ -3,6 +3,7 @@ import { getT } from '@/lib/i18n';
 import { dict } from '@/lib/i18n/dict';
 import { createClient } from '@/lib/db/server';
 import { getIfraIndex } from '@/lib/ifra';
+import { withDefaultAllergenRefs } from '@/lib/materials/catalog';
 import { MATERIAL_COLS } from '@/lib/types/materials';
 import type { MaterialRow } from '@/lib/types/materials';
 import FormulaEditor from '@/components/formulas/FormulaEditor';
@@ -38,7 +39,7 @@ export default async function FormulaPage({ params, searchParams }: { params: Pr
     return version ? [{ version, timepoint_min: Number(e.timepoint_min), intensity: e.intensity == null ? null : Number(e.intensity), notes: e.notes as string | null, created_at: e.created_at as string }] : [];
   });
   return <FormulaEditor key={v.id} formula={f as never} versions={versions.map((x) => ({ id: x.id as string, version: x.version as number }))} version={v as never} items={(items ?? []) as never} materials={(mats ?? []) as unknown as MaterialRow[]}
-    refs={(refs ?? []).map((r) => ({ cas: r.cas as string, inci: r.inci as string, thresholdLeaveOn: Number(r.threshold_leave_on), thresholdRinseOff: Number(r.threshold_rinse_off) }))}
+    refs={withDefaultAllergenRefs(refs).map((r) => ({ cas: r.cas as string, inci: r.inci as string, thresholdLeaveOn: Number(r.threshold_leave_on), thresholdRinseOff: Number(r.threshold_rinse_off) }))}
     stock={stock} evals={evaluations} history={history} dropsPerMl={Number(prof?.drops_per_ml ?? 20)} weighMode={(prof?.weigh_mode as string) ?? 'g3'}     ifraLoaded={(mats ?? []).some((m) => m.ifra != null)} constituents={constituents}
     decimals={prof?.weigh_mode === 'g2' ? 2 : 3} currency={(prof?.currency as string) ?? 'EUR'} locale={l} L={dict[l]} />;
 }

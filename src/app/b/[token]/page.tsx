@@ -3,6 +3,7 @@ import { createClient as createAdmin } from '@supabase/supabase-js';
 import { Calendar, Clock, Droplets, Quote, ShieldCheck, Sparkles } from 'lucide-react';
 import { getT } from '@/lib/i18n';
 import { createClient } from '@/lib/db/server';
+import { withDefaultAllergenRefs } from '@/lib/materials/catalog';
 import { stageIndex } from '@/lib/batches/calc';
 import {
   buildBatchLabelSummary,
@@ -96,7 +97,7 @@ export default async function PublicBatch({ params }: { params: Promise<{ token:
           strength: it.materials.strength == null ? null : Number(it.materials.strength),
           tenacityHours: it.materials.tenacity_hours == null ? null : Number(it.materials.tenacity_hours),
         })),
-        (refs ?? []).map((r) => ({
+        withDefaultAllergenRefs(refs).map((r) => ({
           cas: String(r.cas),
           inci: String(r.inci),
           thresholdLeaveOn: Number(r.threshold_leave_on),

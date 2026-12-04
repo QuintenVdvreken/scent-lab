@@ -1053,9 +1053,7 @@ export default function FormulaEditor({
         <section className={cx(panel, 'mb-0')}>
           <h2 className="mb-3">{L.allergenTitle}</h2>
           {!refs.length ? (
-            <p className="text-muted">
-              {L.allergenNoRefs} <Link href="/app/materials#bibliotheken">{L.allergenStarter}</Link>
-            </p>
+            <p className="text-muted">{L.allergenNoRefs}</p>
           ) : analysis.allergens.declared.length ? (
             <p>
               {analysis.allergens.declared.map((declared, index) => (

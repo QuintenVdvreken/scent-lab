@@ -3,6 +3,7 @@ import { headers } from 'next/headers';
 import QRCode from 'qrcode';
 import { getT } from '@/lib/i18n';
 import { dict } from '@/lib/i18n/dict';
+import { withDefaultAllergenRefs } from '@/lib/materials/catalog';
 import { createClient } from '@/lib/db/server';
 import { stageIndex } from '@/lib/batches/calc';
 import {
@@ -67,7 +68,7 @@ export default async function LabelPage({ params }: { params: Promise<{ id: stri
         strength: it.materials.strength == null ? null : Number(it.materials.strength),
         tenacityHours: it.materials.tenacity_hours == null ? null : Number(it.materials.tenacity_hours),
       })),
-      (refs ?? []).map((r) => ({
+      withDefaultAllergenRefs(refs).map((r) => ({
         cas: String(r.cas),
         inci: String(r.inci),
         thresholdLeaveOn: Number(r.threshold_leave_on),

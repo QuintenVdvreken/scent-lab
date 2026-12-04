@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation';
 import { getT } from '@/lib/i18n';
 import { dict } from '@/lib/i18n/dict';
 import { scentChoices } from '@/lib/materials/families';
+import { withDefaultAllergenRefs } from '@/lib/materials/catalog';
 import { createClient } from '@/lib/db/server';
 import { MATERIAL_COLS } from '@/lib/types/materials';
 import type { MaterialRow } from '@/lib/types/materials';
@@ -169,7 +170,7 @@ export default async function IdeaPage({ params, searchParams }: { params: Promi
       items={(items ?? []) as { material_id: string; grams: number; flag: 'strong' | 'weak' | null }[]}
       materials={(materials ?? []) as unknown as MaterialRow[]}
       scentIdeas={((formula.scent_ideas as ScentIdeaData | null)?.items ?? [])}
-      refs={(refs ?? []).map((reference) => ({
+      refs={withDefaultAllergenRefs(refs).map((reference) => ({
         cas: reference.cas as string,
         inci: reference.inci as string,
         thresholdLeaveOn: Number(reference.threshold_leave_on),

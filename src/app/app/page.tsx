@@ -496,7 +496,7 @@ export default async function DashboardPage() {
                       {nl
                         ? `${ifraMissing} grondstoffen missen nog IFRA-data.`
                         : `${ifraMissing} materials still have no IFRA data.`}{' '}
-                      <Link href="/app/materials#bibliotheken">{nl ? 'Bijwerken' : 'Update'}</Link>
+                      <Link href="/app/materials">{nl ? 'Bekijken' : 'Review'}</Link>
                     </p>
                   )}
                 </div>

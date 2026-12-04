@@ -7,6 +7,7 @@ import { nextBatchNumber } from '@/lib/batches/batch';
 import { BATCH_MODULES, DB_STATUS, STAGES, isStage, parseStageModules, parseStages, stageIndex } from '@/lib/batches/calc';
 import { buildBatchLabelSummary, defaultBottleSplitFromGrams } from '@/lib/batches/label';
 import { batchSchema } from '@/lib/batches/schema';
+import { withDefaultAllergenRefs } from '@/lib/materials/catalog';
 async function auth() { const s = await createClient(); const { data: { user } } = await s.auth.getUser(); if (!user) redirect('/login'); return s; }
 const refresh = () => revalidatePath('/app', 'layout');
 const uuid = z.string().uuid();
@@ -381,7 +382,7 @@ export async function moveBatch(batchId: string, to: string, maturationDays?: nu
           strength: it.materials.strength == null ? null : Number(it.materials.strength),
           tenacityHours: it.materials.tenacity_hours == null ? null : Number(it.materials.tenacity_hours),
         })),
-        (refs ?? []).map((r) => ({
+        withDefaultAllergenRefs(refs).map((r) => ({
           cas: String(r.cas),
           inci: String(r.inci),
           thresholdLeaveOn: Number(r.threshold_leave_on),
@@ -495,7 +496,7 @@ export async function saveLabel(batchId: string, payload: z.input<typeof Label>)
         strength: it.materials.strength == null ? null : Number(it.materials.strength),
         tenacityHours: it.materials.tenacity_hours == null ? null : Number(it.materials.tenacity_hours),
       })),
-      (refs ?? []).map((r) => ({
+      withDefaultAllergenRefs(refs).map((r) => ({
         cas: String(r.cas),
         inci: String(r.inci),
         thresholdLeaveOn: Number(r.threshold_leave_on),

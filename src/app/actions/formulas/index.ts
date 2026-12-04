@@ -8,11 +8,45 @@ import { MATERIAL_COLS } from '@/lib/types/materials';
 import type { MaterialRow } from '@/lib/types/materials';
 import { STARTER, starterRows } from '@/lib/materials/starter';
 import { BATCH_MODULES, STAGES, parseIdeaConfig, parseStageModules, parseStages } from '@/lib/batches/calc';
-import { IFRA_CATS, num, parseAllergens, parseCsv, parseIfra, parseIfraStandardsCsv, materialFromRow, allergenFromRow, STARTER_ALLERGENS, type IfraStandardRow } from '@/lib/materials';
-import { loadIfraOverviewBytes } from '@/lib/ifra';
+import {
+  IFRA_CATS,
+  num,
+  parseAllergens,
+  parseCsv,
+  parseIfra,
+  parseIfraStandardsCsv,
+  parseMaterialEntries,
+  allergenFromRow,
+  STARTER_ALLERGENS,
+  type CsvTargetField,
+  type IfraStandardRow,
+} from '@/lib/materials';
+import { getIfraIndex, loadIfraOverviewBytes } from '@/lib/ifra';
 import { ifraLimitsByCas, normName, parseIfraOverview } from '@/lib/ifra/table';
 async function auth() { const s = await createClient(); const { data: { user } } = await s.auth.getUser(); if (!user) redirect('/login'); return s; }
 const refresh = () => revalidatePath('/app', 'layout');
+
+async function enrichRowsWithIfra<
+  T extends { name: string; cas?: string | null; ifra?: Record<string, number> | null; ifra_amendment?: string | null },
+>(rows: T[]): Promise<{ rows: T[]; matched: number }> {
+  const index = await getIfraIndex();
+  if (!index) return { rows, matched: 0 };
+  let matched = 0;
+  const enriched = rows.map((r) => {
+    if (r.ifra && Object.keys(r.ifra).length) return r;
+    const cas = String(r.cas ?? '').trim();
+    const ref = (cas ? index.byCas.get(cas) : undefined) ?? index.byName.get(normName(String(r.name ?? '')));
+    if (ref && Object.keys(ref.limits).length) {
+      matched += 1;
+      return { ...r, ifra: ref.limits, ifra_amendment: ref.amendment ?? r.ifra_amendment ?? null };
+    }
+    if (cas && !r.ifra_amendment) {
+      return { ...r, ifra_amendment: 'none' };
+    }
+    return r;
+  });
+  return { rows: enriched, matched };
+}
 
 export interface MatState { errors?: Record<string, string>; error?: string }
 export async function saveMaterial(_: MatState, fd: FormData): Promise<MatState> {
@@ -25,12 +59,13 @@ export async function saveMaterial(_: MatState, fd: FormData): Promise<MatState>
   if (Object.keys(errors).length) return { errors };
   const st = num(String(fd.get('strength') ?? ''));
   const pos = String(fd.get('note_position') ?? '');
-  const row = {
+  const rawRow = {
     name: name.slice(0, 160), inci: txt('inci'), cas: txt('cas'), supplier_name: txt('supplier_name'), parent_id: txt('parent_id'), dilution_pct: dil, solvent: txt('solvent'), is_solvent: fd.get('is_solvent') === 'on',
     price, pack_g: pack, density, odor_desc: txt('odor_desc'), family: txt('family'), note_position: ['top', 'heart', 'base'].includes(pos) ? pos : null, tenacity_hours: tenacity,
     strength: st && st >= 1 && st <= 4 ? Math.round(st) : null, ifra: parseIfra(String(fd.get('ifra') ?? '')), ifra_amendment: txt('ifra_amendment'), allergens: parseAllergens(String(fd.get('allergens') ?? '')),
     low_stock_g: lowStockG,
   };
+  const [row] = (await enrichRowsWithIfra([rawRow])).rows;
   const id = String(fd.get('id') ?? '');
   const { error } = id ? await s.from('materials').update(row).eq('id', id) : await s.from('materials').insert(row);
   if (error) return { error: t('errSave') };
@@ -52,12 +87,75 @@ export async function makeDilution(id: string, pct: number): Promise<{ ok: boole
   const { error } = await s.from('materials').insert({ name, parent_id: m.id, dilution_pct: pct, solvent, supplier_name: m.supplier_name });
   refresh(); return { ok: !error, name };
 }
-export async function importMaterials(text: string): Promise<{ n: number; s: number } | { error: true }> {
-  const s = await auth(); const rows = parseCsv(String(text).slice(0, 2_000_000)).slice(0, 2000);
-  const ok = rows.map(materialFromRow).filter((x): x is NonNullable<typeof x> => !!x);
-  if (!rows.length || !ok.length) return { error: true };
-  for (let i = 0; i < ok.length; i += 200) { const { error } = await s.from('materials').insert(ok.slice(i, i + 200)); if (error) return { error: true }; }
-  refresh(); return { n: ok.length, s: rows.length - ok.length };
+export async function importMaterials(
+  text: string,
+  options?: { mapping?: CsvTargetField[]; skipDuplicates?: boolean },
+): Promise<{ n: number; s: number; lots: number; ifraMatched: number } | { error: true }> {
+  const s = await auth();
+  const parsed = parseMaterialEntries(String(text).slice(0, 2_000_000), options?.mapping).slice(0, 2000);
+  if (!parsed.length) return { error: true };
+
+  let candidates = parsed;
+  let skipped = 0;
+
+  if (options?.skipDuplicates !== false) {
+    const { data: existing } = await s.from('materials').select('cas,name');
+    const haveCas = new Set((existing ?? []).map((r) => String(r.cas ?? '').trim()).filter(Boolean));
+    const haveName = new Set((existing ?? []).map((r) => String(r.name ?? '').trim().toLowerCase()).filter(Boolean));
+    const filtered: typeof parsed = [];
+    for (const item of parsed) {
+      const cas = String(item.material.cas ?? '').trim();
+      const nameKey = item.material.name.trim().toLowerCase();
+      if ((cas && haveCas.has(cas)) || haveName.has(nameKey)) {
+        skipped += 1;
+        continue;
+      }
+      if (cas) haveCas.add(cas);
+      haveName.add(nameKey);
+      filtered.push(item);
+    }
+    candidates = filtered;
+  }
+
+  if (!candidates.length) {
+    return { n: 0, s: skipped, lots: 0, ifraMatched: 0 };
+  }
+
+  const { rows: enrichedMaterials, matched: ifraMatched } = await enrichRowsWithIfra(
+    candidates.map((item) => item.material),
+  );
+
+  let insertedCount = 0;
+  let lotsCount = 0;
+  for (let i = 0; i < enrichedMaterials.length; i += 200) {
+    const chunkMaterials = enrichedMaterials.slice(i, i + 200);
+    const chunkCandidates = candidates.slice(i, i + 200);
+    const { data: insertedRows, error } = await s.from('materials').insert(chunkMaterials).select('id');
+    if (error) return { error: true };
+    insertedCount += insertedRows?.length ?? chunkMaterials.length;
+
+    if (insertedRows?.length) {
+      const lotsToInsert = insertedRows
+        .map((row, idx) => {
+          const entry = chunkCandidates[idx];
+          if (!entry?.stockG || entry.stockG <= 0) return null;
+          return {
+            material_id: row.id as string,
+            qty_g: Math.round(entry.stockG * 1000) / 1000,
+            lot_code: entry.lotCode || null,
+          };
+        })
+        .filter((lot): lot is NonNullable<typeof lot> => lot !== null);
+
+      if (lotsToInsert.length) {
+        const { error: lotErr } = await s.from('material_lots').insert(lotsToInsert);
+        if (!lotErr) lotsCount += lotsToInsert.length;
+      }
+    }
+  }
+
+  refresh();
+  return { n: insertedCount, s: skipped, lots: lotsCount, ifraMatched };
 }
 export async function loadStarterAllergens(): Promise<{ n: number }> {
   const s = await auth(); await s.from('allergen_refs').upsert(STARTER_ALLERGENS.map(([inci, cas]) => ({ inci, cas })), { onConflict: 'user_id,cas' }); refresh(); return { n: STARTER_ALLERGENS.length };
@@ -122,7 +220,8 @@ export async function setFormulaStatus(formulaId: string, status: string): Promi
 export async function loadStarterMaterials(): Promise<{ n: number; s: number; ok: boolean }> {
   const s = await auth(); const { data } = await s.from('materials').select('cas,name');
   const have = new Set((data ?? []).flatMap((r) => [String(r.cas ?? ''), String(r.name).toLowerCase()]));
-  const rows = starterRows().filter((r) => !have.has(r.cas ?? '-') && !have.has(r.name.toLowerCase()));
+  const rawRows = starterRows().filter((r) => !have.has(r.cas ?? '-') && !have.has(r.name.toLowerCase()));
+  const { rows } = await enrichRowsWithIfra(rawRows);
   for (let i = 0; i < rows.length; i += 50) { const { error } = await s.from('materials').insert(rows.slice(i, i + 50)); if (error) return { n: i, s: STARTER.length - rows.length, ok: false }; }
   refresh(); return { n: rows.length, s: STARTER.length - rows.length, ok: true };
 }
