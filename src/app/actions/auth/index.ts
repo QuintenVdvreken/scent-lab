@@ -7,7 +7,7 @@ import { resolveOrigin } from '@/lib/db/origin';
 import { getT } from '@/lib/i18n';
 import { isIntent, isLevel } from '@/lib/experience';
 export type FormState = { error?: string; info?: string };
-export type SocialProvider = 'apple' | 'google';
+export type SocialProvider = 'google';
 const creds = z.object({ email: z.string().email(), password: z.string().min(8) });
 async function origin() { return resolveOrigin(await headers()); }
 
@@ -59,7 +59,7 @@ async function providerEnabled(provider: SocialProvider) {
 
 export async function startOAuth(provider: SocialProvider, popup = false): Promise<{ url?: string; error?: string }> {
   const { t } = await getT();
-  if (provider !== 'google' && provider !== 'apple') return { error: t('oauthFail') };
+  if (provider !== 'google') return { error: t('oauthFail') };
   if (!hasSupabase()) return { error: t('oauthNoConfig') };
   if (!(await providerEnabled(provider))) return { error: t('oauthFail') };
   const callbackParams = new URLSearchParams({ next: '/app' });

@@ -9,9 +9,8 @@ import { Button, ButtonLink, ErrorSummary, Field, Input, Notice, cx, describedBy
 type L = Record<string, string>;
 type Errs = { email?: string; password?: string };
 type Mode = 'login' | 'signup' | 'forgot';
-type Social = 'google' | 'apple';
+type Social = 'google';
 
-const SOCIAL: Social[] = ['google', 'apple'];
 const EMAIL = /^\S+@\S+\.\S+$/;
 const emailError = (value: string, L: L) => (EMAIL.test(value.trim()) ? undefined : L.errEmail);
 const passwordError = (value: string, L: L) => (value.length >= 8 ? undefined : L.errPassword);
@@ -28,16 +27,8 @@ function GoogleIcon() {
   );
 }
 
-function AppleIcon() {
-  return (
-    <svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor" className="size-[18px] shrink-0">
-      <path d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.56-1.702z" />
-    </svg>
-  );
-}
-
 function SocialButtons({ L }: { L: L }) {
-  const [busy, setBusy] = useState<Social | null>(null);
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [, startTransition] = useTransition();
   const pollRef = useRef<number | null>(null);
@@ -57,7 +48,7 @@ function SocialButtons({ L }: { L: L }) {
       if (data.type === 'SCENTLAB_OAUTH_ERROR') {
         clearPoll();
         setError(L.errOauth);
-        setBusy(null);
+        setBusy(false);
         return;
       }
       if (data.type === 'SCENTLAB_OAUTH_CODE' && typeof data.code === 'string') {
@@ -65,7 +56,7 @@ function SocialButtons({ L }: { L: L }) {
         const res = await completeOAuth(data.code);
         if (res.error) {
           setError(res.error);
-          setBusy(null);
+          setBusy(false);
           return;
         }
         const next =
@@ -93,14 +84,14 @@ function SocialButtons({ L }: { L: L }) {
       }
     }
 
-    setBusy(provider);
+    setBusy(true);
     setError('');
     startTransition(async () => {
       const result = await startOAuth(provider, inIframe);
       if (!result.url) {
         if (popup && !popup.closed) popup.close();
         setError(result.error ?? L.oauthFail);
-        setBusy(null);
+        setBusy(false);
         return;
       }
 
@@ -110,7 +101,7 @@ function SocialButtons({ L }: { L: L }) {
         pollRef.current = window.setInterval(() => {
           if (popup && popup.closed) {
             clearPoll();
-            setBusy(null);
+            setBusy(false);
           }
         }, 600);
         return;
@@ -122,21 +113,16 @@ function SocialButtons({ L }: { L: L }) {
 
   return (
     <>
-      <div className="grid gap-2.5">
-        {SOCIAL.map((provider) => (
-          <button
-            key={provider}
-            type="button"
-            className="flex h-[46px] w-full items-center justify-center gap-2.5 rounded-card border border-line bg-solid text-[15px] font-medium transition-[background,box-shadow,transform] hover:bg-fill hover:shadow-soft active:scale-[.99] disabled:pointer-events-none disabled:opacity-70"
-            onClick={() => go(provider)}
-            aria-busy={busy === provider}
-            disabled={Boolean(busy)}
-          >
-            {provider === 'google' ? <GoogleIcon /> : <AppleIcon />}
-            {busy === provider ? L.loading : provider === 'google' ? L.oauthGoogle : L.oauthApple}
-          </button>
-        ))}
-      </div>
+      <button
+        type="button"
+        className="flex h-[46px] w-full items-center justify-center gap-2.5 rounded-card border border-line bg-solid text-[15px] font-medium transition-[background,box-shadow,transform] hover:bg-fill hover:shadow-soft active:scale-[.99] disabled:pointer-events-none disabled:opacity-70"
+        onClick={() => go('google')}
+        aria-busy={busy}
+        disabled={busy}
+      >
+        <GoogleIcon />
+        {busy ? L.loading : L.oauthGoogle}
+      </button>
       <div className="my-4 flex items-center gap-3 text-[12px] text-muted before:h-px before:flex-1 before:bg-line after:h-px after:flex-1 after:bg-line">
         <span>{L.orLabel}</span>
       </div>
