@@ -3,12 +3,13 @@ import { redirect } from 'next/navigation';
 import { headers } from 'next/headers';
 import { z } from 'zod';
 import { createClient } from '@/lib/db/server';
+import { resolveOrigin } from '@/lib/db/origin';
 import { getT } from '@/lib/i18n';
 import { isIntent, isLevel } from '@/lib/experience';
 export type FormState = { error?: string; info?: string };
 export type SocialProvider = 'apple' | 'google';
 const creds = z.object({ email: z.string().email(), password: z.string().min(8) });
-async function origin() { const h = await headers(); return h.get('origin') ?? `https://${h.get('host')}`; }
+async function origin() { return resolveOrigin(await headers()); }
 
 const hasSupabase = () => Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
 
@@ -16,7 +17,7 @@ export async function login(_: FormState, fd: FormData): Promise<FormState> {
   const { t } = await getT();
   const p = creds.safeParse({ email: fd.get('email'), password: fd.get('password') });
   if (!p.success) return { error: t('errValid') };
-  if (!hasSupabase()) return { error: t('errGeneric') };
+  if (!hasSupabase()) return { error: t('oauthNoConfig') };
   const { error } = await (await createClient()).auth.signInWithPassword(p.data);
   if (error) return { error: t('errCreds') };
   redirect('/app');
@@ -26,7 +27,7 @@ export async function signup(_: FormState, fd: FormData): Promise<FormState> {
   const { t } = await getT();
   const p = creds.safeParse({ email: fd.get('email'), password: fd.get('password') });
   if (!p.success) return { error: t('errValid') };
-  if (!hasSupabase()) return { error: t('errGeneric') };
+  if (!hasSupabase()) return { error: t('oauthNoConfig') };
   const name = String(fd.get('name') ?? '').trim().slice(0, 80);
   /* Wie de laatste stap overslaat, krijgt geen niveau of doel mee. */
   const skipped = fd.get('skip') === '1';
@@ -56,16 +57,29 @@ async function providerEnabled(provider: SocialProvider) {
   } catch { return true; }
 }
 
-export async function startOAuth(provider: SocialProvider): Promise<{ url?: string; error?: string }> {
+export async function startOAuth(provider: SocialProvider, popup = false): Promise<{ url?: string; error?: string }> {
   const { t } = await getT();
   if (provider !== 'google' && provider !== 'apple') return { error: t('oauthFail') };
+  if (!hasSupabase()) return { error: t('oauthNoConfig') };
   if (!(await providerEnabled(provider))) return { error: t('oauthFail') };
+  const callbackParams = new URLSearchParams({ next: '/app' });
+  if (popup) callbackParams.set('popup', '1');
   const { data, error } = await (await createClient()).auth.signInWithOAuth({
     provider,
-    options: { redirectTo: `${await origin()}/auth/callback?next=/app` },
+    options: { redirectTo: `${await origin()}/auth/callback?${callbackParams.toString()}` },
   });
   if (error || !data?.url) return { error: t('oauthFail') };
   return { url: data.url };
+}
+
+export async function completeOAuth(code: string): Promise<{ error?: string }> {
+  const { t } = await getT();
+  if (!hasSupabase()) return { error: t('oauthNoConfig') };
+  const parsed = z.string().min(1).max(2048).safeParse(code);
+  if (!parsed.success) return { error: t('errOauth') };
+  const { error } = await (await createClient()).auth.exchangeCodeForSession(parsed.data);
+  if (error) return { error: t('errOauth') };
+  return {};
 }
 
 export async function forgot(_: FormState, fd: FormData): Promise<FormState> {

@@ -2,7 +2,7 @@
 
 import { useActionState, useEffect, useRef, useState, useTransition } from 'react';
 import Link from 'next/link';
-import { login, signup, forgot, startOAuth, type FormState } from '@/app/actions/auth';
+import { login, signup, forgot, startOAuth, completeOAuth, type FormState } from '@/app/actions/auth';
 import { LEVELS, INTENTS, LEVEL_LABEL, LEVEL_DESC, INTENT_LABEL } from '@/lib/experience';
 import { Button, ButtonLink, ErrorSummary, Field, Input, Notice, cx, describedBy } from '@/components/ui';
 
@@ -40,18 +40,83 @@ function SocialButtons({ L }: { L: L }) {
   const [busy, setBusy] = useState<Social | null>(null);
   const [error, setError] = useState('');
   const [, startTransition] = useTransition();
+  const pollRef = useRef<number | null>(null);
+
+  const clearPoll = () => {
+    if (pollRef.current != null) {
+      window.clearInterval(pollRef.current);
+      pollRef.current = null;
+    }
+  };
+
+  useEffect(() => {
+    const onMessage = async (event: MessageEvent) => {
+      if (event.origin !== window.location.origin) return;
+      const data = event.data as { type?: string; code?: string; next?: string } | null;
+      if (!data || typeof data !== 'object') return;
+      if (data.type === 'SCENTLAB_OAUTH_ERROR') {
+        clearPoll();
+        setError(L.errOauth);
+        setBusy(null);
+        return;
+      }
+      if (data.type === 'SCENTLAB_OAUTH_CODE' && typeof data.code === 'string') {
+        clearPoll();
+        const res = await completeOAuth(data.code);
+        if (res.error) {
+          setError(res.error);
+          setBusy(null);
+          return;
+        }
+        const next =
+          typeof data.next === 'string' && data.next.startsWith('/') && !data.next.startsWith('//') && !data.next.includes('\\')
+            ? data.next
+            : '/app';
+        window.location.assign(next);
+      }
+    };
+    window.addEventListener('message', onMessage);
+    return () => {
+      clearPoll();
+      window.removeEventListener('message', onMessage);
+    };
+  }, [L.errOauth]);
 
   const go = (provider: Social) => {
+    const inIframe = typeof window !== 'undefined' && window.self !== window.top;
+    let popup: Window | null = null;
+    if (inIframe) {
+      popup = window.open('about:blank', 'scentlab_oauth', 'width=520,height=680,resizable=yes,scrollbars=yes');
+      if (!popup) {
+        setError(L.oauthPopupBlocked ?? L.errOauth);
+        return;
+      }
+    }
+
     setBusy(provider);
     setError('');
     startTransition(async () => {
-      const result = await startOAuth(provider);
-      if (result.url) {
-        window.location.href = result.url;
+      const result = await startOAuth(provider, inIframe);
+      if (!result.url) {
+        if (popup && !popup.closed) popup.close();
+        setError(result.error ?? L.oauthFail);
+        setBusy(null);
         return;
       }
-      setError(result.error ?? L.oauthFail);
-      setBusy(null);
+
+      if (inIframe && popup) {
+        popup.location.replace(result.url);
+        clearPoll();
+        pollRef.current = window.setInterval(() => {
+          if (popup && popup.closed) {
+            clearPoll();
+            setBusy(null);
+          }
+        }, 600);
+        return;
+      }
+
+      window.location.href = result.url;
     });
   };
 
