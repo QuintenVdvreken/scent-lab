@@ -160,6 +160,9 @@ export default async function DashboardPage() {
 
   const latestFormula = formulaRows[0] ?? null;
   const latestVersion = latestFormula?.formula_versions?.slice().sort((a, b) => b.version - a.version)[0];
+  const recentFormulas = latestFormula ? formulaRows.filter((f) => f.id !== latestFormula.id).slice(0, 5) : [];
+  const outCount = alerts.filter((a) => a.reason === 'out').length;
+  const lowOrShortCount = alerts.length - outCount;
 
   const grams = (v: number) => (Math.round(v * 100) / 100).toLocaleString(locale, { maximumFractionDigits: 2 });
 
@@ -206,9 +209,13 @@ export default async function DashboardPage() {
       href: '/app/stock',
       value: alerts.length,
       label: nl ? 'Voorraadwaarschuwingen' : 'Stock alerts',
-      detail: ifraMissing
-        ? nl ? `${ifraMissing} zonder IFRA-data` : `${ifraMissing} missing IFRA`
-        : nl ? 'Alle IFRA-data compleet' : 'All IFRA data complete',
+      detail: alerts.length
+        ? nl
+          ? `${outCount} op · ${lowOrShortCount} laag/tekort`
+          : `${outCount} out · ${lowOrShortCount} low/short`
+        : nl
+          ? 'Voorraad op peil'
+          : 'Stock levels healthy',
       icon: ShieldAlert,
     },
     {
@@ -514,18 +521,18 @@ export default async function DashboardPage() {
                 )}
               </Card>
 
-              {/* Recente formules */}
-              <Card
-                title={t('dashRecentFormulas')}
-                actions={
-                  <Link href="/app/atelier" className="text-[12px] font-medium text-accent-ink">
-                    {nl ? 'Alles' : 'All'} →
-                  </Link>
-                }
-              >
-                {formulaRows.length ? (
+              {/* Recente formules (zonder het actieve bovenste idee dubbel te tonen) */}
+              {recentFormulas.length > 0 && (
+                <Card
+                  title={t('dashRecentFormulas')}
+                  actions={
+                    <Link href="/app/atelier" className="text-[12px] font-medium text-accent-ink">
+                      {nl ? 'Alles' : 'All'} →
+                    </Link>
+                  }
+                >
                   <ul className={`m-0 ${listCard}`}>
-                    {formulaRows.slice(0, 5).map((f) => (
+                    {recentFormulas.map((f) => (
                       <li key={f.id} className={cx(listRow, 'py-2 text-[13px]')}>
                         <Link href={`/app/atelier/${f.id}`} className="min-w-0 flex-1 truncate font-medium text-ink">
                           {f.name}
@@ -536,10 +543,8 @@ export default async function DashboardPage() {
                       </li>
                     ))}
                   </ul>
-                ) : (
-                  <p className="m-0 text-[13px] text-muted">{t('dashNoFormulas')}</p>
-                )}
-              </Card>
+                </Card>
+              )}
             </div>
           </div>
         </div>

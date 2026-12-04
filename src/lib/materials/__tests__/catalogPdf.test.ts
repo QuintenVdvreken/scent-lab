@@ -211,3 +211,33 @@ test('extractFromDescription haalt geurprofiel, piramide, sterkte, verdunning en
   assert.ok(res.odor_desc?.includes('diep oudh'));
 });
 
+test('pdfParse leest 1Doc + SDS (Elemi Resinoid) met IFRA-limieten en gedeclareerde allergenen', async () => {
+  const docPath = join(process.cwd(), 'IFRA/example/1doc-22407-elemi-resinoid-purepdf.pdf');
+  const sdsPath = join(process.cwd(), 'IFRA/example/sds-22407-elemi-resinoid-purepdf.pdf');
+  const [r1, r2] = await Promise.all([
+    extractText(new Uint8Array(readFileSync(docPath)), { mergePages: true }),
+    extractText(new Uint8Array(readFileSync(sdsPath)), { mergePages: true }),
+  ]);
+  const text1 = Array.isArray(r1.text) ? r1.text.join('\n') : String(r1.text ?? '');
+  const text2 = Array.isArray(r2.text) ? r2.text.join('\n') : String(r2.text ?? '');
+
+  const parsed1Doc = parseDocumentText(text1);
+  assert.ok(Object.keys(parsed1Doc.ifra).length >= 10);
+  assert.ok(parsed1Doc.allergens.length >= 1);
+
+  const combined = parseDocumentText(`${text1}\n\n${text2}`);
+  assert.equal(combined.docType, 'combined');
+  assert.ok(Object.keys(combined.ifra).length >= 10);
+  assert.ok(combined.allergens.some((a) => a.cas === '5989-27-5' || a.name.toLowerCase().includes('limonene')));
+});
+
+test('lokaal IFRA 51st Amendment Excel-bestand wordt betrouwbaar uitgelezen', async () => {
+  const { parseIfraOverview, ifraLimitsByCas } = await import('@/lib/ifra/table');
+  const xlsxPath = join(process.cwd(), 'IFRA/ifra-51st-amendment-ifra-standards-overview.xlsx');
+  const standards = parseIfraOverview(new Uint8Array(readFileSync(xlsxPath)));
+  assert.ok(standards.length > 150);
+  const { rows } = ifraLimitsByCas(standards);
+  const coumarin = rows.find((r) => r.cas === '91-64-5');
+  assert.ok(coumarin && coumarin.limits['4'] != null);
+});
+

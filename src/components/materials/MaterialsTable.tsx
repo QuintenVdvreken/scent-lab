@@ -171,9 +171,6 @@ export default function MaterialsTable({
     return (
       <Empty>
         <p>{L.matEmpty}</p>
-        <ButtonLink href="/app/materials/edit/new" variant="primary" className="mt-3">
-          {L.matNew}
-        </ButtonLink>
       </Empty>
     );
   }
@@ -321,18 +318,20 @@ export default function MaterialsTable({
                     <td className={cx(td, HIDE_SM)}>
                       {strength ? L[`strength${strength}`] : <span className="text-muted">{L.unknown}</span>}
                     </td>
-                    <td className={cx(td, HIDE_MD)}>
-                      {perGram != null ? perGram.toFixed(3) : <span className="text-muted">{L.unknown}</span>}
+                    <td className={cx(td, HIDE_MD, 'font-mono tabular-nums')}>
+                      {perGram != null ? perGram.toFixed(3) : <span className="font-sans text-muted">{L.unknown}</span>}
                     </td>
                     <td className={cx(td, HIDE_SM)}>
-                      {stock[row.id] == null ? (
-                        <span className="text-muted">{L.stockNotTracked}</span>
-                      ) : (
-                        `${Math.round(stock[row.id] * 1000) / 1000} g`
-                      )}
+                      <Link href={`/app/materials/edit/${row.id}#stock`} className="font-mono tabular-nums hover:text-accent-ink">
+                        {stock[row.id] == null ? (
+                          <span className="font-sans text-muted">{L.stockNotTracked}</span>
+                        ) : (
+                          `${Math.round(stock[row.id] * 1000) / 1000} g`
+                        )}
+                      </Link>
                     </td>
-                    <td className={cx(td, HIDE_MD)}>
-                      {limit != null ? `${limit}%` : <span className="text-muted">{L.unknown}</span>}
+                    <td className={cx(td, HIDE_MD, 'font-mono tabular-nums')}>
+                      {limit != null ? `${limit}%` : <span className="font-sans text-muted">{L.unknown}</span>}
                     </td>
                     <td className={cx(td, 'text-right whitespace-nowrap')}>
                       <ButtonLink href={`/app/materials/edit/${row.id}`} size="sm">

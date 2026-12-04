@@ -9,7 +9,9 @@ import SavedToast from '@/components/ui/SavedToast';
 export default async function CollectionPage({ searchParams }: { searchParams: Promise<{ saved?: string }> }) {
   const { t, l } = await getT();
   const sp = await searchParams;
-  const { data } = await (await createClient()).from('perfumes').select(PERFUME_COLS).order('created_at');
+  const supabase = await createClient();
+  const { data } = await supabase.from('perfumes').select(PERFUME_COLS).order('created_at', { ascending: false });
+  const rows = (data ?? []) as unknown as PerfumeRow[];
 
   return (
     <>
@@ -17,12 +19,14 @@ export default async function CollectionPage({ searchParams }: { searchParams: P
       <PageHeader
         title={t('collTitle')}
         actions={
-          <ButtonLink href="/app/collection/edit/new" variant="primary">
-            {t('newPerfume')}
-          </ButtonLink>
+          rows.length > 0 ? (
+            <ButtonLink href="/app/collection/edit/new" variant="primary">
+              {t('newPerfume')}
+            </ButtonLink>
+          ) : undefined
         }
       />
-      <CollectionList rows={(data ?? []) as unknown as PerfumeRow[]} L={dict[l]} />
+      <CollectionList rows={rows} L={dict[l]} />
     </>
   );
 }

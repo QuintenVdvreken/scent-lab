@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Check, CheckCheck, Loader2, Lock, RotateCcw } from 'lucide-react';
+import { CheckCheck, Lock, RotateCcw } from 'lucide-react';
 import { saveWeights } from '@/app/actions/batches';
 import { deviationPct, devLevel } from '@/lib/batches/calc';
 import { num } from '@/lib/materials';
@@ -253,37 +253,15 @@ export default function BatchWeigh({
             </span>
             <span className="hidden text-[12px] text-muted sm:inline">· ±{tolerance}%</span>
 
-            {!weightsLocked && autoState !== 'idle' && (
-              <span
-                role="status"
-                className={cx(
-                  'inline-flex items-center gap-1 text-[12px]',
-                  autoState === 'error' ? 'text-danger' : autoState === 'saved' ? 'text-success' : 'text-muted',
-                )}
+            {!weightsLocked && autoState === 'error' && (
+              <button
+                type="button"
+                onClick={() => void runSave()}
+                className="inline-flex items-center gap-1 text-[12px] font-medium text-danger underline-offset-2 hover:underline"
               >
-                {autoState === 'saving' && (
-                  <>
-                    <Loader2 className="size-3 animate-spin" aria-hidden="true" />
-                    {L.labAutoSaving}
-                  </>
-                )}
-                {autoState === 'saved' && (
-                  <>
-                    <Check className="size-3" aria-hidden="true" />
-                    {L.labAutoSaved}
-                  </>
-                )}
-                {autoState === 'error' && (
-                  <button
-                    type="button"
-                    onClick={() => void runSave()}
-                    className="inline-flex items-center gap-1 font-medium text-danger underline-offset-2 hover:underline"
-                  >
-                    <RotateCcw className="size-3" aria-hidden="true" />
-                    {L.errSave}
-                  </button>
-                )}
-              </span>
+                <RotateCcw className="size-3" aria-hidden="true" />
+                {L.errSave}
+              </button>
             )}
           </div>
 

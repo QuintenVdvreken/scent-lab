@@ -57,17 +57,23 @@ export default function MaterialForm({
   initial,
   parents,
   locale,
+  prefill,
+  returnTo,
 }: {
   L: Record<string, string>;
   initial: MaterialRow | null;
   parents: { id: string; name: string }[];
   locale: Locale;
+  prefill?: { name?: string; pos?: Tier; family?: string; kind?: MaterialKind; autoLookup?: boolean };
+  returnTo?: string;
 }) {
   const [state, action, pending] = useActionState<MatState, FormData>(saveMaterial, {});
   const text = (v: unknown) => (v == null ? '' : String(v));
   const nl = locale === 'nl';
+  const cancelHref = returnTo || '/app/materials';
 
   const guessInitialKind = (): MaterialKind => {
+    if (prefill?.kind) return prefill.kind;
     if (initial?.is_solvent) return 'solvent';
     if (initial?.inci?.toUpperCase() === 'PARFUM' || (!initial?.cas && (initial?.ifra || initial?.allergens))) return 'fragrance_oil';
     if (initial?.cas && /^(?:8\d{3}|9\d{4})-\d{2}-\d$/.test(initial.cas)) return 'essential';
@@ -75,15 +81,21 @@ export default function MaterialForm({
   };
 
   const [kind, setKind] = useState<MaterialKind>(guessInitialKind);
-  const [name, setName] = useState(text(initial?.name));
+  const [name, setName] = useState(text(initial?.name ?? prefill?.name));
   const [inci, setInci] = useState(text(initial?.inci));
   const [cas, setCas] = useState(text(initial?.cas));
   const [supplier, setSupplier] = useState(text(initial?.supplier_name));
   const [price, setPrice] = useState(text(initial?.price));
   const [packG, setPackG] = useState(text(initial?.pack_g));
   const [density, setDensity] = useState(text(initial?.density));
-  const [family, setFamily] = useState(initial?.family ? scentLabel(initial.family, locale) : '');
-  const [notePos, setNotePos] = useState<Tier | ''>((initial?.note_position as Tier | null) ?? '');
+  const [family, setFamily] = useState(
+    initial?.family
+      ? scentLabel(initial.family, locale)
+      : prefill?.family
+        ? scentLabel(prefill.family, locale)
+        : '',
+  );
+  const [notePos, setNotePos] = useState<Tier | ''>((initial?.note_position as Tier | null) ?? prefill?.pos ?? '');
   const [strength, setStrength] = useState<string>(text(initial?.strength));
   const [tenacity, setTenacity] = useState(text(initial?.tenacity_hours));
   const [odorDesc, setOdorDesc] = useState(text(initial?.odor_desc));
@@ -105,7 +117,7 @@ export default function MaterialForm({
   const [newAllergenCas, setNewAllergenCas] = useState('');
   const [newAllergenPct, setNewAllergenPct] = useState('');
 
-  const [lookup, setLookup] = useState('');
+  const [lookup, setLookup] = useState(prefill?.name ?? '');
   const [lookupBusy, setLookupBusy] = useState(false);
   const [pdfBusy, setPdfBusy] = useState(false);
   const [dragOver, setDragOver] = useState(false);
@@ -123,6 +135,14 @@ export default function MaterialForm({
 
   const allErrors = { ...errors, ...state.errors };
   useUnsavedChanges(dirty);
+
+  const autoLookedRef = useRef(false);
+  useEffect(() => {
+    if (prefill?.autoLookup && prefill.name && !autoLookedRef.current) {
+      autoLookedRef.current = true;
+      void runLookup(prefill.name);
+    }
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (state.errors || state.error) summary.current?.focus();
@@ -429,6 +449,7 @@ export default function MaterialForm({
     <form action={action} onSubmit={submit} noValidate className="max-w-[960px] space-y-5">
       <ErrorSummary ref={summary} title={state.error ?? L.summaryTitle} errors={allErrors} prefix="m-" />
       <input type="hidden" name="id" value={initial?.id ?? ''} />
+      <input type="hidden" name="return_to" value={returnTo ?? ''} />
       <input type="hidden" name="ifra" value={serializedIfra} />
       <input type="hidden" name="ifra_amendment" value={ifraAmendment} />
       <input type="hidden" name="allergens" value={serializedAllergens} />
@@ -1299,7 +1320,7 @@ export default function MaterialForm({
             {L.cancel}
           </Button>
         ) : (
-          <ButtonLink href="/app/materials" variant="quiet" onClick={() => setDirty(false)}>
+          <ButtonLink href={cancelHref} variant="quiet" onClick={() => setDirty(false)}>
             {L.cancel}
           </ButtonLink>
         )}
@@ -1308,7 +1329,7 @@ export default function MaterialForm({
       {leaving && (
         <div role="status" className="mt-2 rounded-card border border-line bg-solid p-3 text-sm shadow-soft">
           <span>{L.unsaved} </span>
-          <ButtonLink href="/app/materials" variant="danger" size="sm" className="ml-2" onClick={() => setDirty(false)}>
+          <ButtonLink href={cancelHref} variant="danger" size="sm" className="ml-2" onClick={() => setDirty(false)}>
             {L.discard}
           </ButtonLink>
           <Button variant="quiet" size="sm" className="ml-1" onClick={() => setLeaving(false)}>

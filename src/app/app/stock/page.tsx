@@ -71,7 +71,7 @@ export default async function StockPage() {
       <PageHeader
         title={t('stock')}
         sub={t('stockPageHelp')}
-        actions={<ButtonLink href="/app/materials">{t('stockGoMaterials')}</ButtonLink>}
+        actions={(lots ?? []).length > 0 ? <ButtonLink href="/app/materials">{t('stockGoMaterials')}</ButtonLink> : undefined}
       />
 
       {!(lots ?? []).length ? (
@@ -109,14 +109,14 @@ export default async function StockPage() {
                   {shown.map((row) => (
                     <tr key={row.id}>
                       <td className={td}>
-                        <Link href={`/app/materials/edit/${row.id}`}>
+                        <Link href={`/app/materials/edit/${row.id}#stock`}>
                           <strong>{row.name}</strong>
                         </Link>
                       </td>
-                      <td className={td}>{row.tracked ? `${qty(row.stock)} g` : <span className="text-muted">{t('stockUntracked')}</span>}</td>
-                      <td className={td}>{row.need > 0 ? `${qty(row.need)} g` : <span className="text-muted">—</span>}</td>
-                      <td className={cx(td, row.short > 0 && 'font-medium text-danger')}>{row.short > 0 ? `${qty(row.short)} g` : '—'}</td>
-                      <td className={cx(td, HIDE_MD)}>{row.value != null ? money(row.value) : <span className="text-muted">—</span>}</td>
+                      <td className={cx(td, 'font-mono tabular-nums')}>{row.tracked ? `${qty(row.stock)} g` : <span className="font-sans text-muted">{t('stockUntracked')}</span>}</td>
+                      <td className={cx(td, 'font-mono tabular-nums')}>{row.need > 0 ? `${qty(row.need)} g` : <span className="font-sans text-muted">—</span>}</td>
+                      <td className={cx(td, 'font-mono tabular-nums', row.short > 0 && 'font-medium text-danger')}>{row.short > 0 ? `${qty(row.short)} g` : '—'}</td>
+                      <td className={cx(td, HIDE_MD, 'font-mono tabular-nums')}>{row.value != null ? money(row.value) : <span className="font-sans text-muted">—</span>}</td>
                       <td className={td}>
                         {row.short > 0 ? (
                           <Pill tone="bad">{t('stockLowLabel')}</Pill>
@@ -153,9 +153,13 @@ export default async function StockPage() {
                   <tbody>
                     {overview.shopping.map((row) => (
                       <tr key={row.id}>
-                        <td className={td}>{row.name}</td>
-                        <td className={td}>{qty(row.short)} g</td>
-                        <td className={td}>{row.cost != null ? money(row.cost) : <span className="text-muted">—</span>}</td>
+                        <td className={td}>
+                          <Link href={`/app/materials/edit/${row.id}#stock`}>
+                            <strong>{row.name}</strong>
+                          </Link>
+                        </td>
+                        <td className={cx(td, 'font-mono tabular-nums')}>{qty(row.short)} g</td>
+                        <td className={cx(td, 'font-mono tabular-nums')}>{row.cost != null ? money(row.cost) : <span className="font-sans text-muted">—</span>}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -163,7 +167,7 @@ export default async function StockPage() {
                     <tr>
                       <td className={td}>{t('stockShopTotal')}</td>
                       <td className={td} />
-                      <td className={td}><strong>{money(overview.totalCost)}</strong></td>
+                      <td className={cx(td, 'font-mono tabular-nums')}><strong>{money(overview.totalCost)}</strong></td>
                     </tr>
                   </tfoot>
                 </table>

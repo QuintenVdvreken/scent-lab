@@ -115,9 +115,11 @@ export default function IdeaBoard({ formulaId, initial, L }: { formulaId: string
           <p className="mt-1 text-[12px] text-muted">{L.ideaBoardHelp}</p>
         </div>
         <div className="flex items-center gap-2.5">
-          <span aria-live="polite" className={cx('text-[12px]', status === 'error' ? 'text-danger' : 'text-muted')}>
-            {status === 'saving' ? L.ideaBoardSaving : status === 'saved' ? L.ideaBoardSaved : status === 'error' ? L.ideaBoardError : ''}
-          </span>
+          {status === 'error' && (
+            <span aria-live="polite" className="text-[12px] text-danger">
+              {L.ideaBoardError}
+            </span>
+          )}
           <Button variant="primary" size="sm" onClick={() => add()} disabled={notes.length >= MAX_NOTES}>
             + {L.ideaBoardAdd}
           </Button>

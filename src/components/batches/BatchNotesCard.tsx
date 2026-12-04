@@ -2,9 +2,9 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Check, Loader2, RotateCcw, StickyNote } from 'lucide-react';
+import { RotateCcw, StickyNote } from 'lucide-react';
 import { saveBatchNotes } from '@/app/actions/batches';
-import { Textarea, cx } from '@/components/ui';
+import { Textarea } from '@/components/ui';
 
 export default function BatchNotesCard({
   batchId,
@@ -83,38 +83,15 @@ export default function BatchNotesCard({
           <StickyNote className="size-4 text-accent-ink" aria-hidden="true" />
           {L.bNotes}
         </label>
-        {!locked && (
-          <span
-            role="status"
-            className={cx(
-              'inline-flex items-center gap-1 text-[11px] font-medium',
-              state === 'error' ? 'text-danger' : state === 'saved' ? 'text-success' : 'text-muted',
-            )}
+        {!locked && state === 'error' && (
+          <button
+            type="button"
+            onClick={() => void flush()}
+            className="inline-flex items-center gap-1 text-[11px] font-medium text-danger underline-offset-2 hover:underline"
           >
-            {state === 'saving' && (
-              <>
-                <Loader2 className="size-3 animate-spin" aria-hidden="true" />
-                {L.labAutoSaving}
-              </>
-            )}
-            {state === 'saved' && (
-              <>
-                <Check className="size-3" aria-hidden="true" />
-                {L.labAutoSaved}
-              </>
-            )}
-            {state === 'error' && (
-              <button
-                type="button"
-                onClick={() => void flush()}
-                className="inline-flex items-center gap-1 text-danger underline-offset-2 hover:underline"
-              >
-                <RotateCcw className="size-3" aria-hidden="true" />
-                {L.errSave}
-              </button>
-            )}
-            {state === 'idle' && <span>{L.bNotesSavedHint}</span>}
-          </span>
+            <RotateCcw className="size-3" aria-hidden="true" />
+            {L.errSave}
+          </button>
         )}
       </div>
 

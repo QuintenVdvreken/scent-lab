@@ -296,11 +296,6 @@ export function SettingsForm({
         <p className="rounded-md bg-fill px-1.5 py-0.5 font-mono text-[13px] break-all">{calendarUrl}</p>
       </Card>
 
-      {dirty && (
-        <p className="mb-2 text-[12px] text-muted" role="status">
-          {L.unsaved}
-        </p>
-      )}
       <Button type="submit" variant="primary" className="mb-4" aria-busy={pending}>
         {pending ? L.loading : L.save}
       </Button>

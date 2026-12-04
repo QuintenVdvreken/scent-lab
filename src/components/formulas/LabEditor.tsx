@@ -18,7 +18,7 @@ import {
 } from 'lucide-react';
 import { analyse, resolveMaterials, FINISHED_DENSITY, type Line } from '@/lib/formulas/atelier';
 import type { MaterialRow } from '@/lib/types/materials';
-import { diffItems, round } from '@/lib/formulas/calc';
+import { diffItems, round, scaleFormula } from '@/lib/formulas/calc';
 import type { IfraStatus } from '@/lib/ifra/check';
 import type { AllergenRef } from '@/lib/formulas/allergens';
 import type { IdeaPrefs } from '@/lib/batches/calc';
@@ -352,10 +352,8 @@ export default function LabEditor({
     items.map((item, index) => ({ key: `i${index}`, material_id: item.material_id, grams: String(item.grams), flag: item.flag })),
   );
   const [category, setCategory] = useState(version.ifra_category);
-  const [pick, setPick] = useState('');
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [autoState, setAutoState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [pctDraft, setPctDraft] = useState<Record<string, string>>({});
   const [pctErrors, setPctErrors] = useState<Record<string, string>>({});
@@ -479,10 +477,36 @@ export default function LabEditor({
         ? L.errMatNum
         : '';
 
-  const addPicked = () => {
-    if (!pick) return;
-    setRows((current) => [...current, { key: nextKey(), material_id: pick, grams: '', flag: null }]);
-    setPick('');
+  const addMaterial = (id: string) => {
+    if (!id) return;
+    const key = nextKey();
+    setRows((current) => [...current, { key, material_id: id, grams: '', flag: null }]);
+    setPctDraft({});
+    touch();
+    setTimeout(() => {
+      document.getElementById(`lab-g-${key}`)?.focus();
+    }, 20);
+  };
+
+  const scaleToTarget = (targetG: number) => {
+    if (totals.totalGrams <= 0 || targetG <= 0) return;
+    const formulaLines = lines
+      .filter((l) => l.grams > 0)
+      .map((l) => ({
+        id: l.key,
+        grams: l.grams,
+        dilutionPct: l.material.dilutionPct,
+        isSolvent: l.material.isSolvent,
+      }));
+    if (!formulaLines.length) return;
+    const scaled = scaleFormula(formulaLines, { totalGrams: targetG }, decimals);
+    const scaledByKey = new Map(scaled.map((s) => [s.id, s.grams]));
+    setRows((current) =>
+      current.map((row) => {
+        const next = scaledByKey.get(row.key);
+        return next !== undefined ? { ...row, grams: String(next) } : row;
+      }),
+    );
     setPctDraft({});
     touch();
   };
@@ -615,6 +639,12 @@ export default function LabEditor({
     touch();
   };
 
+  useEffect(() => {
+    if (batchDialogOpen && !batchTarget.trim() && totals.totalGrams > 0) {
+      setBatchTarget(String(round(totals.totalGrams, decimals)));
+    }
+  }, [batchDialogOpen]); // eslint-disable-line react-hooks/exhaustive-deps
+
   async function save(silent = false): Promise<boolean> {
     const next: Record<string, string> = {};
     rows.forEach((row) => {
@@ -625,7 +655,6 @@ export default function LabEditor({
     if (Object.keys(next).length) return false;
 
     setSaving(true);
-    setAutoState('saving');
     const result = await saveVersion(version.id, {
       notes: version.notes ?? '',
       ifra_category: category,
@@ -633,12 +662,10 @@ export default function LabEditor({
     });
     setSaving(false);
     if (!result.ok) {
-      setAutoState('error');
-      if (!silent) flash(L.formulaSaveFailed);
+      flash(L.formulaSaveFailed, { label: L.retrySave, run: () => void save(false) }, 'bad');
       return false;
     }
     setDirty(false);
-    setAutoState('saved');
     if (!silent) {
       flash(L.formulaSaved.replace('{n}', String(version.version)));
       router.refresh();
@@ -789,7 +816,6 @@ export default function LabEditor({
                   aria-label={L.version}
                   value={version.version}
                   disabled={dirty || saving || navPending}
-                  title={dirty ? L.labAutoSaving : undefined}
                   className="!h-7 !w-auto !px-2 text-[12px] font-semibold"
                   onChange={(event) => {
                     const nextV = event.target.value;
@@ -973,10 +999,19 @@ export default function LabEditor({
                   />
                   <span className="text-[11px] text-muted">g</span>
                 </div>
+                {totals.totalGrams > 0 && activeTarget != null && Math.abs(activeTarget - totals.totalGrams) > 0.01 && (
+                  <button
+                    type="button"
+                    onClick={() => scaleToTarget(activeTarget)}
+                    className="h-6 rounded-control border border-accent/35 bg-tint px-2 text-[11px] font-medium text-accent-ink transition-colors hover:brightness-95"
+                  >
+                    {L.labScaleTo.replace('{g}', fmt(activeTarget, Number.isInteger(activeTarget) ? 0 : decimals))}
+                  </button>
+                )}
               </div>
             </div>
 
-            {(pyramidMatches.ready.length > 0 || (rows.length === 0 && pyramidMatches.missing.length > 0)) && (
+            {(pyramidMatches.ready.length > 0 || pyramidMatches.missing.length > 0) && (
               <div className="border-b border-line bg-tint/35 px-4 py-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-1.5 text-[12px] font-medium text-ink">
@@ -1016,16 +1051,27 @@ export default function LabEditor({
                   </div>
                 )}
 
-                {pyramidMatches.ready.length === 0 && pyramidMatches.missing.length > 0 && (
-                  <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted">
-                    <span>{pyramidMatches.missing.map((m) => m.name).join(', ')}</span>
-                    <Link
-                      href="/app/materials/edit/new"
-                      className="inline-flex items-center gap-1 font-medium text-accent-ink"
-                    >
-                      {L.labPyramidAddMat}
-                      <ExternalLink className="size-2.5" aria-hidden="true" />
-                    </Link>
+                {pyramidMatches.missing.length > 0 && (
+                  <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11px] text-muted">
+                    {pyramidMatches.missing.map((m) => {
+                      const qp = new URLSearchParams({
+                        name: m.name,
+                        pos: m.position,
+                        lookup: '1',
+                        returnTo: `/app/atelier/${formula.id}?tab=lab&v=${version.version}`,
+                      });
+                      if (m.family) qp.set('family', m.family);
+                      return (
+                        <Link
+                          key={m.id}
+                          href={`/app/materials/edit/new?${qp.toString()}`}
+                          className="inline-flex items-center gap-1 rounded-control border border-dashed border-line bg-solid/70 px-2 py-1 font-medium text-accent-ink transition-colors hover:border-accent/50 hover:bg-solid hover:no-underline"
+                        >
+                          <Plus className="size-3" aria-hidden="true" />
+                          <span>{m.name}</span>
+                        </Link>
+                      );
+                    })}
                   </div>
                 )}
               </div>
@@ -1209,26 +1255,20 @@ export default function LabEditor({
 
             {/* Add material + Alcohol top-up bar */}
             <div className="space-y-2.5 border-t border-line bg-fill/25 p-3">
-              <div className="flex items-center gap-2">
-                <div className="min-w-0 flex-1">
-                  <label className="sr-only" htmlFor="lab-pick">
-                    {L.pickMaterial}
-                  </label>
-                  <MaterialPicker
-                    id="lab-pick"
-                    value={pick}
-                    options={pickerOptions}
-                    onChange={setPick}
-                    placeholder={L.pickMaterial}
-                    empty={L.matNoResults.replace('{q}', '…')}
-                    nameLabel={L.pickByName}
-                    scentLabel={L.pickByScent}
-                  />
-                </div>
-                <Button size="sm" onClick={addPicked} disabled={!pick}>
-                  <Plus className="size-3.5" aria-hidden="true" />
-                  {L.labAdd}
-                </Button>
+              <div>
+                <label className="sr-only" htmlFor="lab-pick">
+                  {L.pickMaterial}
+                </label>
+                <MaterialPicker
+                  id="lab-pick"
+                  value=""
+                  options={pickerOptions}
+                  onChange={addMaterial}
+                  placeholder={`+ ${L.pickMaterial}`}
+                  empty={L.matNoResults.replace('{q}', '…')}
+                  nameLabel={L.pickByName}
+                  scentLabel={L.pickByScent}
+                />
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
@@ -1279,7 +1319,10 @@ export default function LabEditor({
                 ) : (
                   <div className="flex w-full items-center justify-between gap-2 text-[12px] text-muted">
                     <span>{L.labNoSolvent}</span>
-                    <Link href="/app/materials/edit/new" className="inline-flex items-center gap-1 font-medium text-accent-ink">
+                    <Link
+                      href={`/app/materials/edit/new?kind=solvent&returnTo=${encodeURIComponent(`/app/atelier/${formula.id}?tab=lab&v=${version.version}`)}`}
+                      className="inline-flex items-center gap-1 font-medium text-accent-ink"
+                    >
                       {L.labAddSolventLink}
                       <ExternalLink className="size-3" aria-hidden="true" />
                     </Link>
@@ -1502,6 +1545,38 @@ export default function LabEditor({
               </div>
             )}
           </section>
+
+          <section className="rounded-card border border-line bg-surface p-4 backdrop-blur-xl">
+            <div className="mb-2 flex items-baseline justify-between gap-2">
+              <h2 className="text-[15px] font-semibold">{L.allergenTitle}</h2>
+              {analysis.allergens.declared.length > 0 && (
+                <span className="font-mono text-[11px] text-muted tabular-nums">
+                  {analysis.allergens.declared.length}
+                </span>
+              )}
+            </div>
+            {totals.totalGrams > 0 ? (
+              analysis.allergens.declared.length > 0 ? (
+                <div className="divide-y divide-line">
+                  {analysis.allergens.declared.map((a) => (
+                    <div key={a.cas} className="flex items-center justify-between gap-2 py-1.5 text-[12px] first:pt-0 last:pb-0">
+                      <span className="truncate font-medium text-ink">{a.inci}</span>
+                      <span className="shrink-0 font-mono text-[11px] text-muted tabular-nums">{fmt(a.pct, 3)}%</span>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="m-0 text-[12px] text-muted">{L.allergenNone}</p>
+              )
+            ) : (
+              <p className="m-0 text-[12px] text-muted">{L.ifraNone}</p>
+            )}
+            {totals.totalGrams > 0 && analysis.allergens.missing.length > 0 && (
+              <p className="mt-2.5 border-t border-line pt-2 text-[11px] text-muted">
+                {L.allergenMissing.replace('{names}', analysis.allergens.missing.join(', '))}
+              </p>
+            )}
+          </section>
         </aside>
       </div>
 
@@ -1607,6 +1682,9 @@ export default function LabEditor({
               </div>
             </div>
           )}
+          {!rows.some((row) => (num(row.grams) ?? 0) > 0) && (
+            <p className="m-0 text-[12px] text-muted">{L.labEmptyBatchHint}</p>
+          )}
           <div className="flex items-center justify-between gap-3 border-t border-line pt-3">
             <Button
               variant="primary"
@@ -1625,41 +1703,6 @@ export default function LabEditor({
         </div>
       </Dialog>
 
-      {/* Compact Sticky Auto-Save & Summary Bar */}
-      <div className="sticky bottom-3 z-10 mt-5 flex items-center justify-between gap-4 rounded-card border border-line bg-solid/95 px-4 py-2.5 shadow-soft backdrop-blur-xl">
-        <span
-          className={cx(
-            'flex items-center gap-1.5 text-[13px]',
-            autoState === 'error' ? 'text-danger' : autoState === 'saved' && !dirty ? 'text-success' : 'text-muted',
-          )}
-          role="status"
-        >
-          {saving || autoState === 'saving' || dirty ? (
-            L.labAutoSaving
-          ) : autoState === 'error' ? (
-            L.formulaSaveFailed
-          ) : autoState === 'saved' ? (
-            <>
-              <Check className="size-3.5" aria-hidden="true" />
-              {L.labAutoSaved}
-            </>
-          ) : (
-            ''
-          )}
-        </span>
-        <div className="flex items-center gap-3">
-          {analysis.cost.perMl != null && analysis.cost.total > 0 && (
-            <span className="font-mono text-[12px] text-muted tabular-nums max-sm:hidden">
-              {L.costPerMl} {money(analysis.cost.perMl, 3)}
-            </span>
-          )}
-          {autoState === 'error' && (
-            <Button variant="primary" size="sm" onClick={() => void save(false)} aria-busy={saving} disabled={saving}>
-              {saving ? L.loading : L.saveFormula}
-            </Button>
-          )}
-        </div>
-      </div>
       {node}
     </>
   );

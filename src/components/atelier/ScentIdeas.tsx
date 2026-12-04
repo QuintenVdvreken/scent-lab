@@ -242,9 +242,11 @@ export default function ScentIdeas({
           )}
         </div>
         <div className="flex items-center gap-2">
-          <span aria-live="polite" className={cx('text-[12px]', status === 'error' ? 'text-danger' : 'text-muted')}>
-            {status === 'saving' ? L.scentIdeasSaving : status === 'saved' ? L.scentIdeasSaved : status === 'error' ? L.scentIdeasError : ''}
-          </span>
+          {status === 'error' && (
+            <span aria-live="polite" className="text-[12px] text-danger">
+              {L.scentIdeasError}
+            </span>
+          )}
           <Button size="sm" onClick={() => setOpen(true)}>
             <Plus className="size-3.5" aria-hidden="true" />
             {L.scentIdeasEdit}
@@ -292,6 +294,16 @@ export default function ScentIdeas({
                             <span className="hidden text-[10px] text-muted sm:inline">
                               {scentLabel(item.family, locale)}
                             </span>
+                          )}
+                          {!owned && (
+                            <Link
+                              href={`/app/materials/edit/new?name=${encodeURIComponent(item.name)}&pos=${item.position}${item.family ? `&family=${encodeURIComponent(item.family)}` : ''}&lookup=1&returnTo=${encodeURIComponent(`/app/atelier/${formulaId}`)}`}
+                              title={`${L.matNew}: ${item.name}`}
+                              aria-label={`${L.matNew}: ${item.name}`}
+                              className="grid size-4 shrink-0 place-items-center rounded-control text-accent-ink transition-colors hover:bg-tint"
+                            >
+                              <Plus className="size-3" aria-hidden="true" />
+                            </Link>
                           )}
                           <button
                             type="button"
@@ -376,9 +388,11 @@ export default function ScentIdeas({
                 <p className="mt-0.5 mb-0 text-[12px] leading-snug text-muted">{L.scentIdeasDialogHelp}</p>
               </div>
               <div className="flex shrink-0 items-center gap-2.5">
-                <span aria-live="polite" className="hidden text-[12px] text-muted sm:inline">
-                  {status === 'saving' ? L.scentIdeasSaving : status === 'saved' ? L.scentIdeasSaved : status === 'error' ? L.scentIdeasError : ''}
-                </span>
+                {status === 'error' && (
+                  <span aria-live="polite" className="hidden text-[12px] text-danger sm:inline">
+                    {L.scentIdeasError}
+                  </span>
+                )}
                 <Button variant="primary" size="sm" onClick={() => setOpen(false)}>
                   {L.scentIdeasDone}
                 </Button>

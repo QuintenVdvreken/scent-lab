@@ -13,9 +13,10 @@ import BatchBoard, { type BoardItem } from '@/components/batches/BatchBoard';
 import LabEditor from '@/components/formulas/LabEditor';
 import IdeaSettingsPanel from '@/components/atelier/IdeaSettingsPanel';
 import IdeaWorkspace, { AtelierTabButton } from '@/components/atelier/IdeaWorkspace';
-import { IdeaCloseButton, IdeaClosedBanner } from '@/components/atelier/IdeaCloseControl';
+import { IdeaCloseButton } from '@/components/atelier/IdeaCloseControl';
 import { parseBoard, parseIdeaConfig, parseStageModules, type BatchStageLabelHint } from '@/lib/batches/calc';
 import { ButtonLink, listCard } from '@/components/ui';
+import SavedToast from '@/components/ui/SavedToast';
 
 interface Version {
   id: string;
@@ -27,7 +28,7 @@ interface Version {
 
 type Tab = 'inspiration' | 'lab' | 'iterations' | 'settings';
 
-export default async function IdeaPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ v?: string; tab?: string }> }) {
+export default async function IdeaPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ v?: string; tab?: string; saved?: string }> }) {
   const { id } = await params;
   const sp = await searchParams;
   const { t, l } = await getT();
@@ -238,32 +239,30 @@ export default async function IdeaPage({ params, searchParams }: { params: Promi
   );
 
   return (
-    <IdeaWorkspace
-      formulaId={formula.id as string}
-      formulaName={formula.name as string}
-      formulaCode={formula.code as string}
-      versionNumber={version.version}
-      initialTab={tab}
-      sub={`${statusLabel[formula.status] ?? formula.status} · ${t('version')} ${version.version} · ${new Date(version.created_at).toLocaleDateString(loc)}`}
-      navLabel={t('atelier')}
-      backLabel={t('atTitle')}
-      batchNewLabel={t('batchNew')}
-      tabs={[
-        { key: 'inspiration', label: t('ideaTitle') },
-        { key: 'lab', label: t('tabLab') },
-        { key: 'iterations', label: t('iterations') },
-        { key: 'settings', label: t('settings') },
-      ]}
-      closeButton={<IdeaCloseButton formulaId={formula.id as string} status={String(formula.status)} L={dict[l]} />}
-      closedBanner={
-        formula.status === 'approved' || formula.status === 'archived' ? (
-          <IdeaClosedBanner formulaId={formula.id as string} L={dict[l]} />
-        ) : undefined
-      }
-      inspirationPanel={inspirationPanel}
-      labPanel={labPanel}
-      iterationsPanel={iterationsPanel}
-      settingsPanel={settingsPanel}
-    />
+    <>
+      <SavedToast message={sp.saved ? t('perfumeSaved').replace('{name}', sp.saved) : null} />
+      <IdeaWorkspace
+        formulaId={formula.id as string}
+        formulaName={formula.name as string}
+        formulaCode={formula.code as string}
+        versionNumber={version.version}
+        initialTab={tab}
+        sub={`${statusLabel[formula.status] ?? formula.status} · ${t('version')} ${version.version} · ${new Date(version.created_at).toLocaleDateString(loc)}`}
+        navLabel={t('atelier')}
+        backLabel={t('atTitle')}
+        batchNewLabel={t('batchNew')}
+        tabs={[
+          { key: 'inspiration', label: t('ideaTitle') },
+          { key: 'lab', label: t('tabLab') },
+          { key: 'iterations', label: t('iterations') },
+          { key: 'settings', label: t('settings') },
+        ]}
+        closeButton={<IdeaCloseButton formulaId={formula.id as string} status={String(formula.status)} L={dict[l]} />}
+        inspirationPanel={inspirationPanel}
+        labPanel={labPanel}
+        iterationsPanel={iterationsPanel}
+        settingsPanel={settingsPanel}
+      />
+    </>
   );
 }

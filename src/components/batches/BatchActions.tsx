@@ -1,18 +1,17 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
   ArrowRight,
+  BookOpen,
   Calendar,
-  Check,
   CheckCircle2,
-  Loader2,
   Package,
   Pencil,
   QrCode,
   RotateCcw,
-  Sparkles,
 } from 'lucide-react';
 import { moveBatch, rejectBatch, reopenBatch, saveLabel } from '@/app/actions/batches';
 import { setFormulaStatus } from '@/app/actions/formulas';
@@ -26,7 +25,7 @@ import {
 } from '@/lib/batches/calc';
 import { num } from '@/lib/materials';
 import { useToast } from '@/components/common/useToast';
-import { Button, Field, Input, Pill, Textarea, chipClass, cx } from '@/components/ui';
+import { Button, ButtonLink, Field, Input, Pill, Textarea, chipClass, cx } from '@/components/ui';
 import BottleLabelDialog from '@/components/batches/BottleLabelDialog';
 import type { BottleLabelStudioProps } from '@/components/batches/BottleLabelStudio';
 
@@ -125,7 +124,6 @@ export default function BatchActions({
   const [ingredients, setIngredients] = useState(initialIngredients.join(', '));
   const [editIngredients, setEditIngredients] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const [packAutoState, setPackAutoState] = useState<'idle' | 'saving' | 'saved'>('idle');
   const [labelOpen, setLabelOpen] = useState(false);
   const rejected = batch.status === 'rejected';
   const ideaClosed = formula?.status === 'approved' || formula?.status === 'archived';
@@ -155,7 +153,6 @@ export default function BatchActions({
         .map((entry) => entry.trim())
         .filter(Boolean);
 
-      setPackAutoState('saving');
       const result = await saveLabel(batch.id, {
         bottles: bottleCount as number,
         bottle_ml: volume as number,
@@ -163,11 +160,9 @@ export default function BatchActions({
         allergens: list.filter((entry) => (suggestion?.allergens ?? batch.label?.allergens ?? []).includes(entry)),
       });
       if (!result.ok) {
-        setPackAutoState('idle');
         flash(L.labelFail);
         return false;
       }
-      setPackAutoState('saved');
       router.refresh();
       return true;
     },
@@ -178,7 +173,6 @@ export default function BatchActions({
     (nextSnap: { bottles: string; ml: string; ingredients: string }) => {
       packRef.current = nextSnap;
       if (batch.locked || index < 2) return;
-      setPackAutoState('saving');
       if (packTimerRef.current) clearTimeout(packTimerRef.current);
       packTimerRef.current = setTimeout(() => {
         packTimerRef.current = null;
@@ -312,7 +306,12 @@ export default function BatchActions({
           </Pill>
         </div>
 
-        {rejected && <p className="m-0 text-[13px] text-muted">{L.rejectHelp}</p>}
+        {rejected && formula?.id && (
+          <ButtonLink href={`/app/atelier/${formula.id}?tab=lab`} variant="outline" className="w-full">
+            {L.openEditor}
+            <ArrowRight className="size-4" aria-hidden="true" />
+          </ButtonLink>
+        )}
 
         {stage === 'planned' && (
           <div className="space-y-3">
@@ -332,41 +331,32 @@ export default function BatchActions({
                 </div>
               </div>
             )}
-            <p className="m-0 text-[13px] leading-relaxed text-muted">{L.stageWeighHelp}</p>
             {(weighedItems < totalItems || (nextStageInFlow && nextStageInFlow !== 'weighed')) && (
-              <div className="space-y-1.5 pt-1">
-                <Button
-                  variant="tinted"
-                  onClick={() => move(nextStageInFlow ?? 'weighed')}
-                  aria-busy={busy}
-                  className="w-full"
-                >
-                  {nextStageInFlow && nextStageInFlow !== 'weighed'
-                    ? (nextCustomLabel || L[ACTION_LABEL[nextStageInFlow]])
-                    : L.bMarkWeighed}
-                  <ArrowRight className="size-4" aria-hidden="true" />
-                </Button>
-                {(!nextStageInFlow || nextStageInFlow === 'weighed') && (
-                  <p className="m-0 text-[11px] leading-snug text-muted">{L.bMarkWeighedHint}</p>
-                )}
-              </div>
+              <Button
+                variant="tinted"
+                onClick={() => move(nextStageInFlow ?? 'weighed')}
+                aria-busy={busy}
+                className="w-full"
+              >
+                {nextStageInFlow && nextStageInFlow !== 'weighed'
+                  ? (nextCustomLabel || L[ACTION_LABEL[nextStageInFlow]])
+                  : L.bMarkWeighed}
+                <ArrowRight className="size-4" aria-hidden="true" />
+              </Button>
             )}
           </div>
         )}
 
         {stage === 'weighed' && (
-          <div className="space-y-3">
-            <p className="m-0 text-[13px] leading-relaxed text-muted">{L.stageBottleHelp}</p>
-            <Button
-              variant="primary"
-              onClick={() => move(nextStageInFlow ?? 'bottled')}
-              aria-busy={busy}
-              className="w-full"
-            >
-              {nextStageInFlow ? (nextCustomLabel || L[ACTION_LABEL[nextStageInFlow]]) : L.toBottled}
-              <ArrowRight className="size-4" aria-hidden="true" />
-            </Button>
-          </div>
+          <Button
+            variant="primary"
+            onClick={() => move(nextStageInFlow ?? 'bottled')}
+            aria-busy={busy}
+            className="w-full"
+          >
+            {nextStageInFlow ? (nextCustomLabel || L[ACTION_LABEL[nextStageInFlow]]) : L.toBottled}
+            <ArrowRight className="size-4" aria-hidden="true" />
+          </Button>
         )}
 
         {stage === 'bottled' && (
@@ -427,7 +417,6 @@ export default function BatchActions({
                 )}
               </div>
             )}
-            <p className="m-0 text-[13px] leading-relaxed text-muted">{L.stageReviewHelp}</p>
             <Button
               variant="primary"
               onClick={() => move(nextStageInFlow ?? 'review')}
@@ -465,11 +454,19 @@ export default function BatchActions({
               <CheckCircle2 className="size-4" aria-hidden="true" />
               {L.toFinished}
             </Button>
+            <ButtonLink href={`/app/collection/edit/new?fromBatch=${batch.id}`} variant="outline" className="w-full">
+              <BookOpen className="size-4" aria-hidden="true" />
+              {L.bSaveToCollection}
+            </ButtonLink>
           </div>
         )}
 
         {stage === 'finished' && (
           <div className="space-y-3">
+            <ButtonLink href={`/app/collection/edit/new?fromBatch=${batch.id}`} variant="primary" className="w-full">
+              <BookOpen className="size-4" aria-hidden="true" />
+              {L.bSaveToCollection}
+            </ButtonLink>
             {!batch.locked && (
               <Button variant="outline" onClick={() => void handleReopenBatch()} aria-busy={busy} className="w-full">
                 <RotateCcw className="size-4" aria-hidden="true" />
@@ -522,24 +519,6 @@ export default function BatchActions({
             <h2 id="lbl-card" className="text-[15px] font-semibold">
               {L.labelTitle}
             </h2>
-            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-muted">
-              {packAutoState === 'saving' ? (
-                <>
-                  <Loader2 className="size-3 animate-spin" aria-hidden="true" />
-                  {L.labAutoSaving}
-                </>
-              ) : packAutoState === 'saved' ? (
-                <span className="inline-flex items-center gap-1 text-success">
-                  <Check className="size-3" aria-hidden="true" />
-                  {L.labAutoSaved}
-                </span>
-              ) : (
-                <>
-                  <Sparkles className="size-3 text-accent-ink" aria-hidden="true" />
-                  {L.bIngrAutoBadge}
-                </>
-              )}
-            </span>
           </div>
 
           {/* Verpakking */}

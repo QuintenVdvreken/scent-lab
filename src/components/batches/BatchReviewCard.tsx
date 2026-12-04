@@ -7,7 +7,6 @@ import {
   Check,
   CheckCircle2,
   FlaskConical,
-  Loader2,
   MessageSquare,
   MessageSquarePlus,
   RotateCcw,
@@ -230,37 +229,15 @@ export default function BatchReviewCard({
               {L.revFlaggedCount.replace('{n}', String(flaggedCount))}
             </span>
           )}
-          {!locked && (
-            <span
-              role="status"
-              className={cx(
-                'inline-flex items-center gap-1 text-[11px] font-medium',
-                saveState === 'error' ? 'text-danger' : saveState === 'saved' ? 'text-success' : 'text-muted',
-              )}
+          {!locked && saveState === 'error' && (
+            <button
+              type="button"
+              onClick={() => void flush()}
+              className="inline-flex items-center gap-1 text-[11px] font-medium text-danger underline-offset-2 hover:underline"
             >
-              {saveState === 'saving' && (
-                <>
-                  <Loader2 className="size-3 animate-spin" aria-hidden="true" />
-                  {L.labAutoSaving}
-                </>
-              )}
-              {saveState === 'saved' && (
-                <>
-                  <Check className="size-3" aria-hidden="true" />
-                  {L.labAutoSaved}
-                </>
-              )}
-              {saveState === 'error' && (
-                <button
-                  type="button"
-                  onClick={() => void flush()}
-                  className="inline-flex items-center gap-1 text-danger underline-offset-2 hover:underline"
-                >
-                  <RotateCcw className="size-3" aria-hidden="true" />
-                  {L.errSave}
-                </button>
-              )}
-            </span>
+              <RotateCcw className="size-3" aria-hidden="true" />
+              {L.errSave}
+            </button>
           )}
         </div>
       </div>

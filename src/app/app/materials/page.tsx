@@ -53,7 +53,7 @@ export default async function MaterialsPage({
         title={t('matTitle')}
         actions={
           <>
-            <ButtonLink href="/api/materials/export">{t('csvExport')}</ButtonLink>
+            {rows.length > 0 && <ButtonLink href="/api/materials/export">{t('csvExport')}</ButtonLink>}
             <ButtonLink href="/app/materials/edit/new" variant="primary">
               {t('matNew')}
             </ButtonLink>

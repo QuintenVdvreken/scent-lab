@@ -47,27 +47,29 @@ export default function CollectionList({ rows, L }: { rows: PerfumeRow[]; L: Rec
 
   return (
     <>
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <Segmented
-          value={tab}
-          onChange={setTab}
-          options={[
-            { value: 'main', label: L.tabCollection },
-            { value: 'test', label: L.tabTesters },
-          ]}
-        />
-        <div>
-          <label className="sr-only" htmlFor="cq">{L.searchPerfume}</label>
-          <Input
-            id="cq"
-            type="text"
-            placeholder={L.searchPerfume}
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            className="min-w-[240px] max-sm:min-w-0"
+      {rows.length > 0 && (
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <Segmented
+            value={tab}
+            onChange={setTab}
+            options={[
+              { value: 'main', label: L.tabCollection },
+              { value: 'test', label: L.tabTesters },
+            ]}
           />
+          <div>
+            <label className="sr-only" htmlFor="cq">{L.searchPerfume}</label>
+            <Input
+              id="cq"
+              type="text"
+              placeholder={L.searchPerfume}
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              className="min-w-[240px] max-sm:min-w-0"
+            />
+          </div>
         </div>
-      </div>
+      )}
 
       {shown.length ? (
         <div className={listCard}>

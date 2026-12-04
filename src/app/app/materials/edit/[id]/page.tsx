@@ -3,13 +3,21 @@ import { getT } from '@/lib/i18n';
 import { dict } from '@/lib/i18n/dict';
 import { createClient } from '@/lib/db/server';
 import { MATERIAL_COLS } from '@/lib/types/materials';
-import type { MaterialRow } from '@/lib/types/materials';
+import type { MaterialRow, Tier } from '@/lib/types/materials';
+import type { MaterialKind } from '@/lib/materials/pdfParse';
 import MaterialForm from '@/components/materials/MaterialForm';
 import MaterialStock, { type Lot } from '@/components/materials/MaterialStock';
 import { PageHeader } from '@/components/ui';
 
-export default async function EditMaterial({ params }: { params: Promise<{ id: string }> }) {
+export default async function EditMaterial({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ name?: string; pos?: string; family?: string; lookup?: string; kind?: string; returnTo?: string }>;
+}) {
   const { id } = await params;
+  const sp = await searchParams;
   const { t, l } = await getT();
   const supabase = await createClient();
 
@@ -32,6 +40,22 @@ export default async function EditMaterial({ params }: { params: Promise<{ id: s
       : Promise.resolve({ data: [] as Lot[] }),
   ]);
 
+  const posPrefill: Tier | undefined =
+    sp.pos === 'top' || sp.pos === 'heart' || sp.pos === 'base' ? sp.pos : undefined;
+  const kindPrefill: MaterialKind | undefined = sp.kind === 'solvent' ? 'solvent' : undefined;
+  const returnTo = sp.returnTo && sp.returnTo.startsWith('/app/') && !sp.returnTo.startsWith('//') ? sp.returnTo : undefined;
+
+  const prefill =
+    !initial && (sp.name || posPrefill || sp.family || kindPrefill)
+      ? {
+          name: sp.name?.trim().slice(0, 120) || undefined,
+          pos: posPrefill,
+          family: sp.family?.trim().slice(0, 60) || undefined,
+          kind: kindPrefill,
+          autoLookup: sp.lookup === '1' && Boolean(sp.name?.trim()),
+        }
+      : undefined;
+
   return (
     <>
       <PageHeader title={initial ? t('matEdit') : t('matNew')} />
@@ -39,10 +63,12 @@ export default async function EditMaterial({ params }: { params: Promise<{ id: s
         L={dict[l]}
         locale={l}
         initial={initial}
+        prefill={prefill}
+        returnTo={returnTo}
         parents={(parents ?? []).filter((parent) => parent.id !== initial?.id) as { id: string; name: string }[]}
       />
       {initial && (
-        <div className="mt-6 max-w-[960px]">
+        <div id="stock" className="mt-6 max-w-[960px] scroll-mt-20">
           <MaterialStock materialId={initial.id} lots={(lots ?? []) as unknown as Lot[]} L={dict[l]} locale={l} />
         </div>
       )}

@@ -57,18 +57,11 @@ export default function IdeaBrief({
     >
       <div className="mb-1 flex items-center justify-between gap-2">
         <h2 id="ib">{L.ideaTitle}</h2>
-        <span
-          aria-live="polite"
-          className={cx('text-[12px]', status === 'error' ? 'text-danger' : 'text-muted')}
-        >
-          {status === 'saving'
-            ? L.scentIdeasSaving
-            : status === 'saved'
-              ? L.scentIdeasSaved
-              : status === 'error'
-                ? L.scentIdeasError
-                : ''}
-        </span>
+        {status === 'error' && (
+          <span aria-live="polite" className="text-[12px] text-danger">
+            {L.scentIdeasError}
+          </span>
+        )}
       </div>
       <p className="mt-0 mb-3 text-[12px] leading-snug text-muted">{L.ideaHelp}</p>
       <label className="sr-only" htmlFor="ib-text">

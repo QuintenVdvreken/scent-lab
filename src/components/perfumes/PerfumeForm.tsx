@@ -5,6 +5,7 @@ import { savePerfume, type PerfumeState } from '@/app/actions/perfumes';
 import { profileFromDb, type DbPerfume } from '@/lib/formulas/profile';
 import { COLORS, type PerfumeRow } from '@/lib/types';
 import { useUnsavedChanges } from '@/lib/utils/hooks';
+import { pushToast } from '@/components/ui/ToastProvider';
 import { Button, ButtonLink, ErrorSummary, Field, Input, chipClass, cx, describedBy, fieldset, legend } from '@/components/ui';
 
 const API = 'https://mcp.10ml.com/api/v1/perfumes';
@@ -39,7 +40,7 @@ export default function PerfumeForm({
   const [leaving, setLeaving] = useState(false);
   const [dbQuery, setDbQuery] = useState('');
   const [dbResults, setDbResults] = useState<{ id: string; name: string; house: string }[]>([]);
-  const [dbMessage, setDbMessage] = useState('');
+  const [dbBusy, setDbBusy] = useState(false);
   const summary = useRef<HTMLDivElement>(null);
   const allErrors = { ...errors, ...state.errors };
   useUnsavedChanges(dirty);
@@ -68,14 +69,17 @@ export default function PerfumeForm({
   async function search() {
     const query = dbQuery.trim();
     if (!query) return;
-    setDbMessage('...');
+    setDbBusy(true);
     setDbResults([]);
     try {
       const data = (await (await fetch(`${API}?q=${encodeURIComponent(query)}&limit=6`)).json()) as { results?: { id: string; name: string; house: string }[] };
-      setDbResults(data.results ?? []);
-      setDbMessage(data.results?.length ? '' : L.dbNone);
+      const hits = data.results ?? [];
+      setDbResults(hits);
+      if (!hits.length) pushToast({ message: L.dbNone, tone: 'warn' });
     } catch {
-      setDbMessage(L.dbError);
+      pushToast({ message: L.dbError, tone: 'bad' });
+    } finally {
+      setDbBusy(false);
     }
   }
 
@@ -99,10 +103,10 @@ export default function PerfumeForm({
         setSource('db');
       }
       setDbResults([]);
-      setDbMessage(L.dbFilled);
+      pushToast({ message: L.dbFilled, tone: 'ok' });
       setDirty(true);
     } catch {
-      setDbMessage(L.dbError);
+      pushToast({ message: L.dbError, tone: 'bad' });
     }
   }
 
@@ -127,23 +131,24 @@ export default function PerfumeForm({
             }}
             autoComplete="off"
           />
-          <Button onClick={search}>{L.dbBtn}</Button>
+          <Button onClick={search} aria-busy={dbBusy} disabled={dbBusy}>{L.dbBtn}</Button>
         </div>
       </Field>
-      <div role="status">
-        {dbMessage && <p className="text-[12px] text-muted">{dbMessage}</p>}
-        {dbResults.map((result) => (
-          <button
-            type="button"
-            key={result.id}
-            className={cx(chipClass(false), 'mr-1 mb-2')}
-            style={{ '--c': 'var(--amber)' } as CSSProperties}
-            onClick={() => pick(result.id)}
-          >
-            {result.name} ({result.house})
-          </button>
-        ))}
-      </div>
+      {dbResults.length > 0 && (
+        <div className="mb-3 flex flex-wrap gap-1.5" role="listbox">
+          {dbResults.map((result) => (
+            <button
+              type="button"
+              key={result.id}
+              className={chipClass(false)}
+              style={{ '--c': 'var(--amber)' } as CSSProperties}
+              onClick={() => pick(result.id)}
+            >
+              {result.name} ({result.house})
+            </button>
+          ))}
+        </div>
+      )}
 
       <div className="grid gap-x-4 md:grid-cols-2">
         <Field label={L.fName} htmlFor="f-name" error={allErrors.name}>
@@ -283,11 +288,6 @@ export default function PerfumeForm({
         ))}
       </fieldset>
 
-      {dirty && !leaving && (
-        <p className="text-[12px] text-muted" role="status">
-          {L.unsaved}
-        </p>
-      )}
       {leaving && (
         <div className="mb-4 rounded-card bg-danger/10 p-4" role="alertdialog" aria-label={L.unsaved}>
           <strong>{L.unsaved}</strong>

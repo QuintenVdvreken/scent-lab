@@ -53,9 +53,11 @@ export default async function Atelier() {
       <PageHeader
         title={t('atTitle')}
         actions={
-          <ButtonLink href="/app/atelier/new" variant="primary">
-            {t('ideaNew')}
-          </ButtonLink>
+          rows.length > 0 ? (
+            <ButtonLink href="/app/atelier/new" variant="primary">
+              {t('ideaNew')}
+            </ButtonLink>
+          ) : undefined
         }
       />
 
@@ -68,24 +70,35 @@ export default async function Atelier() {
               <section key={key} aria-label={t(labelKey)}>
                 <div className={stageHead}>
                   <h2 className="text-[1.02rem]">{t(labelKey)}</h2>
-                  <span className="text-[13px] text-muted">{list.length}</span>
+                  <span className="font-mono text-[13px] text-muted tabular-nums">{list.length}</span>
                 </div>
-                <div className="grid gap-3 [grid-template-columns:repeat(auto-fill,minmax(250px,1fr))]">
+                <div className="grid gap-3 [grid-template-columns:repeat(auto-fill,minmax(260px,1fr))]">
                   {list.map((formula) => {
                     const latest = formula.formula_versions.slice().sort((a, b) => b.version - a.version)[0];
                     const ingredientCount = latest ? (itemsPer.get(latest.id) ?? 0) : 0;
                     const batchCount = formula.formula_versions.reduce((total, version) => total + (batchesPer.get(version.id) ?? 0), 0);
+                    const verNum = latest?.version ?? 1;
                     return (
-                      <Link className={card} href={`/app/atelier/${formula.id}`} key={formula.id}>
+                      <div className={card} key={formula.id}>
                         <div className="flex items-center justify-between gap-2">
                           <span className={meta}>{formula.code}</span>
                           <Pill>{statusLabel[formula.status] ?? formula.status}</Pill>
                         </div>
-                        <strong className="text-base leading-snug">{formula.name}</strong>
-                        <span className="text-[12px] text-muted">
-                          {t('version')} {latest?.version ?? 1} · {ingredientCount} {t('materials').toLowerCase()} · {batchCount} {t('batches').toLowerCase()}
-                        </span>
-                      </Link>
+                        <Link href={`/app/atelier/${formula.id}?v=${verNum}`} className="text-base leading-snug font-semibold text-ink no-underline hover:text-accent-ink">
+                          {formula.name}
+                        </Link>
+                        <div className="mt-1 flex items-center justify-between gap-2 text-[12px] text-muted">
+                          <span className="tabular-nums">
+                            v{verNum} · {ingredientCount} {t('materials').toLowerCase()} · {batchCount} {t('batches').toLowerCase()}
+                          </span>
+                          <Link
+                            href={`/app/atelier/${formula.id}?tab=lab&v=${verNum}`}
+                            className="shrink-0 font-medium text-accent-ink hover:underline"
+                          >
+                            {t('tabLab')} →
+                          </Link>
+                        </div>
+                      </div>
                     );
                   })}
                 </div>

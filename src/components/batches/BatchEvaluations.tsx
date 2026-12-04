@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Plus, Trash2 } from 'lucide-react';
+import { Trash2 } from 'lucide-react';
 import { addEvaluation, deleteEvaluation } from '@/app/actions/evaluations';
 import { num } from '@/lib/materials';
 import { useToast } from '@/components/common/useToast';
@@ -41,7 +41,6 @@ export default function BatchEvaluations({
 }) {
   const router = useRouter();
   const { flash, node } = useToast();
-  const [open, setOpen] = useState(true);
   void stageNum;
   const [hours, setHours] = useState('24');
   const [intensity, setIntensity] = useState(3);
@@ -100,23 +99,6 @@ export default function BatchEvaluations({
     flash(L.evalDeleted);
     router.refresh();
   };
-
-  if (!open) {
-    return (
-      <section className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-line bg-surface px-5 py-3.5 backdrop-blur-xl" aria-labelledby="ev">
-        <div>
-          <h2 id="ev" className="m-0 text-[15px] font-semibold">
-            {L.evalTitle}
-          </h2>
-          <p className="m-0 mt-0.5 text-[12px] text-muted">{L.evalEmpty}</p>
-        </div>
-        <Button size="sm" variant="outline" onClick={() => setOpen(true)}>
-          <Plus className="size-3.5" aria-hidden="true" />
-          {L.evalToggleAdd}
-        </Button>
-      </section>
-    );
-  }
 
   return (
     <section className="rounded-card border border-line bg-surface p-5 shadow-soft backdrop-blur-xl" aria-labelledby="ev">

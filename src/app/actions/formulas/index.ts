@@ -9,7 +9,8 @@ import type { MaterialRow } from '@/lib/types/materials';
 import { STARTER, starterRows } from '@/lib/materials/starter';
 import { BATCH_MODULES, STAGES, parseIdeaConfig, parseStageModules, parseStages } from '@/lib/batches/calc';
 import { IFRA_CATS, num, parseAllergens, parseCsv, parseIfra, parseIfraStandardsCsv, materialFromRow, allergenFromRow, STARTER_ALLERGENS, type IfraStandardRow } from '@/lib/materials';
-import { IFRA_OVERVIEW_URL, ifraLimitsByCas, normName, parseIfraOverview } from '@/lib/ifra/table';
+import { loadIfraOverviewBytes } from '@/lib/ifra';
+import { ifraLimitsByCas, normName, parseIfraOverview } from '@/lib/ifra/table';
 async function auth() { const s = await createClient(); const { data: { user } } = await s.auth.getUser(); if (!user) redirect('/login'); return s; }
 const refresh = () => revalidatePath('/app', 'layout');
 
@@ -33,7 +34,13 @@ export async function saveMaterial(_: MatState, fd: FormData): Promise<MatState>
   const id = String(fd.get('id') ?? '');
   const { error } = id ? await s.from('materials').update(row).eq('id', id) : await s.from('materials').insert(row);
   if (error) return { error: t('errSave') };
-  refresh(); redirect(`/app/materials?saved=${encodeURIComponent(row.name)}`);
+  refresh();
+  const returnTo = String(fd.get('return_to') ?? '').trim();
+  if (returnTo.startsWith('/app/') && !returnTo.startsWith('//')) {
+    const sep = returnTo.includes('?') ? '&' : '?';
+    redirect(`${returnTo}${sep}saved=${encodeURIComponent(row.name)}`);
+  }
+  redirect(`/app/materials?saved=${encodeURIComponent(row.name)}`);
 }
 export async function deleteMaterial(id: string) { const s = await auth(); const { error } = await s.from('materials').delete().eq('id', id); refresh(); return { ok: !error, inUse: error?.code === '23503' }; }
 export async function restoreMaterial(row: MaterialRow) { const s = await auth(); const { error } = await s.from('materials').insert(row); refresh(); return { ok: !error }; }
@@ -315,14 +322,8 @@ export async function applyIfraStandards(text: string, overwrite: boolean): Prom
  */
 export async function loadIfraTable(overwrite: boolean): Promise<{ standards: number; n: number; matched: number; none: number; unsure: number; groups: number } | { error: true }> {
   const s = await auth();
-  let bytes: Uint8Array;
-  try {
-    const res = await fetch(IFRA_OVERVIEW_URL, { cache: 'no-store', signal: AbortSignal.timeout(25_000), headers: { 'user-agent': 'Geurlab/1.0' } });
-    if (!res.ok) return { error: true };
-    const buf = await res.arrayBuffer();
-    if (buf.byteLength > 5_000_000) return { error: true };
-    bytes = new Uint8Array(buf);
-  } catch { return { error: true }; }
+  const bytes = await loadIfraOverviewBytes();
+  if (!bytes) return { error: true };
   let standards;
   try { standards = parseIfraOverview(bytes); } catch { return { error: true }; }
   if (!standards.length) return { error: true };

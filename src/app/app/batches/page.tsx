@@ -74,9 +74,11 @@ export default async function BatchesPage() {
         actions={
           <>
             <BatchWorkflowButton stages={board} modules={stageModules} L={dict[l]} />
-            <ButtonLink href="/app/atelier" variant="primary">
-              {t('newBatch')}
-            </ButtonLink>
+            {items.length > 0 && (
+              <ButtonLink href="/app/atelier" variant="primary">
+                {t('newBatch')}
+              </ButtonLink>
+            )}
           </>
         }
       />
