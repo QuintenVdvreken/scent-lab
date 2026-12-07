@@ -253,6 +253,8 @@ export default function MaterialForm({
     } else if (overwriteExisting) {
       setIfraMap({});
       setIfraAmendment(hit.ifra_amendment ?? '');
+    } else if (hit.ifra_amendment === 'none' && !Object.values(ifraMap).some((v) => v.trim() !== '')) {
+      setIfraAmendment('none');
     }
     if (hit.allergens && hit.allergens.length) {
       setAllergens((cur) => {
@@ -896,7 +898,15 @@ export default function MaterialForm({
                   <h2 className="m-0 text-base font-semibold">{nl ? 'Veiligheid, IFRA & Allergenen' : 'Safety, IFRA & Allergens'}</h2>
                 </div>
                 <span className="text-[12px] text-muted tabular-nums">
-                  {ifraCount ? `${ifraCount} / ${IFRA_CATS.length} IFRA` : nl ? 'Geen IFRA-limiet ingevuld' : 'No IFRA limits yet'}
+                  {ifraCount
+                    ? `${ifraCount} / ${IFRA_CATS.length} IFRA`
+                    : ifraAmendment === 'none'
+                      ? nl
+                        ? 'Geen IFRA-limiet (IFRA 51)'
+                        : 'No IFRA limit (IFRA 51)'
+                      : nl
+                        ? 'Geen IFRA-limiet ingevuld'
+                        : 'No IFRA limits yet'}
                 </span>
               </div>
 
@@ -915,15 +925,25 @@ export default function MaterialForm({
                         value={cat4Val}
                         onChange={(e) => {
                           setIfraMap((c) => ({ ...c, '4': e.target.value }));
+                          if (e.target.value.trim() && ifraAmendment === 'none') setIfraAmendment('');
                           setDirty(true);
                         }}
-                        placeholder={nl ? 'Bijv. 12.5 of 100' : 'E.g. 12.5 or 100'}
+                        placeholder={
+                          ifraAmendment === 'none'
+                            ? nl
+                              ? 'Geen limiet'
+                              : 'No limit'
+                            : nl
+                              ? 'Bijv. 12.5 of 100'
+                              : 'E.g. 12.5 or 100'
+                        }
                         className="max-w-[140px] font-mono tabular-nums"
                       />
                       <button
                         type="button"
                         onClick={() => {
                           setIfraMap((c) => ({ ...c, '4': '100' }));
+                          if (ifraAmendment === 'none') setIfraAmendment('IFRA 51');
                           setDirty(true);
                         }}
                         className="h-[34px] rounded-control border border-line px-2.5 text-[12px] text-muted hover:bg-fill hover:text-ink"
@@ -954,6 +974,7 @@ export default function MaterialForm({
                           value={ifraMap[cat] ?? ''}
                           onChange={(e) => {
                             setIfraMap((c) => ({ ...c, [cat]: e.target.value }));
+                            if (e.target.value.trim() && ifraAmendment === 'none') setIfraAmendment('');
                             setDirty(true);
                           }}
                           placeholder="—"

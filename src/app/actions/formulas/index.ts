@@ -86,14 +86,14 @@ async function enrichRowsWithIfra<
       annexMatched += 1;
       return { ...r, cas: r.cas || res.matchedCas, ifra: res.limits, ifra_amendment: res.amendment, allergens: nextAllergens };
     }
+    if (res.source === 'no_restriction') {
+      return { ...r, cas: r.cas || res.matchedCas, ifra: null, ifra_amendment: 'none', allergens: nextAllergens };
+    }
     if (res.source === 'check_fcr' || res.source === 'check_natural' || res.source === 'check_schiff' || res.source === 'unknown') {
       needsReview += 1;
-      return nextAllergens !== r.allergens ? { ...r, allergens: nextAllergens } : r;
+      return { ...r, ifra_amendment: r.ifra_amendment ?? null, allergens: nextAllergens };
     }
-    if (res.amendment && !r.ifra_amendment) {
-      return { ...r, ifra_amendment: res.amendment, allergens: nextAllergens };
-    }
-    return nextAllergens !== r.allergens ? { ...r, allergens: nextAllergens } : r;
+    return { ...r, ifra_amendment: r.ifra_amendment ?? res.amendment ?? null, allergens: nextAllergens };
   });
   return { rows: enriched, matched, annexMatched, needsReview };
 }

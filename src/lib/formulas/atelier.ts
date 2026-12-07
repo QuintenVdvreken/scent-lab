@@ -10,11 +10,13 @@ export function resolveMaterials(rows: MaterialRow[]): Mat[] {
   return rows.map((r) => {
     const p = r.parent_id ? by.get(r.parent_id) : undefined;
     const parentPpg = p ? ppg(p) : null;
+    const effIfra = r.ifra ?? p?.ifra ?? null;
+    const hasLimits = effIfra != null && Object.keys(effIfra).length > 0;
     return {
       id: r.id, name: r.name, dilutionPct: r.dilution_pct, isSolvent: r.is_solvent, pricePerG: ppg(r) ?? (parentPpg != null ? (parentPpg * r.dilution_pct) / 100 : null), density: r.density ?? p?.density ?? null,
       notePosition: r.note_position ?? p?.note_position ?? null, strength: r.strength ?? p?.strength ?? null, tenacityHours: r.tenacity_hours ?? p?.tenacity_hours ?? null,
-      ifra: r.ifra ?? p?.ifra ?? null, allergens: r.allergens ?? p?.allergens ?? null,
-      noStandard: (r.ifra ?? p?.ifra) == null && (r.ifra_amendment ?? p?.ifra_amendment) === 'none',
+      ifra: hasLimits ? effIfra : null, allergens: r.allergens ?? p?.allergens ?? null,
+      noStandard: !hasLimits && (r.ifra_amendment ?? p?.ifra_amendment) === 'none',
     };
   });
 }

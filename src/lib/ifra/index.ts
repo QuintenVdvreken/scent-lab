@@ -425,7 +425,7 @@ export function resolveUnifiedIfra(input: {
     return {
       source: 'no_restriction',
       limits: null,
-      amendment: input.existingAmendment ?? 'none',
+      amendment: 'none',
       matchedName: null,
       botanicalName: null,
       matchedCas: cas,

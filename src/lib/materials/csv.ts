@@ -70,6 +70,7 @@ export interface ParsedMaterialEntry {
 
 const DELIMITERS: CsvDelimiter[] = [';', ',', '\t', '|'];
 const CAS_RE = /\b(\d{2,7}-\d{2}-\d)\b/;
+const NO_LIMIT_RE = /^(no\s*(limit|restriction|standard)|unrestricted|not\s*restricted|geen\s*(limiet|beperking|standaard)|onbeperkt|vrij|nr)$/i;
 
 /** Parses flexible numbers including European commas, currency symbols, units, and %. */
 export function numFlex(raw?: string | null): number | null {
@@ -513,8 +514,12 @@ export function buildMaterialEntryFromCells(
     const ifraCatMatch = normH.match(/^ifra\s*(1|2|3|4|5a|5b|5c|5d|6|7a|7b|8|9|10a|10b|11a|11b|12)$/i);
     if (ifraCatMatch) {
       const cat = ifraCatMatch[1].toUpperCase();
-      const n = numFlex(val);
-      if (n != null && n >= 0 && n <= 100) ifra[cat] = n;
+      if (NO_LIMIT_RE.test(val)) {
+        ifra[cat] = 100;
+      } else {
+        const n = numFlex(val);
+        if (n != null && n >= 0 && n <= 100) ifra[cat] = n;
+      }
       continue;
     }
     if (target === 'ignore') continue;
@@ -544,6 +549,8 @@ export function buildMaterialEntryFromCells(
 
   const ifraFromCol = parseIfraFlexible(fields.ifra_all);
   const mergedIfra = { ...(ifraFromCol ?? {}), ...ifra };
+  const explicitNoLimit =
+    Object.keys(mergedIfra).length === 0 && NO_LIMIT_RE.test((fields.ifra_all ?? '').trim());
 
   const rawNotePos = parseTierValue(fields.note_position);
   const typeIsSolvent = /^(solvent|oplosmiddel|carrier|drager|diluent)$/i.test(materialType ?? '');
@@ -632,6 +639,7 @@ export function buildMaterialEntryFromCells(
       tenacity_hours: parseTenacityValue(fields.tenacity_hours) ?? catalog?.tenacity ?? null,
       strength: parseStrengthValue(fields.strength) ?? catalog?.strength ?? null,
       ifra: Object.keys(mergedIfra).length ? mergedIfra : null,
+      ifra_amendment: explicitNoLimit ? 'none' : null,
       allergens,
     },
     stockG: stockG != null && stockG > 0 ? stockG : null,

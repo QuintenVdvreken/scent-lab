@@ -10,6 +10,9 @@ import {
   searchIfra,
 } from '@/lib/ifra';
 import { cumulativeIfra, mergeComposition } from '@/lib/formulas/constituents';
+import { resolveMaterials } from '@/lib/formulas/atelier';
+import { checkIfra } from '@/lib/ifra/check';
+import { parseMaterialEntries } from '@/lib/materials/csv';
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
 const col = (i: number) => String.fromCharCode(65 + i);
@@ -184,4 +187,56 @@ test('mergeComposition en buildFormulaIfraMaps combineren SDS + Annex zonder dub
   assert.ok(eugenol, 'Eugenol moet cumulatief berekend worden uit Kruidnagel + Ylang ylang');
   assert.equal(eugenol.from.length, 2);
   assert.equal(eugenol.status, 'over');
+});
+
+test('no_restriction krijgt altijd amendment "none" en CSV "No limit" wordt niet unknown', () => {
+  const vanillin = resolveUnifiedIfra({
+    name: 'Vanilline',
+    cas: '121-33-5',
+    existingLimits: null,
+    existingAmendment: 'IFRA 51',
+  });
+  assert.equal(vanillin.source, 'no_restriction');
+  assert.equal(vanillin.amendment, 'none');
+
+  const entries = parseMaterialEntries(
+    'Name;CAS;IFRA 4\nHedione;24851-98-7;No limit\nCustom;999-99-9;\n',
+  );
+  assert.equal(entries[0].material.ifra?.['4'], 100);
+  assert.ok('ifra_amendment' in entries[0].material);
+  assert.ok('ifra_amendment' in entries[1].material);
+
+  const entriesAll = parseMaterialEntries('Name;IFRA\nMyMaterial;Geen limiet\n');
+  assert.equal(entriesAll[0].material.ifra?.['4'], 100);
+
+  const [resolved] = resolveMaterials([
+    {
+      id: 'm1',
+      name: 'Vanilline',
+      inci: 'VANILLIN',
+      cas: '121-33-5',
+      supplier_name: null,
+      parent_id: null,
+      dilution_pct: 100,
+      solvent: null,
+      is_solvent: false,
+      price: null,
+      pack_g: null,
+      density: null,
+      odor_desc: null,
+      family: null,
+      note_position: 'base',
+      tenacity_hours: null,
+      strength: null,
+      ifra: null,
+      ifra_amendment: 'none',
+      allergens: null,
+    },
+  ]);
+  assert.equal(resolved.noStandard, true);
+  const check = checkIfra(
+    [{ id: '1', name: resolved.name, grams: 5, dilutionPct: 100, isSolvent: false, limits: resolved.ifra, noStandard: resolved.noStandard }],
+    '4',
+  );
+  assert.equal(check.results[0].status, 'none');
 });

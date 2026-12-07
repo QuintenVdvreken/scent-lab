@@ -103,7 +103,7 @@ export async function lookupMaterial(query: string): Promise<{ ok: true; hit: Ma
     sources.push('ifra');
   } else if (unified.source === 'no_restriction' && cas && !catalog?.solvent) {
     ifraStatus = 'no_restriction';
-    ifraAmendment = 'IFRA 51';
+    ifraAmendment = 'none';
     sources.push('ifra');
   }
 
@@ -323,7 +323,7 @@ export async function parseMaterialPdfs(
       ifraStatus = 'from_ifra_annex';
       sources.push('ifra');
     } else if (unified.source === 'no_restriction' && resolvedCas && kind !== 'solvent') {
-      ifraAmendment = 'IFRA 51';
+      ifraAmendment = 'none';
       ifraStatus = 'no_restriction';
       sources.push('ifra');
     }
@@ -454,7 +454,7 @@ export async function analyzeMaterialDescription(
       ifraStatus = 'from_ifra_annex';
       sources.push('ifra');
     } else if (unified.source === 'no_restriction' && cas) {
-      ifraAmendment = 'IFRA 51';
+      ifraAmendment = 'none';
       ifraStatus = 'no_restriction';
       sources.push('ifra');
     }

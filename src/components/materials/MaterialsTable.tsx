@@ -289,7 +289,12 @@ export default function MaterialsTable({
             <tbody>
               {shown.map((row) => {
                 const parent = row.parent_id ? byId.get(row.parent_id) : undefined;
-                const limit = (row.ifra ?? parent?.ifra)?.[category];
+                const effectiveIfra = row.ifra ?? parent?.ifra ?? null;
+                const effectiveAmendment = row.ifra_amendment ?? parent?.ifra_amendment ?? null;
+                const limit = effectiveIfra?.[category];
+                const hasAnyLimit = effectiveIfra != null && Object.keys(effectiveIfra).length > 0;
+                const isNoLimit = !hasAnyLimit && (effectiveAmendment === 'none' || row.is_solvent);
+                const isAnnex = effectiveAmendment === '51-annex';
                 const perGram = pricePerGram(row);
                 const family = familyOf(row);
                 const position = row.note_position ?? parent?.note_position;
@@ -331,7 +336,25 @@ export default function MaterialsTable({
                       </Link>
                     </td>
                     <td className={cx(td, HIDE_MD, 'font-mono tabular-nums')}>
-                      {limit != null ? `${limit}%` : <span className="font-sans text-muted">{L.unknown}</span>}
+                      {limit != null ? (
+                        <span
+                          title={
+                            isAnnex
+                              ? locale === 'nl'
+                                ? 'Indicatief berekend uit de IFRA 51-annex (typische bestanddelen)'
+                                : 'Indicative estimate derived from the IFRA 51 Annex (typical constituents)'
+                              : undefined
+                          }
+                        >
+                          {isAnnex ? `~${limit}%` : `${limit}%`}
+                        </span>
+                      ) : isNoLimit ? (
+                        <span className="font-sans text-muted" title={L.ifraNoStandard}>
+                          {locale === 'nl' ? 'Geen limiet' : 'No limit'}
+                        </span>
+                      ) : (
+                        <span className="font-sans text-muted">{L.unknown}</span>
+                      )}
                     </td>
                     <td className={cx(td, 'text-right whitespace-nowrap')}>
                       <ButtonLink href={`/app/materials/edit/${row.id}`} size="sm">
