@@ -7,6 +7,7 @@
     "build": "next build",
     "start": "next start",
     "typecheck": "tsc --noEmit",
+    "ifra:build": "tsx scripts/build-ifra-data.ts",
     "test": "tsx --test src/lib/__tests__/calc.test.ts src/lib/formulas/__tests__/constituents.test.ts src/lib/ai/__tests__/pubchem.test.ts src/lib/ifra/__tests__/table.test.ts src/lib/materials/__tests__/catalogPdf.test.ts"
   },
   "dependencies": {

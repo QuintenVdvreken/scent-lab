@@ -19,6 +19,7 @@ import {
 import { analyse, resolveMaterials, FINISHED_DENSITY, type Line } from '@/lib/formulas/atelier';
 import type { MaterialRow } from '@/lib/types/materials';
 import { diffItems, round, scaleFormula } from '@/lib/formulas/calc';
+import { cumulativeIfra, mergeComposition } from '@/lib/formulas/constituents';
 import type { IfraStatus } from '@/lib/ifra/check';
 import type { AllergenRef } from '@/lib/formulas/allergens';
 import type { IdeaPrefs } from '@/lib/batches/calc';
@@ -320,6 +321,8 @@ export default function LabEditor({
   scentIdeas,
   refs,
   stock,
+  constituents,
+  annexByMaterial,
   history,
   defaults,
   decimals,
@@ -335,6 +338,8 @@ export default function LabEditor({
   scentIdeas?: { id: string; name: string; position: 'top' | 'heart' | 'base'; family?: string | null }[];
   refs: AllergenRef[];
   stock: Record<string, number>;
+  constituents?: Record<string, { label: string; limits: Record<string, number> }>;
+  annexByMaterial?: Record<string, { cas: string; name?: string; pct: number }[]>;
   history: { version: number; items: { material_id: string; grams: number }[] }[];
   defaults?: IdeaPrefs;
   decimals: number;
@@ -760,6 +765,57 @@ export default function LabEditor({
   const rowByKey = useMemo(() => new Map(rows.map((r) => [r.key, r])), [rows]);
   const ifraIssues = analysis.ifra.results.filter((r) => r.status === 'over' || r.status === 'warn');
   const ifraUnknown = analysis.ifra.results.filter((r) => r.status === 'unknown');
+
+  const cumulative = useMemo(() => {
+    if (!constituents || !Object.keys(constituents).length) {
+      return { rows: [], groups: [], unchecked: 0, worst: 'ok' as IfraStatus };
+    }
+    return cumulativeIfra(
+      rows
+        .filter((row) => row.material_id)
+        .map((row) => {
+          const material = by.get(row.material_id);
+          const raw = rawById.get(row.material_id);
+          const annex =
+            annexByMaterial?.[row.material_id] ??
+            (raw?.parent_id ? annexByMaterial?.[raw.parent_id] : undefined);
+          return {
+            id: row.key,
+            grams: num(row.grams) ?? 0,
+            dilutionPct: material?.dilutionPct ?? 100,
+            isSolvent: material?.isSolvent ?? false,
+            name: material?.name ?? '',
+            composition: mergeComposition(material?.allergens, annex),
+          };
+        }),
+      constituents,
+      category,
+    );
+  }, [rows, by, rawById, constituents, annexByMaterial, category]);
+
+  const cumulativeIssues = [
+    ...cumulative.rows
+      .filter((r) => r.status === 'over' || r.status === 'warn')
+      .map((r) => ({
+        key: `cas:${r.cas}`,
+        label: r.label,
+        pct: r.pct,
+        limitPct: r.limitPct,
+        status: r.status,
+        note: r.from.map((s) => `${s.name} ${fmt(s.pct, 3)}%`).join(' + '),
+      })),
+    ...cumulative.groups
+      .filter((g) => g.status === 'over' || g.status === 'warn')
+      .map((g) => ({
+        key: `grp:${g.label}`,
+        label: g.label,
+        pct: g.pct,
+        limitPct: g.limitPct,
+        status: g.status,
+        note: L.cumGroup,
+      })),
+  ];
+  const totalIfraIssues = ifraIssues.length + cumulativeIssues.length;
 
   const compareItems =
     compareVersion != null ? (history.find((entry) => entry.version === compareVersion)?.items ?? []) : [];
@@ -1333,7 +1389,7 @@ export default function LabEditor({
           </section>
 
           {/* Actionable IFRA Alerts with rule details + direct links */}
-          {ifraIssues.length > 0 && (
+          {totalIfraIssues > 0 && (
             <section
               className="rounded-card border border-danger/30 bg-danger/8 p-3.5 text-[12px]"
               role="status"
@@ -1342,7 +1398,7 @@ export default function LabEditor({
               <div className="mb-2 flex items-center gap-2 font-semibold text-danger">
                 <AlertTriangle className="size-4 shrink-0" aria-hidden="true" />
                 <span>
-                  {L.ifraTitle} {category} · {L.labIfraAttention.replace('{n}', String(ifraIssues.length))}
+                  {L.ifraTitle} {category} · {L.labIfraAttention.replace('{n}', String(totalIfraIssues))}
                 </span>
               </div>
               <ul className="m-0 list-none space-y-1.5 p-0">
@@ -1389,6 +1445,38 @@ export default function LabEditor({
                           </Link>
                         )}
                       </div>
+                    </li>
+                  );
+                })}
+                {cumulativeIssues.map((issue) => {
+                  const detail =
+                    issue.status === 'over'
+                      ? L.labIfraExceed
+                          .replace('{actual}', fmt(issue.pct, 3))
+                          .replace('{limit}', fmt(issue.limitPct, 2))
+                      : L.labIfraClose
+                          .replace('{actual}', fmt(issue.pct, 3))
+                          .replace('{limit}', fmt(issue.limitPct, 2));
+                  return (
+                    <li
+                      key={issue.key}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-control bg-solid/80 px-2.5 py-1.5"
+                    >
+                      <div className="min-w-0">
+                        <span className="font-semibold text-ink">{issue.label}</span>
+                        <span className="ml-2 font-mono text-[11px] text-muted tabular-nums">{detail}</span>
+                        {issue.note && (
+                          <span className="block truncate text-[11px] text-muted">{issue.note}</span>
+                        )}
+                      </div>
+                      <span
+                        className={cx(
+                          'inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[10px] font-semibold',
+                          IFRA_STATUS_CLS[issue.status],
+                        )}
+                      >
+                        {IFRA_STATUS_ICON[issue.status]}
+                      </span>
                     </li>
                   );
                 })}
@@ -1545,6 +1633,107 @@ export default function LabEditor({
               </div>
             )}
           </section>
+
+          {totals.totalGrams > 0 && (cumulative.rows.length > 0 || cumulative.groups.length > 0) && (
+            <section className="rounded-card border border-line bg-surface p-4 backdrop-blur-xl">
+              <details open={cumulative.worst === 'over' || cumulative.worst === 'warn'}>
+                <summary className="flex cursor-pointer list-none items-center justify-between gap-2 [&::-webkit-details-marker]:hidden">
+                  <span className="text-[15px] font-semibold text-ink">{L.cumTitle}</span>
+                  <span className="flex items-center gap-1.5">
+                    <span
+                      className={cx(
+                        'inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[10px] font-semibold',
+                        IFRA_STATUS_CLS[cumulative.worst],
+                      )}
+                    >
+                      {IFRA_STATUS_ICON[cumulative.worst]}
+                    </span>
+                    <span className="font-mono text-[11px] text-muted tabular-nums">
+                      {cumulative.rows.length}
+                    </span>
+                  </span>
+                </summary>
+                <p className="mt-2 mb-2.5 text-[11px] leading-snug text-muted">{L.cumHelp}</p>
+                <div className="divide-y divide-line">
+                  {cumulative.groups.map((group) => (
+                    <div key={`g:${group.label}`} className="flex items-start justify-between gap-2 py-1.5 text-[12px] first:pt-0">
+                      <div className="min-w-0">
+                        <span
+                          className={cx(
+                            'block truncate font-semibold',
+                            group.status === 'over'
+                              ? 'text-danger'
+                              : group.status === 'warn'
+                                ? 'text-[#B25E00]'
+                                : 'text-ink',
+                          )}
+                        >
+                          {group.label}
+                        </span>
+                        <span className="block text-[10px] text-muted">{L.cumGroup}</span>
+                      </div>
+                      <span className="shrink-0 font-mono text-[11px] text-muted tabular-nums">
+                        <strong
+                          className={cx(
+                            'font-medium',
+                            group.status === 'over'
+                              ? 'text-danger'
+                              : group.status === 'warn'
+                                ? 'text-[#B25E00]'
+                                : 'text-ink',
+                          )}
+                        >
+                          {fmt(group.pct, 3)}%
+                        </strong>{' '}
+                        / {fmt(group.limitPct, 2)}%
+                      </span>
+                    </div>
+                  ))}
+                  {cumulative.rows.map((result) => (
+                    <div key={result.cas} className="flex items-start justify-between gap-2 py-1.5 text-[12px] first:pt-0 last:pb-0">
+                      <div className="min-w-0">
+                        <span
+                          className={cx(
+                            'block truncate font-medium',
+                            result.status === 'over'
+                              ? 'text-danger'
+                              : result.status === 'warn'
+                                ? 'text-[#B25E00]'
+                                : 'text-ink',
+                          )}
+                        >
+                          {result.label}
+                        </span>
+                        <span className="block truncate text-[10px] text-muted">
+                          {result.from.map((s) => `${s.name} ${fmt(s.pct, 3)}%`).join(' + ')}
+                        </span>
+                      </div>
+                      <span className="shrink-0 font-mono text-[11px] text-muted tabular-nums">
+                        <strong
+                          className={cx(
+                            'font-medium',
+                            result.status === 'over'
+                              ? 'text-danger'
+                              : result.status === 'warn'
+                                ? 'text-[#B25E00]'
+                                : 'text-ink',
+                          )}
+                        >
+                          {fmt(result.pct, 3)}%
+                        </strong>{' '}
+                        / {fmt(result.limitPct, 2)}%
+                      </span>
+                    </div>
+                  ))}
+                </div>
+                {cumulative.unchecked > 0 && (
+                  <p className="mt-2 border-t border-line pt-2 text-[11px] text-muted">
+                    {L.cumUnchecked.replace('{n}', String(cumulative.unchecked))}
+                  </p>
+                )}
+              </details>
+            </section>
+          )}
 
           <section className="rounded-card border border-line bg-surface p-4 backdrop-blur-xl">
             <div className="mb-2 flex items-baseline justify-between gap-2">

@@ -676,6 +676,10 @@ export default function MaterialForm({
                     (nl
                       ? `IFRA 51-limieten automatisch gekoppeld via CAS (${Object.keys(lastHit.ifra ?? {}).length} categorieën).`
                       : `IFRA 51 limits matched by CAS (${Object.keys(lastHit.ifra ?? {}).length} categories).`)}
+                  {lastHit.ifraStatus === 'from_ifra_annex' &&
+                    (nl
+                      ? `Indicatieve IFRA 51-limieten berekend uit de officiële Annex op basis van typische bestanddelen (${Object.keys(lastHit.ifra ?? {}).length} categorieën). Een eigen leveranciers-IFRA heeft altijd voorrang.`
+                      : `Indicative IFRA 51 limits derived from the official Annex using typical constituents (${Object.keys(lastHit.ifra ?? {}).length} categories). Your supplier IFRA certificate always prevails.`)}
                   {lastHit.ifraStatus === 'no_restriction' &&
                     (nl
                       ? `Geen IFRA-beperking gevonden in IFRA 51 voor CAS ${lastHit.cas ?? ''} (onbeperkt / max 100%). Een SDS zelf bevat geen IFRA-limietentabel.`

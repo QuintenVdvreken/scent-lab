@@ -7,7 +7,7 @@ import { analyse, resolveMaterials, FINISHED_DENSITY, type Line } from '@/lib/fo
 import type { MaterialRow } from '@/lib/types/materials';
 import { scaleFormula, diffItems, type FormulaLine } from '@/lib/formulas/calc';
 import { ifraMatrix, type IfraLine } from '@/lib/ifra/check';
-import { cumulativeIfra } from '@/lib/formulas/constituents';
+import { cumulativeIfra, mergeComposition } from '@/lib/formulas/constituents';
 import type { AllergenRef } from '@/lib/formulas/allergens';
 import { IFRA_CATS, num } from '@/lib/materials';
 import { COLORS } from '@/lib/types';
@@ -111,6 +111,7 @@ export interface EditorProps {
   weighMode: string;
   ifraLoaded: boolean;
   constituents: Record<string, { label: string; limits: Record<string, number> }>;
+  annexByMaterial?: Record<string, { cas: string; name?: string; pct: number }[]>;
   decimals: number;
   currency: string;
   locale: string;
@@ -134,6 +135,7 @@ export default function FormulaEditor({
   weighMode,
   ifraLoaded,
   constituents,
+  annexByMaterial,
   decimals,
   currency,
   locale,
@@ -143,6 +145,7 @@ export default function FormulaEditor({
   const { flash, node } = useToast();
   const materialsById = useMemo(() => resolveMaterials(materials), [materials]);
   const by = useMemo(() => new Map(materialsById.map((material) => [material.id, material])), [materialsById]);
+  const rawById = useMemo(() => new Map(materials.map((material) => [material.id, material])), [materials]);
 
   const [rows, setRows] = useState<Row[]>(() =>
     items.map((item, index) => ({ key: `i${index}`, material_id: item.material_id, grams: String(item.grams), flag: item.flag })),
@@ -400,19 +403,21 @@ export default function FormulaEditor({
           .filter((row) => row.material_id)
           .map((row) => {
             const material = by.get(row.material_id);
+            const raw = rawById.get(row.material_id);
+            const annex = annexByMaterial?.[row.material_id] ?? (raw?.parent_id ? annexByMaterial?.[raw.parent_id] : undefined);
             return {
               id: row.key,
               grams: num(row.grams) ?? 0,
               dilutionPct: material?.dilutionPct ?? 100,
               isSolvent: material?.isSolvent ?? false,
               name: material?.name ?? '',
-              composition: material?.allergens ?? null,
+              composition: mergeComposition(material?.allergens, annex),
             };
           }),
         constituents,
         category,
       ),
-    [rows, by, category, constituents],
+    [rows, by, rawById, annexByMaterial, category, constituents],
   );
 
   const ifraRow = (result: (typeof analysis.ifra.results)[number], extra?: React.ReactNode) => (

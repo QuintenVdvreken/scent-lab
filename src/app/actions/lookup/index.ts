@@ -4,7 +4,11 @@ import { extractText } from 'unpdf';
 import { getUser } from '@/lib/db/server';
 import { getT } from '@/lib/i18n';
 import { lookupPubChem } from '@/lib/ai/pubchem';
-import { getIfraIndex } from '@/lib/ifra';
+import {
+  mergeAnnexEuAllergens,
+  resolveUnifiedIfra,
+  searchIfra,
+} from '@/lib/ifra';
 import { findCatalogMatch, findEuAllergenByCas } from '@/lib/materials/catalog';
 import { SCENT_FAMILIES, scentLabel } from '@/lib/materials/families';
 import {
@@ -20,7 +24,7 @@ import {
 import { extractFromDescription, inferScentProfileFromMeta } from '@/lib/materials/textExtract';
 import type { Tier } from '@/lib/types/materials';
 
-export type IfraLookupStatus = 'parsed' | 'from_ifra_db' | 'no_restriction' | 'missing_cert';
+export type IfraLookupStatus = 'parsed' | 'from_ifra_db' | 'from_ifra_annex' | 'no_restriction' | 'missing_cert';
 
 export interface MaterialLookupHit {
   sources: ('catalog' | 'ifra' | 'allergen' | 'pubchem' | 'pdf' | 'ai' | 'text')[];
@@ -65,70 +69,89 @@ export async function lookupMaterial(query: string): Promise<{ ok: true; hit: Ma
 
   const { l } = await getT();
   const catalog = findCatalogMatch(q);
-  const searchQuery = catalog?.cas ?? q;
+  const ifraSearchHit = !catalog ? searchIfra(q, 1)[0] ?? null : null;
+  const searchQuery = catalog?.cas ?? ifraSearchHit?.cas ?? q;
 
-  const [pubchem, ifraIndex] = await Promise.all([
-    lookupPubChem(searchQuery).catch(() => null),
-    getIfraIndex().catch(() => null),
-  ]);
+  const pubchem = await lookupPubChem(searchQuery).catch(() => null);
 
-  const cas = catalog?.cas ?? (CAS_RE.test(q) ? q : pubchem?.cas ?? null);
+  const cas = catalog?.cas ?? (CAS_RE.test(q) ? q : ifraSearchHit?.cas ?? pubchem?.cas ?? null);
   const sources: MaterialLookupHit['sources'] = [];
 
   if (catalog) sources.push('catalog');
   if (pubchem) sources.push('pubchem');
 
-  /* IFRA-limieten ophalen uit officiële IFRA-index op CAS of genormaliseerde naam */
-  let ifra: Record<string, number> | null = null;
-  let ifraAmendment: string | null = null;
+  /* Geünificeerde IFRA 51 lookup (directe standaarden + Natural contributions + Schiff bases) */
+  const unified = resolveUnifiedIfra({
+    name: catalog?.name ?? ifraSearchHit?.name ?? q,
+    cas,
+    isSolvent: Boolean(catalog?.solvent),
+  });
+
+  let ifra: Record<string, number> | null = unified.limits;
+  let ifraAmendment: string | null = unified.amendment;
   let ifraStatus: IfraLookupStatus | null = null;
-  if (ifraIndex) {
-    const byCas = cas ? ifraIndex.byCas.get(cas) : undefined;
-    const normKey = q.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
-    const byName = !byCas ? ifraIndex.byName.get(normKey) : undefined;
-    const hit = byCas ?? byName;
-    if (hit && Object.keys(hit.limits).length > 0) {
-      ifra = hit.limits;
-      ifraAmendment = hit.amendment ?? 'IFRA 51';
-      ifraStatus = 'from_ifra_db';
-      sources.push('ifra');
-    } else if (cas && !catalog?.solvent) {
-      ifraAmendment = 'IFRA 51';
-      ifraStatus = 'no_restriction';
-      sources.push('ifra');
-    }
+  if (unified.source === 'direct_standard' && ifra) {
+    ifraStatus = 'from_ifra_db';
+    ifraAmendment = unified.amendment ?? 'IFRA 51';
+    sources.push('ifra');
+  } else if (
+    (unified.source === 'annex_natural' || unified.source === 'annex_schiff' || unified.source === 'annex_fcr') &&
+    ifra
+  ) {
+    ifraStatus = 'from_ifra_annex';
+    ifraAmendment = '51-annex';
+    sources.push('ifra');
+  } else if (unified.source === 'no_restriction' && cas && !catalog?.solvent) {
+    ifraStatus = 'no_restriction';
+    ifraAmendment = 'IFRA 51';
+    sources.push('ifra');
   }
 
-  /* EU-allergeen checken op CAS */
+  /* EU-allergeen checken op CAS + aanvullen met officiële Annex EU-allergenen */
   const euAllergen = cas ? findEuAllergenByCas(cas) : null;
-  let allergens: { name: string; cas: string; pct: number }[] | null = null;
+  let baseAllergens: { name: string; cas: string; pct: number }[] | null = null;
   if (euAllergen || catalog?.allergen) {
     const aName = catalog?.inci ?? euAllergen?.name ?? catalog?.name ?? q;
-    if (cas) {
-      allergens = [{ name: aName, cas, pct: 100 }];
-      sources.push('allergen');
-    }
+    if (cas) baseAllergens = [{ name: aName, cas, pct: 100 }];
   }
+  const allergens = unified.constituents.length
+    ? mergeAnnexEuAllergens(baseAllergens, unified.constituents)
+    : baseAllergens;
+  if (allergens?.length) sources.push('allergen');
+
+  const constituents: ParsedConstituent[] | null = unified.constituents.length
+    ? unified.constituents.map((c) => ({
+        name: c.name,
+        cas: c.cas,
+        pct: c.pct,
+        isAllergen: Boolean(findEuAllergenByCas(c.cas)),
+      }))
+    : null;
 
   /* Als het spul niet in onze eigen geurentabel staat, vraag evt. zachte geurkenmerken aan Gemini (nooit IFRA/allergenen!) */
   let aiScent = null;
-  if (!catalog && (pubchem || cas)) {
-    aiScent = await aiSuggestScentProfile(pubchem?.displayName || q, pubchem?.iupac ?? null, l).catch(() => null);
+  if (!catalog && (pubchem || cas || ifraSearchHit)) {
+    aiScent = await aiSuggestScentProfile(
+      pubchem?.displayName || ifraSearchHit?.name || q,
+      pubchem?.iupac ?? unified.botanicalName ?? null,
+      l,
+    ).catch(() => null);
     if (aiScent && (aiScent.odorDesc || aiScent.family || aiScent.notePosition)) sources.push('ai');
   }
 
-  if (!catalog && !pubchem && !ifra && !euAllergen) {
+  if (!catalog && !ifraSearchHit && !pubchem && !ifra && !euAllergen && !constituents?.length) {
     return { ok: false };
   }
 
   const resolvedName =
     catalog?.name ??
-    (!CAS_RE.test(q) ? q : pubchem?.displayName ?? euAllergen?.name ?? null);
+    (!CAS_RE.test(q) ? (ifraSearchHit?.name ?? q) : pubchem?.displayName ?? ifraSearchHit?.name ?? euAllergen?.name ?? null);
 
   const rawFamily = catalog?.family ?? aiScent?.family ?? null;
   const family = rawFamily ? scentLabel(rawFamily, l) : null;
 
   const isNaturalOil =
+    ifraSearchHit?.kind === 'natural' ||
     Boolean(cas && /^(?:8\d{3}|9\d{3,4})-\d{2}-\d$/.test(cas)) ||
     /\b(?:olie|oil|absolue|absolute|resinoïde|resinoid|extract)\b/i.test(resolvedName ?? '');
 
@@ -145,7 +168,7 @@ export async function lookupMaterial(query: string): Promise<{ ok: true; hit: Ma
       kind,
       name: resolvedName,
       inci: catalog?.inci ?? euAllergen?.name?.toUpperCase() ?? null,
-      cas,
+      cas: cas ?? unified.matchedCas,
       supplier: null,
       ufi: null,
       density: catalog?.density ?? pubchem?.density ?? null,
@@ -159,8 +182,8 @@ export async function lookupMaterial(query: string): Promise<{ ok: true; hit: Ma
       ifra_amendment: ifraAmendment,
       ifraStatus,
       allergens,
-      constituents: null,
-      iupac: pubchem?.iupac ?? null,
+      constituents,
+      iupac: pubchem?.iupac ?? unified.botanicalName ?? null,
       formula: pubchem?.formula ?? null,
       molWeight: pubchem?.molWeight ?? null,
     },
@@ -274,24 +297,32 @@ export async function parseMaterialPdfs(
   let ifraAmendment: string | null = ifra ? det?.ifraAmendment ?? 'PDF' : null;
   let ifraStatus: IfraLookupStatus | null = ifra ? 'parsed' : null;
 
-  const [ifraIndex, pubchem] = await Promise.all([
-    !ifra && (resolvedCas || (name && kind !== 'fragrance_oil')) ? getIfraIndex().catch(() => null) : Promise.resolve(null),
+  const pubchem =
     shouldCrossEnrich && (resolvedCas || name)
-      ? lookupPubChem(resolvedCas ?? name ?? '').catch(() => null)
-      : Promise.resolve(null),
-  ]);
+      ? await lookupPubChem(resolvedCas ?? name ?? '').catch(() => null)
+      : null;
 
-  if (!ifra && ifraIndex) {
-    const byCas = resolvedCas ? ifraIndex.byCas.get(resolvedCas) : undefined;
-    const normKey = (name ?? '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
-    const byName = !byCas && normKey && kind !== 'fragrance_oil' ? ifraIndex.byName.get(normKey) : undefined;
-    const hit = byCas ?? byName;
-    if (hit && Object.keys(hit.limits).length > 0) {
-      ifra = hit.limits;
-      ifraAmendment = hit.amendment ?? 'IFRA 51';
+  if (!ifra && kind !== 'fragrance_oil' && (resolvedCas || name)) {
+    const unified = resolveUnifiedIfra({
+      name: name ?? catalog?.name ?? '',
+      cas: resolvedCas,
+      isSolvent: kind === 'solvent' || Boolean(catalog?.solvent),
+      materialType: kind === 'essential' ? 'essential oil' : null,
+    });
+    if (unified.source === 'direct_standard' && unified.limits) {
+      ifra = unified.limits;
+      ifraAmendment = unified.amendment ?? 'IFRA 51';
       ifraStatus = 'from_ifra_db';
       sources.push('ifra');
-    } else if (resolvedCas && kind !== 'solvent' && kind !== 'fragrance_oil') {
+    } else if (
+      (unified.source === 'annex_natural' || unified.source === 'annex_schiff' || unified.source === 'annex_fcr') &&
+      unified.limits
+    ) {
+      ifra = unified.limits;
+      ifraAmendment = '51-annex';
+      ifraStatus = 'from_ifra_annex';
+      sources.push('ifra');
+    } else if (unified.source === 'no_restriction' && resolvedCas && kind !== 'solvent') {
       ifraAmendment = 'IFRA 51';
       ifraStatus = 'no_restriction';
       sources.push('ifra');
@@ -402,15 +433,27 @@ export async function analyzeMaterialDescription(
   let ifraAmendment: string | null = ifra ? 'Tekst' : null;
   let ifraStatus: IfraLookupStatus | null = ifra ? 'parsed' : null;
 
-  if (!ifra && cas) {
-    const ifraIndex = await getIfraIndex().catch(() => null);
-    const hit = ifraIndex?.byCas.get(cas);
-    if (hit && Object.keys(hit.limits).length) {
-      ifra = hit.limits;
-      ifraAmendment = hit.amendment ?? 'IFRA 51';
+  if (!ifra && (cas || contextName || det.name)) {
+    const unified = resolveUnifiedIfra({
+      name: contextName?.trim() || det.name || catalog?.name || '',
+      cas,
+      isSolvent: det.kind === 'solvent' || ai?.kind === 'solvent',
+      materialType: det.kind === 'essential' || ai?.kind === 'essential' ? 'essential oil' : null,
+    });
+    if (unified.source === 'direct_standard' && unified.limits) {
+      ifra = unified.limits;
+      ifraAmendment = unified.amendment ?? 'IFRA 51';
       ifraStatus = 'from_ifra_db';
       sources.push('ifra');
-    } else if (ifraIndex) {
+    } else if (
+      (unified.source === 'annex_natural' || unified.source === 'annex_schiff' || unified.source === 'annex_fcr') &&
+      unified.limits
+    ) {
+      ifra = unified.limits;
+      ifraAmendment = '51-annex';
+      ifraStatus = 'from_ifra_annex';
+      sources.push('ifra');
+    } else if (unified.source === 'no_restriction' && cas) {
       ifraAmendment = 'IFRA 51';
       ifraStatus = 'no_restriction';
       sources.push('ifra');

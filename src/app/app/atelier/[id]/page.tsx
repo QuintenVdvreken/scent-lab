@@ -4,6 +4,7 @@ import { getT } from '@/lib/i18n';
 import { dict } from '@/lib/i18n/dict';
 import { scentChoices } from '@/lib/materials/families';
 import { withDefaultAllergenRefs } from '@/lib/materials/catalog';
+import { buildFormulaIfraMaps } from '@/lib/ifra';
 import { createClient } from '@/lib/db/server';
 import { MATERIAL_COLS } from '@/lib/types/materials';
 import type { MaterialRow } from '@/lib/types/materials';
@@ -134,6 +135,8 @@ export default async function IdeaPage({ params, searchParams }: { params: Promi
   const stock: Record<string, number> = {};
   for (const lot of lots ?? []) stock[lot.material_id as string] = (stock[lot.material_id as string] ?? 0) + Number(lot.qty_g ?? 0);
 
+  const { constituents, annexByMaterial } = buildFormulaIfraMaps((materials ?? []) as unknown as MaterialRow[]);
+
   const inspirationPanel = (
     <>
       {/* Inspiratie en de geuren die je voor ogen hebt, naast elkaar: tekst links, noten rechts. */}
@@ -177,6 +180,8 @@ export default async function IdeaPage({ params, searchParams }: { params: Promi
         thresholdRinseOff: Number(reference.threshold_rinse_off),
       }))}
       stock={stock}
+      constituents={constituents}
+      annexByMaterial={annexByMaterial}
       defaults={ideaConfig.prefs}
       decimals={profile?.weigh_mode === 'g2' ? 2 : 3}
       currency={(profile?.currency as string) ?? 'EUR'}

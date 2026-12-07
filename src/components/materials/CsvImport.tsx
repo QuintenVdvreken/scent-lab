@@ -93,9 +93,36 @@ function renderIfraCell(
   }
   if (ifraInfo?.status === 'restricted' && ifraInfo.cat4 != null) {
     return (
-      <span className="font-mono font-medium text-ink" title={`IFRA ${ifraInfo.amendment ?? '51'}`}>
+      <span className="font-mono font-medium text-ink" title={`IFRA ${ifraInfo.amendment ?? '51'}${ifraInfo.matchedName ? ` · ${ifraInfo.matchedName}` : ''}`}>
         {formatNum(ifraInfo.cat4, nl)}%
       </span>
+    );
+  }
+  if (
+    (ifraInfo?.status === 'annex_natural' || ifraInfo?.status === 'annex_schiff' || ifraInfo?.status === 'annex_fcr') &&
+    ifraInfo.cat4 != null
+  ) {
+    const tip = [
+      nl ? 'Indicatief via IFRA 51 Annex' : 'Indicative from IFRA 51 Annex',
+      ifraInfo.matchedName,
+      ifraInfo.limitingLabel,
+      nl ? '— leveranciers-PDF gaat altijd voor' : '— supplier PDF always prevails',
+    ]
+      .filter(Boolean)
+      .join(' · ');
+    return (
+      <div title={tip}>
+        <span className="font-mono font-medium text-ink">
+          ~{formatNum(ifraInfo.cat4, nl)}%
+        </span>
+        <span className="block text-[10px] leading-tight text-muted">
+          {ifraInfo.status === 'annex_fcr'
+            ? 'FCR · Annex'
+            : ifraInfo.limitingLabel
+              ? ifraInfo.limitingLabel
+              : 'IFRA Annex'}
+        </span>
+      </div>
     );
   }
   if (ifraInfo?.status === 'no_limit') {
@@ -105,33 +132,33 @@ function renderIfraCell(
       </span>
     );
   }
-  if (ifraInfo?.status === 'check_fcr' || entry.warnings.includes('fcr_check_ifra')) {
+  if (ifraInfo?.status === 'check_fcr' || (!ifraInfo && entry.warnings.includes('fcr_check_ifra'))) {
     return (
       <span
         className="text-[#B25E00]"
-        title={nl ? 'FCR/FCF is bergapteen-arm; controleer het leverancierscertificaat (niet blind 0,4%)' : 'FCR/FCF is bergapten-reduced; verify supplier IFRA certificate'}
+        title={nl ? 'FCR/FCF is bergapteen-arm; upload IFRA-certificaat leverancier' : 'FCR/FCF is bergapten-reduced; upload supplier IFRA PDF'}
       >
-        {nl ? 'FCR · check PDF' : 'FCR · check cert'}
+        {nl ? 'IFRA PDF nodig' : 'Needs IFRA PDF'}
       </span>
     );
   }
-  if (ifraInfo?.status === 'check_schiff' || entry.warnings.includes('schiff_check_ifra')) {
+  if (ifraInfo?.status === 'check_schiff' || (!ifraInfo && entry.warnings.includes('schiff_check_ifra'))) {
     return (
       <span
         className="text-[#B25E00]"
-        title={nl ? 'Schiff-base bevat IFRA-beperkte bestanddelen (bv. hydroxycitronellal); upload SDS/IFRA' : 'Schiff base carries IFRA-restricted constituents; upload SDS/IFRA'}
+        title={nl ? 'Schiff-base — upload IFRA/SDS van leverancier' : 'Schiff base — upload supplier IFRA/SDS'}
       >
-        {nl ? 'Check certificaat' : 'Check cert'}
+        {nl ? 'IFRA PDF nodig' : 'Needs IFRA PDF'}
       </span>
     );
   }
-  if (ifraInfo?.status === 'check_natural' || entry.warnings.includes('natural_check_ifra')) {
+  if (ifraInfo?.status === 'check_natural' || (!ifraInfo && entry.warnings.includes('natural_check_ifra'))) {
     return (
       <span
         className="text-[#B25E00]"
-        title={nl ? 'Natuurlijk extract bevat eigen allergenen/IFRA-stoffen; upload leveranciers-IFRA' : 'Natural oil/extract contains restricted constituents; check supplier IFRA'}
+        title={nl ? 'Geen Annex-rij in IFRA 51 — upload leveranciers-IFRA voor officiële check' : 'Not listed in IFRA 51 Annex — upload supplier IFRA PDF'}
       >
-        {nl ? 'Check certificaat' : 'Check cert'}
+        {nl ? 'IFRA PDF nodig' : 'Needs IFRA PDF'}
       </span>
     );
   }
@@ -210,6 +237,7 @@ export default function CsvImport({ L, locale = 'nl', kind, help, prominent }: P
       isSolvent: e.material.is_solvent,
       materialType: e.materialType,
       cat4Override: e.material.ifra?.['4'] ?? null,
+      existingAllergenCas: (e.material.allergens ?? []).map((a) => a.cas),
     }));
     previewCsvIfra(payload)
       .then((res) => {
@@ -241,7 +269,8 @@ export default function CsvImport({ L, locale = 'nl', kind, help, prominent }: P
           e.warnings.includes('unmatched'),
         ).length;
     const ifraLimits = ifraPreview.filter((i) => i.status === 'restricted').length;
-    return { matched, mlConverted, mlFallback, unmatched, needsIfraCert, ifraLimits };
+    const annexLimits = ifraPreview.filter((i) => i.status === 'annex_natural' || i.status === 'annex_schiff' || i.status === 'annex_fcr').length;
+    return { matched, mlConverted, mlFallback, unmatched, needsIfraCert, ifraLimits, annexLimits };
   }, [allEntries, ifraPreview]);
 
   const visibleEntries = showAllRows ? allEntries : allEntries.slice(0, INITIAL_PREVIEW_ROWS);
@@ -291,14 +320,19 @@ export default function CsvImport({ L, locale = 'nl', kind, help, prominent }: P
       if (result.catalogMatched > 0) {
         parts.push(nl ? `${result.catalogMatched} automatisch aangevuld` : `${result.catalogMatched} auto-enriched`);
       }
-      if (result.ifraMatched > 0) {
-        parts.push(nl ? `${result.ifraMatched} met IFRA-limiet` : `${result.ifraMatched} with IFRA limits`);
+      if (result.ifraMatched > 0 || result.annexMatched > 0) {
+        const totalIfra = result.ifraMatched + result.annexMatched;
+        parts.push(
+          nl
+            ? `${totalIfra} IFRA 51-limieten${result.annexMatched > 0 ? ` (${result.annexMatched} via Annex)` : ''}`
+            : `${totalIfra} IFRA 51 limits${result.annexMatched > 0 ? ` (${result.annexMatched} via Annex)` : ''}`,
+        );
       }
       if (result.lots > 0) {
         parts.push(nl ? `${result.lots} voorraadloten` : `${result.lots} stock lots`);
       }
       if (result.needsReview > 0) {
-        parts.push(nl ? `${result.needsReview} IFRA nog na te kijken` : `${result.needsReview} need IFRA check`);
+        parts.push(nl ? `${result.needsReview} zonder IFRA-PDF` : `${result.needsReview} need IFRA PDF`);
       }
       pushToast({ tone: 'ok', message: parts.join(' · ') });
       reset();
@@ -473,10 +507,12 @@ export default function CsvImport({ L, locale = 'nl', kind, help, prominent }: P
                     <strong>{stats.matched}/{allEntries.length}</strong>{' '}
                     {nl ? 'herkend in parfumdatabank' : 'matched in catalog'}
                   </span>
-                  {stats.ifraLimits > 0 && (
+                  {(stats.ifraLimits > 0 || stats.annexLimits > 0) && (
                     <span className="text-muted">
-                      <strong className="text-ink">{stats.ifraLimits}</strong>{' '}
-                      {nl ? 'IFRA 51-limieten gevonden' : 'IFRA 51 limits matched'}
+                      <strong className="text-ink">{stats.ifraLimits + stats.annexLimits}</strong>{' '}
+                      {nl
+                        ? `IFRA 51-limieten (${stats.ifraLimits} direct · ${stats.annexLimits} indicatief via Annex)`
+                        : `IFRA 51 limits (${stats.ifraLimits} direct · ${stats.annexLimits} indicative via Annex)`}
                     </span>
                   )}
                   {stats.mlConverted > 0 && (
@@ -494,7 +530,7 @@ export default function CsvImport({ L, locale = 'nl', kind, help, prominent }: P
                     <span className="inline-flex items-center gap-1 text-[#B25E00]">
                       <AlertTriangle className="size-3.5 shrink-0" aria-hidden="true" />
                       <strong>{stats.needsIfraCert}</strong>{' '}
-                      {nl ? 'IFRA-certificaat nog na te kijken' : 'need IFRA certificate check'}
+                      {nl ? 'IFRA-PDF nog toe te voegen' : 'still need IFRA PDF'}
                     </span>
                   )}
                 </div>
@@ -517,7 +553,9 @@ export default function CsvImport({ L, locale = 'nl', kind, help, prominent }: P
                     {visibleEntries.map((entry, idx) => {
                       const fam = entry.material.family ? scentLabel(entry.material.family, locale) : null;
                       const ifraInfo = ifraPreview[idx];
-                      const allergenCount = entry.material.allergens?.length ?? 0;
+                      const allergenCount = autoEnrich && ifraInfo
+                        ? Math.max(entry.material.allergens?.length ?? 0, ifraInfo.euAllergenCount)
+                        : entry.material.allergens?.length ?? 0;
                       const isUnmatched = entry.warnings.includes('unmatched');
                       return (
                         <tr key={`${entry.material.name}-${idx}`} className="border-b border-line/60 last:border-0">

@@ -21,19 +21,20 @@ import {
   type CsvTargetField,
   type IfraStandardRow,
 } from '@/lib/materials';
-import { getIfraIndex, loadIfraOverviewBytes } from '@/lib/ifra';
-import { ifraLimitsByCas, normName, parseIfraOverview } from '@/lib/ifra/table';
 import {
-  isComplexNaturalOrSpecialty,
-  isFurocoumarinFreeName,
-  isSchiffBase,
-  stripSupplierTags,
-} from '@/lib/materials/catalog';
+  loadIfraOverviewBytes,
+  mergeAnnexEuAllergens,
+  resolveUnifiedIfra,
+} from '@/lib/ifra';
+import { ifraLimitsByCas, normName, parseIfraOverview } from '@/lib/ifra/table';
 async function auth() { const s = await createClient(); const { data: { user } } = await s.auth.getUser(); if (!user) redirect('/login'); return s; }
 const refresh = () => revalidatePath('/app', 'layout');
 
 export type CsvIfraPreviewStatus =
   | 'restricted'
+  | 'annex_natural'
+  | 'annex_schiff'
+  | 'annex_fcr'
   | 'no_limit'
   | 'check_fcr'
   | 'check_natural'
@@ -44,65 +45,57 @@ export interface CsvIfraPreviewItem {
   status: CsvIfraPreviewStatus;
   cat4: number | null;
   amendment: string | null;
-}
-
-function resolveIfraForRow(
-  index: Awaited<ReturnType<typeof getIfraIndex>>,
-  r: { name: string; cas?: string | null; is_solvent?: boolean; ifra?: Record<string, number> | null; ifra_amendment?: string | null },
-  materialType?: string | null,
-): { limits: Record<string, number> | null; amendment: string | null; status: CsvIfraPreviewStatus; matched: boolean } {
-  if (r.ifra && Object.keys(r.ifra).length) {
-    return { limits: r.ifra, amendment: r.ifra_amendment ?? null, status: 'restricted', matched: false };
-  }
-  const cas = String(r.cas ?? '').trim();
-  if (isFurocoumarinFreeName(r.name)) {
-    return { limits: null, amendment: null, status: 'check_fcr', matched: false };
-  }
-  const stripped = stripSupplierTags(String(r.name ?? ''));
-  const ref = index
-    ? (cas ? index.byCas.get(cas) : undefined)
-      ?? index.byName.get(normName(String(r.name ?? '')))
-      ?? (stripped !== r.name ? index.byName.get(normName(stripped)) : undefined)
-    : undefined;
-
-  if (ref && Object.keys(ref.limits).length) {
-    return { limits: ref.limits, amendment: ref.amendment ?? '51', status: 'restricted', matched: true };
-  }
-  if (isSchiffBase(r.name, cas)) {
-    return { limits: null, amendment: null, status: 'check_schiff', matched: false };
-  }
-  if (isComplexNaturalOrSpecialty(r.name, cas, materialType)) {
-    return { limits: null, amendment: null, status: 'check_natural', matched: false };
-  }
-  if (cas && !r.is_solvent) {
-    return { limits: null, amendment: r.ifra_amendment ?? 'none', status: 'no_limit', matched: false };
-  }
-  return { limits: null, amendment: r.ifra_amendment ?? null, status: r.is_solvent ? 'no_limit' : 'unknown', matched: false };
+  isIndicative: boolean;
+  matchedName: string | null;
+  limitingLabel: string | null;
+  annexCount: number;
+  euAllergenCount: number;
 }
 
 async function enrichRowsWithIfra<
-  T extends { name: string; cas?: string | null; is_solvent?: boolean; ifra?: Record<string, number> | null; ifra_amendment?: string | null },
->(rows: T[], materialTypes?: (string | null | undefined)[]): Promise<{ rows: T[]; matched: number; needsReview: number }> {
-  const index = await getIfraIndex();
-  if (!index) return { rows, matched: 0, needsReview: 0 };
+  T extends {
+    name: string;
+    cas?: string | null;
+    is_solvent?: boolean;
+    ifra?: Record<string, number> | null;
+    ifra_amendment?: string | null;
+    allergens?: { name: string; cas: string; pct: number }[] | null;
+  },
+>(rows: T[], materialTypes?: (string | null | undefined)[]): Promise<{ rows: T[]; matched: number; annexMatched: number; needsReview: number }> {
   let matched = 0;
+  let annexMatched = 0;
   let needsReview = 0;
   const enriched = rows.map((r, i) => {
-    const res = resolveIfraForRow(index, r, materialTypes?.[i]);
-    if (res.matched && res.limits) {
+    const res = resolveUnifiedIfra({
+      name: r.name,
+      cas: r.cas,
+      isSolvent: r.is_solvent,
+      materialType: materialTypes?.[i],
+      existingLimits: r.ifra,
+      existingAmendment: r.ifra_amendment,
+    });
+    const nextAllergens = res.constituents.length
+      ? mergeAnnexEuAllergens(r.allergens, res.constituents)
+      : r.allergens ?? null;
+
+    if (res.source === 'direct_standard' && res.limits) {
       matched += 1;
-      return { ...r, ifra: res.limits, ifra_amendment: res.amendment };
+      return { ...r, cas: r.cas || res.matchedCas, ifra: res.limits, ifra_amendment: res.amendment, allergens: nextAllergens };
     }
-    if (res.status === 'check_fcr' || res.status === 'check_natural' || res.status === 'check_schiff' || res.status === 'unknown') {
+    if ((res.source === 'annex_natural' || res.source === 'annex_schiff' || res.source === 'annex_fcr') && res.limits) {
+      annexMatched += 1;
+      return { ...r, cas: r.cas || res.matchedCas, ifra: res.limits, ifra_amendment: res.amendment, allergens: nextAllergens };
+    }
+    if (res.source === 'check_fcr' || res.source === 'check_natural' || res.source === 'check_schiff' || res.source === 'unknown') {
       needsReview += 1;
-      return r;
+      return nextAllergens !== r.allergens ? { ...r, allergens: nextAllergens } : r;
     }
     if (res.amendment && !r.ifra_amendment) {
-      return { ...r, ifra_amendment: res.amendment };
+      return { ...r, ifra_amendment: res.amendment, allergens: nextAllergens };
     }
-    return r;
+    return nextAllergens !== r.allergens ? { ...r, allergens: nextAllergens } : r;
   });
-  return { rows: enriched, matched, needsReview };
+  return { rows: enriched, matched, annexMatched, needsReview };
 }
 
 const PreviewIfraSchema = z.array(
@@ -112,10 +105,11 @@ const PreviewIfraSchema = z.array(
     isSolvent: z.boolean().optional(),
     materialType: z.string().max(80).nullable().optional(),
     cat4Override: z.number().min(0).max(100).nullable().optional(),
+    existingAllergenCas: z.array(z.string().max(32)).max(60).optional(),
   }),
 ).max(250);
 
-/** Haalt IFRA 51-status en Cat. 4-limiet op voor een live CSV-importvoorbeeld (zonder op te slaan). */
+/** Haalt IFRA 51-status, Cat. 4-limiet (Overview + Annex) en EU-allergenen op voor een live CSV-voorbeeld. */
 export async function previewCsvIfra(
   items: z.input<typeof PreviewIfraSchema>,
 ): Promise<CsvIfraPreviewItem[]> {
@@ -124,18 +118,64 @@ export async function previewCsvIfra(
   if (!user) return [];
   const parsed = PreviewIfraSchema.safeParse(items);
   if (!parsed.success) return [];
-  const index = await getIfraIndex();
+
   return parsed.data.map((item) => {
+    const existingList = (item.existingAllergenCas ?? []).map((cas) => ({ name: cas, cas, pct: 100 }));
     if (item.cat4Override != null) {
-      return { status: 'restricted', cat4: item.cat4Override, amendment: 'CSV' };
+      const res = resolveUnifiedIfra({
+        name: item.name,
+        cas: item.cas ?? null,
+        isSolvent: Boolean(item.isSolvent),
+        materialType: item.materialType,
+        existingLimits: { '4': item.cat4Override },
+        existingAmendment: 'CSV',
+      });
+      const merged = mergeAnnexEuAllergens(existingList, res.constituents);
+      return {
+        status: 'restricted',
+        cat4: item.cat4Override,
+        amendment: 'CSV',
+        isIndicative: false,
+        matchedName: res.matchedName,
+        limitingLabel: null,
+        annexCount: res.constituents.length,
+        euAllergenCount: merged?.length ?? existingList.length,
+      };
     }
-    const res = resolveIfraForRow(
-      index,
-      { name: item.name, cas: item.cas ?? null, is_solvent: Boolean(item.isSolvent) },
-      item.materialType,
-    );
-    const cat4 = res.limits?.['4'] ?? null;
-    return { status: res.status, cat4, amendment: res.amendment };
+
+    const res = resolveUnifiedIfra({
+      name: item.name,
+      cas: item.cas ?? null,
+      isSolvent: Boolean(item.isSolvent),
+      materialType: item.materialType,
+    });
+    const merged = mergeAnnexEuAllergens(existingList, res.constituents);
+    const statusMap: Record<typeof res.source, CsvIfraPreviewStatus> = {
+      existing: 'restricted',
+      direct_standard: 'restricted',
+      annex_natural: 'annex_natural',
+      annex_schiff: 'annex_schiff',
+      annex_fcr: 'annex_fcr',
+      no_restriction: 'no_limit',
+      check_fcr: 'check_fcr',
+      check_schiff: 'check_schiff',
+      check_natural: 'check_natural',
+      unknown: 'unknown',
+    };
+    const limitingLabel = res.limitingCat4
+      ? `${res.limitingCat4.name} ${res.limitingCat4.pct}%`
+      : null;
+
+    return {
+      status: statusMap[res.source],
+      cat4: res.limits?.['4'] ?? null,
+      amendment: res.amendment,
+      isIndicative: res.isIndicative,
+      matchedName: res.matchedName,
+      limitingLabel,
+      annexCount: res.constituents.length,
+      euAllergenCount: merged?.length ?? existingList.length,
+    };
   });
 }
 
@@ -182,7 +222,7 @@ export async function importMaterials(
   text: string,
   options?: { mapping?: CsvTargetField[]; skipDuplicates?: boolean; autoEnrich?: boolean },
 ): Promise<
-  | { n: number; s: number; lots: number; ifraMatched: number; catalogMatched: number; needsReview: number }
+  | { n: number; s: number; lots: number; ifraMatched: number; annexMatched: number; catalogMatched: number; needsReview: number }
   | { error: true }
 > {
   const s = await auth();
@@ -217,12 +257,13 @@ export async function importMaterials(
   }
 
   if (!candidates.length) {
-    return { n: 0, s: skipped, lots: 0, ifraMatched: 0, catalogMatched: 0, needsReview: 0 };
+    return { n: 0, s: skipped, lots: 0, ifraMatched: 0, annexMatched: 0, catalogMatched: 0, needsReview: 0 };
   }
 
   const catalogMatched = candidates.filter((c) => c.catalogMatched).length;
   let enrichedMaterials = candidates.map((item) => item.material);
   let ifraMatched = 0;
+  let annexMatched = 0;
   let needsReview = 0;
 
   if (autoEnrich) {
@@ -232,6 +273,7 @@ export async function importMaterials(
     );
     enrichedMaterials = res.rows;
     ifraMatched = res.matched;
+    annexMatched = res.annexMatched;
     needsReview = res.needsReview;
   }
 
@@ -265,7 +307,7 @@ export async function importMaterials(
   }
 
   refresh();
-  return { n: insertedCount, s: skipped, lots: lotsCount, ifraMatched, catalogMatched, needsReview };
+  return { n: insertedCount, s: skipped, lots: lotsCount, ifraMatched, annexMatched, catalogMatched, needsReview };
 }
 export async function loadStarterAllergens(): Promise<{ n: number }> {
   const s = await auth(); await s.from('allergen_refs').upsert(STARTER_ALLERGENS.map(([inci, cas]) => ({ inci, cas })), { onConflict: 'user_id,cas' }); refresh(); return { n: STARTER_ALLERGENS.length };

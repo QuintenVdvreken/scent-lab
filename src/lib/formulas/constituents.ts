@@ -10,6 +10,29 @@ const ORDER: Record<IfraStatus, number> = { ok: 0, none: 0, warn: 1, unknown: 2,
 const statusOf = (pct: number, limit: number): IfraStatus => (pct > limit ? 'over' : pct >= limit * 0.9 && limit > 0 ? 'warn' : 'ok');
 
 /**
+ * Combineert expliciete SDS/allergenen van een grondstof met indicatieve IFRA 51 Annex-bestanddelen.
+ * Expliciete waarden winnen altijd per CAS-nummer zodat er nooit dubbel geteld wordt.
+ */
+export function mergeComposition(
+  explicit: { cas: string; pct: number; name?: string }[] | null | undefined,
+  annex: { cas: string; pct: number; name?: string }[] | null | undefined,
+): { cas: string; pct: number; name?: string }[] | null {
+  if (!explicit?.length && !annex?.length) return null;
+  const byCas = new Map<string, { cas: string; pct: number; name?: string }>();
+  for (const item of explicit ?? []) {
+    const cas = item.cas?.trim();
+    if (!cas || !(item.pct > 0)) continue;
+    byCas.set(cas, { cas, pct: item.pct, name: item.name });
+  }
+  for (const item of annex ?? []) {
+    const cas = item.cas?.trim();
+    if (!cas || !(item.pct > 0) || byCas.has(cas)) continue;
+    byCas.set(cas, { cas, pct: item.pct, name: item.name });
+  }
+  return byCas.size ? [...byCas.values()] : null;
+}
+
+/**
  * Telt de gereguleerde bestanddelen van alle grondstoffen bij elkaar op en vergelijkt
  * ze met de IFRA-limiet van de gekozen categorie. Dit is wat IFRA bedoelt met
  * "contributions from other sources": een olie kan zelf geen standaard hebben, maar
