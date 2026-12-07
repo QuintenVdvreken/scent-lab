@@ -5,8 +5,6 @@ import { MATERIAL_COLS } from '@/lib/types/materials';
 import type { MaterialRow } from '@/lib/types/materials';
 import MaterialsTable from '@/components/materials/MaterialsTable';
 import CsvImport from '@/components/materials/CsvImport';
-import StarterPanel from '@/components/atelier/StarterPanel';
-import { STARTER } from '@/lib/materials/starter';
 import RouteTabs from '@/components/ui/RouteTabs';
 import SavedToast from '@/components/ui/SavedToast';
 import { ButtonLink, PageHeader } from '@/components/ui';
@@ -32,9 +30,6 @@ export default async function MaterialsPage({
 
   const sort = sp.sort === 'strength' || sp.sort === 'price' ? sp.sort : 'name';
 
-  const casSet = new Set(rows.map((row) => String(row.cas ?? '').trim()).filter(Boolean));
-  const starterHave = STARTER.filter((material) => casSet.has(material.cas)).length;
-
   return (
     <RouteTabs
       items={[
@@ -57,10 +52,7 @@ export default async function MaterialsPage({
       />
 
       {!error && !rows.length ? (
-        <div className="grid gap-4">
-          <CsvImport L={dict[l]} locale={l} kind="materials" help={t('csvFlexHelp')} prominent />
-          <StarterPanel L={dict[l]} total={STARTER.length} have={starterHave} prominent />
-        </div>
+        <CsvImport L={dict[l]} locale={l} kind="materials" help={t('csvFlexHelp')} prominent />
       ) : (
         <>
           <MaterialsTable

@@ -123,7 +123,7 @@ const nlMore = {
   dashEvalsNone: 'Nog geen beoordelingen. Proef een batch en leg je indruk vast.', dashNoFormulas: 'Nog geen formules.', dashNoBatches: 'Nog geen batches.',
   dashActionWeigh: 'Nog wegen', dashActionMature: 'Start de rijping', dashActionFilter: 'Klaar om te filteren', dashActionRelease: 'Klaar om vrij te geven',
   dashActive: 'Lopende batches', dashReleased: 'In review', dashQuickAtelier: 'Naar het atelier', dashQuickMaterials: 'Grondstoffen', dashQuickBatches: 'Batches', newFormula: 'Nieuwe formule',
-  onboardTitle: 'Aan de slag', onboard1: 'Laad de startbibliotheek met grondstoffen.', onboard2: 'Open de voorbeeldformule om de editor te leren kennen.', onboard3: 'Zet je IFRA-categorie en weegmodus.', onboard4: 'Voeg parfums toe aan je collectie om te mengen (optioneel).', onboardGo: 'Openen',
+  onboardTitle: 'Aan de slag', onboard1: 'Voeg je eerste grondstoffen toe of importeer een CSV.', onboard2: 'Open de voorbeeldformule om de editor te leren kennen.', onboard3: 'Zet je IFRA-categorie en weegmodus.', onboard4: 'Voeg parfums toe aan je collectie om te mengen (optioneel).', onboardGo: 'Openen',
 
   colStock: 'Voorraad', stockTitle: 'Voorraad', stockHelp: 'Voeg loten toe met hoeveelheid en datum. De som is je beschikbare voorraad; de formule-editor waarschuwt als een formule meer vraagt dan je hebt.', stockTotal: 'Totaal op voorraad', stockEmpty: 'Nog geen loten. Voeg je eerste lot toe.',
   stockQty: 'Hoeveelheid (g)', stockCode: 'Lotnummer', stockReceived: 'Ontvangen', stockOpened: 'Geopend', stockExpires: 'Houdbaar tot', stockAdd: 'Lot toevoegen', stockAdded: 'Lot van {n} g toegevoegd.', stockDelete: 'Lot verwijderen', stockErr: 'Controleer de hoeveelheid en de datums.',
@@ -299,7 +299,7 @@ const enMore: Record<keyof typeof nlMore, string> = {
   dashEvalsNone: 'No evaluations yet. Wear a batch and record your impression.', dashNoFormulas: 'No formulas yet.', dashNoBatches: 'No batches yet.',
   dashActionWeigh: 'Still to weigh', dashActionMature: 'Start maturation', dashActionFilter: 'Ready to filter', dashActionRelease: 'Ready to release',
   dashActive: 'Active batches', dashReleased: 'In review', dashQuickAtelier: 'Go to the atelier', dashQuickMaterials: 'Materials', dashQuickBatches: 'Batches', newFormula: 'New formula',
-  onboardTitle: 'Get started', onboard1: 'Load the starter library of materials.', onboard2: 'Open the example formula to learn the editor.', onboard3: 'Set your IFRA category and weighing mode.', onboard4: 'Add perfumes to your collection for blending (optional).', onboardGo: 'Open',
+  onboardTitle: 'Get started', onboard1: 'Add your first materials or import a CSV.', onboard2: 'Open the example formula to learn the editor.', onboard3: 'Set your IFRA category and weighing mode.', onboard4: 'Add perfumes to your collection for blending (optional).', onboardGo: 'Open',
 
   colStock: 'Stock', stockTitle: 'Stock', stockHelp: 'Add lots with a quantity and date. The sum is your available stock; the formula editor warns when a formula asks for more than you have.', stockTotal: 'Total in stock', stockEmpty: 'No lots yet. Add your first lot.',
   stockQty: 'Quantity (g)', stockCode: 'Lot number', stockReceived: 'Received', stockOpened: 'Opened', stockExpires: 'Best before', stockAdd: 'Add lot', stockAdded: 'Lot of {n} g added.', stockDelete: 'Delete lot', stockErr: 'Check the quantity and dates.',
