@@ -3,7 +3,9 @@ import { dict } from '@/lib/i18n/dict';
 import { createClient } from '@/lib/db/server';
 import { MATERIAL_COLS } from '@/lib/types/materials';
 import type { MaterialRow } from '@/lib/types/materials';
+import { findDuplicateGroups, hasIfraLimits } from '@/lib/materials/duplicates';
 import MaterialsTable from '@/components/materials/MaterialsTable';
+import DuplicatesPanel from '@/components/materials/DuplicatesPanel';
 import CsvImport from '@/components/materials/CsvImport';
 import RouteTabs from '@/components/ui/RouteTabs';
 import SavedToast from '@/components/ui/SavedToast';
@@ -12,9 +14,18 @@ import { ButtonLink, PageHeader } from '@/components/ui';
 export default async function MaterialsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ saved?: string; q?: string; pos?: string; fam?: string; sort?: string; dir?: string }>;
+  searchParams: Promise<{
+    saved?: string;
+    q?: string;
+    pos?: string;
+    fam?: string;
+    filter?: string;
+    sort?: string;
+    dir?: string;
+  }>;
 }) {
   const { t, l } = await getT();
+  const nl = l === 'nl';
   const sp = await searchParams;
   const supabase = await createClient();
 
@@ -25,10 +36,28 @@ export default async function MaterialsPage({
   ]);
 
   const rows = (data ?? []) as unknown as MaterialRow[];
+  const category = profile?.ifra_category ?? '4';
   const stock: Record<string, number> = {};
-  for (const lot of lots ?? []) stock[lot.material_id as string] = (stock[lot.material_id as string] ?? 0) + Number(lot.qty_g ?? 0);
+  for (const lot of lots ?? []) {
+    stock[lot.material_id as string] = (stock[lot.material_id as string] ?? 0) + Number(lot.qty_g ?? 0);
+  }
 
-  const sort = sp.sort === 'strength' || sp.sort === 'price' ? sp.sort : 'name';
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  const ifraCovered = rows.filter((r) => {
+    const parent = r.parent_id ? byId.get(r.parent_id) : undefined;
+    const effIfra = r.ifra ?? parent?.ifra ?? null;
+    const effAmend = r.ifra_amendment ?? parent?.ifra_amendment ?? null;
+    return effIfra?.[category] != null || (!hasIfraLimits(effIfra) && (effAmend === 'none' || r.is_solvent));
+  }).length;
+  const ifraMissing = rows.length - ifraCovered;
+  const dupGroups = findDuplicateGroups(rows, stock, category, l);
+
+  const sort =
+    sp.sort === 'strength' || sp.sort === 'price' || sp.sort === 'stock' || sp.sort === 'ifra'
+      ? sp.sort
+      : 'name';
+  const filter =
+    sp.filter === 'missing_ifra' || sp.filter === 'low_stock' ? sp.filter : 'all';
 
   return (
     <RouteTabs
@@ -49,23 +78,43 @@ export default async function MaterialsPage({
             </ButtonLink>
           </>
         }
-      />
+      >
+        {rows.length > 0 && (
+          <p className="mt-0.5 text-[13px] text-muted tabular-nums">
+            {nl ? `${rows.length} grondstoffen` : `${rows.length} materials`}
+            <span aria-hidden="true"> · </span>
+            {nl
+              ? `${ifraCovered} IFRA ${category} gedekt`
+              : `${ifraCovered} IFRA ${category} covered`}
+            {ifraMissing > 0 && (
+              <>
+                <span aria-hidden="true"> · </span>
+                <span className="text-[#B25E00]">
+                  {nl ? `${ifraMissing} onbekend` : `${ifraMissing} unknown`}
+                </span>
+              </>
+            )}
+          </p>
+        )}
+      </PageHeader>
 
       {!error && !rows.length ? (
         <CsvImport L={dict[l]} locale={l} kind="materials" help={t('csvFlexHelp')} prominent />
       ) : (
         <>
+          <DuplicatesPanel groups={dupGroups} nl={nl} category={category} />
           <MaterialsTable
             rows={rows}
             L={dict[l]}
             locale={l}
-            category={profile?.ifra_category ?? '4'}
+            category={category}
             stock={stock}
             loadError={Boolean(error)}
             initial={{
               q: sp.q ?? '',
               pos: ['top', 'heart', 'base'].includes(sp.pos ?? '') ? sp.pos! : '',
               fam: sp.fam ?? '',
+              filter,
               sort,
               dir: sp.dir === 'desc' ? 'desc' : 'asc',
             }}

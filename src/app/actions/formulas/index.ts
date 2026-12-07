@@ -7,6 +7,11 @@ import { getT } from '@/lib/i18n';
 import { MATERIAL_COLS } from '@/lib/types/materials';
 import type { MaterialRow } from '@/lib/types/materials';
 import { STARTER, starterRows } from '@/lib/materials/starter';
+import {
+  computeMergedMaterialPatch,
+  materialDupKey,
+  normalizeCasKey,
+} from '@/lib/materials/duplicates';
 import { BATCH_MODULES, STAGES, parseIdeaConfig, parseStageModules, parseStages } from '@/lib/batches/calc';
 import {
   IFRA_CATS,
@@ -179,7 +184,12 @@ export async function previewCsvIfra(
   });
 }
 
-export interface MatState { errors?: Record<string, string>; error?: string }
+export interface MatState {
+  errors?: Record<string, string>;
+  error?: string;
+  duplicate?: { id: string; name: string; cas: string | null };
+}
+
 export async function saveMaterial(_: MatState, fd: FormData): Promise<MatState> {
   const { t } = await getT(); const s = await auth(); const errors: Record<string, string> = {};
   const txt = (k: string) => String(fd.get(k) ?? '').trim() || null;
@@ -197,19 +207,137 @@ export async function saveMaterial(_: MatState, fd: FormData): Promise<MatState>
     low_stock_g: lowStockG,
   };
   const [row] = (await enrichRowsWithIfra([rawRow])).rows;
-  const id = String(fd.get('id') ?? '');
-  const { error } = id ? await s.from('materials').update(row).eq('id', id) : await s.from('materials').insert(row);
-  if (error) return { error: t('errSave') };
+  const uuid = z.string().uuid();
+  const id = String(fd.get('id') ?? '').trim();
+  const mergeInto = String(fd.get('merge_into') ?? '').trim();
+  let savedName = row.name;
+
+  if (id) {
+    /* Bewerken: nooit een nieuwe rij maken. Raakt de update niets, meld dit expliciet. */
+    if (!uuid.safeParse(id).success) return { error: t('errSave') };
+    const { data: hit, error } = await s.from('materials').update(row).eq('id', id).select('id');
+    if (error || !hit?.length) return { error: t('errSave') };
+  } else if (mergeInto) {
+    /* Gebruiker koos bij een dubbel-melding om de bestaande grondstof direct aan te vullen. */
+    if (!uuid.safeParse(mergeInto).success) return { error: t('errSave') };
+    const { data: existingRow, error: fetchErr } = await s
+      .from('materials')
+      .select(MATERIAL_COLS)
+      .eq('id', mergeInto)
+      .single();
+    if (fetchErr || !existingRow) return { error: t('errSave') };
+    const target = existingRow as unknown as MaterialRow;
+    const patch = computeMergedMaterialPatch(target, row as Partial<MaterialRow>, { preferIncomingSafety: true });
+    if (Object.keys(patch).length) {
+      const { data: hit, error } = await s.from('materials').update(patch).eq('id', mergeInto).select('id');
+      if (error || !hit?.length) return { error: t('errSave') };
+    }
+    savedName = target.name;
+  } else {
+    /* Nieuw: eerst checken op zelfde CAS of genormaliseerde naam, tenzij de gebruiker bewust forceert. */
+    if (!row.parent_id && fd.get('force') !== '1') {
+      const { data: all } = await s.from('materials').select('id,name,cas').is('parent_id', null);
+      const key = materialDupKey(row.name);
+      const cas = normalizeCasKey(row.cas);
+      const same = (all ?? []).find(
+        (m) =>
+          (cas && normalizeCasKey(m.cas as string | null) === cas) ||
+          (key && materialDupKey(m.name as string) === key),
+      );
+      if (same) {
+        return {
+          duplicate: {
+            id: same.id as string,
+            name: same.name as string,
+            cas: (same.cas as string | null) ?? null,
+          },
+        };
+      }
+    }
+    /* Vaste id per formuliersessie: dubbele klik of netwerk-retry schrijft nooit twee rijen. */
+    const newId = String(fd.get('new_id') ?? '').trim();
+    const hasNewId = uuid.safeParse(newId).success;
+    const withId = hasNewId ? { ...row, id: newId } : row;
+    const { error } = await s.from('materials').insert(withId);
+    if (error) {
+      if (error.code === '23505' && hasNewId) {
+        const { data: already } = await s.from('materials').select('id').eq('id', newId).maybeSingle();
+        if (!already) return { error: t('errSave') };
+      } else {
+        return { error: t('errSave') };
+      }
+    }
+  }
   refresh();
   const returnTo = String(fd.get('return_to') ?? '').trim();
   if (returnTo.startsWith('/app/') && !returnTo.startsWith('//')) {
     const sep = returnTo.includes('?') ? '&' : '?';
-    redirect(`${returnTo}${sep}saved=${encodeURIComponent(row.name)}`);
+    redirect(`${returnTo}${sep}saved=${encodeURIComponent(savedName)}`);
   }
-  redirect(`/app/materials?saved=${encodeURIComponent(row.name)}`);
+  redirect(`/app/materials?saved=${encodeURIComponent(savedName)}`);
 }
 export async function deleteMaterial(id: string) { const s = await auth(); const { error } = await s.from('materials').delete().eq('id', id); refresh(); return { ok: !error, inUse: error?.code === '23503' }; }
 export async function restoreMaterial(row: MaterialRow) { const s = await auth(); const { error } = await s.from('materials').insert(row); refresh(); return { ok: !error }; }
+
+/**
+ * Voegt een dubbele grondstof samen in `keepId`:
+ * - vult lege velden aan en kiest de sterkste IFRA-bron (direct/PDF > 51-annex > none > leeg)
+ * - voegt allergenen per CAS samen zonder verlies
+ * - verplaatst voorraadloten, formuleregels, batchregels, documenten en verdunningen
+ * - verwijdert pas daarna `dropId`
+ */
+export async function mergeMaterials(keepId: string, dropId: string): Promise<{ ok: boolean; error?: string }> {
+  const s = await auth();
+  const uuid = z.string().uuid();
+  if (!uuid.safeParse(keepId).success || !uuid.safeParse(dropId).success || keepId === dropId) {
+    return { ok: false, error: 'invalid' };
+  }
+  const { data: rows } = await s.from('materials').select(MATERIAL_COLS).in('id', [keepId, dropId]);
+  const keep = rows?.find((r) => r.id === keepId) as unknown as MaterialRow | undefined;
+  const drop = rows?.find((r) => r.id === dropId) as unknown as MaterialRow | undefined;
+  if (!keep || !drop) return { ok: false, error: 'missing' };
+  if (keep.parent_id === drop.id) return { ok: false, error: 'parent' };
+
+  const patch = computeMergedMaterialPatch(keep, drop);
+  if (Object.keys(patch).length) {
+    const { data: hit, error } = await s.from('materials').update(patch).eq('id', keepId).select('id');
+    if (error || !hit?.length) return { ok: false, error: 'fill' };
+  }
+
+  for (const tableName of ['material_lots', 'formula_items', 'batch_items'] as const) {
+    const { error } = await s.from(tableName).update({ material_id: keepId }).eq('material_id', dropId);
+    if (error) return { ok: false, error: tableName };
+  }
+
+  /* Documenten veilig verplaatsen: tabel kan ontbreken op oudere DB's, en zonder UPDATE-policy mogen docs niet via cascade verdwijnen. */
+  const { data: docs, error: docCheckErr } = await s
+    .from('material_documents')
+    .select('id')
+    .eq('material_id', dropId);
+  const docsMissingTable = docCheckErr && (docCheckErr.code === '42P01' || docCheckErr.code === 'PGRST205');
+  if (docCheckErr && !docsMissingTable) {
+    return { ok: false, error: 'material_documents' };
+  }
+  if (!docsMissingTable && docs && docs.length > 0) {
+    const { data: movedDocs, error: docMoveErr } = await s
+      .from('material_documents')
+      .update({ material_id: keepId })
+      .eq('material_id', dropId)
+      .select('id');
+    if (docMoveErr || (movedDocs?.length ?? 0) < docs.length) {
+      return { ok: false, error: 'material_documents_rls' };
+    }
+  }
+
+  const { error: childErr } = await s.from('materials').update({ parent_id: keepId }).eq('parent_id', dropId);
+  if (childErr) return { ok: false, error: 'children' };
+
+  const { error: delErr } = await s.from('materials').delete().eq('id', dropId);
+  if (delErr) return { ok: false, error: 'delete' };
+
+  refresh();
+  return { ok: true };
+}
 export async function makeDilution(id: string, pct: number): Promise<{ ok: boolean; name?: string }> {
   const s = await auth(); if (!(pct > 0 && pct < 100)) return { ok: false };
   const { data } = await s.from('materials').select(MATERIAL_COLS).eq('id', id).single();
@@ -238,19 +366,19 @@ export async function importMaterials(
   let skipped = 0;
 
   if (options?.skipDuplicates !== false) {
-    const { data: existing } = await s.from('materials').select('cas,name');
-    const haveCas = new Set((existing ?? []).map((r) => String(r.cas ?? '').trim()).filter(Boolean));
-    const haveName = new Set((existing ?? []).map((r) => String(r.name ?? '').trim().toLowerCase()).filter(Boolean));
+    const { data: existing } = await s.from('materials').select('cas,name').is('parent_id', null);
+    const haveCas = new Set((existing ?? []).map((r) => normalizeCasKey(r.cas as string | null)).filter(Boolean));
+    const haveName = new Set((existing ?? []).map((r) => materialDupKey(r.name as string)).filter(Boolean));
     const filtered: typeof parsed = [];
     for (const item of parsed) {
-      const cas = String(item.material.cas ?? '').trim();
-      const nameKey = item.material.name.trim().toLowerCase();
-      if ((cas && haveCas.has(cas)) || haveName.has(nameKey)) {
+      const cas = normalizeCasKey(item.material.cas);
+      const nameKey = materialDupKey(item.material.name);
+      if ((cas && haveCas.has(cas)) || (nameKey && haveName.has(nameKey))) {
         skipped += 1;
         continue;
       }
       if (cas) haveCas.add(cas);
-      haveName.add(nameKey);
+      if (nameKey) haveName.add(nameKey);
       filtered.push(item);
     }
     candidates = filtered;

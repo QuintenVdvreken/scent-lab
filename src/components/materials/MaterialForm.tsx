@@ -129,8 +129,14 @@ export default function MaterialForm({
 
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [dirty, setDirty] = useState(false);
+  /* Vaste id per nieuwe grondstof: dubbele klik of herhaalde verzending schrijft nooit twee rijen. */
+  const [newId, setNewId] = useState('');
+  useEffect(() => {
+    if (!initial) setNewId(crypto.randomUUID());
+  }, [initial]);
   const [leaving, setLeaving] = useState(false);
   const summary = useRef<HTMLDivElement>(null);
+  const dupRef = useRef<HTMLDivElement>(null);
   const pdfInputRef = useRef<HTMLInputElement>(null);
 
   const allErrors = { ...errors, ...state.errors };
@@ -146,6 +152,11 @@ export default function MaterialForm({
 
   useEffect(() => {
     if (state.errors || state.error) summary.current?.focus();
+    if (state.duplicate) {
+      setDirty(true);
+      dupRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      dupRef.current?.focus();
+    }
   }, [state]);
 
   /* Serialiseer IFRA & allergenen naar het exacte formaat dat saveMaterial verwacht */
@@ -182,9 +193,14 @@ export default function MaterialForm({
     return null;
   }, [price, packG]);
 
-  const applyHit = (hit: MaterialLookupHit, overwriteExisting: boolean) => {
+  const applyHit = (
+    hit: MaterialLookupHit,
+    overwriteExisting: boolean,
+    options?: { overwriteSafety?: boolean },
+  ) => {
+    const overwriteSafety = overwriteExisting || Boolean(options?.overwriteSafety);
     const filled: string[] = [];
-    if (hit.kind) setKind(hit.kind);
+    if (hit.kind && (overwriteExisting || !initial)) setKind(hit.kind);
     if (hit.name && (overwriteExisting || !name.trim())) {
       setName(hit.name);
       filled.push(L.mName);
@@ -245,10 +261,12 @@ export default function MaterialForm({
     if (hit.ifra && Object.keys(hit.ifra).length) {
       const next: Record<string, string> = overwriteExisting ? {} : { ...ifraMap };
       for (const [k, v] of Object.entries(hit.ifra)) {
-        if (overwriteExisting || !next[k]) next[k] = String(v);
+        if (overwriteSafety || !next[k]) next[k] = String(v);
       }
       setIfraMap(next);
-      if (hit.ifra_amendment) setIfraAmendment(hit.ifra_amendment);
+      if (hit.ifra_amendment && (overwriteSafety || !ifraAmendment || ifraAmendment === 'none' || ifraAmendment === '51-annex')) {
+        setIfraAmendment(hit.ifra_amendment);
+      }
       filled.push(`IFRA (${Object.keys(hit.ifra).length})`);
     } else if (overwriteExisting) {
       setIfraMap({});
@@ -261,7 +279,7 @@ export default function MaterialForm({
         if (overwriteExisting || !cur.length) return hit.allergens!;
         const map = new Map(cur.map((a) => [a.cas, a]));
         for (const a of hit.allergens!) {
-          if (!map.has(a.cas)) map.set(a.cas, a);
+          if (overwriteSafety || !map.has(a.cas)) map.set(a.cas, a);
         }
         return [...map.values()];
       });
@@ -333,7 +351,8 @@ export default function MaterialForm({
         return;
       }
 
-      const filled = applyHit(res.hit, true);
+      /* Bij bewerken blijven je eigen naam, familie, piramide en notities intact; IFRA & allergenen uit de PDF worden wél bijgewerkt. */
+      const filled = applyHit(res.hit, !initial, { overwriteSafety: true });
       const docLabel =
         res.hit.docType === 'combined'
           ? 'IFRA + SDS'
@@ -449,8 +468,62 @@ export default function MaterialForm({
 
   return (
     <form action={action} onSubmit={submit} noValidate className="max-w-[960px] space-y-5">
+      {state.duplicate && (
+        <div
+          ref={dupRef}
+          tabIndex={-1}
+          role="alert"
+          className="rounded-card border border-accent/35 bg-tint/70 px-4 py-3.5 text-sm focus:outline-none"
+        >
+          <p className="m-0 font-medium text-ink">
+            {nl ? 'Deze grondstof bestaat al' : 'This material already exists'}:{' '}
+            <strong>{state.duplicate.name}</strong>
+            {state.duplicate.cas ? (
+              <span className="font-mono text-[12px] text-muted tabular-nums"> · {state.duplicate.cas}</span>
+            ) : null}
+          </p>
+          <p className="mt-1 text-[13px] text-muted">
+            {nl
+              ? 'Werk de bestaande direct bij met wat je net invulde (zonder gegevens te verliezen), open hem apart, of maak toch een nieuwe aan.'
+              : 'Update the existing material directly with what you just entered, open it separately, or create a new entry anyway.'}
+          </p>
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <Button
+              type="submit"
+              name="merge_into"
+              value={state.duplicate.id}
+              variant="primary"
+              size="sm"
+              disabled={pending}
+              aria-busy={pending}
+            >
+              {nl ? 'Bestaande bijwerken' : 'Update existing'}
+            </Button>
+            <ButtonLink
+              href={`/app/materials/edit/${state.duplicate.id}`}
+              variant="outline"
+              size="sm"
+              onClick={() => setDirty(false)}
+            >
+              {nl ? 'Bestaande openen' : 'Open existing'}
+            </ButtonLink>
+            <Button
+              type="submit"
+              name="force"
+              value="1"
+              size="sm"
+              variant="quiet"
+              disabled={pending}
+              aria-busy={pending}
+            >
+              {nl ? 'Toch apart toevoegen' : 'Add separately'}
+            </Button>
+          </div>
+        </div>
+      )}
       <ErrorSummary ref={summary} title={state.error ?? L.summaryTitle} errors={allErrors} prefix="m-" />
       <input type="hidden" name="id" value={initial?.id ?? ''} />
+      <input type="hidden" name="new_id" value={newId} />
       <input type="hidden" name="return_to" value={returnTo ?? ''} />
       <input type="hidden" name="ifra" value={serializedIfra} />
       <input type="hidden" name="ifra_amendment" value={ifraAmendment} />
@@ -891,7 +964,7 @@ export default function MaterialForm({
 
           {/* Blok 2: Veiligheid, IFRA & Allergenen */}
           {kind !== 'solvent' && (
-            <section className="rounded-card border border-line bg-surface p-5 backdrop-blur-xl">
+            <section id="m-ifra" className="scroll-mt-20 rounded-card border border-line bg-surface p-5 backdrop-blur-xl">
               <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <ShieldCheck className="size-4 text-accent-ink" aria-hidden="true" />
@@ -1335,19 +1408,33 @@ export default function MaterialForm({
         </div>
       </div>
 
-      {/* Opslaan / Annuleren */}
-      <div className="flex flex-wrap items-center gap-3 border-t border-line pt-4">
-        <Button type="submit" variant="primary" aria-busy={pending}>
-          {pending ? L.loading : L.mSave}
-        </Button>
-        {dirty && !leaving ? (
-          <Button variant="quiet" onClick={() => setLeaving(true)}>
-            {L.cancel}
+      {/* Opslaan / Annuleren — zweeft pas mee zodra je iets aanpast */}
+      <div
+        className={cx(
+          'flex flex-wrap items-center justify-between gap-3 transition-[background,box-shadow,border-color] duration-150',
+          dirty
+            ? 'sticky bottom-3 z-10 rounded-card border border-line bg-solid/95 px-4 py-2.5 shadow-lift backdrop-blur-xl'
+            : 'border-t border-line pt-4',
+        )}
+      >
+        <div className="flex flex-wrap items-center gap-2.5">
+          <Button type="submit" variant="primary" disabled={pending} aria-busy={pending}>
+            {pending ? L.loading : initial ? (nl ? 'Wijzigingen opslaan' : 'Save changes') : L.mSave}
           </Button>
-        ) : (
-          <ButtonLink href={cancelHref} variant="quiet" onClick={() => setDirty(false)}>
-            {L.cancel}
-          </ButtonLink>
+          {dirty && !leaving ? (
+            <Button variant="quiet" disabled={pending} onClick={() => setLeaving(true)}>
+              {L.cancel}
+            </Button>
+          ) : (
+            <ButtonLink href={cancelHref} variant="quiet" onClick={() => setDirty(false)}>
+              {L.cancel}
+            </ButtonLink>
+          )}
+        </div>
+        {dirty && (
+          <span className="text-[12px] text-muted">
+            {nl ? 'Niet-opgeslagen wijzigingen' : 'Unsaved changes'}
+          </span>
         )}
       </div>
 

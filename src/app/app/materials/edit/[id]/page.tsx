@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { getT } from '@/lib/i18n';
 import { dict } from '@/lib/i18n/dict';
@@ -58,8 +59,23 @@ export default async function EditMaterial({
 
   return (
     <>
-      <PageHeader title={initial ? t('matEdit') : t('matNew')} />
+      <PageHeader title={initial ? initial.name : t('matNew')}>
+        <p className="mt-0.5 text-[13px] text-muted">
+          <Link href="/app/materials" className="hover:text-ink hover:underline">
+            {t('matTitle')}
+          </Link>
+          <span aria-hidden="true"> / </span>
+          <span>{initial ? t('matEdit') : t('matNew')}</span>
+          {initial?.cas && (
+            <>
+              <span aria-hidden="true"> · </span>
+              <span className="font-mono text-[12px] tabular-nums">{initial.cas}</span>
+            </>
+          )}
+        </p>
+      </PageHeader>
       <MaterialForm
+        key={initial?.id ?? 'new'}
         L={dict[l]}
         locale={l}
         initial={initial}

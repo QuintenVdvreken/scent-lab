@@ -2,26 +2,46 @@
 
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { MoreHorizontal, Search, X } from 'lucide-react';
 import { useToast } from '@/components/common/useToast';
-import { deleteMaterial, restoreMaterial, makeDilution } from '@/app/actions/formulas';
+import { deleteMaterial, makeDilution, mergeMaterials, restoreMaterial } from '@/app/actions/formulas';
 import { SCENT_FAMILIES, scentKey, scentLabel } from '@/lib/materials/families';
+import { hasIfraLimits } from '@/lib/materials/duplicates';
 import type { Locale } from '@/lib/utils/i18n/dict';
 import type { MaterialRow } from '@/lib/types/materials';
-import { Button, ButtonLink, Empty, Input, Select, cx, listCard, table, td, th, toolbar } from '@/components/ui';
+import { Button, ButtonLink, Dialog, Empty, Input, Select, cx, listCard, table, td, th } from '@/components/ui';
 
-type SortKey = 'name' | 'strength' | 'price';
+type SortKey = 'name' | 'strength' | 'price' | 'stock' | 'ifra';
+type StatusFilter = 'all' | 'missing_ifra' | 'low_stock';
+
 interface Initial {
   q: string;
   pos: string;
   fam: string;
   sort: SortKey;
   dir: 'asc' | 'desc';
+  filter?: StatusFilter;
 }
 
 const HIDE_MD = 'max-md:hidden';
 const HIDE_SM = 'max-sm:hidden';
-const tagButton = 'rounded-full bg-tint px-3 py-0.5 text-[13px] text-accent-ink';
-const menuLink = 'flex w-full items-center rounded-control px-2.5 py-2 text-left text-[13px] hover:bg-fill';
+const menuLink = 'flex w-full items-center rounded-control px-2.5 py-1.5 text-left text-[13px] transition-colors hover:bg-fill';
+
+/** Compacte 4-balkjes indicator voor geursterkte: direct scanbaar zonder ruis. */
+function StrengthBars({ level }: { level: number }) {
+  return (
+    <span className="inline-flex items-end gap-[2.5px]" aria-hidden="true">
+      {[1, 2, 3, 4].map((n) => (
+        <span
+          key={n}
+          className={cx('w-[3px] rounded-[1px]', n <= level ? 'bg-ink/75' : 'bg-line')}
+          style={{ height: 4 + n * 2.5 }}
+        />
+      ))}
+    </span>
+  );
+}
 
 export default function MaterialsTable({
   rows,
@@ -40,17 +60,28 @@ export default function MaterialsTable({
   loadError?: boolean;
   locale: Locale;
 }) {
+  const nl = locale === 'nl';
+  const loc = nl ? 'nl-BE' : 'en-GB';
+  const router = useRouter();
   const { flash, node } = useToast();
+
   const [q, setQ] = useState(initial.q);
   const [pos, setPos] = useState(initial.pos);
   const [fam, setFam] = useState(initial.fam);
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>(initial.filter ?? 'all');
   const [sort, setSort] = useState<SortKey>(initial.sort);
   const [dir, setDir] = useState(initial.dir);
   const [hidden, setHidden] = useState<Set<string>>(new Set());
   const [dilution, setDilution] = useState<Record<string, string>>({});
 
+  // Handmatig samenvoegen via overflow-menu (ook als spelling verschilt en CAS nog ontbreekt)
+  const [mergeSource, setMergeSource] = useState<MaterialRow | null>(null);
+  const [mergeQuery, setMergeQuery] = useState('');
+  const [mergeTargetId, setMergeTargetId] = useState('');
+  const [mergeBusy, setMergeBusy] = useState(false);
+
   const byId = useMemo(() => new Map(rows.map((row) => [row.id, row])), [rows]);
-  const visible = rows.filter((row) => !hidden.has(row.id));
+  const visible = useMemo(() => rows.filter((row) => !hidden.has(row.id)), [rows, hidden]);
 
   const ownPrice = (row: MaterialRow) => (row.price != null && row.pack_g ? row.price / row.pack_g : null);
   const pricePerGram = (row: MaterialRow): number | null => {
@@ -61,10 +92,27 @@ export default function MaterialsTable({
     return parentPrice != null ? (parentPrice * row.dilution_pct) / 100 : null;
   };
 
-  /* Een verdunning erft de geurfamilie van het moedermateriaal, net als positie en sterkte. */
-  const familyOf = (row: MaterialRow) => scentKey(row.family) || scentKey(row.parent_id ? byId.get(row.parent_id)?.family : '');
+  const ifraMeta = (row: MaterialRow) => {
+    const parent = row.parent_id ? byId.get(row.parent_id) : undefined;
+    const effectiveIfra = row.ifra ?? parent?.ifra ?? null;
+    const effectiveAmendment = row.ifra_amendment ?? parent?.ifra_amendment ?? null;
+    const limit = effectiveIfra?.[category];
+    const hasAny = hasIfraLimits(effectiveIfra);
+    const isNoLimit = !hasAny && (effectiveAmendment === 'none' || row.is_solvent);
+    const isAnnex = effectiveAmendment === '51-annex';
+    const isUnknown = limit == null && !isNoLimit;
+    return { limit, isNoLimit, isAnnex, isUnknown };
+  };
 
-  /* Vrije invoer van vroeger blijft filterbaar, ook als de familie niet in de vaste lijst staat. */
+  const isLowStock = (row: MaterialRow) => {
+    const qty = stock[row.id];
+    return qty != null && row.low_stock_g != null && qty <= Number(row.low_stock_g);
+  };
+
+  /* Een verdunning erft de geurfamilie van het moedermateriaal, net als positie en sterkte. */
+  const familyOf = (row: MaterialRow) =>
+    scentKey(row.family) || scentKey(row.parent_id ? byId.get(row.parent_id)?.family : '');
+
   const familyOptions = useMemo(() => {
     const extra = new Set<string>();
     for (const row of rows) {
@@ -72,37 +120,79 @@ export default function MaterialsTable({
       if (key && !SCENT_FAMILIES.some((family) => family.key === key)) extra.add(key);
     }
     return [
-      ...SCENT_FAMILIES.map((family) => ({ key: family.key, label: locale === 'nl' ? family.nl : family.en })),
+      ...SCENT_FAMILIES.map((family) => ({ key: family.key, label: nl ? family.nl : family.en })),
       ...[...extra].sort().map((key) => ({ key, label: scentLabel(key, locale) })),
     ];
-  }, [rows, locale, byId]);
+  }, [rows, locale, nl, byId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const familyLabel = (key: string) => familyOptions.find((family) => family.key === key)?.label ?? key;
+
+  const counts = useMemo(() => {
+    let missingIfra = 0;
+    let lowStock = 0;
+    for (const row of visible) {
+      if (ifraMeta(row).isUnknown) missingIfra += 1;
+      if (isLowStock(row)) lowStock += 1;
+    }
+    return { total: visible.length, missingIfra, lowStock };
+  }, [visible, byId, stock, category]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const shown = useMemo(() => {
     const term = q.trim().toLowerCase();
     const matches = (row: MaterialRow) =>
-      `${row.name} ${row.cas ?? ''} ${row.inci ?? ''} ${row.odor_desc ?? ''} ${scentLabel(
+      `${row.name} ${row.cas ?? ''} ${row.inci ?? ''} ${row.odor_desc ?? ''} ${row.supplier_name ?? ''} ${scentLabel(
         row.family ?? (row.parent_id ? byId.get(row.parent_id)?.family : ''),
         locale,
       )}`
         .toLowerCase()
         .includes(term);
 
-    const filtered = visible.filter(
-      (row) => (!pos || (row.note_position ?? '') === pos) && (!fam || familyOf(row) === fam) && (!term || matches(row)),
-    );
-    const value = (row: MaterialRow) =>
-      sort === 'name' ? row.name.toLowerCase() : sort === 'strength' ? (row.strength ?? -1) : (pricePerGram(row) ?? -1);
-    return [...filtered].sort((a, b) => (value(a) < value(b) ? -1 : value(a) > value(b) ? 1 : 0) * (dir === 'asc' ? 1 : -1));
-  }, [visible, q, pos, fam, sort, dir, locale, byId]);
+    const filtered = visible.filter((row) => {
+      const rowPos = row.note_position ?? (row.parent_id ? byId.get(row.parent_id)?.note_position : null) ?? '';
+      if (pos && rowPos !== pos) return false;
+      if (fam && familyOf(row) !== fam) return false;
+      if (statusFilter === 'missing_ifra' && !ifraMeta(row).isUnknown) return false;
+      if (statusFilter === 'low_stock' && !isLowStock(row)) return false;
+      if (term && !matches(row)) return false;
+      return true;
+    });
 
-  const syncUrl = (next: { q?: string; pos?: string; fam?: string; sort?: SortKey; dir?: 'asc' | 'desc' }) => {
+    const value = (row: MaterialRow): string | number => {
+      if (sort === 'name') return row.name.toLowerCase();
+      if (sort === 'strength') {
+        const s = row.strength ?? (row.parent_id ? byId.get(row.parent_id)?.strength : null);
+        return s ?? -1;
+      }
+      if (sort === 'price') return pricePerGram(row) ?? -1;
+      if (sort === 'stock') return stock[row.id] ?? -1;
+      const meta = ifraMeta(row);
+      if (meta.limit != null) return meta.limit;
+      if (meta.isNoLimit) return 101;
+      return -1;
+    };
+
+    return [...filtered].sort((a, b) => {
+      const va = value(a);
+      const vb = value(b);
+      if (va === vb) return a.name.localeCompare(b.name);
+      return (va < vb ? -1 : 1) * (dir === 'asc' ? 1 : -1);
+    });
+  }, [visible, q, pos, fam, statusFilter, sort, dir, locale, byId, stock, category]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const syncUrl = (next: {
+    q?: string;
+    pos?: string;
+    fam?: string;
+    filter?: StatusFilter;
+    sort?: SortKey;
+    dir?: 'asc' | 'desc';
+  }) => {
     const params = new URLSearchParams();
-    const value = { q, pos, fam, sort, dir, ...next };
+    const value = { q, pos, fam, filter: statusFilter, sort, dir, ...next };
     if (value.q) params.set('q', value.q);
     if (value.pos) params.set('pos', value.pos);
     if (value.fam) params.set('fam', value.fam);
+    if (value.filter !== 'all') params.set('filter', value.filter);
     if (value.sort !== 'name') params.set('sort', value.sort);
     if (value.dir !== 'asc') params.set('dir', value.dir);
     window.history.replaceState(null, '', params.size ? `?${params}` : window.location.pathname);
@@ -117,12 +207,23 @@ export default function MaterialsTable({
   const ariaSort = (key: SortKey) =>
     (sort === key ? (dir === 'asc' ? 'ascending' : 'descending') : 'none') as 'ascending' | 'descending' | 'none';
   const arrow = (key: SortKey) => (sort === key ? (dir === 'asc' ? ' ▲' : ' ▼') : '');
-  const sortLabel = (key: SortKey) => (key === 'name' ? L.colName : key === 'strength' ? L.colStrength : L.colPriceG);
+  const sortLabel = (key: SortKey) =>
+    key === 'name'
+      ? L.colName
+      : key === 'strength'
+        ? L.colStrength
+        : key === 'price'
+          ? L.colPriceG
+          : key === 'stock'
+            ? L.colStock
+            : `${L.colIfra} ${category}`;
+
   const wipeFilters = () => {
     setQ('');
     setPos('');
     setFam('');
-    syncUrl({ q: '', pos: '', fam: '' });
+    setStatusFilter('all');
+    syncUrl({ q: '', pos: '', fam: '', filter: 'all' });
   };
 
   const unhide = (id: string) =>
@@ -151,10 +252,65 @@ export default function MaterialsTable({
   const dilute = async (row: MaterialRow) => {
     const pct = Number((dilution[row.id] ?? '').replace(',', '.'));
     const result = await makeDilution(row.id, pct);
+    if (result.ok) {
+      setDilution((cur) => ({ ...cur, [row.id]: '' }));
+      router.refresh();
+    }
     flash(result.ok ? L.dilDone.replace('{name}', result.name ?? '') : L.errMatPct);
   };
 
-  const filtered = Boolean(q.trim() || pos || fam);
+  const mergeCandidates = useMemo(() => {
+    if (!mergeSource) return [];
+    const term = mergeQuery.trim().toLowerCase();
+    return visible
+      .filter((r) => r.id !== mergeSource.id && r.parent_id !== mergeSource.id && !r.parent_id)
+      .filter((r) => !term || `${r.name} ${r.cas ?? ''}`.toLowerCase().includes(term))
+      .sort((a, b) => {
+        const sameCasA = mergeSource.cas && a.cas?.trim() === mergeSource.cas.trim() ? 0 : 1;
+        const sameCasB = mergeSource.cas && b.cas?.trim() === mergeSource.cas.trim() ? 0 : 1;
+        if (sameCasA !== sameCasB) return sameCasA - sameCasB;
+        return a.name.localeCompare(b.name);
+      });
+  }, [mergeSource, mergeQuery, visible]);
+
+  const confirmManualMerge = async () => {
+    if (!mergeSource || !mergeTargetId) return;
+    const target = byId.get(mergeTargetId);
+    setMergeBusy(true);
+    const res = await mergeMaterials(mergeTargetId, mergeSource.id);
+    setMergeBusy(false);
+    if (!res.ok) {
+      flash(
+        res.error === 'material_documents_rls'
+          ? nl
+            ? 'Voer eerst migratie 0009 uit in Supabase om gekoppelde PDF-documenten mee te verplaatsen.'
+            : 'Apply migration 0009 in Supabase first to transfer linked PDF documents.'
+          : nl
+            ? 'Samenvoegen mislukt. Er is niets verwijderd.'
+            : 'Merge failed. Nothing was deleted.',
+      );
+      return;
+    }
+    const droppedName = mergeSource.name;
+    setHidden((cur) => new Set(cur).add(mergeSource.id));
+    setMergeSource(null);
+    setMergeTargetId('');
+    setMergeQuery('');
+    flash(
+      nl
+        ? `${droppedName} samengevoegd met ${target?.name ?? ''}.`
+        : `Merged ${droppedName} into ${target?.name ?? ''}.`,
+    );
+    router.refresh();
+  };
+
+  const formatGrams = (g: number) =>
+    `${(Math.round(g * 1000) / 1000).toLocaleString(loc, { maximumFractionDigits: 3 })} g`;
+
+  const formatNum = (n: number, maxDigits = 3) =>
+    n.toLocaleString(loc, { minimumFractionDigits: 0, maximumFractionDigits: maxDigits });
+
+  const filtered = Boolean(q.trim() || pos || fam || statusFilter !== 'all');
 
   if (loadError) {
     return (
@@ -177,216 +333,379 @@ export default function MaterialsTable({
 
   return (
     <>
-      <div className={toolbar}>
-        <div>
-          <label className="sr-only" htmlFor="mq">
-            {L.matSearch}
-          </label>
-          <Input
-            id="mq"
-            type="text"
-            placeholder={L.matSearch}
-            value={q}
-            onChange={(event) => {
-              setQ(event.target.value);
-              syncUrl({ q: event.target.value });
-            }}
-            className="min-w-[280px] max-sm:min-w-0"
-          />
+      {/* Werkbalk: zoeken, snelfilter-tabs en compacte dropdowns */}
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2.5">
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+          <div className="relative min-w-[220px] flex-1 max-w-[340px] max-sm:max-w-none">
+            <label className="sr-only" htmlFor="mq">
+              {L.matSearch}
+            </label>
+            <Search
+              className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted"
+              aria-hidden="true"
+            />
+            <Input
+              id="mq"
+              type="text"
+              placeholder={L.matSearch}
+              value={q}
+              onChange={(event) => {
+                setQ(event.target.value);
+                syncUrl({ q: event.target.value });
+              }}
+              className="pr-7 pl-8 text-[13px]"
+            />
+            {q && (
+              <button
+                type="button"
+                aria-label={L.matReset}
+                onClick={() => {
+                  setQ('');
+                  syncUrl({ q: '' });
+                }}
+                className="absolute top-1/2 right-1.5 inline-flex size-6 -translate-y-1/2 items-center justify-center rounded-control text-muted hover:text-ink"
+              >
+                <X className="size-3.5" aria-hidden="true" />
+              </button>
+            )}
+          </div>
+
+          <div className="min-w-[132px]">
+            <label className="sr-only" htmlFor="mp">
+              {L.mPos}
+            </label>
+            <Select
+              id="mp"
+              value={pos}
+              onChange={(event) => {
+                setPos(event.target.value);
+                syncUrl({ pos: event.target.value });
+              }}
+              className="text-[13px]"
+            >
+              <option value="">{L.allPositions}</option>
+              <option value="top">{L.noteTop}</option>
+              <option value="heart">{L.noteHeart}</option>
+              <option value="base">{L.noteBase}</option>
+            </Select>
+          </div>
+
+          <div className="min-w-[146px]">
+            <label className="sr-only" htmlFor="mf">
+              {L.colFamily}
+            </label>
+            <Select
+              id="mf"
+              value={fam}
+              onChange={(event) => {
+                setFam(event.target.value);
+                syncUrl({ fam: event.target.value });
+              }}
+              className="text-[13px]"
+            >
+              <option value="">{L.matAllFamilies}</option>
+              {familyOptions.map((family) => (
+                <option key={family.key} value={family.key}>
+                  {family.label}
+                </option>
+              ))}
+            </Select>
+          </div>
         </div>
-        <div>
-          <label className="sr-only" htmlFor="mp">
-            {L.mPos}
-          </label>
-          <Select
-            id="mp"
-            value={pos}
-            onChange={(event) => {
-              setPos(event.target.value);
-              syncUrl({ pos: event.target.value });
-            }}
-            className="min-w-[160px]"
+
+        {(counts.missingIfra > 0 || counts.lowStock > 0) && (
+          <div
+            role="group"
+            aria-label={nl ? 'Statusfilter' : 'Status filter'}
+            className="inline-flex items-center gap-0.5 rounded-control bg-fill p-0.5 text-[12px]"
           >
-            <option value="">{L.allPositions}</option>
-            <option value="top">{L.noteTop}</option>
-            <option value="heart">{L.noteHeart}</option>
-            <option value="base">{L.noteBase}</option>
-          </Select>
-        </div>
-        <div>
-          <label className="sr-only" htmlFor="mf">
-            {L.colFamily}
-          </label>
-          <Select
-            id="mf"
-            value={fam}
-            onChange={(event) => {
-              setFam(event.target.value);
-              syncUrl({ fam: event.target.value });
-            }}
-            className="min-w-[160px]"
-          >
-            <option value="">{L.matAllFamilies}</option>
-            {familyOptions.map((family) => (
-              <option key={family.key} value={family.key}>
-                {family.label}
-              </option>
-            ))}
-          </Select>
-        </div>
+            <button
+              type="button"
+              onClick={() => {
+                setStatusFilter('all');
+                syncUrl({ filter: 'all' });
+              }}
+              className={cx(
+                'h-[28px] cursor-pointer rounded-[7px] px-2.5 font-medium whitespace-nowrap transition-colors duration-150',
+                statusFilter === 'all' ? 'bg-solid text-ink shadow-xs' : 'text-muted hover:text-ink',
+              )}
+            >
+              {nl ? 'Alle' : 'All'}{' '}
+              <span className="font-mono text-[11px] opacity-70 tabular-nums">{counts.total}</span>
+            </button>
+            {counts.missingIfra > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  setStatusFilter('missing_ifra');
+                  syncUrl({ filter: 'missing_ifra' });
+                }}
+                className={cx(
+                  'h-[28px] cursor-pointer rounded-[7px] px-2.5 font-medium whitespace-nowrap transition-colors duration-150',
+                  statusFilter === 'missing_ifra' ? 'bg-solid text-ink shadow-xs' : 'text-muted hover:text-ink',
+                )}
+              >
+                {nl ? 'IFRA onbekend' : 'IFRA unknown'}{' '}
+                <span className="font-mono text-[11px] opacity-70 tabular-nums">{counts.missingIfra}</span>
+              </button>
+            )}
+            {counts.lowStock > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  setStatusFilter('low_stock');
+                  syncUrl({ filter: 'low_stock' });
+                }}
+                className={cx(
+                  'h-[28px] cursor-pointer rounded-[7px] px-2.5 font-medium whitespace-nowrap transition-colors duration-150',
+                  statusFilter === 'low_stock' ? 'bg-solid text-danger shadow-xs' : 'text-muted hover:text-ink',
+                )}
+              >
+                {nl ? 'Laag' : 'Low stock'}{' '}
+                <span className="font-mono text-[11px] opacity-70 tabular-nums">{counts.lowStock}</span>
+              </button>
+            )}
+          </div>
+        )}
       </div>
 
-      <div className="mb-3 flex min-h-7 flex-wrap items-center gap-2" aria-live="polite">
-        <span className="text-muted">{L.matCount.replace('{n}', String(shown.length)).replace('{total}', String(visible.length))}</span>
-        {q.trim() && (
-          <button className={tagButton} onClick={() => { setQ(''); syncUrl({ q: '' }); }}>
-            “{q.trim()}” ×
-          </button>
-        )}
-        {pos && (
-          <button className={tagButton} onClick={() => { setPos(''); syncUrl({ pos: '' }); }}>
-            {L[pos === 'top' ? 'noteTop' : pos === 'heart' ? 'noteHeart' : 'noteBase']} ×
-          </button>
-        )}
-        {fam && (
-          <button className={tagButton} onClick={() => { setFam(''); syncUrl({ fam: '' }); }}>
-            {familyLabel(fam)} ×
-          </button>
-        )}
-        {filtered && (
-          <Button variant="quiet" size="sm" onClick={wipeFilters}>
+      {/* Rustige telling + een-klik reset */}
+      {filtered && (
+        <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 text-[12px] text-muted" aria-live="polite">
+          <span>
+            {L.matCount.replace('{n}', String(shown.length)).replace('{total}', String(visible.length))}
+          </span>
+          <button
+            type="button"
+            onClick={wipeFilters}
+            className="cursor-pointer font-medium text-accent-ink hover:underline"
+          >
             {L.matReset}
-          </Button>
-        )}
-      </div>
+          </button>
+        </div>
+      )}
 
       {shown.length ? (
-        <div className={listCard}>
+        <div className={cx(listCard, 'overflow-x-auto')}>
           <table className={table}>
             <caption className="sr-only">
               {L.matTitle}. {L.sortedBy.replace('{col}', sortLabel(sort))} {L[dir]}
             </caption>
-            <thead>
+            <thead className="bg-fill/40">
               <tr>
-                <th scope="col" aria-sort={ariaSort('name')} className={th}>
-                  <button onClick={() => toggleSort('name')}>{L.colName}{arrow('name')}</button>
+                <th scope="col" aria-sort={ariaSort('name')} className={cx(th, 'py-2.5')}>
+                  <button type="button" className="cursor-pointer hover:text-ink" onClick={() => toggleSort('name')}>
+                    {L.colName}{arrow('name')}
+                  </button>
                 </th>
-                <th scope="col" className={cx(th, HIDE_MD)}>{L.colPos}</th>
-                <th scope="col" className={cx(th, HIDE_MD)}>{L.colFamily}</th>
-                <th scope="col" aria-sort={ariaSort('strength')} className={cx(th, HIDE_SM)}>
-                  <button onClick={() => toggleSort('strength')}>{L.colStrength}{arrow('strength')}</button>
+                <th scope="col" className={cx(th, HIDE_MD, 'py-2.5')}>{L.colPos}</th>
+                <th scope="col" className={cx(th, HIDE_MD, 'py-2.5')}>{L.colFamily}</th>
+                <th scope="col" aria-sort={ariaSort('strength')} className={cx(th, HIDE_SM, 'py-2.5')}>
+                  <button type="button" className="cursor-pointer hover:text-ink" onClick={() => toggleSort('strength')}>
+                    {L.colStrength}{arrow('strength')}
+                  </button>
                 </th>
-                <th scope="col" aria-sort={ariaSort('price')} className={cx(th, HIDE_MD)}>
-                  <button onClick={() => toggleSort('price')}>{L.colPriceG}{arrow('price')}</button>
+                <th scope="col" aria-sort={ariaSort('price')} className={cx(th, HIDE_MD, 'py-2.5 text-right')}>
+                  <button type="button" className="cursor-pointer hover:text-ink" onClick={() => toggleSort('price')}>
+                    {L.colPriceG}{arrow('price')}
+                  </button>
                 </th>
-                <th scope="col" className={cx(th, HIDE_SM)}>{L.colStock}</th>
-                <th scope="col" className={cx(th, HIDE_MD)}>{L.colIfra} {category}</th>
-                <th scope="col" className={th}>
+                <th scope="col" aria-sort={ariaSort('stock')} className={cx(th, HIDE_SM, 'py-2.5 text-right')}>
+                  <button type="button" className="cursor-pointer hover:text-ink" onClick={() => toggleSort('stock')}>
+                    {L.colStock}{arrow('stock')}
+                  </button>
+                </th>
+                <th scope="col" aria-sort={ariaSort('ifra')} className={cx(th, HIDE_MD, 'py-2.5 text-right')}>
+                  <button type="button" className="cursor-pointer hover:text-ink" onClick={() => toggleSort('ifra')}>
+                    {L.colIfra} {category}{arrow('ifra')}
+                  </button>
+                </th>
+                <th scope="col" className={cx(th, 'w-[1%] py-2.5 text-right')}>
                   <span className="sr-only">{L.moreActions}</span>
                 </th>
               </tr>
             </thead>
             <tbody>
-              {shown.map((row) => {
+              {shown.map((row, rowIndex) => {
                 const parent = row.parent_id ? byId.get(row.parent_id) : undefined;
-                const effectiveIfra = row.ifra ?? parent?.ifra ?? null;
-                const effectiveAmendment = row.ifra_amendment ?? parent?.ifra_amendment ?? null;
-                const limit = effectiveIfra?.[category];
-                const hasAnyLimit = effectiveIfra != null && Object.keys(effectiveIfra).length > 0;
-                const isNoLimit = !hasAnyLimit && (effectiveAmendment === 'none' || row.is_solvent);
-                const isAnnex = effectiveAmendment === '51-annex';
+                const { limit, isNoLimit, isAnnex } = ifraMeta(row);
                 const perGram = pricePerGram(row);
                 const family = familyOf(row);
                 const position = row.note_position ?? parent?.note_position;
                 const strength = row.strength ?? parent?.strength;
+                const qty = stock[row.id];
+                const low = isLowStock(row);
+                const openUpward = shown.length > 2 && rowIndex >= shown.length - 2;
+                const isLast = rowIndex === shown.length - 1;
+                const cell = cx(td, 'py-2.5 text-[13px]', isLast && 'border-b-0');
+
                 return (
-                  <tr key={row.id}>
-                    <td className={td}>
-                      <Link href={`/app/materials/edit/${row.id}`}>
-                        <strong>{row.name}</strong>
+                  <tr key={row.id} className="group transition-colors duration-150 hover:bg-fill/45">
+                    <td className={cell}>
+                      <Link
+                        href={`/app/materials/edit/${row.id}`}
+                        className="font-semibold text-ink transition-colors hover:text-accent-ink hover:no-underline"
+                      >
+                        {row.name}
                       </Link>
-                      <small className="block text-[12px] text-muted">
-                        {row.cas ?? ''}
-                        {row.parent_id && parent ? `${row.cas ? ', ' : ''}${L.dilutionOf.replace('{name}', parent.name)}` : ''}
-                      </small>
+                      {(row.cas || (row.parent_id && parent) || row.supplier_name) && (
+                        <small className="mt-0.5 block truncate text-[12px] text-muted">
+                          {[
+                            row.cas ? <span key="cas" className="font-mono text-[11px] tabular-nums">{row.cas}</span> : null,
+                            row.parent_id && parent ? L.dilutionOf.replace('{name}', parent.name) : null,
+                            !row.parent_id && row.supplier_name ? row.supplier_name : null,
+                          ]
+                            .filter(Boolean)
+                            .reduce<React.ReactNode[]>((acc, part, idx) => (idx ? [...acc, ' · ', part] : [part]), [])}
+                        </small>
+                      )}
                     </td>
-                    <td className={cx(td, HIDE_MD)}>
+
+                    <td className={cx(cell, HIDE_MD, 'whitespace-nowrap text-ink/90')}>
                       {position ? (
                         L[position === 'top' ? 'noteTop' : position === 'heart' ? 'noteHeart' : 'noteBase']
                       ) : (
-                        <span className="text-muted">{L.unknown}</span>
+                        <span className="text-muted/60">–</span>
                       )}
                     </td>
-                    <td className={cx(td, HIDE_MD)}>
-                      {family ? familyLabel(family) : <span className="text-muted">{L.unknown}</span>}
+
+                    <td className={cx(cell, HIDE_MD, 'whitespace-nowrap text-muted')}>
+                      {family ? familyLabel(family) : <span className="text-muted/60">–</span>}
                     </td>
-                    <td className={cx(td, HIDE_SM)}>
-                      {strength ? L[`strength${strength}`] : <span className="text-muted">{L.unknown}</span>}
+
+                    <td className={cx(cell, HIDE_SM, 'whitespace-nowrap')}>
+                      {strength ? (
+                        <span className="inline-flex items-center gap-2" title={L[`strength${strength}`]}>
+                          <StrengthBars level={strength} />
+                          <span className="text-[12px] text-muted max-lg:hidden">{L[`strength${strength}`]}</span>
+                        </span>
+                      ) : (
+                        <span className="text-muted/60">–</span>
+                      )}
                     </td>
-                    <td className={cx(td, HIDE_MD, 'font-mono tabular-nums')}>
-                      {perGram != null ? perGram.toFixed(3) : <span className="font-sans text-muted">{L.unknown}</span>}
+
+                    <td className={cx(cell, HIDE_MD, 'text-right font-mono text-[12px] whitespace-nowrap tabular-nums')}>
+                      {perGram != null ? (
+                        <span className="text-ink">{perGram.toFixed(3)}</span>
+                      ) : (
+                        <span className="font-sans text-muted/60">–</span>
+                      )}
                     </td>
-                    <td className={cx(td, HIDE_SM)}>
-                      <Link href={`/app/materials/edit/${row.id}#stock`} className="font-mono tabular-nums hover:text-accent-ink">
-                        {stock[row.id] == null ? (
-                          <span className="font-sans text-muted">{L.stockNotTracked}</span>
+
+                    <td className={cx(cell, HIDE_SM, 'text-right whitespace-nowrap')}>
+                      <Link
+                        href={`/app/materials/edit/${row.id}#stock`}
+                        className={cx(
+                          'inline-flex items-baseline justify-end gap-1.5 text-[12px] hover:underline',
+                          qty == null ? 'text-muted/70' : low ? 'font-medium text-danger' : 'text-ink',
+                        )}
+                      >
+                        {qty == null ? (
+                          <span>–</span>
                         ) : (
-                          `${Math.round(stock[row.id] * 1000) / 1000} g`
+                          <>
+                            <span className="font-mono tabular-nums">{formatGrams(qty)}</span>
+                            {low && <span className="text-[11px]">{nl ? 'laag' : 'low'}</span>}
+                          </>
                         )}
                       </Link>
                     </td>
-                    <td className={cx(td, HIDE_MD, 'font-mono tabular-nums')}>
+
+                    <td className={cx(cell, HIDE_MD, 'text-right whitespace-nowrap')}>
                       {limit != null ? (
                         <span
+                          className={cx(
+                            'font-mono text-[12px] tabular-nums',
+                            isAnnex ? 'text-muted' : 'font-medium text-ink',
+                          )}
                           title={
                             isAnnex
-                              ? locale === 'nl'
-                                ? 'Indicatief berekend uit de IFRA 51-annex (typische bestanddelen)'
-                                : 'Indicative estimate derived from the IFRA 51 Annex (typical constituents)'
+                              ? nl
+                                ? 'Indicatief berekend uit de IFRA 51-annex (typische bestanddelen). Upload een eigen certificaat om vast te zetten.'
+                                : 'Indicative estimate derived from the IFRA 51 Annex (typical constituents). Upload a supplier certificate to override.'
                               : undefined
                           }
                         >
-                          {isAnnex ? `~${limit}%` : `${limit}%`}
+                          {isAnnex ? `~${formatNum(limit, 2)}%` : `${formatNum(limit, 2)}%`}
                         </span>
                       ) : isNoLimit ? (
-                        <span className="font-sans text-muted" title={L.ifraNoStandard}>
-                          {locale === 'nl' ? 'Geen limiet' : 'No limit'}
+                        <span className="text-[12px] text-muted" title={L.ifraNoStandard}>
+                          {nl ? 'Geen limiet' : 'No limit'}
                         </span>
                       ) : (
-                        <span className="font-sans text-muted">{L.unknown}</span>
+                        <Link
+                          href={`/app/materials/edit/${row.id}#m-ifra`}
+                          className="text-[12px] font-medium text-[#B25E00] hover:underline"
+                          title={
+                            nl
+                              ? 'Klik om een IFRA-limiet of certificaat toe te voegen'
+                              : 'Click to add an IFRA limit or certificate'
+                          }
+                        >
+                          {L.unknown}
+                        </Link>
                       )}
                     </td>
-                    <td className={cx(td, 'text-right whitespace-nowrap')}>
-                      <ButtonLink href={`/app/materials/edit/${row.id}`} size="sm">
+
+                    <td className={cx(cell, 'text-right whitespace-nowrap')}>
+                      <ButtonLink href={`/app/materials/edit/${row.id}`} size="sm" variant="quiet">
                         {L.edit}
                       </ButtonLink>
-                      <details className="relative ml-2 inline-block">
-                        <summary className="inline-flex h-7 cursor-pointer list-none items-center rounded-control px-3 text-[13px] text-accent-ink hover:bg-fill [&::-webkit-details-marker]:hidden" aria-label={`${L.moreActions}: ${row.name}`}>
-                          …
+                      <details className="relative ml-1 inline-block">
+                        <summary
+                          className="inline-flex size-7 cursor-pointer list-none items-center justify-center rounded-control text-muted transition-colors hover:bg-fill hover:text-ink [&::-webkit-details-marker]:hidden"
+                          aria-label={`${L.moreActions}: ${row.name}`}
+                        >
+                          <MoreHorizontal className="size-4" aria-hidden="true" />
                         </summary>
-                        <div className="absolute top-8 right-0 z-20 grid min-w-[220px] gap-3 rounded-card border border-line bg-solid p-3 text-left shadow-lift">
+                        <div
+                          className={cx(
+                            'absolute right-0 z-20 grid min-w-[228px] gap-2.5 rounded-card border border-line bg-solid p-3 text-left shadow-lift',
+                            openUpward ? 'bottom-8' : 'top-8',
+                          )}
+                        >
                           {!row.parent_id && (
-                            <div>
-                              <label htmlFor={`d${row.id}`} className="mb-1 block font-medium">{L.makeDilution}</label>
-                              <div className="flex gap-2">
+                            <div className="border-b border-line pb-2.5">
+                              <label htmlFor={`d${row.id}`} className="mb-1.5 block text-[12px] font-medium text-muted">
+                                {L.makeDilution}
+                              </label>
+                              <div className="flex gap-1.5">
                                 <Input
                                   id={`d${row.id}`}
                                   type="number"
                                   min={1}
                                   max={99}
                                   step="any"
-                                  placeholder="10"
+                                  placeholder="10%"
                                   value={dilution[row.id] ?? ''}
                                   onChange={(event) => setDilution({ ...dilution, [row.id]: event.target.value })}
-                                  className="w-[90px]"
+                                  className="h-8 w-[84px] font-mono text-[12px] tabular-nums"
                                 />
-                                <Button size="sm" onClick={() => dilute(row)}>
+                                <Button size="sm" onClick={() => dilute(row)} className="h-8">
                                   {L.dilCreate}
                                 </Button>
                               </div>
                             </div>
                           )}
-                          <button className={cx(menuLink, 'text-danger')} onClick={() => remove(row)}>
+                          {!row.parent_id && visible.length > 1 && (
+                            <button
+                              type="button"
+                              className={cx(menuLink, 'text-ink')}
+                              onClick={(e) => {
+                                (e.currentTarget.closest('details') as HTMLDetailsElement | null)?.removeAttribute('open');
+                                setMergeSource(row);
+                                setMergeQuery('');
+                                setMergeTargetId('');
+                              }}
+                            >
+                              {nl ? 'Samenvoegen met…' : 'Merge into…'}
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            className={cx(menuLink, 'text-danger')}
+                            onClick={() => remove(row)}
+                          >
                             {L.del}
                           </button>
                         </div>
@@ -403,7 +722,18 @@ export default function MaterialsTable({
           <p>
             {L.matNoResults.replace(
               '{q}',
-              q.trim() || (fam ? familyLabel(fam) : L[pos === 'top' ? 'noteTop' : pos === 'heart' ? 'noteHeart' : 'noteBase']),
+              q.trim() ||
+                (fam
+                  ? familyLabel(fam)
+                  : pos
+                    ? L[pos === 'top' ? 'noteTop' : pos === 'heart' ? 'noteHeart' : 'noteBase']
+                    : statusFilter === 'missing_ifra'
+                      ? nl
+                        ? 'IFRA onbekend'
+                        : 'IFRA unknown'
+                      : nl
+                        ? 'lage voorraad'
+                        : 'low stock'),
             )}
           </p>
           <Button className="mt-3" onClick={wipeFilters}>
@@ -411,6 +741,94 @@ export default function MaterialsTable({
           </Button>
         </Empty>
       )}
+
+      {/* Dialoog om handmatig twee grondstoffen samen te voegen */}
+      <Dialog
+        open={Boolean(mergeSource)}
+        onClose={() => {
+          if (!mergeBusy) {
+            setMergeSource(null);
+            setMergeTargetId('');
+          }
+        }}
+        title={nl ? 'Grondstof samenvoegen' : 'Merge material'}
+      >
+        {mergeSource && (
+          <div className="space-y-3.5 text-[13px]">
+            <p className="m-0 text-muted">
+              {nl
+                ? `Kies de grondstof waarin “${mergeSource.name}” moet opgaan. Voorraadloten, formules, batches en ontbrekende velden (inclusief IFRA en allergenen) gaan mee over; daarna wordt “${mergeSource.name}” verwijderd.`
+                : `Pick the material to keep. Stock lots, formulas, batches, and missing fields (including IFRA and allergens) from “${mergeSource.name}” will move over before it is removed.`}
+            </p>
+            <Input
+              type="text"
+              placeholder={nl ? 'Zoek op naam of CAS…' : 'Search by name or CAS…'}
+              value={mergeQuery}
+              onChange={(e) => setMergeQuery(e.target.value)}
+            />
+            <div className="max-h-[240px] divide-y divide-line overflow-y-auto rounded-control border border-line">
+              {mergeCandidates.length ? (
+                mergeCandidates.map((cand) => {
+                  const selected = mergeTargetId === cand.id;
+                  const meta = ifraMeta(cand);
+                  return (
+                    <button
+                      key={cand.id}
+                      type="button"
+                      onClick={() => setMergeTargetId(cand.id)}
+                      className={cx(
+                        'flex w-full cursor-pointer items-center justify-between gap-2 px-3 py-2 text-left transition-colors',
+                        selected ? 'bg-tint text-accent-ink' : 'hover:bg-fill/60',
+                      )}
+                    >
+                      <div className="min-w-0">
+                        <span className="block truncate font-medium text-ink">{cand.name}</span>
+                        <span className="block truncate font-mono text-[11px] text-muted tabular-nums">
+                          {[
+                            cand.cas,
+                            stock[cand.id] != null ? formatGrams(stock[cand.id]) : null,
+                            meta.limit != null
+                              ? `IFRA ${category}: ${meta.isAnnex ? '~' : ''}${meta.limit}%`
+                              : meta.isNoLimit
+                                ? `IFRA ${category}: ${nl ? 'geen limiet' : 'no limit'}`
+                                : null,
+                          ]
+                            .filter(Boolean)
+                            .join(' · ')}
+                        </span>
+                      </div>
+                      {selected && (
+                        <span className="shrink-0 text-[11px] font-semibold text-accent-ink">
+                          {nl ? 'Bewaren' : 'Keep'}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })
+              ) : (
+                <p className="m-0 px-3 py-4 text-center text-[12px] text-muted">
+                  {nl ? 'Geen andere grondstoffen gevonden.' : 'No other materials found.'}
+                </p>
+              )}
+            </div>
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <Button variant="quiet" size="sm" disabled={mergeBusy} onClick={() => setMergeSource(null)}>
+                {L.cancel}
+              </Button>
+              <Button
+                variant="primary"
+                size="sm"
+                disabled={!mergeTargetId || mergeBusy}
+                aria-busy={mergeBusy}
+                onClick={confirmManualMerge}
+              >
+                {nl ? 'Samenvoegen' : 'Merge'}
+              </Button>
+            </div>
+          </div>
+        )}
+      </Dialog>
+
       {node}
     </>
   );
