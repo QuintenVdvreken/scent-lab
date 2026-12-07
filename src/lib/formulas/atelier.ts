@@ -14,7 +14,10 @@ export function resolveMaterials(rows: MaterialRow[]): Mat[] {
     const hasLimits = effIfra != null && Object.keys(effIfra).length > 0;
     return {
       id: r.id, name: r.name, dilutionPct: r.dilution_pct, isSolvent: r.is_solvent, pricePerG: ppg(r) ?? (parentPpg != null ? (parentPpg * r.dilution_pct) / 100 : null), density: r.density ?? p?.density ?? null,
-      notePosition: r.note_position ?? p?.note_position ?? null, strength: r.strength ?? p?.strength ?? null, tenacityHours: r.tenacity_hours ?? p?.tenacity_hours ?? null,
+      notePosition: r.note_position ?? p?.note_position ?? null,
+      family: r.family || p?.family || null,
+      odorDesc: r.odor_desc || p?.odor_desc || null,
+      strength: r.strength ?? p?.strength ?? null, tenacityHours: r.tenacity_hours ?? p?.tenacity_hours ?? null,
       ifra: hasLimits ? effIfra : null, allergens: r.allergens ?? p?.allergens ?? null,
       noStandard: !hasLimits && (r.ifra_amendment ?? p?.ifra_amendment) === 'none',
     };

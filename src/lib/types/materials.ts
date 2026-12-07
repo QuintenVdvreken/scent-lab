@@ -36,6 +36,8 @@ export interface Mat {
   pricePerG: number | null;
   density: number | null;
   notePosition: Tier | null;
+  family?: string | null;
+  odorDesc?: string | null;
   strength: number | null;
   tenacityHours: number | null;
   ifra: Record<string, number> | null;

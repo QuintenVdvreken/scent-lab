@@ -1,10 +1,11 @@
 'use client';
 
-import { useEffect, useId, useMemo, useState, useTransition } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, useTransition } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
   AlertTriangle,
+  ArrowLeftRight,
   Check,
   ChevronDown,
   ChevronUp,
@@ -12,13 +13,14 @@ import {
   ExternalLink,
   GitCompare,
   Loader2,
+  PanelLeftClose,
+  PanelLeftOpen,
   Plus,
-  Sparkles,
   Trash2,
 } from 'lucide-react';
 import { analyse, resolveMaterials, FINISHED_DENSITY, type Line } from '@/lib/formulas/atelier';
-import type { MaterialRow } from '@/lib/types/materials';
-import { diffItems, round, scaleFormula } from '@/lib/formulas/calc';
+import type { MaterialRow, Tier } from '@/lib/types/materials';
+import { diffItems, pureGrams, round, scaleFormula } from '@/lib/formulas/calc';
 import { cumulativeIfra, mergeComposition } from '@/lib/formulas/constituents';
 import type { IfraStatus } from '@/lib/ifra/check';
 import type { AllergenRef } from '@/lib/formulas/allergens';
@@ -26,10 +28,18 @@ import type { IdeaPrefs } from '@/lib/batches/calc';
 import { newVersion, saveVersion } from '@/app/actions/formulas';
 import { createBatch } from '@/app/actions/batches';
 import { IFRA_CATS, num } from '@/lib/materials';
+import { scentKey, scentLabel } from '@/lib/materials/families';
 import { COLORS } from '@/lib/types';
 import { useUnsavedChanges } from '@/lib/utils/hooks';
 import { useToast } from '@/components/common/useToast';
 import MaterialPicker from '@/components/materials/MaterialPicker';
+import MaterialOrgan, {
+  StrengthBars,
+  TIER_BG_CLS,
+  TIER_TEXT_CLS,
+  type OrganItem,
+  type OrganTierFilter,
+} from '@/components/formulas/MaterialOrgan';
 import { Button, Dialog, Field, Input, Segmented, Select, chipClass, cx } from '@/components/ui';
 
 interface Row {
@@ -39,7 +49,10 @@ interface Row {
   flag: 'strong' | 'weak' | null;
 }
 
+type ScaleView = 'pyramid' | 'list';
+
 const TARGET_PRESETS = [10, 30, 50, 100] as const;
+const TIERS: Tier[] = ['top', 'heart', 'base'];
 
 let seq = 0;
 const nextKey = () => `l${++seq}`;
@@ -53,15 +66,14 @@ function niceCapacity(total: number): number {
 }
 
 /**
- * Precision graduated test tube.
- * Outer glass wall: x = 72..148 (width 76), bottom curve radius 38 at y = 238..276.
- * Inner liquid clip: strictly inset 3px (x = 75..145, width 70, bottom curve radius 35 at y = 238..273).
+ * Compacte gegradueerde proefbuis voor live vullingsgraad en lagen.
+ * Buitenwand: x = 22..74 (breedte 52), bodemstraal 26 op y = 128..154.
+ * Binnenvloeistof: 3px inset (x = 25..71, breedte 46, bodemstraal 23 op y = 128..151).
  */
-function GraduatedTestTube({
+function CompactTestTube({
   layers,
   capacity,
   totalGrams,
-  emptyLabel,
   label,
   fmt,
   decimals,
@@ -69,14 +81,13 @@ function GraduatedTestTube({
   layers: { key: string; name: string; color: string; grams: number }[];
   capacity: number;
   totalGrams: number;
-  emptyLabel: string;
   label: string;
   fmt: (v: number, d?: number) => string;
   decimals: number;
 }) {
   const uid = useId().replace(/:/g, '');
-  const topY = 42; // 100% graduation mark
-  const bottomY = 273; // 238 + 35 inner bottom
+  const topY = 24;
+  const bottomY = 151;
   const usableHeight = bottomY - topY;
   const safeCap = Math.max(capacity, totalGrams, 1);
 
@@ -88,118 +99,106 @@ function GraduatedTestTube({
   });
   const surfaceY = Math.max(topY, Math.min(bottomY, currentY));
   const fillPct = Math.min(100, Math.round((totalGrams / safeCap) * 100));
-
   const ticks = [0.25, 0.5, 0.75, 1];
 
   return (
-    <div className="flex w-full flex-col items-center">
-      <svg viewBox="0 0 220 296" role="img" aria-label={label} className="mx-auto block w-full max-w-[210px]">
+    <div className="flex flex-col items-center">
+      <svg viewBox="0 0 112 164" role="img" aria-label={label} className="block w-full max-w-[96px]">
         <defs>
           <clipPath id={`tube-inner-${uid}`}>
-            <path d="M 75 24 V 238 A 35 35 0 0 0 145 238 V 24 Z" />
+            <path d="M 25 14 V 128 A 23 23 0 0 0 71 128 V 14 Z" />
           </clipPath>
           <linearGradient id={`tube-glass-${uid}`} x1="0" x2="1" y1="0" y2="0">
             <stop offset="0" stopColor="#ffffff" stopOpacity="0.34" />
-            <stop offset="0.24" stopColor="#ffffff" stopOpacity="0.06" />
+            <stop offset="0.25" stopColor="#ffffff" stopOpacity="0.06" />
             <stop offset="0.72" stopColor="#000000" stopOpacity="0.02" />
             <stop offset="1" stopColor="#000000" stopOpacity="0.14" />
           </linearGradient>
         </defs>
 
-        {/* Subtle resting shadow */}
-        <ellipse cx="110" cy="284" rx="34" ry="4" fill="currentColor" opacity="0.1" />
+        <ellipse cx="48" cy="159" rx="22" ry="3" fill="currentColor" opacity="0.1" />
+        <path d="M 25 14 V 128 A 23 23 0 0 0 71 128 V 14 Z" fill="currentColor" opacity="0.035" />
 
-        {/* Subtle empty interior tint */}
-        <path d="M 75 24 V 238 A 35 35 0 0 0 145 238 V 24 Z" fill="currentColor" opacity="0.03" />
-
-        {/* Liquid layers clipped strictly inside inner wall */}
         <g clipPath={`url(#tube-inner-${uid})`}>
           {segments.map((seg) => (
             <rect
               key={seg.key}
-              x="75"
-              width="70"
+              x="25"
+              width="46"
               y={seg.y}
               height={seg.height > 0 ? seg.height + 0.5 : 0}
               fill={seg.color}
-              className="transition-all duration-300 ease-out"
+              className="transition-all duration-200 ease-out"
             >
               <title>{`${seg.name}: ${fmt(seg.grams, decimals)} g`}</title>
             </rect>
           ))}
-
-          {/* Meniscus surface highlight */}
           {totalGrams > 0 && (
             <ellipse
-              cx="110"
+              cx="48"
               cy={surfaceY}
-              rx="35"
-              ry="3"
+              rx="23"
+              ry="2.2"
               fill="#ffffff"
-              opacity="0.38"
-              className="transition-all duration-300 ease-out"
+              opacity="0.4"
+              className="transition-all duration-200 ease-out"
             />
           )}
-
-          {/* Specular glass shading inside cavity */}
-          <rect x="75" y="24" width="70" height="250" fill={`url(#tube-glass-${uid})`} pointerEvents="none" />
-          <rect x="81" y="30" width="5" height="214" rx="2.5" fill="#ffffff" opacity="0.28" pointerEvents="none" />
+          <rect x="25" y="14" width="46" height="140" fill={`url(#tube-glass-${uid})`} pointerEvents="none" />
+          <rect x="29" y="18" width="3.5" height="114" rx="1.75" fill="#ffffff" opacity="0.28" pointerEvents="none" />
         </g>
 
-        {/* Graduated scale ticks on glass wall */}
         {ticks.map((ratio) => {
           const ty = bottomY - ratio * usableHeight;
           const val = safeCap * ratio;
           const valStr = Number.isInteger(val) ? String(val) : val.toFixed(1);
           return (
             <g key={ratio}>
-              <line x1="138" x2="147" y1={ty} y2={ty} stroke="currentColor" strokeWidth="1" opacity="0.4" />
-              <text
-                x="154"
-                y={ty + 3.5}
-                fontSize="9.5"
-                fill="currentColor"
-                opacity="0.55"
-                className="font-mono tabular-nums"
-              >
-                {valStr}g
-              </text>
+              <line x1="66" x2="73" y1={ty} y2={ty} stroke="currentColor" strokeWidth="1" opacity="0.4" />
+              {(ratio === 0.5 || ratio === 1) && (
+                <text
+                  x="77"
+                  y={ty + 3}
+                  fontSize="8.5"
+                  fill="currentColor"
+                  opacity="0.55"
+                  className="font-mono tabular-nums"
+                >
+                  {valStr}g
+                </text>
+              )}
             </g>
           );
         })}
 
-        {/* Outer glass silhouette & flared rim */}
         <path
-          d="M 66 22 H 154 M 72 22 V 238 A 38 38 0 0 0 148 238 V 22"
+          d="M 18 12 H 78 M 22 12 V 128 A 26 26 0 0 0 74 128 V 12"
           fill="none"
           stroke="currentColor"
-          strokeWidth="1.75"
+          strokeWidth="1.6"
           strokeLinecap="round"
           strokeLinejoin="round"
           opacity="0.65"
         />
       </svg>
-
-      <div className="mt-1.5 text-center">
-        {totalGrams > 0 ? (
-          <p className="m-0 font-mono text-[12px] text-muted tabular-nums">
-            {fmt(totalGrams, decimals)} / {fmt(safeCap, safeCap % 1 === 0 ? 0 : 1)} g ({fillPct}%)
-          </p>
-        ) : (
-          <p className="m-0 text-[12px] text-muted">{emptyLabel}</p>
-        )}
-      </div>
+      <span className="mt-1 font-mono text-[10.5px] text-muted tabular-nums">
+        {totalGrams > 0 ? `${fillPct}% · ${fmt(safeCap, safeCap % 1 === 0 ? 0 : 1)}g` : `0% · ${fmt(safeCap, 0)}g`}
+      </span>
     </div>
   );
 }
 
 function NotesPyramid({
   analysis,
-  color,
+  familyProfile,
+  onFocusRow,
+  nl,
   L,
 }: {
   analysis: ReturnType<typeof analyse>;
-  color: (key: string) => string;
+  familyProfile: { key: string; label: string; share: number }[];
+  onFocusRow: (key: string) => void;
+  nl: boolean;
   L: Record<string, string>;
 }) {
   const tiers = [
@@ -208,63 +207,126 @@ function NotesPyramid({
     ['base', 'noteBase'],
   ] as const;
 
-  const totalNoteWeight = tiers.reduce(
-    (sum, [tier]) => sum + analysis.pyramid[tier].reduce((s, n) => s + n.weight, 0),
-    0,
-  );
+  const weights = {
+    top: analysis.pyramid.top.reduce((s, n) => s + n.weight, 0),
+    heart: analysis.pyramid.heart.reduce((s, n) => s + n.weight, 0),
+    base: analysis.pyramid.base.reduce((s, n) => s + n.weight, 0),
+  };
+  const totalNoteWeight = weights.top + weights.heart + weights.base;
+  const shareOf = (tier: Tier) => (totalNoteWeight > 0 ? Math.round((weights[tier] / totalNoteWeight) * 100) : 0);
 
   return (
-    <div className="divide-y divide-line">
-      {tiers.map(([tier, labelKey]) => {
-        const notes = analysis.pyramid[tier];
-        const tierWeight = notes.reduce((s, n) => s + n.weight, 0);
-        const tierShare = totalNoteWeight > 0 ? Math.round((tierWeight / totalNoteWeight) * 100) : 0;
-
-        return (
-          <div key={tier} className="py-3 first:pt-0 last:pb-0">
-            <div className="mb-1.5 flex items-center justify-between gap-2">
-              <span className="text-[12px] font-semibold text-ink">{L[labelKey]}</span>
-              <span className="font-mono text-[11px] text-muted tabular-nums">
-                {notes.length ? `${tierShare}%` : '—'}
+    <div>
+      {/* Stacked 3-tier balance bar */}
+      <div className="mb-3">
+        <div className="flex h-2 w-full overflow-hidden rounded-full bg-fill">
+          {totalNoteWeight > 0 &&
+            tiers.map(([tier]) => {
+              const pct = (weights[tier] / totalNoteWeight) * 100;
+              if (pct <= 0) return null;
+              return (
+                <div
+                  key={tier}
+                  className={cx('h-full transition-all duration-200', TIER_BG_CLS[tier])}
+                  style={{ width: `${pct}%` }}
+                  title={`${L[tier === 'top' ? 'noteTop' : tier === 'heart' ? 'noteHeart' : 'noteBase']}: ${Math.round(pct)}%`}
+                />
+              );
+            })}
+        </div>
+        <div className="mt-1.5 flex items-center justify-between gap-2 text-[11px] tabular-nums">
+          {tiers.map(([tier, labelKey]) => (
+            <span key={tier} className="inline-flex items-baseline gap-1 whitespace-nowrap">
+              <span className={cx('font-medium', TIER_TEXT_CLS[tier])}>{L[labelKey]}</span>
+              <span className="font-mono text-muted">
+                {totalNoteWeight > 0 ? `${shareOf(tier)}%` : '–'}
               </span>
-            </div>
-            <div className="mb-2 h-1 w-full overflow-hidden rounded-full bg-fill">
-              <div
-                className="h-full rounded-full bg-accent/75 transition-all duration-300"
-                style={{ width: `${notes.length ? Math.max(4, tierShare) : 0}%` }}
-              />
-            </div>
-            {notes.length ? (
-              <div className="flex flex-wrap gap-1.5">
-                {notes.map((note) => {
-                  const pctOfNotes = totalNoteWeight > 0 ? Math.round((note.weight / totalNoteWeight) * 100) : 0;
-                  return (
-                    <span
-                      key={note.key}
-                      className="inline-flex items-center gap-1.5 rounded-control border border-line bg-solid px-2 py-1 text-[12px] leading-none font-medium text-ink"
-                    >
-                      <span
-                        className="size-2 shrink-0 rounded-full"
-                        style={{ backgroundColor: color(note.key) }}
-                        aria-hidden="true"
-                      />
-                      <span className="max-w-[140px] truncate">{note.name}</span>
-                      {pctOfNotes > 0 && (
-                        <span className="font-mono text-[10px] text-muted tabular-nums">{pctOfNotes}%</span>
-                      )}
-                    </span>
-                  );
-                })}
+            </span>
+          ))}
+        </div>
+      </div>
+
+      {/* Unboxed per-tier interactive note lists */}
+      <div className="divide-y divide-line">
+        {tiers.map(([tier, labelKey]) => {
+          const notes = analysis.pyramid[tier];
+          const tierShare = shareOf(tier);
+          return (
+            <div key={tier} className="py-2.5 first:pt-0 last:pb-0">
+              <div className="mb-1 flex items-baseline justify-between gap-2">
+                <span className={cx('text-[12px] font-semibold', TIER_TEXT_CLS[tier])}>{L[labelKey]}</span>
+                <span className="font-mono text-[11px] text-muted tabular-nums">
+                  {notes.length ? `${tierShare}%` : '–'}
+                </span>
               </div>
-            ) : (
-              <span className="text-[12px] text-muted">—</span>
-            )}
+              {notes.length > 0 ? (
+                <p className="m-0 flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 text-[12px] leading-snug text-ink">
+                  {notes.map((note, idx) => {
+                    const pctOfNotes = totalNoteWeight > 0 ? Math.round((note.weight / totalNoteWeight) * 100) : 0;
+                    return (
+                      <span key={note.key} className="inline-flex items-baseline gap-1">
+                        {idx > 0 && (
+                          <span className="text-muted" aria-hidden="true">
+                            ·
+                          </span>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => onFocusRow(note.key)}
+                          className="cursor-pointer bg-transparent p-0 text-left font-medium text-ink transition-colors hover:text-accent-ink hover:underline"
+                        >
+                          {note.name}
+                        </button>
+                        {pctOfNotes > 0 && (
+                          <span className="font-mono text-[10.5px] text-muted tabular-nums">{pctOfNotes}%</span>
+                        )}
+                      </span>
+                    );
+                  })}
+                </p>
+              ) : (
+                <p className="m-0 text-[11.5px] text-muted">
+                  {nl ? 'Nog geen noten' : 'No notes yet'}
+                </p>
+              )}
+            </div>
+          );
+        })}
+
+        {analysis.unplaced.length > 0 && (
+          <div className="pt-2 text-[11px] text-muted">
+            {L.unplaced.replace('{names}', analysis.unplaced.join(', '))}
           </div>
-        );
-      })}
-      {analysis.unplaced.length > 0 && (
-        <div className="pt-2.5 text-[11px] text-muted">
-          {L.unplaced.replace('{names}', analysis.unplaced.join(', '))}
+        )}
+      </div>
+
+      {/* Dominant scent families across the active concentrate */}
+      {familyProfile.length > 0 && (
+        <div className="mt-3 border-t border-line pt-3">
+          <div className="mb-2 flex items-baseline justify-between gap-2">
+            <h3 className="text-[12px] font-semibold text-ink">
+              {nl ? 'Geurprofiel' : 'Scent profile'}
+            </h3>
+            <span className="text-[10.5px] text-muted">
+              {nl ? 'o.b.v. puur gewicht' : 'by pure weight'}
+            </span>
+          </div>
+          <div className="space-y-1.5">
+            {familyProfile.slice(0, 5).map((fam) => (
+              <div key={fam.key} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 text-[11.5px]">
+                <span className="truncate text-ink">{fam.label}</span>
+                <span className="font-mono text-[10.5px] text-muted tabular-nums">
+                  {Math.round(fam.share * 100)}%
+                </span>
+                <div className="col-span-2 mt-0.5 h-1 overflow-hidden rounded-full bg-fill">
+                  <div
+                    className="h-full rounded-full bg-ink/55 transition-all duration-200"
+                    style={{ width: `${Math.max(4, Math.min(100, fam.share * 100))}%` }}
+                  />
+                </div>
+              </div>
+            ))}
+          </div>
         </div>
       )}
     </div>
@@ -288,7 +350,7 @@ function TelemetryBar({
       <span className="font-mono text-[11px] text-muted tabular-nums">{suffix}</span>
       <div className="col-span-2 mt-1 h-1.5 overflow-hidden rounded-full bg-fill">
         <div
-          className="h-full rounded-full transition-all duration-300"
+          className="h-full rounded-full transition-all duration-200"
           style={{ width: `${Math.min(100, Math.max(0, share))}%`, background: color ?? 'var(--blue)' }}
         />
       </div>
@@ -306,7 +368,7 @@ const IFRA_STATUS_ICON: Record<IfraStatus, string> = {
 
 const IFRA_STATUS_CLS: Record<IfraStatus, string> = {
   ok: 'bg-success/15 text-success',
-  warn: 'bg-[#FF9F0A]/18 text-[#B25E00]',
+  warn: 'bg-[#FF9F0A]/18 text-tier-top',
   over: 'bg-danger/15 text-danger',
   unknown: 'bg-fill text-muted',
   none: 'bg-fill text-muted',
@@ -347,6 +409,8 @@ export default function LabEditor({
   locale: string;
   L: Record<string, string>;
 }) {
+  const nl = locale === 'nl';
+  const locKey = nl ? 'nl' : 'en';
   const router = useRouter();
   const { flash, node } = useToast();
   const materialsById = useMemo(() => resolveMaterials(materials), [materials]);
@@ -363,6 +427,14 @@ export default function LabEditor({
   const [pctDraft, setPctDraft] = useState<Record<string, string>>({});
   const [pctErrors, setPctErrors] = useState<Record<string, string>>({});
   const [highlightKey, setHighlightKey] = useState<string | null>(null);
+  const [editingRowKey, setEditingRowKey] = useState<string | null>(null);
+
+  // Composer layout & browsing state
+  const [scaleView, setScaleView] = useState<ScaleView>('pyramid');
+  const [organTier, setOrganTier] = useState<OrganTierFilter>('all');
+  const [desktopOrganOpen, setDesktopOrganOpen] = useState(true);
+  const [mobileOrganOpen, setMobileOrganOpen] = useState(() => items.length === 0);
+  const organSearchRef = useRef<HTMLInputElement>(null);
 
   // Scale target weight (g). Default to 10g for brand-new formulas so % and tube fill make immediate physical sense.
   const [targetInput, setTargetInput] = useState<string>(() => (items.length === 0 ? '10' : ''));
@@ -435,7 +507,7 @@ export default function LabEditor({
     }
   }, [selectedSolventId, solventOptions]);
 
-  const loc = locale === 'nl' ? 'nl-BE' : 'en-GB';
+  const loc = nl ? 'nl-BE' : 'en-GB';
   const fmt = (value: number, digits = 2) =>
     value.toLocaleString(loc, { minimumFractionDigits: digits, maximumFractionDigits: digits });
   const money = (value: number, digits = 2) => {
@@ -463,6 +535,32 @@ export default function LabEditor({
   const color = (key: string) => COLORS[Math.max(0, rows.findIndex((row) => row.key === key)) % COLORS.length];
   const ifra = useMemo(() => new Map(analysis.ifra.results.map((result) => [result.id, result])), [analysis.ifra.results]);
 
+  // Dominant scent family distribution based on pure aromatic concentrate weight
+  const familyProfile = useMemo(() => {
+    const map = new Map<string, { label: string; pure: number }>();
+    let sum = 0;
+    for (const line of lines) {
+      if (line.material.isSolvent || line.grams <= 0) continue;
+      const key = scentKey(line.material.family);
+      if (!key) continue;
+      const pg = pureGrams({
+        id: line.key,
+        grams: line.grams,
+        dilutionPct: line.material.dilutionPct,
+        isSolvent: false,
+      });
+      if (pg <= 0) continue;
+      sum += pg;
+      const existing = map.get(key);
+      if (existing) existing.pure += pg;
+      else map.set(key, { label: scentLabel(line.material.family, locKey), pure: pg });
+    }
+    if (sum <= 0) return [];
+    return [...map.entries()]
+      .map(([key, v]) => ({ key, label: v.label, share: v.pure / sum }))
+      .sort((a, b) => b.share - a.share);
+  }, [lines, locKey]);
+
   const parsedTarget = num(targetInput);
   const activeTarget = parsedTarget != null && parsedTarget > 0 ? parsedTarget : null;
   const vesselCapacity = activeTarget ?? niceCapacity(totals.totalGrams);
@@ -482,15 +580,40 @@ export default function LabEditor({
         ? L.errMatNum
         : '';
 
+  const focusRow = (key: string) => {
+    setHighlightKey(key);
+    setTimeout(() => {
+      const input = document.getElementById(`lab-g-${key}`);
+      if (input) {
+        input.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        input.focus();
+      }
+    }, 20);
+    setTimeout(() => setHighlightKey((cur) => (cur === key ? null : cur)), 1800);
+  };
+
   const addMaterial = (id: string) => {
     if (!id) return;
     const key = nextKey();
     setRows((current) => [...current, { key, material_id: id, grams: '', flag: null }]);
     setPctDraft({});
     touch();
+    focusRow(key);
+  };
+
+  const focusMaterialInFormula = (materialId: string) => {
+    const match = rows.find((r) => r.material_id === materialId);
+    if (match) focusRow(match.key);
+  };
+
+  const openOrganForTier = (tier: OrganTierFilter) => {
+    setOrganTier(tier);
+    setDesktopOrganOpen(true);
+    setMobileOrganOpen(true);
     setTimeout(() => {
-      document.getElementById(`lab-g-${key}`)?.focus();
-    }, 20);
+      organSearchRef.current?.focus();
+      organSearchRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }, 30);
   };
 
   const scaleToTarget = (targetG: number) => {
@@ -522,7 +645,21 @@ export default function LabEditor({
     return map;
   }, [materialsById]);
 
+  const ideaNameSet = useMemo(
+    () => new Set((scentIdeas ?? []).map((idea) => idea.name.trim().toLowerCase())),
+    [scentIdeas],
+  );
+
   const usedMaterialIds = useMemo(() => new Set(rows.map((r) => r.material_id)), [rows]);
+
+  const formulaGramsByMaterial = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const r of rows) {
+      if (!r.material_id) continue;
+      map.set(r.material_id, (map.get(r.material_id) ?? 0) + Math.max(0, num(r.grams) ?? 0));
+    }
+    return map;
+  }, [rows]);
 
   const pyramidMatches = useMemo(() => {
     const tierOrder = { top: 0, heart: 1, base: 2 } as const;
@@ -556,6 +693,7 @@ export default function LabEditor({
 
   const removeRow = (key: string) => {
     setRows((current) => current.filter((row) => row.key !== key));
+    if (editingRowKey === key) setEditingRowKey(null);
     setPctDraft({});
     setPctErrors((current) => {
       const copy = { ...current };
@@ -625,7 +763,6 @@ export default function LabEditor({
     if (activeTarget != null) {
       grams = (pct / 100) * activeTarget;
     } else if (others === 0) {
-      // Anchor to a 10g vessel when typing % on a single freeform row so it stays at pct% instead of snapping to 100%
       setTargetInput('10');
       grams = (pct / 100) * 10;
     } else {
@@ -746,17 +883,99 @@ export default function LabEditor({
     router.push(`/app/batches/${result.id}`);
   };
 
+  const organItems: OrganItem[] = useMemo(
+    () =>
+      materialsById.map((m) => {
+        const raw = rawById.get(m.id);
+        const qty = stock[m.id];
+        const famKey = scentKey(m.family);
+        const famLabel = scentLabel(m.family, locKey);
+        return {
+          id: m.id,
+          name: m.name,
+          dilutionPct: m.dilutionPct,
+          isSolvent: m.isSolvent,
+          position: m.notePosition,
+          familyKey: famKey,
+          familyLabel: famLabel,
+          odorDesc: m.odorDesc ?? null,
+          strength: m.strength,
+          cas: raw?.cas ?? null,
+          stock: qty != null ? qty : null,
+          inFormula: usedMaterialIds.has(m.id),
+          formulaGrams: formulaGramsByMaterial.get(m.id) ?? 0,
+          isIdeaMatch: ideaNameSet.has(m.name.trim().toLowerCase()),
+        };
+      }),
+    [materialsById, rawById, stock, locKey, usedMaterialIds, formulaGramsByMaterial, ideaNameSet],
+  );
+
   const pickerOptions = useMemo(
     () =>
-      materials.map((material) => ({
-        id: material.id,
-        name: material.name,
-        dilutionPct: material.dilution_pct,
-        odor: material.odor_desc,
-        family: material.family,
-      })),
-    [materials],
+      materialsById.map((m) => {
+        const raw = rawById.get(m.id);
+        const qty = stock[m.id];
+        return {
+          id: m.id,
+          name: m.name,
+          dilutionPct: m.dilutionPct,
+          odor: m.odorDesc ?? null,
+          family: scentLabel(m.family, locKey) || null,
+          position: m.notePosition,
+          isSolvent: m.isSolvent,
+          cas: raw?.cas ?? null,
+          strength: m.strength,
+          stockLabel: qty != null ? `${fmt(qty, qty >= 10 ? 1 : 2)}g` : null,
+        };
+      }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [materialsById, rawById, stock, locKey],
   );
+
+  const pickerTierLabels = useMemo(
+    () => ({
+      all: nl ? 'Alle' : 'All',
+      top: L.noteTop,
+      heart: L.noteHeart,
+      base: L.noteBase,
+      solvent: nl ? 'Oplosmiddel' : 'Solvent',
+      added: nl ? 'Op schaal' : 'Added',
+    }),
+    [nl, L.noteTop, L.noteHeart, L.noteBase],
+  );
+
+  // Pyramid-grouped rows for the scale
+  const groupedScaleRows = useMemo(() => {
+    const groups: {
+      top: Row[];
+      heart: Row[];
+      base: Row[];
+      unplaced: Row[];
+      solvent: Row[];
+    } = { top: [], heart: [], base: [], unplaced: [], solvent: [] };
+
+    for (const row of rows) {
+      const m = by.get(row.material_id);
+      if (!m) {
+        groups.unplaced.push(row);
+      } else if (m.isSolvent) {
+        groups.solvent.push(row);
+      } else if (m.notePosition === 'top' || m.notePosition === 'heart' || m.notePosition === 'base') {
+        groups[m.notePosition].push(row);
+      } else {
+        groups.unplaced.push(row);
+      }
+    }
+    return groups;
+  }, [rows, by]);
+
+  const totalTierPureWeight = useMemo(() => {
+    return (
+      analysis.pyramid.top.reduce((s, n) => s + n.weight, 0) +
+      analysis.pyramid.heart.reduce((s, n) => s + n.weight, 0) +
+      analysis.pyramid.base.reduce((s, n) => s + n.weight, 0)
+    );
+  }, [analysis.pyramid]);
 
   const tracked = rows.filter((row) => stock[row.material_id] != null && (num(row.grams) ?? 0) > 0);
   const shortage = tracked.filter((row) => (num(row.grams) ?? 0) > (stock[row.material_id] ?? 0));
@@ -844,28 +1063,330 @@ export default function LabEditor({
     return `IFRA ${category} · ${amount} — ${note}`;
   };
 
-  const materialEditHref = (materialId: string) => {
+  const materialEditHref = (materialId: string, anchor = '#m-ifra') => {
     const raw = rawById.get(materialId);
-    const ruleTargetId = raw?.ifra == null && raw?.parent_id ? raw.parent_id : materialId;
-    return `/app/materials/edit/${ruleTargetId}#m-ifra`;
+    const ruleTargetId = anchor === '#m-ifra' && raw?.ifra == null && raw?.parent_id ? raw.parent_id : materialId;
+    return `/app/materials/edit/${ruleTargetId}${anchor}`;
   };
 
-  const focusRow = (key: string) => {
-    setHighlightKey(key);
-    const input = document.getElementById(`lab-g-${key}`);
-    if (input) {
-      input.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      input.focus();
+  const tierTitle = (tier: Tier) => {
+    if (tier === 'top') return nl ? 'Topnoten' : 'Top notes';
+    if (tier === 'heart') return nl ? 'Hartnoten' : 'Heart notes';
+    return nl ? 'Basisnoten' : 'Base notes';
+  };
+
+  const tierShort = (tier: Tier) => {
+    if (tier === 'top') return L.noteTop;
+    if (tier === 'heart') return L.noteHeart;
+    return L.noteBase;
+  };
+
+  const renderScaleRow = (row: Row, showInlineTier: boolean) => {
+    const material = by.get(row.material_id);
+    const result = ifra.get(row.key);
+    const message = errors[row.key];
+    const isHighlighted = highlightKey === row.key;
+    const isEditing = editingRowKey === row.key || !row.material_id;
+    const status = result?.status;
+    const gramsNum = num(row.grams) ?? 0;
+    const inStock = material ? stock[material.id] : undefined;
+    const isShort = inStock != null && gramsNum > inStock;
+    const famLabel = material ? scentLabel(material.family, locKey) : '';
+    const strength = material?.strength;
+    const odor = material?.odorDesc?.trim() || '';
+
+    const metaTokens: { key: string; node: React.ReactNode }[] = [];
+    if (showInlineTier && material) {
+      if (material.isSolvent) {
+        metaTokens.push({
+          key: 'tier',
+          node: <span className="text-muted">{nl ? 'Oplosmiddel' : 'Solvent'}</span>,
+        });
+      } else if (material.notePosition) {
+        metaTokens.push({
+          key: 'tier',
+          node: (
+            <span className={cx('font-medium', TIER_TEXT_CLS[material.notePosition])}>
+              {tierShort(material.notePosition)}
+            </span>
+          ),
+        });
+      }
     }
-    setTimeout(() => setHighlightKey((cur) => (cur === key ? null : cur)), 1800);
+    if (famLabel) {
+      metaTokens.push({
+        key: 'fam',
+        node: <span className="text-ink/75">{famLabel}</span>,
+      });
+    }
+    if (strength != null && strength >= 1 && strength <= 4) {
+      const sText = `${L.strength}: ${L[`strength${strength}`] ?? `${strength}/4`}`;
+      metaTokens.push({
+        key: 'str',
+        node: <StrengthBars level={strength} title={sText} />,
+      });
+    }
+    if (inStock != null) {
+      metaTokens.push({
+        key: 'stock',
+        node: isShort ? (
+          <span className="font-mono font-medium text-danger tabular-nums">
+            {nl ? 'tekort' : 'short'} ({fmt(inStock, inStock >= 10 ? 1 : 2)}g)
+          </span>
+        ) : (
+          <span className="font-mono tabular-nums" title={L.colStock}>
+            {fmt(inStock, inStock >= 10 ? 1 : 2)}g
+          </span>
+        ),
+      });
+    }
+    if (material && !material.isSolvent && !material.notePosition) {
+      metaTokens.push({
+        key: 'setpos',
+        node: (
+          <Link
+            href={materialEditHref(row.material_id, '')}
+            className="text-accent-ink hover:underline"
+          >
+            {nl ? 'Positie instellen' : 'Set position'}
+          </Link>
+        ),
+      });
+    }
+
+    return (
+      <div
+        key={row.key}
+        className={cx(
+          'grid grid-cols-[minmax(0,1fr)_70px_56px_30px_28px] items-start gap-1.5 px-3 py-2.5 transition-colors sm:grid-cols-[minmax(0,1fr)_78px_60px_34px_28px] sm:gap-2 sm:px-3.5',
+          isHighlighted ? 'bg-tint/60' : 'hover:bg-fill/30',
+        )}
+      >
+        <div className="min-w-0">
+          {isEditing ? (
+            <MaterialPicker
+              id={`lab-m-${row.key}`}
+              value={row.material_id}
+              options={pickerOptions}
+              tierLabels={pickerTierLabels}
+              inFormulaIds={usedMaterialIds}
+              autoFocus={editingRowKey === row.key}
+              onCancel={() => {
+                if (row.material_id) setEditingRowKey(null);
+              }}
+              onChange={(id) => {
+                setRow(row.key, { material_id: id });
+                setPctDraft({});
+                setEditingRowKey(null);
+              }}
+              placeholder={L.pickMaterial}
+              empty={L.matNoResults.replace('{q}', '…')}
+            />
+          ) : (
+            <>
+              <div className="flex min-w-0 items-center gap-1.5">
+                <span
+                  className="size-2 shrink-0 rounded-[2px]"
+                  style={{ backgroundColor: gramsNum > 0 ? color(row.key) : 'var(--line)' }}
+                  aria-hidden="true"
+                />
+                <button
+                  type="button"
+                  onClick={() => setEditingRowKey(row.key)}
+                  title={nl ? 'Klik om grondstof te wisselen' : 'Click to swap material'}
+                  className="group/name inline-flex min-w-0 cursor-pointer items-center gap-1 bg-transparent p-0 text-left text-[13.5px] leading-snug font-medium text-ink transition-colors hover:text-accent-ink"
+                >
+                  <span className="truncate">{material?.name ?? L.pickMaterial}</span>
+                  <ArrowLeftRight
+                    className="size-3 shrink-0 text-muted opacity-0 transition-opacity group-hover/name:opacity-100"
+                    aria-hidden="true"
+                  />
+                </button>
+                {material && material.dilutionPct < 100 && (
+                  <span className="shrink-0 font-mono text-[11px] text-muted tabular-nums">
+                    {material.dilutionPct}%
+                  </span>
+                )}
+                {row.flag && (
+                  <button
+                    type="button"
+                    onClick={() => setRow(row.key, { flag: null })}
+                    title={nl ? 'Markering wissen' : 'Clear flag'}
+                    className={cx(
+                      'inline-flex shrink-0 items-center gap-0.5 text-[10.5px] font-semibold whitespace-nowrap transition-opacity hover:opacity-75',
+                      row.flag === 'strong' ? 'text-tier-top' : 'text-accent-ink',
+                    )}
+                  >
+                    <span>· {row.flag === 'strong' ? L.flagStrong : L.flagWeak}</span>
+                    <span aria-hidden="true">×</span>
+                  </button>
+                )}
+              </div>
+
+              {metaTokens.length > 0 && (
+                <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 pl-3.5 text-[11px] text-muted">
+                  {metaTokens.map((tok, idx) => (
+                    <span key={tok.key} className="inline-flex items-center gap-1.5">
+                      {idx > 0 && <span aria-hidden="true">·</span>}
+                      {tok.node}
+                    </span>
+                  ))}
+                </div>
+              )}
+
+              {odor && (
+                <p
+                  title={odor}
+                  className="mt-0.5 mb-0 line-clamp-2 pl-3.5 text-[11.5px] leading-snug text-muted"
+                >
+                  {odor}
+                </p>
+              )}
+            </>
+          )}
+
+          {(message || pctErrors[row.key]) && (
+            <div className="mt-1 flex flex-wrap gap-x-2 pl-3.5 text-[11px] text-danger">
+              {message && <span>{message}</span>}
+              {pctErrors[row.key] && <span>{pctErrors[row.key]}</span>}
+            </div>
+          )}
+        </div>
+
+        <Input
+          id={`lab-g-${row.key}`}
+          type="text"
+          inputMode="decimal"
+          value={row.grams}
+          placeholder="0"
+          aria-label={`${L.colGrams}: ${material?.name ?? ''}`}
+          aria-invalid={Boolean(message)}
+          className="!h-8 !px-2 text-right font-mono text-[12.5px] tabular-nums"
+          onChange={(event) => {
+            setRow(row.key, { grams: event.target.value });
+            setPctDraft({});
+            if (message) {
+              setErrors((current) => {
+                const copy = { ...current };
+                delete copy[row.key];
+                return copy;
+              });
+            }
+          }}
+          onBlur={() => {
+            const next = rowError(row);
+            setErrors((current) => {
+              const copy = { ...current };
+              if (next) copy[row.key] = next;
+              else delete copy[row.key];
+              return copy;
+            });
+          }}
+        />
+
+        <Input
+          id={`lab-p-${row.key}`}
+          type="text"
+          inputMode="decimal"
+          value={pctText(row)}
+          placeholder="0"
+          aria-label={`${L.labPct}: ${material?.name ?? ''}`}
+          aria-invalid={Boolean(pctErrors[row.key])}
+          className="!h-8 !px-1.5 text-right font-mono text-[12.5px] tabular-nums"
+          onChange={(event) => editPct(row, event.target.value)}
+          onBlur={() => applyPct(row)}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') {
+              event.preventDefault();
+              applyPct(row);
+              event.currentTarget.blur();
+            }
+          }}
+        />
+
+        <div className="flex h-8 items-center justify-center">
+          {result && status ? (
+            status === 'over' || status === 'warn' || status === 'unknown' ? (
+              <Link
+                href={materialEditHref(row.material_id)}
+                title={ifraTip(status, result.actualPct, result.limitPct)}
+                aria-label={ifraTip(status, result.actualPct, result.limitPct)}
+                className={cx(
+                  'grid size-6 place-items-center rounded-control text-[11px] font-bold no-underline transition-transform hover:scale-105 hover:no-underline',
+                  IFRA_STATUS_CLS[status],
+                )}
+              >
+                {IFRA_STATUS_ICON[status]}
+              </Link>
+            ) : (
+              <span
+                title={ifraTip(status, result.actualPct, result.limitPct)}
+                aria-label={ifraTip(status, result.actualPct, result.limitPct)}
+                className={cx(
+                  'grid size-6 place-items-center rounded-control text-[11px] font-bold',
+                  IFRA_STATUS_CLS[status],
+                )}
+              >
+                {IFRA_STATUS_ICON[status]}
+              </span>
+            )
+          ) : (
+            <span className="text-[11px] text-muted">–</span>
+          )}
+        </div>
+
+        <div className="flex h-8 items-center justify-center">
+          <button
+            type="button"
+            onClick={() => removeRow(row.key)}
+            aria-label={`${L.removeLine}: ${material?.name ?? ''}`}
+            className="grid size-7 place-items-center rounded-control text-muted transition-colors hover:bg-danger/10 hover:text-danger"
+          >
+            <Trash2 className="size-3.5" aria-hidden="true" />
+          </button>
+        </div>
+      </div>
+    );
   };
 
   return (
     <>
-      {/* Compact single-row control ribbon: version, inline diff toggle, IFRA category */}
+      {/* Compact single-row control ribbon: version, inline diff toggle, IFRA category, organ toggle */}
       <div className="mb-4 rounded-card border border-line bg-surface px-3.5 py-2 backdrop-blur-xl">
         <div className="flex flex-wrap items-center justify-between gap-2.5">
           <div className="flex flex-wrap items-center gap-2">
+            {/* Mobile/tablet organ toggle */}
+            <button
+              type="button"
+              onClick={() => setMobileOrganOpen((v) => !v)}
+              aria-expanded={mobileOrganOpen}
+              className={cx(
+                'inline-flex h-7 items-center gap-1.5 rounded-control border px-2.5 text-[12px] font-medium whitespace-nowrap transition-colors xl:hidden',
+                mobileOrganOpen
+                  ? 'border-accent bg-tint text-accent-ink'
+                  : 'border-line bg-solid text-ink hover:bg-fill',
+              )}
+            >
+              {mobileOrganOpen ? (
+                <PanelLeftClose className="size-3.5" aria-hidden="true" />
+              ) : (
+                <PanelLeftOpen className="size-3.5" aria-hidden="true" />
+              )}
+              <span>{nl ? 'Geurenorgel' : 'Scent organ'}</span>
+            </button>
+
+            {/* Desktop organ toggle (shown cleanly when collapsed so reopening is effortless) */}
+            {!desktopOrganOpen && (
+              <button
+                type="button"
+                onClick={() => setDesktopOrganOpen(true)}
+                className="hidden h-7 items-center gap-1.5 rounded-control border border-line bg-solid px-2.5 text-[12px] font-medium text-ink whitespace-nowrap transition-colors hover:bg-fill xl:inline-flex"
+              >
+                <PanelLeftOpen className="size-3.5" aria-hidden="true" />
+                <span>{nl ? 'Geurenorgel' : 'Scent organ'}</span>
+              </button>
+            )}
+
             {versions.length > 1 ? (
               <div className="inline-flex items-center gap-1.5">
                 <Select
@@ -889,14 +1410,22 @@ export default function LabEditor({
                 {navPending && <Loader2 className="size-3.5 animate-spin text-accent-ink" aria-hidden="true" />}
               </div>
             ) : (
-              <span className="text-[13px] font-semibold text-ink">
+              <span className="text-[13px] font-semibold text-ink whitespace-nowrap">
                 {L.version} {version.version}
               </span>
             )}
 
-            <span className="text-[12px] text-muted">{new Date(version.created_at).toLocaleDateString(loc)}</span>
+            <span className="text-[12px] text-muted whitespace-nowrap">
+              {new Date(version.created_at).toLocaleDateString(loc)}
+            </span>
 
-            <Button size="sm" variant="outline" className="!h-7 !px-2.5 text-[12px]" onClick={more} disabled={saving || navPending}>
+            <Button
+              size="sm"
+              variant="outline"
+              className="!h-7 !px-2.5 text-[12px]"
+              onClick={more}
+              disabled={saving || navPending}
+            >
               <Plus className="size-3.5" aria-hidden="true" />
               {L.newVersion}
             </Button>
@@ -941,7 +1470,13 @@ export default function LabEditor({
             )}
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-3">
+            {saving && (
+              <span className="inline-flex items-center gap-1 text-[11.5px] text-muted whitespace-nowrap">
+                <Loader2 className="size-3 animate-spin" aria-hidden="true" />
+                {nl ? 'Bewaren…' : 'Saving…'}
+              </span>
+            )}
             <label className="flex items-center gap-1.5 text-[12px] text-muted">
               <span className="whitespace-nowrap">{L.ifraCategory}</span>
               <Select
@@ -983,7 +1518,7 @@ export default function LabEditor({
                     <td className="px-2 py-1 text-right text-ink">
                       {fmt(change.gramsB, decimals)}g ({fmt(change.pctB, 1)}%)
                     </td>
-                    <td className={cx('py-1 pl-2 text-right font-medium', change.delta > 0 ? 'text-[#B25E00]' : 'text-success')}>
+                    <td className={cx('py-1 pl-2 text-right font-medium', change.delta > 0 ? 'text-tier-top' : 'text-success')}>
                       {change.delta > 0 ? '+' : ''}
                       {fmt(change.delta, decimals)}g
                     </td>
@@ -995,7 +1530,7 @@ export default function LabEditor({
                   <td className="pt-1.5 pr-3 font-sans">{L.diffTotal}</td>
                   <td className="px-2 pt-1.5 text-right text-muted">{fmt(diff.totalA, decimals)}g</td>
                   <td className="px-2 pt-1.5 text-right text-ink">{fmt(diff.totalB, decimals)}g</td>
-                  <td className={cx('pt-1.5 pl-2 text-right', diff.totalB - diff.totalA > 0 ? 'text-[#B25E00]' : 'text-success')}>
+                  <td className={cx('pt-1.5 pl-2 text-right', diff.totalB - diff.totalA > 0 ? 'text-tier-top' : 'text-success')}>
                     {diff.totalB - diff.totalA > 0 ? '+' : ''}
                     {fmt(diff.totalB - diff.totalA, decimals)}g
                   </td>
@@ -1006,17 +1541,50 @@ export default function LabEditor({
         )}
       </div>
 
-      {/* 3-Zone Precision Lab Workbench */}
+      {/* 3-Zone Perfumer Workbench: [Organ | Formula Scale | Live Overview] */}
       <div
         className={cx(
-          'grid items-start gap-5 transition-opacity duration-150 lg:grid-cols-[minmax(330px,1.25fr)_240px_minmax(260px,0.95fr)] xl:grid-cols-[minmax(380px,1.3fr)_260px_minmax(290px,1fr)]',
+          'grid items-start gap-4 transition-opacity duration-150',
+          desktopOrganOpen
+            ? 'lg:grid-cols-[minmax(0,1fr)_272px] xl:grid-cols-[268px_minmax(0,1fr)_268px] 2xl:grid-cols-[296px_minmax(0,1fr)_288px]'
+            : 'lg:grid-cols-[minmax(0,1fr)_272px] xl:grid-cols-[minmax(0,1fr)_288px]',
           navPending && 'pointer-events-none opacity-55',
         )}
       >
-        {/* LEFT: On the scale */}
+        {/* LEFT (sticky on xl, collapsible full-width shelf on < xl): Browseable Scent Organ */}
+        <div
+          className={cx(
+            'min-w-0 lg:col-span-2 xl:col-span-1',
+            mobileOrganOpen ? 'block' : 'hidden',
+            desktopOrganOpen ? 'xl:block' : 'xl:hidden',
+          )}
+        >
+          <MaterialOrgan
+            items={organItems}
+            tierFilter={organTier}
+            onTierFilterChange={setOrganTier}
+            searchInputRef={organSearchRef}
+            onAdd={addMaterial}
+            onFocusExisting={focusMaterialInFormula}
+            onCollapse={() => {
+              if (window.innerWidth >= 1280) setDesktopOrganOpen(false);
+              else setMobileOrganOpen(false);
+            }}
+            locale={locale}
+            L={L}
+            decimals={decimals}
+            fmt={fmt}
+          />
+        </div>
+
+        {/* CENTER (dominant focal anchor): On the Scale */}
         <div className="min-w-0 space-y-3">
-          <section className="overflow-hidden rounded-card border border-line bg-solid shadow-soft" aria-labelledby="lab-scale">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-3">
+          <section
+            className="overflow-hidden rounded-card border border-line bg-solid shadow-soft"
+            aria-labelledby="lab-scale"
+          >
+            {/* Primary card header: title + Piramide / Lijst toggle */}
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-3.5 py-2.5 sm:px-4">
               <div className="flex items-baseline gap-2">
                 <h2 id="lab-scale" className="text-[15px] font-semibold">
                   {L.labBoardTitle}
@@ -1024,7 +1592,35 @@ export default function LabEditor({
                 <span className="font-mono text-[12px] text-muted tabular-nums">{rows.length}</span>
               </div>
 
-              {/* Inline Target Weight Controls */}
+              <div
+                className="inline-flex items-center gap-0.5 rounded-control bg-fill p-0.5"
+                role="group"
+                aria-label={nl ? 'Weergave' : 'View'}
+              >
+                {(
+                  [
+                    ['pyramid', nl ? 'Piramide' : 'Pyramid'],
+                    ['list', nl ? 'Lijst' : 'List'],
+                  ] as const
+                ).map(([key, label]) => (
+                  <button
+                    key={key}
+                    type="button"
+                    aria-pressed={scaleView === key}
+                    onClick={() => setScaleView(key)}
+                    className={cx(
+                      'rounded-[6px] px-2.5 py-1 text-[11.5px] font-medium whitespace-nowrap transition-colors',
+                      scaleView === key ? 'bg-solid text-ink shadow-soft' : 'text-muted hover:text-ink',
+                    )}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Target weight toolbar */}
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-fill/20 px-3.5 py-2 sm:px-4">
               <div className="flex flex-wrap items-center gap-1.5">
                 <span className="text-[11px] font-medium text-muted">{L.labTarget}</span>
                 {TARGET_PRESETS.map((preset) => (
@@ -1034,10 +1630,10 @@ export default function LabEditor({
                     onClick={() => setTargetInput(activeTarget === preset ? '' : String(preset))}
                     aria-pressed={activeTarget === preset}
                     className={cx(
-                      'h-6 rounded-control border px-2 font-mono text-[11px] tabular-nums transition-colors',
+                      'h-6 rounded-control border px-2 font-mono text-[11px] whitespace-nowrap tabular-nums transition-colors',
                       activeTarget === preset
                         ? 'border-accent bg-tint font-semibold text-accent-ink'
-                        : 'border-line bg-fill/60 text-muted hover:text-ink',
+                        : 'border-line bg-solid text-muted hover:text-ink',
                     )}
                   >
                     {preset}g
@@ -1055,26 +1651,26 @@ export default function LabEditor({
                   />
                   <span className="text-[11px] text-muted">g</span>
                 </div>
-                {totals.totalGrams > 0 && activeTarget != null && Math.abs(activeTarget - totals.totalGrams) > 0.01 && (
-                  <button
-                    type="button"
-                    onClick={() => scaleToTarget(activeTarget)}
-                    className="h-6 rounded-control border border-accent/35 bg-tint px-2 text-[11px] font-medium text-accent-ink transition-colors hover:brightness-95"
-                  >
-                    {L.labScaleTo.replace('{g}', fmt(activeTarget, Number.isInteger(activeTarget) ? 0 : decimals))}
-                  </button>
-                )}
               </div>
+              {totals.totalGrams > 0 && activeTarget != null && Math.abs(activeTarget - totals.totalGrams) > 0.01 && (
+                <button
+                  type="button"
+                  onClick={() => scaleToTarget(activeTarget)}
+                  className="h-6 rounded-control border border-accent/35 bg-tint px-2.5 text-[11px] font-medium text-accent-ink whitespace-nowrap transition-colors hover:brightness-95"
+                >
+                  {L.labScaleTo.replace('{g}', fmt(activeTarget, Number.isInteger(activeTarget) ? 0 : decimals))}
+                </button>
+              )}
             </div>
 
+            {/* Scent ideas quick-load strip from Inspiration tab */}
             {(pyramidMatches.ready.length > 0 || pyramidMatches.missing.length > 0) && (
-              <div className="border-b border-line bg-tint/35 px-4 py-2.5">
+              <div className="border-b border-line bg-tint/30 px-3.5 py-2.5 sm:px-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-1.5 text-[12px] font-medium text-ink">
-                    <Sparkles className="size-3.5 shrink-0 text-accent-ink" aria-hidden="true" />
+                  <div className="text-[12px] font-medium text-ink">
                     <span>{L.labPyramidTitle}</span>
                     {pyramidMatches.missing.length > 0 && (
-                      <span className="text-[11px] font-normal text-muted">
+                      <span className="ml-1.5 text-[11px] font-normal text-muted">
                         · {L.labPyramidMissing.replace('{n}', String(pyramidMatches.missing.length))}
                       </span>
                     )}
@@ -1098,10 +1694,13 @@ export default function LabEditor({
                         key={idea.id}
                         type="button"
                         onClick={() => loadPyramidItems([material])}
-                        className="inline-flex items-center gap-1 rounded-control border border-line bg-solid px-2 py-1 text-[11px] font-medium text-ink transition-colors hover:border-accent/50 hover:bg-fill"
+                        className="inline-flex items-center gap-1 rounded-control border border-line bg-solid px-2 py-1 text-[11.5px] font-medium text-ink transition-colors hover:border-accent/50 hover:bg-fill"
                       >
                         <Plus className="size-3 text-accent-ink" aria-hidden="true" />
                         <span>{material.name}</span>
+                        <span className={cx('text-[10.5px] font-normal', TIER_TEXT_CLS[idea.position])}>
+                          · {tierShort(idea.position)}
+                        </span>
                       </button>
                     ))}
                   </div>
@@ -1121,10 +1720,13 @@ export default function LabEditor({
                         <Link
                           key={m.id}
                           href={`/app/materials/edit/new?${qp.toString()}`}
-                          className="inline-flex items-center gap-1 rounded-control border border-dashed border-line bg-solid/70 px-2 py-1 font-medium text-accent-ink transition-colors hover:border-accent/50 hover:bg-solid hover:no-underline"
+                          className="inline-flex items-center gap-1 rounded-control border border-dashed border-line bg-solid/80 px-2 py-1 font-medium text-accent-ink transition-colors hover:border-accent/50 hover:bg-solid hover:no-underline"
                         >
                           <Plus className="size-3" aria-hidden="true" />
                           <span>{m.name}</span>
+                          <span className={cx('text-[10.5px] font-normal', TIER_TEXT_CLS[m.position])}>
+                            · {tierShort(m.position)}
+                          </span>
                         </Link>
                       );
                     })}
@@ -1133,184 +1735,113 @@ export default function LabEditor({
               </div>
             )}
 
-            {rows.length ? (
+            {/* Scale table header */}
+            {rows.length > 0 && (
+              <div className="grid grid-cols-[minmax(0,1fr)_70px_56px_30px_28px] items-center gap-1.5 border-b border-line bg-fill/40 px-3 py-1.5 text-[11px] font-medium text-muted sm:grid-cols-[minmax(0,1fr)_78px_60px_34px_28px] sm:gap-2 sm:px-3.5">
+                <span>{nl ? 'Grondstof & geur' : 'Material & scent'}</span>
+                <span className="text-right">{L.colGrams}</span>
+                <span className="text-right">{L.labPct}</span>
+                <span className="text-center">IFRA</span>
+                <span />
+              </div>
+            )}
+
+            {/* Formula rows: grouped by Pyramid (default) or flat List */}
+            {scaleView === 'pyramid' ? (
               <div>
-                <div className="grid grid-cols-[minmax(0,1fr)_74px_58px_36px_28px] items-center gap-1.5 border-b border-line bg-fill/40 px-3 py-1.5 text-[11px] font-medium text-muted">
-                  <span>{L.colMaterial}</span>
-                  <span className="text-right">{L.colGrams}</span>
-                  <span className="text-right">{L.labPct}</span>
-                  <span className="text-center">IFRA</span>
-                  <span />
-                </div>
+                {TIERS.map((tier) => {
+                  const tierRows = groupedScaleRows[tier];
+                  const tierGrams = tierRows.reduce((sum, r) => sum + Math.max(0, num(r.grams) ?? 0), 0);
+                  const tierPure = analysis.pyramid[tier].reduce((sum, n) => sum + n.weight, 0);
+                  const tierShare = totalTierPureWeight > 0 ? Math.round((tierPure / totalTierPureWeight) * 100) : 0;
 
-                <div className="divide-y divide-line">
-                  {rows.map((row) => {
-                    const material = by.get(row.material_id);
-                    const result = ifra.get(row.key);
-                    const message = errors[row.key];
-                    const isHighlighted = highlightKey === row.key;
-                    const status = result?.status;
-
-                    return (
-                      <div
-                        key={row.key}
-                        className={cx(
-                          'grid grid-cols-[minmax(0,1fr)_74px_58px_36px_28px] items-center gap-1.5 px-3 py-2 transition-colors',
-                          isHighlighted ? 'bg-danger/10' : 'hover:bg-fill/35',
-                        )}
-                      >
-                        <div className="min-w-0">
-                          <div className="flex min-w-0 items-center gap-2">
-                            <span
-                              className="h-5 w-1 shrink-0 rounded-full"
-                              style={{ backgroundColor: color(row.key) }}
-                              aria-hidden="true"
-                            />
-                            <div className="min-w-0 flex-1">
-                              <MaterialPicker
-                                id={`lab-m-${row.key}`}
-                                value={row.material_id}
-                                options={pickerOptions}
-                                onChange={(id) => {
-                                  setRow(row.key, { material_id: id });
-                                  setPctDraft({});
-                                }}
-                                placeholder={L.pickMaterial}
-                                empty={L.matNoResults.replace('{q}', '…')}
-                                nameLabel={L.pickByName}
-                                scentLabel={L.pickByScent}
-                              />
-                            </div>
-                          </div>
-                          {(material?.dilutionPct !== undefined && material.dilutionPct < 100) ||
-                          row.flag ||
-                          message ||
-                          pctErrors[row.key] ? (
-                            <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 pl-3 text-[11px]">
-                              {material && material.dilutionPct < 100 && (
-                                <span className="font-mono text-muted tabular-nums">{material.dilutionPct}%</span>
-                              )}
-                              {row.flag && (
-                                <button
-                                  type="button"
-                                  onClick={() => setRow(row.key, { flag: null })}
-                                  title={L.removeLine}
-                                  className={cx(
-                                    'inline-flex items-center gap-1 rounded-control px-1.5 py-0.5 text-[10px] font-semibold leading-none transition-opacity hover:opacity-75',
-                                    row.flag === 'strong'
-                                      ? 'bg-[#FF9F0A]/15 text-[#B25E00]'
-                                      : 'bg-tint text-accent-ink',
-                                  )}
-                                >
-                                  <span>{row.flag === 'strong' ? L.flagStrong : L.flagWeak}</span>
-                                  <span aria-hidden="true">×</span>
-                                </button>
-                              )}
-                              {message && <span className="text-danger">{message}</span>}
-                              {pctErrors[row.key] && <span className="text-danger">{pctErrors[row.key]}</span>}
-                            </div>
-                          ) : null}
-                        </div>
-
-                        <Input
-                          id={`lab-g-${row.key}`}
-                          type="text"
-                          inputMode="decimal"
-                          value={row.grams}
-                          aria-label={`${L.colGrams}: ${material?.name ?? ''}`}
-                          aria-invalid={Boolean(message)}
-                          className="!h-8 !px-2 text-right font-mono text-[13px] tabular-nums"
-                          onChange={(event) => {
-                            setRow(row.key, { grams: event.target.value });
-                            setPctDraft({});
-                            if (message) {
-                              setErrors((current) => {
-                                const copy = { ...current };
-                                delete copy[row.key];
-                                return copy;
-                              });
-                            }
-                          }}
-                          onBlur={() => {
-                            const next = rowError(row);
-                            setErrors((current) => {
-                              const copy = { ...current };
-                              if (next) copy[row.key] = next;
-                              else delete copy[row.key];
-                              return copy;
-                            });
-                          }}
-                        />
-
-                        <Input
-                          id={`lab-p-${row.key}`}
-                          type="text"
-                          inputMode="decimal"
-                          value={pctText(row)}
-                          aria-label={`${L.labPct}: ${material?.name ?? ''}`}
-                          aria-invalid={Boolean(pctErrors[row.key])}
-                          className="!h-8 !px-2 text-right font-mono text-[13px] tabular-nums"
-                          onChange={(event) => editPct(row, event.target.value)}
-                          onBlur={() => applyPct(row)}
-                          onKeyDown={(event) => {
-                            if (event.key === 'Enter') {
-                              event.preventDefault();
-                              applyPct(row);
-                              event.currentTarget.blur();
-                            }
-                          }}
-                        />
-
-                        <div className="flex justify-center">
-                          {result && status ? (
-                            status === 'over' || status === 'warn' || status === 'unknown' ? (
-                              <Link
-                                href={materialEditHref(row.material_id)}
-                                title={ifraTip(status, result.actualPct, result.limitPct)}
-                                aria-label={ifraTip(status, result.actualPct, result.limitPct)}
-                                className={cx(
-                                  'grid size-6 place-items-center rounded-control text-[11px] font-bold no-underline transition-transform hover:scale-105 hover:no-underline',
-                                  IFRA_STATUS_CLS[status],
-                                )}
-                              >
-                                {IFRA_STATUS_ICON[status]}
-                              </Link>
-                            ) : (
-                              <span
-                                title={ifraTip(status, result.actualPct, result.limitPct)}
-                                aria-label={ifraTip(status, result.actualPct, result.limitPct)}
-                                className={cx(
-                                  'grid size-6 place-items-center rounded-control text-[11px] font-bold',
-                                  IFRA_STATUS_CLS[status],
-                                )}
-                              >
-                                {IFRA_STATUS_ICON[status]}
-                              </span>
-                            )
-                          ) : (
-                            <span className="text-[11px] text-muted">–</span>
+                  return (
+                    <div key={tier} className="border-b border-line last:border-b-0">
+                      <div className="flex items-center justify-between gap-2 border-b border-line/60 bg-fill/25 px-3 py-1.5 sm:px-3.5">
+                        <div className="flex min-w-0 items-baseline gap-2 text-[11.5px]">
+                          <span className={cx('font-semibold', TIER_TEXT_CLS[tier])}>{tierTitle(tier)}</span>
+                          {tierRows.length > 0 && (
+                            <span className="font-mono text-[11px] text-muted tabular-nums">
+                              {tierShare > 0 ? `${tierShare}% · ` : ''}
+                              {fmt(tierGrams, decimals)}g
+                            </span>
                           )}
                         </div>
-
                         <button
                           type="button"
-                          onClick={() => removeRow(row.key)}
-                          aria-label={`${L.removeLine}: ${material?.name ?? ''}`}
-                          className="grid size-7 place-items-center rounded-control text-muted transition-colors hover:bg-danger/10 hover:text-danger"
+                          onClick={() => openOrganForTier(tier)}
+                          className="inline-flex shrink-0 items-center gap-0.5 text-[11px] font-medium text-accent-ink whitespace-nowrap hover:underline"
                         >
-                          <Trash2 className="size-3.5" aria-hidden="true" />
+                          <Plus className="size-3" aria-hidden="true" />
+                          <span>{tierShort(tier)}</span>
                         </button>
                       </div>
-                    );
-                  })}
-                </div>
+
+                      {tierRows.length > 0 ? (
+                        <div className="divide-y divide-line/70">
+                          {tierRows.map((row) => renderScaleRow(row, false))}
+                        </div>
+                      ) : (
+                        <div className="px-3 py-2.5 text-[12px] text-muted sm:px-3.5">
+                          {nl
+                            ? `Nog geen ${tierTitle(tier).toLowerCase()} — klik op een grondstof in het geurenorgel.`
+                            : `No ${tierTitle(tier).toLowerCase()} yet — pick one from the scent organ.`}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+
+                {groupedScaleRows.unplaced.length > 0 && (
+                  <div className="border-b border-line last:border-b-0">
+                    <div className="flex items-center justify-between gap-2 border-b border-line/60 bg-fill/25 px-3 py-1.5 sm:px-3.5">
+                      <div className="flex items-baseline gap-2 text-[11.5px]">
+                        <span className="font-semibold text-muted">
+                          {nl ? 'Zonder positie' : 'No position'}
+                        </span>
+                        <span className="font-mono text-[11px] text-muted tabular-nums">
+                          {groupedScaleRows.unplaced.length}
+                        </span>
+                      </div>
+                    </div>
+                    <div className="divide-y divide-line/70">
+                      {groupedScaleRows.unplaced.map((row) => renderScaleRow(row, false))}
+                    </div>
+                  </div>
+                )}
+
+                {groupedScaleRows.solvent.length > 0 && (
+                  <div className="border-b border-line last:border-b-0">
+                    <div className="flex items-center justify-between gap-2 border-b border-line/60 bg-fill/25 px-3 py-1.5 sm:px-3.5">
+                      <div className="flex items-baseline gap-2 text-[11.5px]">
+                        <span className="font-semibold text-muted">
+                          {nl ? 'Oplosmiddel' : 'Solvent'}
+                        </span>
+                        <span className="font-mono text-[11px] text-muted tabular-nums">
+                          {fmt(
+                            groupedScaleRows.solvent.reduce((s, r) => s + Math.max(0, num(r.grams) ?? 0), 0),
+                            decimals,
+                          )}
+                          g
+                        </span>
+                      </div>
+                    </div>
+                    <div className="divide-y divide-line/70">
+                      {groupedScaleRows.solvent.map((row) => renderScaleRow(row, false))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            ) : rows.length > 0 ? (
+              <div className="divide-y divide-line">
+                {rows.map((row) => renderScaleRow(row, true))}
               </div>
             ) : (
               <div className="px-4 py-8 text-center text-[13px] text-muted">{L.emptyFormula}</div>
             )}
 
-            {/* Add material + Alcohol top-up bar */}
-            <div className="space-y-2.5 border-t border-line bg-fill/25 p-3">
+            {/* Quick-add material + Alcohol top-up footer */}
+            <div className="space-y-2.5 border-t border-line bg-fill/25 p-3 sm:px-3.5">
               <div>
                 <label className="sr-only" htmlFor="lab-pick">
                   {L.pickMaterial}
@@ -1319,11 +1850,15 @@ export default function LabEditor({
                   id="lab-pick"
                   value=""
                   options={pickerOptions}
+                  tierLabels={pickerTierLabels}
+                  inFormulaIds={usedMaterialIds}
                   onChange={addMaterial}
-                  placeholder={`+ ${L.pickMaterial}`}
+                  placeholder={
+                    nl
+                      ? '+ Snel toevoegen op naam, geur of familie…'
+                      : '+ Quick add by name, scent or family…'
+                  }
                   empty={L.matNoResults.replace('{q}', '…')}
-                  nameLabel={L.pickByName}
-                  scentLabel={L.pickByScent}
                 />
               </div>
 
@@ -1360,11 +1895,7 @@ export default function LabEditor({
                         size="sm"
                         onClick={() => {
                           if (!activeSolvent) return;
-                          setRows((current) => [
-                            ...current,
-                            { key: nextKey(), material_id: activeSolvent.id, grams: '', flag: null },
-                          ]);
-                          touch();
+                          addMaterial(activeSolvent.id);
                         }}
                       >
                         <Plus className="size-3.5" aria-hidden="true" />
@@ -1388,7 +1919,7 @@ export default function LabEditor({
             </div>
           </section>
 
-          {/* Actionable IFRA Alerts with rule details + direct links */}
+          {/* Actionable IFRA Alerts */}
           {totalIfraIssues > 0 && (
             <section
               className="rounded-card border border-danger/30 bg-danger/8 p-3.5 text-[12px]"
@@ -1471,7 +2002,7 @@ export default function LabEditor({
                       </div>
                       <span
                         className={cx(
-                          'inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[10px] font-semibold',
+                          'inline-flex h-5 min-w-5 items-center justify-center rounded-control px-1.5 text-[10px] font-semibold',
                           IFRA_STATUS_CLS[issue.status],
                         )}
                       >
@@ -1532,72 +2063,78 @@ export default function LabEditor({
           )}
         </div>
 
-        {/* CENTER: Graduated Test Tube & Live Telemetry */}
-        <section className="rounded-card border border-line bg-surface p-4 backdrop-blur-xl">
-          <GraduatedTestTube
-            layers={rows.flatMap((row) => {
-              const material = by.get(row.material_id);
-              const grams = num(row.grams) ?? 0;
-              return material && grams > 0
-                ? [{ key: row.key, name: material.name, color: color(row.key), grams }]
-                : [];
-            })}
-            capacity={vesselCapacity}
-            totalGrams={totals.totalGrams}
-            emptyLabel={L.labBeakerEmpty}
-            label={`${L.labBeaker}: ${fmt(totals.totalGrams, decimals)} g`}
-            fmt={fmt}
-            decimals={decimals}
-          />
+        {/* RIGHT: Compact Live Test Tube + Pyramid Balance & Scent Profile + Telemetry */}
+        <aside className="min-w-0 space-y-3.5">
+          <section className="rounded-card border border-line bg-surface p-3.5 backdrop-blur-xl">
+            <div className="grid grid-cols-[88px_minmax(0,1fr)] items-center gap-3">
+              <CompactTestTube
+                layers={rows.flatMap((row) => {
+                  const material = by.get(row.material_id);
+                  const grams = num(row.grams) ?? 0;
+                  return material && grams > 0
+                    ? [{ key: row.key, name: material.name, color: color(row.key), grams }]
+                    : [];
+                })}
+                capacity={vesselCapacity}
+                totalGrams={totals.totalGrams}
+                label={`${L.labBeaker}: ${fmt(totals.totalGrams, decimals)} g`}
+                fmt={fmt}
+                decimals={decimals}
+              />
 
-          <div className="mt-4 divide-y divide-line border-t border-line pt-1">
-            <div className="flex items-baseline justify-between py-2">
-              <span className="text-[12px] text-muted">{L.totalGrams}</span>
-              <span className="font-mono text-[15px] font-bold text-ink tabular-nums">
-                {fmt(totals.totalGrams, decimals)} g
-              </span>
-            </div>
-            <div className="flex items-baseline justify-between py-2">
-              <span className="text-[12px] text-muted">{L.concentrate}</span>
-              <span className="font-mono text-[15px] font-bold text-ink tabular-nums">
-                {fmt(totals.concentratePct, 1)}%
-                {defaults?.targetConcentratePct != null && (
-                  <small className="ml-1.5 font-normal text-[11px] text-muted">
-                    ({L.labTargetConcRef} {fmt(defaults.targetConcentratePct, 1)}%)
-                  </small>
-                )}
-              </span>
-            </div>
-            <div className="flex items-baseline justify-between py-2">
-              <span className="text-[12px] text-muted">{L.costTitle}</span>
-              <div className="text-right font-mono tabular-nums">
-                <span className="block text-[14px] font-semibold text-ink">{money(analysis.cost.total)}</span>
-                {analysis.cost.perMl != null && analysis.cost.total > 0 && (
-                  <span className="block text-[11px] text-muted">
-                    {money(analysis.cost.perMl, 3)} / ml
+              <div className="min-w-0 divide-y divide-line">
+                <div className="pb-2">
+                  <span className="block text-[11px] text-muted">{L.totalGrams}</span>
+                  <span className="font-mono text-[16px] font-bold text-ink tabular-nums">
+                    {fmt(totals.totalGrams, decimals)} g
                   </span>
-                )}
+                </div>
+                <div className="py-2">
+                  <span className="block text-[11px] text-muted">{L.concentrate}</span>
+                  <span className="font-mono text-[15px] font-bold text-ink tabular-nums">
+                    {fmt(totals.concentratePct, 1)}%
+                  </span>
+                  {defaults?.targetConcentratePct != null && (
+                    <span className="block font-mono text-[10.5px] text-muted tabular-nums">
+                      {L.labTargetConcRef} {fmt(defaults.targetConcentratePct, 1)}%
+                    </span>
+                  )}
+                </div>
+                <div className="pt-2">
+                  <span className="block text-[11px] text-muted">{L.costTitle}</span>
+                  <span className="block font-mono text-[14px] font-semibold text-ink tabular-nums">
+                    {money(analysis.cost.total)}
+                  </span>
+                  {analysis.cost.perMl != null && analysis.cost.total > 0 && (
+                    <span className="block font-mono text-[10.5px] text-muted tabular-nums">
+                      {money(analysis.cost.perMl, 3)} / ml
+                    </span>
+                  )}
+                </div>
               </div>
             </div>
-          </div>
-        </section>
-
-        {/* RIGHT: Notes of the formula + Influence */}
-        <aside className="grid gap-4">
-          <section className="rounded-card border border-line bg-surface p-4 backdrop-blur-xl">
-            <div className="mb-3 flex items-baseline justify-between gap-2">
-              <h2 className="text-[15px] font-semibold">{L.fNotesTitle}</h2>
-              {totals.concentratePct > 0 && (
-                <span className="font-mono text-[11px] text-muted tabular-nums">
-                  {fmt(totals.concentratePct, 1)}% {L.concentrate.toLowerCase()}
-                </span>
-              )}
-            </div>
-            <NotesPyramid analysis={analysis} color={color} L={L} />
           </section>
 
           <section className="rounded-card border border-line bg-surface p-4 backdrop-blur-xl">
-            <h2 className="mb-2.5 text-[15px] font-semibold">{L.influenceTitle}</h2>
+            <div className="mb-2.5 flex items-baseline justify-between gap-2">
+              <h2 className="text-[14px] font-semibold">{L.fNotesTitle}</h2>
+              {totals.concentratePct > 0 && (
+                <span className="font-mono text-[11px] text-muted tabular-nums">
+                  {fmt(totals.concentratePct, 1)}%
+                </span>
+              )}
+            </div>
+            <NotesPyramid
+              analysis={analysis}
+              familyProfile={familyProfile}
+              onFocusRow={focusRow}
+              nl={nl}
+              L={L}
+            />
+          </section>
+
+          <section className="rounded-card border border-line bg-surface p-4 backdrop-blur-xl">
+            <h2 className="mb-2 text-[14px] font-semibold">{L.influenceTitle}</h2>
             {analysis.influence.length ? (
               <div>
                 {analysis.influence.slice(0, 4).map((item) => (
@@ -1638,11 +2175,11 @@ export default function LabEditor({
             <section className="rounded-card border border-line bg-surface p-4 backdrop-blur-xl">
               <details open={cumulative.worst === 'over' || cumulative.worst === 'warn'}>
                 <summary className="flex cursor-pointer list-none items-center justify-between gap-2 [&::-webkit-details-marker]:hidden">
-                  <span className="text-[15px] font-semibold text-ink">{L.cumTitle}</span>
+                  <span className="text-[14px] font-semibold text-ink">{L.cumTitle}</span>
                   <span className="flex items-center gap-1.5">
                     <span
                       className={cx(
-                        'inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[10px] font-semibold',
+                        'inline-flex h-5 min-w-5 items-center justify-center rounded-control px-1.5 text-[10px] font-semibold',
                         IFRA_STATUS_CLS[cumulative.worst],
                       )}
                     >
@@ -1664,7 +2201,7 @@ export default function LabEditor({
                             group.status === 'over'
                               ? 'text-danger'
                               : group.status === 'warn'
-                                ? 'text-[#B25E00]'
+                                ? 'text-tier-top'
                                 : 'text-ink',
                           )}
                         >
@@ -1679,7 +2216,7 @@ export default function LabEditor({
                             group.status === 'over'
                               ? 'text-danger'
                               : group.status === 'warn'
-                                ? 'text-[#B25E00]'
+                                ? 'text-tier-top'
                                 : 'text-ink',
                           )}
                         >
@@ -1698,7 +2235,7 @@ export default function LabEditor({
                             result.status === 'over'
                               ? 'text-danger'
                               : result.status === 'warn'
-                                ? 'text-[#B25E00]'
+                                ? 'text-tier-top'
                                 : 'text-ink',
                           )}
                         >
@@ -1715,7 +2252,7 @@ export default function LabEditor({
                             result.status === 'over'
                               ? 'text-danger'
                               : result.status === 'warn'
-                                ? 'text-[#B25E00]'
+                                ? 'text-tier-top'
                                 : 'text-ink',
                           )}
                         >
@@ -1737,7 +2274,7 @@ export default function LabEditor({
 
           <section className="rounded-card border border-line bg-surface p-4 backdrop-blur-xl">
             <div className="mb-2 flex items-baseline justify-between gap-2">
-              <h2 className="text-[15px] font-semibold">{L.allergenTitle}</h2>
+              <h2 className="text-[14px] font-semibold">{L.allergenTitle}</h2>
               {analysis.allergens.declared.length > 0 && (
                 <span className="font-mono text-[11px] text-muted tabular-nums">
                   {analysis.allergens.declared.length}

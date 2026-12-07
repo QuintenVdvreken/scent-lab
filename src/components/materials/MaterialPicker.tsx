@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import type { Tier } from '@/lib/types/materials';
 import { Input, cx } from '@/components/ui';
 
 export interface PickerOption {
@@ -10,7 +11,14 @@ export interface PickerOption {
   dilutionPct: number;
   odor?: string | null;
   family?: string | null;
+  position?: Tier | null;
+  isSolvent?: boolean;
+  cas?: string | null;
+  strength?: number | null;
+  stockLabel?: string | null;
 }
+
+type TierFilter = 'all' | Tier;
 
 interface MaterialPickerProps {
   id?: string;
@@ -21,7 +29,32 @@ interface MaterialPickerProps {
   empty: string;
   nameLabel?: string;
   scentLabel?: string;
+  tierLabels?: {
+    all: string;
+    top: string;
+    heart: string;
+    base: string;
+    solvent?: string;
+    added?: string;
+  };
+  inFormulaIds?: Set<string>;
+  autoFocus?: boolean;
+  onCancel?: () => void;
 }
+
+const norm = (v: string | null | undefined) =>
+  String(v ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+
+const TIER_CLS: Record<Tier, string> = {
+  top: 'text-tier-top',
+  heart: 'text-tier-heart',
+  base: 'text-tier-base',
+};
+
+const TIER_ORDER: Record<string, number> = { top: 0, heart: 1, base: 2 };
 
 export default function MaterialPicker({
   id,
@@ -30,25 +63,49 @@ export default function MaterialPicker({
   onChange,
   placeholder,
   empty,
-  nameLabel,
-  scentLabel,
+  tierLabels,
+  inFormulaIds,
+  autoFocus,
+  onCancel,
 }: MaterialPickerProps) {
   const selected = options.find((option) => option.id === value);
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(Boolean(autoFocus));
   const [query, setQuery] = useState('');
-  const [mode, setMode] = useState<'name' | 'scent'>('name');
-  const [box, setBox] = useState<{ left: number; top: number; width: number } | null>(null);
+  const [tier, setTier] = useState<TierFilter>('all');
+  const [activeIndex, setActiveIndex] = useState(0);
+  const [box, setBox] = useState<{ left: number; top: number; width: number; maxWidth: number } | null>(null);
   const field = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
   const popover = useRef<HTMLDivElement>(null);
 
-  /* Het menu hangt aan body met vaste coördinaten: geen clipping door tabellen en geen strijd om z-index. */
+  const labels = {
+    all: tierLabels?.all ?? 'Alle',
+    top: tierLabels?.top ?? 'Top',
+    heart: tierLabels?.heart ?? 'Hart',
+    base: tierLabels?.base ?? 'Basis',
+    solvent: tierLabels?.solvent ?? 'Oplosmiddel',
+    added: tierLabels?.added ?? 'In formule',
+  };
+
+  /* Het menu hangt aan body met vaste coördinaten: geen clipping door tabellen en altijd binnen de viewport. */
   const place = () => {
     const rect = field.current?.getBoundingClientRect();
     if (!rect) return;
+    const vw = window.innerWidth;
+    const maxWidth = Math.min(420, vw - 16);
+    const width = Math.min(Math.max(rect.width, 310), maxWidth);
+    const left = Math.max(8, Math.min(rect.left, vw - width - 8));
+    const estHeight = 330;
     const below = rect.bottom + 4;
-    const top = below + 250 > window.innerHeight ? Math.max(8, rect.top - 254) : below;
-    setBox({ left: rect.left, top, width: Math.max(rect.width, 240) });
+    const top = below + estHeight > window.innerHeight ? Math.max(8, rect.top - estHeight - 4) : below;
+    setBox({ left, top, width, maxWidth });
   };
+
+  useEffect(() => {
+    if (autoFocus) {
+      inputRef.current?.focus();
+    }
+  }, [autoFocus]);
 
   useEffect(() => {
     if (!open) return;
@@ -58,6 +115,8 @@ export default function MaterialPicker({
       if (!field.current?.contains(target) && !popover.current?.contains(target)) {
         setOpen(false);
         setQuery('');
+        setTier('all');
+        onCancel?.();
       }
     };
     document.addEventListener('mousedown', away);
@@ -68,30 +127,53 @@ export default function MaterialPicker({
       window.removeEventListener('scroll', place, true);
       window.removeEventListener('resize', place);
     };
-  }, [open]);
+  }, [open, onCancel]);
 
-  const scentable = Boolean(scentLabel) && options.some((option) => option.odor || option.family);
+  const hasPositions = useMemo(() => options.some((option) => option.position != null), [options]);
+
   const list = useMemo(() => {
-    const term = query.trim().toLowerCase();
-    if (!term) return options.slice(0, 8);
-    const nameHit = (option: PickerOption) => option.name.toLowerCase().includes(term);
-    if (mode === 'name' || !scentable) return options.filter(nameHit).slice(0, 8);
-    /* Op geur zoeken: naam blijft eerst, daarna wat naar die geur ruikt. Zo vind je ook stoffen die anders heten. */
-    return [
-      ...options.filter(nameHit),
-      ...options.filter((option) => !nameHit(option) && `${option.odor ?? ''} ${option.family ?? ''}`.toLowerCase().includes(term)),
-    ].slice(0, 8);
-  }, [options, query, mode, scentable]);
+    const scoped = tier === 'all' ? options : options.filter((o) => !o.isSolvent && o.position === tier);
+    const term = norm(query.trim());
+    if (!term) {
+      return [...scoped]
+        .sort((a, b) => {
+          const oa = a.isSolvent ? 4 : a.position ? TIER_ORDER[a.position] : 3;
+          const ob = b.isSolvent ? 4 : b.position ? TIER_ORDER[b.position] : 3;
+          if (oa !== ob) return oa - ob;
+          return a.name.localeCompare(b.name);
+        })
+        .slice(0, 30);
+    }
+
+    const starts: PickerOption[] = [];
+    const nameMatch: PickerOption[] = [];
+    const scentMatch: PickerOption[] = [];
+    for (const option of scoped) {
+      const n = norm(option.name);
+      if (n.startsWith(term)) starts.push(option);
+      else if (n.includes(term)) nameMatch.push(option);
+      else if (norm(`${option.family ?? ''} ${option.odor ?? ''} ${option.cas ?? ''}`).includes(term)) {
+        scentMatch.push(option);
+      }
+    }
+    return [...starts, ...nameMatch, ...scentMatch].slice(0, 30);
+  }, [options, query, tier]);
+
+  useEffect(() => {
+    setActiveIndex(0);
+  }, [query, tier, open]);
 
   const choose = (option: PickerOption) => {
     onChange(option.id);
     setQuery('');
+    setTier('all');
     setOpen(false);
   };
 
   return (
     <div className="relative" ref={field}>
       <Input
+        ref={inputRef}
         id={id}
         type="text"
         role="combobox"
@@ -112,10 +194,20 @@ export default function MaterialPicker({
           if (event.key === 'Escape') {
             setOpen(false);
             setQuery('');
+            setTier('all');
+            onCancel?.();
+            return;
           }
-          if (event.key === 'Enter' && open && list[0]) {
+          if (!open) return;
+          if (event.key === 'ArrowDown') {
             event.preventDefault();
-            choose(list[0]);
+            setActiveIndex((i) => Math.min(list.length - 1, i + 1));
+          } else if (event.key === 'ArrowUp') {
+            event.preventDefault();
+            setActiveIndex((i) => Math.max(0, i - 1));
+          } else if (event.key === 'Enter' && list[activeIndex]) {
+            event.preventDefault();
+            choose(list[activeIndex]);
           }
         }}
       />
@@ -124,47 +216,87 @@ export default function MaterialPicker({
         createPortal(
           <div
             ref={popover}
-            className="overflow-hidden rounded-card border border-line bg-solid shadow-lift"
-            style={{ position: 'fixed', left: box.left, top: box.top, minWidth: box.width, maxWidth: 360 }}
+            className="z-50 overflow-hidden rounded-card border border-line bg-solid shadow-lift"
+            style={{ position: 'fixed', left: box.left, top: box.top, width: box.width, maxWidth: box.maxWidth }}
           >
-            {scentable && (
-              <div className="flex gap-1 border-b border-line p-1.5" role="group" aria-label={scentLabel}>
-                {(['name', 'scent'] as const).map((option) => (
-                  <button
-                    key={option}
-                    type="button"
-                    aria-pressed={mode === option}
-                    onMouseDown={(event) => event.preventDefault()}
-                    onClick={() => setMode(option)}
-                    className="rounded-full border border-line px-2.5 py-0.5 text-[12px] text-muted aria-pressed:border-transparent aria-pressed:bg-accent aria-pressed:font-semibold aria-pressed:text-white"
-                  >
-                    {option === 'name' ? nameLabel : scentLabel}
-                  </button>
-                ))}
+            {hasPositions && (
+              <div className="border-b border-line bg-fill/35 p-1.5">
+                <div className="grid grid-cols-4 gap-0.5 rounded-control bg-fill p-0.5" role="group" aria-label={labels.all}>
+                  {(['all', 'top', 'heart', 'base'] as const).map((key) => {
+                    const active = tier === key;
+                    return (
+                      <button
+                        key={key}
+                        type="button"
+                        aria-pressed={active}
+                        onMouseDown={(event) => event.preventDefault()}
+                        onClick={() => setTier(key)}
+                        className={cx(
+                          'rounded-[6px] px-2 py-1 text-[11px] font-medium whitespace-nowrap transition-colors',
+                          active
+                            ? 'bg-solid text-ink shadow-soft'
+                            : 'text-muted hover:text-ink',
+                        )}
+                      >
+                        {labels[key]}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
             )}
-            <ul role="listbox" className="m-0 max-h-[220px] list-none overflow-auto p-1">
+            <ul role="listbox" className="m-0 max-h-[272px] list-none divide-y divide-line/60 overflow-auto p-1">
               {list.length ? (
-                list.map((option) => (
-                  <li key={option.id} role="option" aria-selected={option.id === value}>
-                    <button
-                      type="button"
-                      onMouseDown={(event) => event.preventDefault()}
-                      onClick={() => choose(option)}
-                      className="block w-full rounded-md px-2 py-1.5 text-left text-[13px] hover:bg-fill focus-visible:bg-fill"
-                    >
-                      {option.name}
-                      {option.dilutionPct < 100 ? <span className="text-muted"> · {option.dilutionPct}%</span> : null}
-                      {(option.odor || option.family) && (
-                        <small className={cx('block text-[12px] leading-snug', mode === 'scent' ? 'text-muted' : 'hidden')}>
-                          {option.odor || option.family}
-                        </small>
-                      )}
-                    </button>
-                  </li>
-                ))
+                list.map((option, idx) => {
+                  const alreadyUsed = Boolean(inFormulaIds?.has(option.id)) && option.id !== value;
+                  const metaParts = [option.family, option.stockLabel].filter(Boolean);
+                  return (
+                    <li key={option.id} role="option" aria-selected={option.id === value}>
+                      <button
+                        type="button"
+                        onMouseDown={(event) => event.preventDefault()}
+                        onMouseEnter={() => setActiveIndex(idx)}
+                        onClick={() => choose(option)}
+                        className={cx(
+                          'block w-full rounded-[7px] px-2.5 py-2 text-left transition-colors',
+                          idx === activeIndex ? 'bg-fill/80' : 'hover:bg-fill/60',
+                        )}
+                      >
+                        <div className="flex items-baseline justify-between gap-2">
+                          <span className="min-w-0 truncate text-[13px] font-medium text-ink">
+                            {option.name}
+                            {option.dilutionPct < 100 && (
+                              <span className="ml-1 font-mono text-[11px] font-normal text-muted tabular-nums">
+                                {option.dilutionPct}%
+                              </span>
+                            )}
+                          </span>
+                          <span className="shrink-0 text-[11px] whitespace-nowrap">
+                            {alreadyUsed && <span className="mr-1.5 text-accent-ink">{labels.added}</span>}
+                            {option.isSolvent ? (
+                              <span className="text-muted">{labels.solvent}</span>
+                            ) : option.position ? (
+                              <span className={cx('font-medium', TIER_CLS[option.position])}>
+                                {labels[option.position]}
+                              </span>
+                            ) : null}
+                          </span>
+                        </div>
+                        {(metaParts.length > 0 || option.odor) && (
+                          <p className="mt-0.5 mb-0 line-clamp-2 text-[11.5px] leading-snug text-muted">
+                            {metaParts.length > 0 && (
+                              <span className="text-ink/75">{metaParts.join(' · ')}</span>
+                            )}
+                            {metaParts.length > 0 && option.odor ? ' · ' : ''}
+                            {option.odor ?? ''}
+                          </p>
+                        )}
+                      </button>
+                    </li>
+                  );
+                })
               ) : (
-                <li className="px-2 py-1.5 text-muted">{empty}</li>
+                <li className="px-2.5 py-3 text-center text-[12px] text-muted">{empty}</li>
               )}
             </ul>
           </div>,
