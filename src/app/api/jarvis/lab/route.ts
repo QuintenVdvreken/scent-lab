@@ -1,0 +1,441 @@
+import { NextResponse } from 'next/server';
+import { Type, type Schema } from '@google/genai';
+import { z } from 'zod';
+import { createClient } from '@/lib/db/server';
+import { geminiStructured } from '@/lib/ai/gemini';
+import { applyLabActions, sanitizeLabActions } from '@/lib/ai/labJarvis';
+import { resolveMaterials } from '@/lib/formulas/atelier';
+import { pureGrams, round, totals } from '@/lib/formulas/calc';
+import { cumulativeIfra, mergeComposition } from '@/lib/formulas/constituents';
+import {
+  CLASSIC_ACCORDS,
+  fallbackTypicalPct,
+  lookupKnowledge,
+  maxSafeGrams,
+} from '@/lib/formulas/knowledge';
+import { buildFormulaIfraMaps } from '@/lib/ifra';
+import { checkIfra } from '@/lib/ifra/check';
+import { IFRA_CATS } from '@/lib/materials';
+import { SCENT_FAMILIES } from '@/lib/materials/families';
+import { MATERIAL_COLS, type MaterialRow } from '@/lib/types/materials';
+
+const VALID_CATS = new Set<string>(IFRA_CATS);
+
+const BodySchema = z.object({
+  formulaId: z.string().uuid(),
+  versionId: z.string().uuid(),
+  message: z.string().trim().min(1).max(1000),
+  category: z.string().refine((v) => VALID_CATS.has(v), 'invalid-category'),
+  targetGrams: z.number().positive().max(100_000).nullable().optional(),
+  items: z
+    .array(
+      z.object({
+        material_id: z.string().uuid(),
+        grams: z.number().min(0).max(100_000),
+        flag: z.enum(['strong', 'weak']).nullable().optional(),
+        muted: z.boolean().optional(),
+      }),
+    )
+    .max(80)
+    .default([]),
+  history: z
+    .array(
+      z.object({
+        role: z.enum(['user', 'assistant']),
+        content: z.string().max(1000),
+      }),
+    )
+    .max(12)
+    .default([]),
+});
+
+const ACTION_SCHEMA: Schema = {
+  type: Type.OBJECT,
+  properties: {
+    t: {
+      type: Type.STRING,
+      description:
+        'Action type: set_formula | upsert_line | adjust_line | remove_line | replace_line | scale_target | set_concentrate | fill_solvent | clamp_ifra | set_category | set_flag | clear | update_material',
+    },
+    material_id: { type: Type.STRING },
+    from_id: { type: Type.STRING },
+    to_id: { type: Type.STRING },
+    solvent_id: { type: Type.STRING },
+    grams: { type: Type.NUMBER },
+    factor: { type: Type.NUMBER },
+    delta_g: { type: Type.NUMBER },
+    target_g: { type: Type.NUMBER },
+    concentrate_pct: { type: Type.NUMBER },
+    category: { type: Type.STRING },
+    flag: { type: Type.STRING, nullable: true },
+    items: {
+      type: Type.ARRAY,
+      items: {
+        type: Type.OBJECT,
+        properties: {
+          material_id: { type: Type.STRING },
+          grams: { type: Type.NUMBER },
+        },
+        required: ['material_id', 'grams'],
+      },
+    },
+    patch: {
+      type: Type.OBJECT,
+      properties: {
+        note_position: { type: Type.STRING, description: 'top | heart | base' },
+        family: { type: Type.STRING },
+        odor_desc: { type: Type.STRING },
+        strength: { type: Type.INTEGER, description: '1 to 4' },
+        tenacity_hours: { type: Type.NUMBER },
+      },
+    },
+  },
+  required: ['t'],
+};
+
+const RESPONSE_SCHEMA: Schema = {
+  type: Type.OBJECT,
+  properties: {
+    say: {
+      type: Type.STRING,
+      description: 'Concise, practical reply explaining reasoning and what was changed (max 4 sentences).',
+    },
+    actions: {
+      type: Type.ARRAY,
+      items: ACTION_SCHEMA,
+      description: 'Structured actions to apply directly to the lab formula or material metadata. Empty if advisory only.',
+    },
+  },
+  required: ['say', 'actions'],
+};
+
+const err = (status: number, error: string) => NextResponse.json({ error }, { status });
+
+function sameOriginOk(req: Request): boolean {
+  const origin = req.headers.get('origin');
+  if (!origin) return true;
+  const host = (req.headers.get('x-forwarded-host') || req.headers.get('host') || '').split(',')[0].trim();
+  if (!host) return true;
+  try {
+    return new URL(origin).host === host;
+  } catch {
+    return false;
+  }
+}
+
+export async function POST(req: Request) {
+  if (!sameOriginOk(req)) return err(403, 'forbidden-origin');
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return err(401, 'unauthorized');
+
+  const parsed = BodySchema.safeParse(await req.json().catch(() => null));
+  if (!parsed.success) return err(400, 'bad-request');
+
+  const { data: prof } = await supabase
+    .from('profiles')
+    .select('locale,ai_enabled,weigh_mode')
+    .eq('id', user.id)
+    .single();
+  if (prof && prof.ai_enabled === false) return err(403, 'ai-off');
+
+  const since = new Date(Date.now() - 60_000).toISOString();
+  const { count } = await supabase
+    .from('chat_messages')
+    .select('id', { count: 'exact', head: true })
+    .eq('role', 'user')
+    .gte('created_at', since);
+  if ((count ?? 0) >= 12) return err(429, 'rate-limit');
+
+  if (!process.env.GEMINI_API_KEY) return err(503, 'no-key');
+
+  const { formulaId, versionId, message, category, targetGrams, items, history } = parsed.data;
+  const nl = prof?.locale !== 'en';
+  const decimals = prof?.weigh_mode === 'g2' ? 2 : 3;
+
+  const [{ data: formula }, { data: versionRows }, { data: materialRows }, { data: lotRows }] = await Promise.all([
+    supabase.from('formulas').select('id,code,name,scent_ideas').eq('id', formulaId).single(),
+    supabase
+      .from('formula_versions')
+      .select('id,version,notes,ifra_category,created_at')
+      .eq('formula_id', formulaId)
+      .order('version'),
+    supabase.from('materials').select(MATERIAL_COLS),
+    supabase.from('material_lots').select('material_id,qty_g'),
+  ]);
+
+  if (!formula) return err(404, 'not-found');
+
+  const versions = (versionRows ?? []) as { id: string; version: number; notes: string | null; ifra_category: string; created_at: string }[];
+  const versionIds = versions.map((v) => v.id);
+  const currentVersion = versions.find((v) => v.id === versionId) ?? versions[versions.length - 1];
+
+  const { data: evalRows } = versionIds.length
+    ? await supabase
+        .from('evaluations')
+        .select('formula_version_id,timepoint_min,intensity,notes,created_at')
+        .in('formula_version_id', versionIds)
+        .order('created_at', { ascending: false })
+        .limit(10)
+    : { data: [] };
+
+  const rawMaterials = (materialRows ?? []) as unknown as MaterialRow[];
+  const resolved = resolveMaterials(rawMaterials);
+  const byId = new Map(resolved.map((m) => [m.id, m]));
+  const rawById = new Map(rawMaterials.map((m) => [m.id, m]));
+  const validIds = new Set(resolved.map((m) => m.id));
+  const solventIds = new Set(
+    resolved
+      .filter((m) => m.isSolvent || /\b(alcohol|alcool|ethanol|dpg|dipropylene)\b/i.test(m.name))
+      .map((m) => m.id),
+  );
+  const defaultSolventId = [...solventIds][0] ?? null;
+
+  const stock: Record<string, number> = {};
+  for (const lot of lotRows ?? []) {
+    stock[lot.material_id as string] = (stock[lot.material_id as string] ?? 0) + Number(lot.qty_g ?? 0);
+  }
+
+  // Filter live rows to valid user materials
+  const currentLines = items
+    .filter((i) => validIds.has(i.material_id))
+    .map((i) => ({
+      material_id: i.material_id,
+      grams: i.grams,
+      flag: i.flag ?? null,
+      muted: Boolean(i.muted),
+    }));
+  const activeLines = currentLines.filter((l) => !l.muted);
+  const currentTotalG = activeLines.reduce((s, l) => s + l.grams, 0);
+  const calcTotals = totals(
+    activeLines.map((l, idx) => {
+      const m = byId.get(l.material_id)!;
+      return { id: String(idx), grams: l.grams, dilutionPct: m.dilutionPct, isSolvent: m.isSolvent };
+    }),
+  );
+  const pureConcTotal = activeLines.reduce((s, l) => {
+    const m = byId.get(l.material_id)!;
+    if (m.isSolvent) return s;
+    return s + pureGrams({ id: l.material_id, grams: l.grams, dilutionPct: m.dilutionPct, isSolvent: false });
+  }, 0);
+
+  const refTotal = targetGrams ?? (currentTotalG > 0 ? currentTotalG : 10);
+
+  // Compact grounded cabinet representation (token-efficient even for 200+ materials)
+  const cabinet = resolved.slice(0, 220).map((m) => {
+    const raw = rawById.get(m.id);
+    const k = lookupKnowledge(raw?.cas, m.name);
+    const typ = k?.typicalPct ?? fallbackTypicalPct(m.strength);
+    const lim = m.ifra?.[category];
+    const entry: Record<string, unknown> = {
+      id: m.id,
+      n: m.name,
+    };
+    if (m.isSolvent || solventIds.has(m.id)) entry.solv = true;
+    if (m.dilutionPct < 100) entry.dil = m.dilutionPct;
+    if (m.notePosition) entry.pos = m.notePosition;
+    if (m.family) entry.fam = m.family;
+    if (m.odorDesc) entry.odor = m.odorDesc.slice(0, 90);
+    if (m.strength) entry.str = m.strength;
+    if (m.tenacityHours) entry.ten = m.tenacityHours;
+    if (stock[m.id] != null) entry.stk = round(stock[m.id], 2);
+    if (lim != null) entry.ifra = lim;
+    else if (m.noStandard) entry.ifra = 'none';
+    if (k?.role) entry.role = k.role;
+    if (typ) entry.typ = typ;
+    return entry;
+  });
+
+  const scaleSummary = currentLines.map((l) => {
+    const m = byId.get(l.material_id)!;
+    const raw = rawById.get(l.material_id);
+    const k = lookupKnowledge(raw?.cas, m.name);
+    const pg = m.isSolvent ? 0 : l.grams * (m.dilutionPct / 100);
+    const maxInfo = maxSafeGrams(m, category, Math.max(0, currentTotalG - l.grams), refTotal, decimals);
+    return {
+      id: l.material_id,
+      n: m.name,
+      g: round(l.grams, decimals),
+      pct_total: refTotal > 0 ? round((l.grams / refTotal) * 100, 2) : 0,
+      pct_conc: !m.isSolvent && pureConcTotal > 0 ? round((pg / pureConcTotal) * 100, 1) : 0,
+      dil: m.dilutionPct,
+      pos: m.notePosition,
+      flag: l.flag,
+      muted: l.muted || undefined,
+      max_g: maxInfo?.maxGrams ?? undefined,
+      typ: k?.typicalPct ?? undefined,
+    };
+  });
+
+  const versionMap = new Map(versions.map((v) => [v.id, v.version]));
+  const evalSummary = (evalRows ?? []).map((e) => ({
+    v: versionMap.get(e.formula_version_id as string) ?? '?',
+    min: e.timepoint_min,
+    int: e.intensity,
+    notes: e.notes ? String(e.notes).slice(0, 180) : null,
+  }));
+
+  const scentIdeas = ((formula.scent_ideas as { items?: { name: string; position: string; family?: string | null }[] } | null)?.items ?? []).slice(0, 30);
+  const validFamilyKeys = SCENT_FAMILIES.map((f) => f.key).join(', ');
+
+  const systemInstruction = `Je bent JARVIS, een ervaren parfumeur-assistent in het Atelier-lab van de gebruiker.
+Antwoord altijd in het ${nl ? 'Nederlands (informeel, natuurlijk, helder)' : 'English (concise, practical, natural)'}, maximaal 4 korte zinnen in "say".
+Regels:
+1. Je past de formule rechtstreeks aan via "actions". De gebruiker kan elke stap met 1 klik terugdraaien, dus voer gevraagde aanpassingen direct uit zonder om toestemming te vragen.
+2. Gebruik UITSLUITEND bestaande "material_id" UUIDs uit de meegeleverde kast ("cabinet"). Verzin NOOIT een ID of grondstof die de gebruiker niet heeft. Als iets ontbreekt, kies het dichtstbijzijnde alternatief uit de kast en noem dat kort.
+3. Respecteer echte parfumerie-doseringen! "typ" = [min, max] % binnen het PURE concentraat (niet inclusief alcohol). Spoorstoffen (Damascenon, Indol, Calone, Ambrocenide, Cinnamal, Aldehyden) blijven extreem laag! Vergeet bij verdunde grondstoffen ("dil" < 100) niet dat je méér flesgewicht nodig hebt voor dezelfde pure hoeveelheid.
+4. Respecteer IFRA-limieten ("ifra" = max % pure stof in het eindproduct voor categorie ${category}, "max_g" = max flesgram). Zeg NOOIT dat een formule "100% veilig" of "wettelijk conform" is — verwijs naar de automatische IFRA-check en certificaten.
+5. Houd rekening met voorraad ("stk" in gram), eerdere batch-evaluaties en vlaggen ("strong"/"weak").
+6. Bij vragen zonder wijzigingsverzoek (bv. "analyseer mijn formule") laat je "actions" leeg ([]).
+7. Gebruik "update_material" alleen als de gebruiker vraagt om ontbrekende geuromschrijvingen, piramideposities, families of sterktes aan te vullen. Toegestane family-sleutels: ${validFamilyKeys}.
+8. Beschikbare acties:
+   - set_formula: vervangt hele formule met items [{material_id, grams}] + optioneel target_g (vergeet oplosmiddel niet als de gebruiker een afgewerkte EDP/EDT vraagt!).
+   - upsert_line: voegt grondstof toe of zet exact gewicht {material_id, grams}.
+   - adjust_line: wijzigt bestaande rij relatief {material_id, factor} (bv. 1.2 = +20%) of {material_id, delta_g}.
+   - remove_line: verwijdert rij {material_id}.
+   - replace_line: vervangt {from_id, to_id, grams?}.
+   - scale_target: schaalt hele formule naar {target_g}.
+   - set_concentrate: schaalt aromatisch concentraat naar {concentrate_pct, target_g?} en vult rest met oplosmiddel.
+   - fill_solvent: vult rest tot {target_g?} aan met oplosmiddel {solvent_id?}.
+   - clamp_ifra: verlaagt automatisch alle rijen boven de IFRA-limiet naar hun veilige max.
+   - set_category: wisselt IFRA-categorie {category}.
+   - set_flag: zet of wist vlag {material_id, flag: "strong"|"weak"|null}.
+   - clear: maakt de weegschaal leeg.
+   - update_material: vult metadata van grondstof aan {material_id, patch: {note_position?, family?, odor_desc?, strength?, tenacity_hours?}}.`;
+
+  const historyText = history
+    .map((m) => `${m.role === 'user' ? 'Gebruiker' : 'JARVIS'}: ${m.content}`)
+    .join('\n');
+
+  const prompt = `Formule: ${formula.name} (${formula.code}) · v${currentVersion?.version ?? 1}
+Brief / notities: ${currentVersion?.notes?.slice(0, 600) || '(geen)'}
+Geurideeën (uit inspiratie-tab): ${scentIdeas.length ? JSON.stringify(scentIdeas) : '(geen)'}
+IFRA-categorie: ${category} · Doelgewicht: ${targetGrams ?? 'auto'} g · Huidig totaal: ${round(currentTotalG, decimals)} g · Concentraat: ${round(calcTotals.concentratePct, 1)}%
+Klassieke akkoorden (referentie):
+- ${CLASSIC_ACCORDS.join('\n- ')}
+
+Huidige weegschaal: ${JSON.stringify(scaleSummary)}
+Recente evaluaties (lab-geheugen): ${evalSummary.length ? JSON.stringify(evalSummary) : '(geen)'}
+Grondstoffen-kast van gebruiker (${cabinet.length} items): ${JSON.stringify(cabinet)}
+
+${historyText ? `Eerder gesprek:\n${historyText}\n` : ''}Gebruiker: ${message}`;
+
+  // Sla gebruikersvraag + before-snapshot op (tevens rate-limit & toekomstig eigen dataset-geheugen)
+  await supabase.from('chat_messages').insert({
+    role: 'user',
+    content: `[lab:${formula.code}] ${message}`.slice(0, 1200),
+    before_snapshot: { formulaId, versionId, category, targetGrams: targetGrams ?? null, items: currentLines },
+  });
+
+  try {
+    const { data: raw, model } = await geminiStructured<{ say?: unknown; actions?: unknown }>({
+      systemInstruction,
+      prompt,
+      responseSchema: RESPONSE_SCHEMA,
+      temperature: 0.45,
+    });
+
+    const say = String(raw?.say ?? '').trim().slice(0, 1200) || (nl ? 'Aangepast.' : 'Updated.');
+    const actions = sanitizeLabActions(raw?.actions, validIds, solventIds);
+
+    // Deterministische server-side verificatie van de voorgestelde aanpassingen (IFRA 51 + voorraad)
+    const warnings: string[] = [];
+    const formulaActions = actions.filter((a) => a.t !== 'update_material');
+    if (formulaActions.length > 0) {
+      const sim = applyLabActions(
+        {
+          lines: currentLines.map((l) => ({ material_id: l.material_id, grams: l.grams, flag: l.flag })),
+          category,
+          targetGrams: targetGrams ?? null,
+        },
+        formulaActions,
+        byId,
+        defaultSolventId,
+        decimals,
+      );
+
+      const simLines = sim.state.lines
+        .filter((l) => l.grams > 0)
+        .map((l, idx) => {
+          const m = byId.get(l.material_id)!;
+          return {
+            id: String(idx),
+            materialId: l.material_id,
+            name: m.name,
+            grams: l.grams,
+            dilutionPct: m.dilutionPct,
+            isSolvent: m.isSolvent,
+            limits: m.ifra,
+            noStandard: m.noStandard,
+          };
+        });
+
+      const direct = checkIfra(simLines, sim.state.category);
+      const overs = direct.results.filter((r) => r.status === 'over');
+      for (const o of overs.slice(0, 3)) {
+        warnings.push(
+          nl
+            ? `IFRA ${sim.state.category}: ${o.name} zit op ${round(o.actualPct, 3)}% (limiet ${round(o.limitPct ?? 0, 2)}%).`
+            : `IFRA ${sim.state.category}: ${o.name} is at ${round(o.actualPct, 3)}% (limit ${round(o.limitPct ?? 0, 2)}%).`,
+        );
+      }
+
+      const { constituents, annexByMaterial } = buildFormulaIfraMaps(rawMaterials);
+      if (Object.keys(constituents).length > 0) {
+        const cum = cumulativeIfra(
+          simLines.map((l) => {
+            const m = byId.get(l.materialId)!;
+            const rawM = rawById.get(l.materialId);
+            const annex =
+              annexByMaterial[l.materialId] ??
+              (rawM?.parent_id ? annexByMaterial[rawM.parent_id] : undefined);
+            return {
+              id: l.id,
+              grams: l.grams,
+              dilutionPct: l.dilutionPct,
+              isSolvent: l.isSolvent,
+              name: l.name,
+              composition: mergeComposition(m.allergens, annex),
+            };
+          }),
+          constituents,
+          sim.state.category,
+        );
+        for (const r of cum.rows.filter((x) => x.status === 'over').slice(0, 2)) {
+          warnings.push(
+            nl
+              ? `Cumulatief ${r.label}: ${round(r.pct, 3)}% > ${round(r.limitPct, 2)}%.`
+              : `Cumulative ${r.label}: ${round(r.pct, 3)}% > ${round(r.limitPct, 2)}%.`,
+          );
+        }
+      }
+
+      const shortCount = sim.state.lines.filter(
+        (l) => stock[l.material_id] != null && l.grams > (stock[l.material_id] ?? 0) + 0.0005,
+      ).length;
+      if (shortCount > 0) {
+        warnings.push(
+          nl
+            ? `${shortCount} ${shortCount === 1 ? 'grondstof overschrijdt' : 'grondstoffen overschrijden'} je huidige voorraad.`
+            : `${shortCount} ${shortCount === 1 ? 'material exceeds' : 'materials exceed'} your current stock.`,
+        );
+      }
+    }
+
+    await supabase.from('chat_messages').insert({
+      role: 'assistant',
+      content: say,
+      actions,
+    });
+
+    return NextResponse.json({ say, actions, warnings, model });
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : '';
+    if (msg === 'no-key') return err(503, 'no-key');
+    if (/\b429\b|RESOURCE_EXHAUSTED|quota|rate/i.test(msg)) return err(429, 'rate-limit');
+    return err(502, 'unavailable');
+  }
+}

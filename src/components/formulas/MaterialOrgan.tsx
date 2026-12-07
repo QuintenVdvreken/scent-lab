@@ -1,8 +1,9 @@
 'use client';
 
 import { useMemo, useState, type RefObject } from 'react';
-import { Check, PanelLeftClose, Plus, Search, X } from 'lucide-react';
+import { Check, ChevronDown, ChevronUp, PanelLeftClose, Plus, Search, X } from 'lucide-react';
 import { SCENT_FAMILIES } from '@/lib/materials/families';
+import type { PairingSuggestion } from '@/lib/formulas/knowledge';
 import type { Tier } from '@/lib/types/materials';
 import { Input, Select, cx } from '@/components/ui';
 
@@ -23,6 +24,7 @@ export interface OrganItem {
   inFormula: boolean;
   formulaGrams: number;
   isIdeaMatch: boolean;
+  roleHint?: string | null;
 }
 
 export const TIER_TEXT_CLS: Record<Tier, string> = {
@@ -69,6 +71,7 @@ function groupOf(item: OrganItem): GroupKey {
 
 export default function MaterialOrgan({
   items,
+  pairings,
   tierFilter,
   onTierFilterChange,
   searchInputRef,
@@ -82,6 +85,7 @@ export default function MaterialOrgan({
   className,
 }: {
   items: OrganItem[];
+  pairings?: PairingSuggestion[];
   tierFilter: OrganTierFilter;
   onTierFilterChange: (next: OrganTierFilter) => void;
   searchInputRef?: RefObject<HTMLInputElement | null>;
@@ -98,6 +102,7 @@ export default function MaterialOrgan({
   const [query, setQuery] = useState('');
   const [familyFilter, setFamilyFilter] = useState('');
   const [onlyStock, setOnlyStock] = useState(false);
+  const [pairingsOpen, setPairingsOpen] = useState(true);
 
   const hasAnyStock = useMemo(() => items.some((i) => i.stock != null && i.stock > 0), [items]);
   const counts = useMemo(() => {
@@ -348,6 +353,62 @@ export default function MaterialOrgan({
 
       {/* Scrollable catalog */}
       <div className="max-h-[340px] overflow-y-auto xl:max-h-none xl:min-h-0 xl:flex-1">
+        {pairings && pairings.length > 0 && !hasActiveFilter && (
+          <div className="border-b border-line bg-tint/20">
+            <button
+              type="button"
+              onClick={() => setPairingsOpen((v) => !v)}
+              aria-expanded={pairingsOpen}
+              className="flex w-full items-center justify-between gap-2 px-3.5 py-1.5 text-left text-[11px] font-semibold text-accent-ink transition-colors hover:bg-tint/35"
+            >
+              <span>{nl ? 'Past bij je formule' : 'Pairs well with blend'}</span>
+              <span className="inline-flex items-center gap-1 font-mono text-[10.5px] font-normal tabular-nums">
+                {pairings.length}
+                {pairingsOpen ? <ChevronUp className="size-3" /> : <ChevronDown className="size-3" />}
+              </span>
+            </button>
+            {pairingsOpen && (
+              <ul className="m-0 list-none divide-y divide-line/60 border-t border-line/60 p-0">
+                {pairings.map((p) => (
+                  <li key={p.id}>
+                    <button
+                      type="button"
+                      onClick={() => onAdd(p.id)}
+                      className="group block w-full px-3.5 py-2 text-left transition-colors hover:bg-tint/35"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="min-w-0 truncate text-[12px] font-medium text-ink">
+                          {p.name}
+                          {p.dilutionPct < 100 && (
+                            <span className="ml-1 font-mono text-[10.5px] font-normal text-muted tabular-nums">
+                              {p.dilutionPct}%
+                            </span>
+                          )}
+                        </span>
+                        <span
+                          className="grid size-5 shrink-0 place-items-center rounded-[6px] text-accent-ink transition-colors group-hover:bg-accent group-hover:text-on-accent"
+                          aria-hidden="true"
+                        >
+                          <Plus className="size-3" />
+                        </span>
+                      </div>
+                      <div className="mt-0.5 truncate text-[10.5px] text-muted">
+                        {p.position && (
+                          <span className={cx('font-medium', TIER_TEXT_CLS[p.position])}>
+                            {p.position === 'top' ? L.noteTop : p.position === 'heart' ? L.noteHeart : L.noteBase}
+                            {' · '}
+                          </span>
+                        )}
+                        <span>{p.reason}</span>
+                      </div>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
+
         {filtered.length > 0 ? (
           grouped.map((group) => (
             <div key={group.key}>
@@ -368,6 +429,7 @@ export default function MaterialOrgan({
                     <li key={item.id}>
                       <button
                         type="button"
+                        title={item.roleHint ?? undefined}
                         onClick={() => (item.inFormula ? onFocusExisting(item.id) : onAdd(item.id))}
                         className={cx(
                           'group block w-full px-3.5 py-2.5 text-left transition-colors',

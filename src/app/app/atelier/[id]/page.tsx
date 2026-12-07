@@ -17,6 +17,7 @@ import IdeaSettingsPanel from '@/components/atelier/IdeaSettingsPanel';
 import IdeaWorkspace, { AtelierTabButton } from '@/components/atelier/IdeaWorkspace';
 import { IdeaCloseButton } from '@/components/atelier/IdeaCloseControl';
 import { parseBoard, parseIdeaConfig, parseStageModules, type BatchStageLabelHint } from '@/lib/batches/calc';
+import { parseSavedAccords } from '@/lib/formulas/accords';
 import { ButtonLink, listCard } from '@/components/ui';
 import SavedToast from '@/components/ui/SavedToast';
 
@@ -69,7 +70,7 @@ export default async function IdeaPage({ params, searchParams }: { params: Promi
       .order('created_at', { ascending: false })
       .limit(40),
     supabase.from('evaluations').select('timepoint_min,intensity,notes,created_at').in('formula_version_id', versionIds).order('created_at', { ascending: false }).limit(3),
-    supabase.from('profiles').select('currency,layout,weigh_mode').single(),
+    supabase.from('profiles').select('currency,layout,weigh_mode,ai_enabled,drops_per_ml').single(),
     supabase.from('material_lots').select('material_id,qty_g'),
     supabase.from('formula_items').select('version_id,material_id,grams').in('version_id', versionIds),
   ]);
@@ -184,6 +185,9 @@ export default async function IdeaPage({ params, searchParams }: { params: Promi
       annexByMaterial={annexByMaterial}
       defaults={ideaConfig.prefs}
       decimals={profile?.weigh_mode === 'g2' ? 2 : 3}
+      dropsPerMl={profile?.drops_per_ml != null && Number(profile.drops_per_ml) > 0 ? Number(profile.drops_per_ml) : 20}
+      aiEnabled={profile?.ai_enabled ?? true}
+      savedAccords={parseSavedAccords(layout)}
       currency={(profile?.currency as string) ?? 'EUR'}
       locale={l}
       L={dict[l]}

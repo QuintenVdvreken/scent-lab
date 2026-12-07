@@ -1,31 +1,52 @@
 'use client';
 
-import { useEffect, useId, useMemo, useRef, useState, useTransition } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState, useTransition } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
   AlertTriangle,
   ArrowLeftRight,
+  Bot,
   Check,
   ChevronDown,
   ChevronUp,
   Droplets,
   ExternalLink,
+  Eye,
+  EyeOff,
   GitCompare,
+  Layers,
   Loader2,
   PanelLeftClose,
   PanelLeftOpen,
   Plus,
+  Redo2,
   Trash2,
+  Undo2,
 } from 'lucide-react';
 import { analyse, resolveMaterials, FINISHED_DENSITY, type Line } from '@/lib/formulas/atelier';
 import type { MaterialRow, Tier } from '@/lib/types/materials';
+import type { SavedAccord } from '@/lib/formulas/accords';
 import { diffItems, pureGrams, round, scaleFormula } from '@/lib/formulas/calc';
 import { cumulativeIfra, mergeComposition } from '@/lib/formulas/constituents';
+import {
+  computeEvaporationCurve,
+  lookupKnowledge,
+  maxSafeGrams,
+  roleLabel,
+  suggestPairings,
+} from '@/lib/formulas/knowledge';
+import { applyLabActions, type LabJarvisAction } from '@/lib/ai/labJarvis';
 import type { IfraStatus } from '@/lib/ifra/check';
 import type { AllergenRef } from '@/lib/formulas/allergens';
 import type { IdeaPrefs } from '@/lib/batches/calc';
-import { newVersion, saveVersion } from '@/app/actions/formulas';
+import {
+  newVersion,
+  patchMaterialMeta,
+  saveUserAccords,
+  saveVersion,
+  type MaterialMetaSnapshot,
+} from '@/app/actions/formulas';
 import { createBatch } from '@/app/actions/batches';
 import { IFRA_CATS, num } from '@/lib/materials';
 import { scentKey, scentLabel } from '@/lib/materials/families';
@@ -40,6 +61,9 @@ import MaterialOrgan, {
   type OrganItem,
   type OrganTierFilter,
 } from '@/components/formulas/MaterialOrgan';
+import EvaporationTimeline from '@/components/formulas/EvaporationTimeline';
+import AccordsDialog from '@/components/formulas/AccordsDialog';
+import LabJarvisDrawer, { type JarvisUndoToken } from '@/components/formulas/LabJarvisDrawer';
 import { Button, Dialog, Field, Input, Segmented, Select, chipClass, cx } from '@/components/ui';
 
 interface Row {
@@ -49,10 +73,22 @@ interface Row {
   flag: 'strong' | 'weak' | null;
 }
 
+interface Snapshot {
+  rows: Row[];
+  category: string;
+  targetInput: string;
+}
+
 type ScaleView = 'pyramid' | 'list';
 
 const TARGET_PRESETS = [10, 30, 50, 100] as const;
+const CONC_PRESETS = [
+  { pct: 10, label: 'EDT 10%' },
+  { pct: 18, label: 'EDP 18%' },
+  { pct: 25, label: 'Extrait 25%' },
+] as const;
 const TIERS: Tier[] = ['top', 'heart', 'base'];
+const MAX_HISTORY = 30;
 
 let seq = 0;
 const nextKey = () => `l${++seq}`;
@@ -65,11 +101,6 @@ function niceCapacity(total: number): number {
   return Math.ceil(total / 50) * 50;
 }
 
-/**
- * Compacte gegradueerde proefbuis voor live vullingsgraad en lagen.
- * Buitenwand: x = 22..74 (breedte 52), bodemstraal 26 op y = 128..154.
- * Binnenvloeistof: 3px inset (x = 25..71, breedte 46, bodemstraal 23 op y = 128..151).
- */
 function CompactTestTube({
   layers,
   capacity,
@@ -217,7 +248,6 @@ function NotesPyramid({
 
   return (
     <div>
-      {/* Stacked 3-tier balance bar */}
       <div className="mb-3">
         <div className="flex h-2 w-full overflow-hidden rounded-full bg-fill">
           {totalNoteWeight > 0 &&
@@ -246,7 +276,6 @@ function NotesPyramid({
         </div>
       </div>
 
-      {/* Unboxed per-tier interactive note lists */}
       <div className="divide-y divide-line">
         {tiers.map(([tier, labelKey]) => {
           const notes = analysis.pyramid[tier];
@@ -300,7 +329,6 @@ function NotesPyramid({
         )}
       </div>
 
-      {/* Dominant scent families across the active concentrate */}
       {familyProfile.length > 0 && (
         <div className="mt-3 border-t border-line pt-3">
           <div className="mb-2 flex items-baseline justify-between gap-2">
@@ -388,6 +416,9 @@ export default function LabEditor({
   history,
   defaults,
   decimals,
+  dropsPerMl = 20,
+  aiEnabled = true,
+  savedAccords: initialAccords = [],
   currency,
   locale,
   L,
@@ -405,6 +436,9 @@ export default function LabEditor({
   history: { version: number; items: { material_id: string; grams: number }[] }[];
   defaults?: IdeaPrefs;
   decimals: number;
+  dropsPerMl?: number;
+  aiEnabled?: boolean;
+  savedAccords?: SavedAccord[];
   currency: string;
   locale: string;
   L: Record<string, string>;
@@ -413,13 +447,25 @@ export default function LabEditor({
   const locKey = nl ? 'nl' : 'en';
   const router = useRouter();
   const { flash, node } = useToast();
-  const materialsById = useMemo(() => resolveMaterials(materials), [materials]);
+
+  // Lokale overrides zodat JARVIS-updates op grondstofmetadata (geur/positie/familie/sterkte) meteen zichtbaar zijn
+  const [materialOverrides, setMaterialOverrides] = useState<Record<string, MaterialMetaSnapshot>>({});
+  const effectiveRawMaterials = useMemo(
+    () =>
+      materials.map((m) => {
+        const ov = materialOverrides[m.id];
+        return ov ? { ...m, ...ov } : m;
+      }),
+    [materials, materialOverrides],
+  );
+  const materialsById = useMemo(() => resolveMaterials(effectiveRawMaterials), [effectiveRawMaterials]);
   const by = useMemo(() => new Map(materialsById.map((material) => [material.id, material])), [materialsById]);
-  const rawById = useMemo(() => new Map(materials.map((material) => [material.id, material])), [materials]);
+  const rawById = useMemo(() => new Map(effectiveRawMaterials.map((material) => [material.id, material])), [effectiveRawMaterials]);
 
   const [rows, setRows] = useState<Row[]>(() =>
     items.map((item, index) => ({ key: `i${index}`, material_id: item.material_id, grams: String(item.grams), flag: item.flag })),
   );
+  const [mutedKeys, setMutedKeys] = useState<Set<string>>(() => new Set());
   const [category, setCategory] = useState(version.ifra_category);
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -428,18 +474,26 @@ export default function LabEditor({
   const [pctErrors, setPctErrors] = useState<Record<string, string>>({});
   const [highlightKey, setHighlightKey] = useState<string | null>(null);
   const [editingRowKey, setEditingRowKey] = useState<string | null>(null);
+  const [focusedRowKey, setFocusedRowKey] = useState<string | null>(null);
 
-  // Composer layout & browsing state
+  // Undo / Redo geschiedenis
+  const [undoStack, setUndoStack] = useState<Snapshot[]>([]);
+  const [redoStack, setRedoStack] = useState<Snapshot[]>([]);
+
+  // Composer layout & panels
   const [scaleView, setScaleView] = useState<ScaleView>('pyramid');
   const [organTier, setOrganTier] = useState<OrganTierFilter>('all');
   const [desktopOrganOpen, setDesktopOrganOpen] = useState(true);
   const [mobileOrganOpen, setMobileOrganOpen] = useState(() => items.length === 0);
+  const [jarvisOpen, setJarvisOpen] = useState(false);
+  const [accordsOpen, setAccordsOpen] = useState(false);
+  const [accords, setAccords] = useState<SavedAccord[]>(initialAccords);
+  const [accordsBusy, setAccordsBusy] = useState(false);
   const organSearchRef = useRef<HTMLInputElement>(null);
 
-  // Scale target weight (g). Default to 10g for brand-new formulas so % and tube fill make immediate physical sense.
+  // Scale target weight (g)
   const [targetInput, setTargetInput] = useState<string>(() => (items.length === 0 ? '10' : ''));
 
-  // Solvent selection for "Fill rest with alcohol"
   const solventOptions = useMemo(
     () =>
       materialsById.filter(
@@ -475,7 +529,73 @@ export default function LabEditor({
 
   useUnsavedChanges(dirty);
 
-  // Open batch dialog from PageHeader button event or #make-batch URL hash
+  const captureSnapshot = useCallback(
+    (): Snapshot => ({
+      rows: rows.map((r) => ({ ...r })),
+      category,
+      targetInput,
+    }),
+    [rows, category, targetInput],
+  );
+
+  const pushUndo = useCallback(() => {
+    const snap = captureSnapshot();
+    setUndoStack((cur) => [...cur.slice(-(MAX_HISTORY - 1)), snap]);
+    setRedoStack([]);
+  }, [captureSnapshot]);
+
+  const undo = useCallback(() => {
+    setUndoStack((cur) => {
+      if (!cur.length) return cur;
+      const prev = cur[cur.length - 1];
+      setRedoStack((r) => [...r.slice(-(MAX_HISTORY - 1)), captureSnapshot()]);
+      setRows(prev.rows);
+      setCategory(prev.category);
+      setTargetInput(prev.targetInput);
+      setPctDraft({});
+      setPctErrors({});
+      setDirty(true);
+      return cur.slice(0, -1);
+    });
+  }, [captureSnapshot]);
+
+  const redo = useCallback(() => {
+    setRedoStack((cur) => {
+      if (!cur.length) return cur;
+      const next = cur[cur.length - 1];
+      setUndoStack((u) => [...u.slice(-(MAX_HISTORY - 1)), captureSnapshot()]);
+      setRows(next.rows);
+      setCategory(next.category);
+      setTargetInput(next.targetInput);
+      setPctDraft({});
+      setPctErrors({});
+      setDirty(true);
+      return cur.slice(0, -1);
+    });
+  }, [captureSnapshot]);
+
+  // Ctrl+Z / Cmd+Z buiten tekstvelden
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.metaKey || e.ctrlKey) || e.altKey) return;
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (e.key.toLowerCase() === 'z') {
+        if (e.shiftKey) {
+          if (redoStack.length) {
+            e.preventDefault();
+            redo();
+          }
+        } else if (undoStack.length) {
+          e.preventDefault();
+          undo();
+        }
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [undo, redo, undoStack.length, redoStack.length]);
+
   useEffect(() => {
     const openBatch = () => setBatchDialogOpen(true);
     if (window.location.hash === '#make-batch') {
@@ -525,15 +645,35 @@ export default function LabEditor({
 
   const touch = () => setDirty(true);
 
-  const lines: Line[] = rows.flatMap((row) => {
+  const toggleMute = (key: string) => {
+    setMutedKeys((cur) => {
+      const next = new Set(cur);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  };
+
+  // Actieve (niet-gedempte) rijen voor alle live berekeningen, grafieken en IFRA-checks
+  const activeRows = useMemo(() => rows.filter((r) => !mutedKeys.has(r.key)), [rows, mutedKeys]);
+  const lines: Line[] = activeRows.flatMap((row) => {
     const material = by.get(row.material_id);
     const grams = num(row.grams);
     return material ? [{ key: row.key, material, grams: grams != null && grams >= 0 ? grams : 0, flag: row.flag }] : [];
   });
-  const analysis = useMemo(() => analyse(lines, category, refs), [rows, category, refs, by]); // eslint-disable-line react-hooks/exhaustive-deps
+  const analysis = useMemo(() => analyse(lines, category, refs), [activeRows, category, refs, by]); // eslint-disable-line react-hooks/exhaustive-deps
   const totals = analysis.totals;
   const color = (key: string) => COLORS[Math.max(0, rows.findIndex((row) => row.key === key)) % COLORS.length];
   const ifra = useMemo(() => new Map(analysis.ifra.results.map((result) => [result.id, result])), [analysis.ifra.results]);
+
+  const pureConcTotal = useMemo(
+    () =>
+      lines.reduce((s, l) => {
+        if (l.material.isSolvent || l.grams <= 0) return s;
+        return s + pureGrams({ id: l.key, grams: l.grams, dilutionPct: l.material.dilutionPct, isSolvent: false });
+      }, 0),
+    [lines],
+  );
 
   // Dominant scent family distribution based on pure aromatic concentrate weight
   const familyProfile = useMemo(() => {
@@ -561,12 +701,16 @@ export default function LabEditor({
       .sort((a, b) => b.share - a.share);
   }, [lines, locKey]);
 
+  // Verdampingsverloop (geurtijdlijn)
+  const evaporation = useMemo(() => computeEvaporationCurve(lines, nl), [lines, nl]);
+
   const parsedTarget = num(targetInput);
   const activeTarget = parsedTarget != null && parsedTarget > 0 ? parsedTarget : null;
   const vesselCapacity = activeTarget ?? niceCapacity(totals.totalGrams);
   const pctDenominator = activeTarget != null ? Math.max(totals.totalGrams, activeTarget) : totals.totalGrams;
   const fillDestination = activeTarget ?? vesselCapacity;
   const remainingGrams = Math.max(0, fillDestination - totals.totalGrams);
+  const hasAromaticWeight = pureConcTotal > 0;
 
   const setRow = (key: string, patch: Partial<Row>) => {
     setRows((current) => current.map((row) => (row.key === key ? { ...row, ...patch } : row)));
@@ -594,6 +738,7 @@ export default function LabEditor({
 
   const addMaterial = (id: string) => {
     if (!id) return;
+    pushUndo();
     const key = nextKey();
     setRows((current) => [...current, { key, material_id: id, grams: '', flag: null }]);
     setPctDraft({});
@@ -618,6 +763,7 @@ export default function LabEditor({
 
   const scaleToTarget = (targetG: number) => {
     if (totals.totalGrams <= 0 || targetG <= 0) return;
+    pushUndo();
     const formulaLines = lines
       .filter((l) => l.grams > 0)
       .map((l) => ({
@@ -637,6 +783,96 @@ export default function LabEditor({
     );
     setPctDraft({});
     touch();
+  };
+
+  const activeSolvent = solventOptions.find((m) => m.id === selectedSolventId) ?? solventOptions[0] ?? null;
+
+  const applyConcentratePreset = (concPct: number) => {
+    if (!hasAromaticWeight) return;
+    pushUndo();
+    const dest = activeTarget ?? (totals.totalGrams > 0 ? niceCapacity(totals.totalGrams) : 10);
+    const desiredPure = (dest * concPct) / 100;
+    const ratio = desiredPure / pureConcTotal;
+    let scaledBottleSum = 0;
+
+    const kept: Row[] = [];
+    for (const row of rows) {
+      const m = by.get(row.material_id);
+      if (!m || mutedKeys.has(row.key)) {
+        kept.push(row);
+        continue;
+      }
+      if (m.isSolvent) continue;
+      const g = num(row.grams) ?? 0;
+      const ng = g > 0 ? round(g * ratio, decimals) : 0;
+      scaledBottleSum += ng;
+      kept.push({ ...row, grams: g > 0 ? String(ng) : row.grams });
+    }
+
+    const solventId =
+      activeRows.find((r) => by.get(r.material_id)?.isSolvent)?.material_id ?? activeSolvent?.id ?? null;
+    const solventNeeded = round(Math.max(0, dest - scaledBottleSum), decimals);
+    if (solventId && solventNeeded > 0) {
+      const prevSolvent = rows.find((r) => r.material_id === solventId && !mutedKeys.has(r.key));
+      kept.push({
+        key: prevSolvent?.key ?? nextKey(),
+        material_id: solventId,
+        grams: String(solventNeeded),
+        flag: null,
+      });
+    }
+
+    setTargetInput(String(dest));
+    setRows(kept);
+    setPctDraft({});
+    touch();
+    flash(
+      nl
+        ? `Concentraat ingesteld op ${concPct}% (${fmt(dest, Number.isInteger(dest) ? 0 : 1)} g)`
+        : `Concentrate set to ${concPct}% (${fmt(dest, Number.isInteger(dest) ? 0 : 1)} g)`,
+    );
+  };
+
+  const clampRowToIfra = (rowKey: string, safeMax: number) => {
+    pushUndo();
+    setRow(rowKey, { grams: String(round(Math.max(0, safeMax), decimals)) });
+    setPctDraft({});
+  };
+
+  const clampAllIfra = () => {
+    const fixedTotal = activeTarget != null && activeTarget >= totals.totalGrams ? activeTarget : totals.totalGrams;
+    if (fixedTotal <= 0) return;
+    let count = 0;
+    const nextRows = rows.map((row) => {
+      if (mutedKeys.has(row.key)) return row;
+      const m = by.get(row.material_id);
+      const g = num(row.grams) ?? 0;
+      if (!m || m.isSolvent || g <= 0) return row;
+      const info = maxSafeGrams(m, category, Math.max(0, totals.totalGrams - g), fixedTotal, decimals);
+      if (info && g > info.maxGrams) {
+        count += 1;
+        return { ...row, grams: String(info.maxGrams) };
+      }
+      return row;
+    });
+    if (count === 0) return;
+    pushUndo();
+    setRows(nextRows);
+    setPctDraft({});
+    touch();
+    flash(
+      nl
+        ? `${count} ${count === 1 ? 'grondstof' : 'grondstoffen'} begrensd op IFRA ${category}`
+        : `Clamped ${count} ${count === 1 ? 'material' : 'materials'} to IFRA ${category}`,
+    );
+  };
+
+  const nudgeRow = (row: Row, opts: { factor?: number; delta?: number }) => {
+    const cur = Math.max(0, num(row.grams) ?? 0);
+    const next = opts.factor != null ? cur * opts.factor : cur + (opts.delta ?? 0);
+    pushUndo();
+    setRow(row.key, { grams: String(round(Math.max(0, next), decimals)) });
+    setPctDraft({});
   };
 
   const materialByName = useMemo(() => {
@@ -680,6 +916,7 @@ export default function LabEditor({
 
   const loadPyramidItems = (list: (typeof materialsById)[number][]) => {
     if (!list.length) return;
+    pushUndo();
     setRows((current) => {
       const existing = new Set(current.map((r) => r.material_id));
       const added = list
@@ -692,8 +929,16 @@ export default function LabEditor({
   };
 
   const removeRow = (key: string) => {
+    pushUndo();
     setRows((current) => current.filter((row) => row.key !== key));
+    setMutedKeys((cur) => {
+      if (!cur.has(key)) return cur;
+      const next = new Set(cur);
+      next.delete(key);
+      return next;
+    });
     if (editingRowKey === key) setEditingRowKey(null);
+    if (focusedRowKey === key) setFocusedRowKey(null);
     setPctDraft({});
     setPctErrors((current) => {
       const copy = { ...current };
@@ -703,16 +948,15 @@ export default function LabEditor({
     touch();
   };
 
-  const activeSolvent = solventOptions.find((m) => m.id === selectedSolventId) ?? solventOptions[0] ?? null;
-
   const fillRestWithSolvent = () => {
     if (!activeSolvent) return;
     const needed = fillDestination - totals.totalGrams;
     if (needed <= 0.001) return;
+    pushUndo();
     if (activeTarget == null) {
       setTargetInput(String(fillDestination));
     }
-    const existingIdx = rows.findIndex((row) => row.material_id === activeSolvent.id);
+    const existingIdx = rows.findIndex((row) => row.material_id === activeSolvent.id && !mutedKeys.has(row.key));
     if (existingIdx >= 0) {
       setRows((current) => {
         const copy = [...current];
@@ -730,7 +974,164 @@ export default function LabEditor({
     touch();
   };
 
+  // Saved Accords handlers
+  const activeAromaticRows = useMemo(
+    () =>
+      activeRows.filter((r) => {
+        const m = by.get(r.material_id);
+        return m && !m.isSolvent && (num(r.grams) ?? 0) > 0;
+      }),
+    [activeRows, by],
+  );
+
+  const handleSaveAccord = async (name: string): Promise<boolean> => {
+    if (!activeAromaticRows.length) return false;
+    const nextAccord: SavedAccord = {
+      id: typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `acc_${Date.now()}`,
+      name,
+      items: activeAromaticRows.map((r) => ({
+        material_id: r.material_id,
+        grams: round(num(r.grams) ?? 0, 4),
+      })),
+      created_at: new Date().toISOString(),
+    };
+    const nextList = [nextAccord, ...accords].slice(0, 40);
+    setAccordsBusy(true);
+    const res = await saveUserAccords(nextList);
+    setAccordsBusy(false);
+    if (!res.ok) {
+      flash(nl ? 'Akkoord bewaren mislukt.' : 'Could not save accord.', undefined, 'bad');
+      return false;
+    }
+    setAccords(nextList);
+    flash(nl ? `Akkoord “${name}” bewaard` : `Accord “${name}” saved`);
+    return true;
+  };
+
+  const handleInsertAccord = (accord: SavedAccord, targetG: number) => {
+    const validLines = accord.items.filter((i) => by.has(i.material_id) && i.grams > 0);
+    const sum = validLines.reduce((s, i) => s + i.grams, 0);
+    if (!validLines.length || sum <= 0 || targetG <= 0) return;
+    pushUndo();
+    setRows((current) => {
+      const next = current.map((r) => ({ ...r }));
+      for (const item of validLines) {
+        const addG = (item.grams / sum) * targetG;
+        const idx = next.findIndex((r) => r.material_id === item.material_id);
+        if (idx >= 0) {
+          const prevG = Math.max(0, num(next[idx].grams) ?? 0);
+          next[idx] = { ...next[idx], grams: String(round(prevG + addG, decimals)) };
+        } else {
+          next.push({ key: nextKey(), material_id: item.material_id, grams: String(round(addG, decimals)), flag: null });
+        }
+      }
+      return next;
+    });
+    setPctDraft({});
+    touch();
+    flash(
+      nl
+        ? `Akkoord “${accord.name}” (+${fmt(targetG, decimals)}g) toegevoegd`
+        : `Added accord “${accord.name}” (+${fmt(targetG, decimals)}g)`,
+    );
+  };
+
+  const handleDeleteAccord = async (id: string) => {
+    const nextList = accords.filter((a) => a.id !== id);
+    setAccordsBusy(true);
+    const res = await saveUserAccords(nextList);
+    setAccordsBusy(false);
+    if (res.ok) setAccords(nextList);
+  };
+
+  // JARVIS actions handler (volledig deterministisch + 1-klik undo, inclusief grondstofmetadata)
+  const applyJarvisActions = async (actions: LabJarvisAction[]): Promise<JarvisUndoToken | undefined> => {
+    if (!actions.length) return undefined;
+    const beforeSnap = captureSnapshot();
+    const formulaActions = actions.filter((a) => a.t !== 'update_material');
+    const metaActions = actions.filter(
+      (a): a is Extract<LabJarvisAction, { t: 'update_material' }> => a.t === 'update_material',
+    );
+
+    if (formulaActions.length > 0) {
+      setUndoStack((cur) => [...cur.slice(-(MAX_HISTORY - 1)), beforeSnap]);
+      setRedoStack([]);
+
+      const currentSimple = rows.map((r) => ({
+        material_id: r.material_id,
+        grams: Math.max(0, num(r.grams) ?? 0),
+        flag: r.flag,
+      }));
+      const res = applyLabActions(
+        { lines: currentSimple, category, targetGrams: activeTarget },
+        formulaActions,
+        by,
+        activeSolvent?.id ?? null,
+        decimals,
+      );
+
+      // Behoud bestaande React-keys waar mogelijk voor rustige overgangen
+      const keyPool = new Map<string, string[]>();
+      for (const r of rows) {
+        const list = keyPool.get(r.material_id);
+        if (list) list.push(r.key);
+        else keyPool.set(r.material_id, [r.key]);
+      }
+
+      const nextRows: Row[] = res.state.lines.map((l) => {
+        const reused = keyPool.get(l.material_id)?.shift();
+        return {
+          key: reused ?? nextKey(),
+          material_id: l.material_id,
+          grams: String(round(l.grams, decimals)),
+          flag: l.flag,
+        };
+      });
+
+      setRows(nextRows);
+      setCategory(res.state.category);
+      if (res.state.targetGrams != null) {
+        setTargetInput(String(res.state.targetGrams));
+      }
+      setMutedKeys(new Set());
+      setPctDraft({});
+      setPctErrors({});
+      setDirty(true);
+    }
+
+    const revertedMeta: { id: string; before: MaterialMetaSnapshot }[] = [];
+    for (const ma of metaActions) {
+      const r = await patchMaterialMeta(ma.material_id, ma.patch);
+      if (r.ok) {
+        if (r.before) revertedMeta.push({ id: ma.material_id, before: r.before });
+        setMaterialOverrides((cur) => ({
+          ...cur,
+          [ma.material_id]: { ...(cur[ma.material_id] ?? {}), ...ma.patch },
+        }));
+      }
+    }
+
+    return {
+      restore: async () => {
+        if (formulaActions.length > 0) {
+          setRows(beforeSnap.rows);
+          setCategory(beforeSnap.category);
+          setTargetInput(beforeSnap.targetInput);
+          setPctDraft({});
+          setPctErrors({});
+          setDirty(true);
+        }
+        for (const item of revertedMeta) {
+          await patchMaterialMeta(item.id, item.before);
+          setMaterialOverrides((cur) => ({ ...cur, [item.id]: item.before }));
+        }
+        flash(nl ? 'JARVIS-aanpassing teruggedraaid' : 'JARVIS change undone');
+      },
+    };
+  };
+
   const shareOf = (row: Row) => {
+    if (mutedKeys.has(row.key)) return 0;
     const grams = num(row.grams) ?? 0;
     return pctDenominator > 0 ? (grams / pctDenominator) * 100 : 0;
   };
@@ -750,7 +1151,7 @@ export default function LabEditor({
     const raw = pctDraft[row.key];
     if (raw === undefined) return;
     const pct = num(raw);
-    const others = rows
+    const others = activeRows
       .filter((item) => item.key !== row.key)
       .reduce((sum, item) => sum + (num(item.grams) ?? 0), 0);
 
@@ -769,6 +1170,7 @@ export default function LabEditor({
       grams = (pct / (100 - pct)) * others;
     }
 
+    pushUndo();
     setRows((current) =>
       current.map((item) => (item.key === row.key ? { ...item, grams: String(round(grams, decimals)) } : item)),
     );
@@ -815,7 +1217,6 @@ export default function LabEditor({
     return true;
   }
 
-  // Smooth debounced auto-save when all rows are valid
   useEffect(() => {
     if (!dirty || saving || batchBusy) return;
     if (rows.some((row) => Boolean(rowError(row)))) return;
@@ -890,6 +1291,10 @@ export default function LabEditor({
         const qty = stock[m.id];
         const famKey = scentKey(m.family);
         const famLabel = scentLabel(m.family, locKey);
+        const know = lookupKnowledge(raw?.cas, m.name);
+        const roleHint = know
+          ? `${roleLabel(know.role, nl)} · typ. ${know.typicalPct[0]}–${know.typicalPct[1]}% — ${nl ? know.tipNl : know.tipEn}`
+          : null;
         return {
           id: m.id,
           name: m.name,
@@ -905,9 +1310,41 @@ export default function LabEditor({
           inFormula: usedMaterialIds.has(m.id),
           formulaGrams: formulaGramsByMaterial.get(m.id) ?? 0,
           isIdeaMatch: ideaNameSet.has(m.name.trim().toLowerCase()),
+          roleHint,
         };
       }),
-    [materialsById, rawById, stock, locKey, usedMaterialIds, formulaGramsByMaterial, ideaNameSet],
+    [materialsById, rawById, stock, locKey, nl, usedMaterialIds, formulaGramsByMaterial, ideaNameSet],
+  );
+
+  // Slimme pairing-suggesties uit de eigen kast
+  const pairings = useMemo(
+    () =>
+      suggestPairings(
+        usedMaterialIds,
+        materialsById.map((m) => ({
+          id: m.id,
+          name: m.name,
+          position: m.notePosition,
+          family: m.family ?? null,
+          cas: rawById.get(m.id)?.cas ?? null,
+          isSolvent: m.isSolvent,
+          stock: stock[m.id] != null ? stock[m.id] : null,
+          dilutionPct: m.dilutionPct,
+          odorDesc: m.odorDesc ?? null,
+        })),
+        nl,
+        4,
+      ),
+    [usedMaterialIds, materialsById, rawById, stock, nl],
+  );
+
+  const hasMissingMeta = useMemo(
+    () =>
+      rows.some((r) => {
+        const m = by.get(r.material_id);
+        return m && !m.isSolvent && (!m.notePosition || !m.odorDesc);
+      }) || materialsById.some((m) => !m.isSolvent && (!m.notePosition || !m.odorDesc)),
+    [rows, by, materialsById],
   );
 
   const pickerOptions = useMemo(
@@ -944,7 +1381,6 @@ export default function LabEditor({
     [nl, L.noteTop, L.noteHeart, L.noteBase],
   );
 
-  // Pyramid-grouped rows for the scale
   const groupedScaleRows = useMemo(() => {
     const groups: {
       top: Row[];
@@ -956,11 +1392,9 @@ export default function LabEditor({
 
     for (const row of rows) {
       const m = by.get(row.material_id);
-      if (!m) {
-        groups.unplaced.push(row);
-      } else if (m.isSolvent) {
-        groups.solvent.push(row);
-      } else if (m.notePosition === 'top' || m.notePosition === 'heart' || m.notePosition === 'base') {
+      if (!m) groups.unplaced.push(row);
+      else if (m.isSolvent) groups.solvent.push(row);
+      else if (m.notePosition === 'top' || m.notePosition === 'heart' || m.notePosition === 'base') {
         groups[m.notePosition].push(row);
       } else {
         groups.unplaced.push(row);
@@ -969,20 +1403,20 @@ export default function LabEditor({
     return groups;
   }, [rows, by]);
 
-  const totalTierPureWeight = useMemo(() => {
-    return (
+  const totalTierPureWeight = useMemo(
+    () =>
       analysis.pyramid.top.reduce((s, n) => s + n.weight, 0) +
       analysis.pyramid.heart.reduce((s, n) => s + n.weight, 0) +
-      analysis.pyramid.base.reduce((s, n) => s + n.weight, 0)
-    );
-  }, [analysis.pyramid]);
+      analysis.pyramid.base.reduce((s, n) => s + n.weight, 0),
+    [analysis.pyramid],
+  );
 
-  const tracked = rows.filter((row) => stock[row.material_id] != null && (num(row.grams) ?? 0) > 0);
+  const tracked = activeRows.filter((row) => stock[row.material_id] != null && (num(row.grams) ?? 0) > 0);
   const shortage = tracked.filter((row) => (num(row.grams) ?? 0) > (stock[row.material_id] ?? 0));
 
-  // Actionable IFRA lists
   const rowByKey = useMemo(() => new Map(rows.map((r) => [r.key, r])), [rows]);
   const ifraIssues = analysis.ifra.results.filter((r) => r.status === 'over' || r.status === 'warn');
+  const ifraOvers = analysis.ifra.results.filter((r) => r.status === 'over');
   const ifraUnknown = analysis.ifra.results.filter((r) => r.status === 'unknown');
 
   const cumulative = useMemo(() => {
@@ -990,7 +1424,7 @@ export default function LabEditor({
       return { rows: [], groups: [], unchecked: 0, worst: 'ok' as IfraStatus };
     }
     return cumulativeIfra(
-      rows
+      activeRows
         .filter((row) => row.material_id)
         .map((row) => {
           const material = by.get(row.material_id);
@@ -1010,7 +1444,7 @@ export default function LabEditor({
       constituents,
       category,
     );
-  }, [rows, by, rawById, constituents, annexByMaterial, category]);
+  }, [activeRows, by, rawById, constituents, annexByMaterial, category]);
 
   const cumulativeIssues = [
     ...cumulative.rows
@@ -1069,6 +1503,8 @@ export default function LabEditor({
     return `/app/materials/edit/${ruleTargetId}${anchor}`;
   };
 
+  const nameOf = useCallback((id: string) => by.get(id)?.name ?? '–', [by]);
+
   const tierTitle = (tier: Tier) => {
     if (tier === 'top') return nl ? 'Topnoten' : 'Top notes';
     if (tier === 'heart') return nl ? 'Hartnoten' : 'Heart notes';
@@ -1083,25 +1519,44 @@ export default function LabEditor({
 
   const renderScaleRow = (row: Row, showInlineTier: boolean) => {
     const material = by.get(row.material_id);
-    const result = ifra.get(row.key);
+    const raw = rawById.get(row.material_id);
+    const isMuted = mutedKeys.has(row.key);
+    const result = isMuted ? undefined : ifra.get(row.key);
     const message = errors[row.key];
     const isHighlighted = highlightKey === row.key;
     const isEditing = editingRowKey === row.key || !row.material_id;
+    const isFocused = focusedRowKey === row.key;
     const status = result?.status;
     const gramsNum = num(row.grams) ?? 0;
     const inStock = material ? stock[material.id] : undefined;
-    const isShort = inStock != null && gramsNum > inStock;
+    const isShort = !isMuted && inStock != null && gramsNum > inStock;
     const famLabel = material ? scentLabel(material.family, locKey) : '';
     const strength = material?.strength;
     const odor = material?.odorDesc?.trim() || '';
 
+    // Exacte IFRA-ruimte (max grammen voor actieve categorie)
+    const refForMax = activeTarget != null ? Math.max(activeTarget, totals.totalGrams) : totals.totalGrams > 0 ? totals.totalGrams : null;
+    const safeInfo =
+      material && !material.isSolvent && refForMax != null
+        ? maxSafeGrams(material, category, Math.max(0, totals.totalGrams - (isMuted ? 0 : gramsNum)), refForMax, decimals)
+        : null;
+
+    // Typische doseringshint in puur concentraat
+    const know = material && !material.isSolvent ? lookupKnowledge(raw?.cas, material.name) : null;
+    const rowPure =
+      material && !material.isSolvent && !isMuted && gramsNum > 0
+        ? pureGrams({ id: row.key, grams: gramsNum, dilutionPct: material.dilutionPct, isSolvent: false })
+        : 0;
+    const concSharePct = pureConcTotal > 0 ? (rowPure / pureConcTotal) * 100 : 0;
+    const highDoseHint =
+      know && pureConcTotal > 0 && concSharePct > know.typicalPct[1] * 1.8 && activeRows.length > 1;
+
+    const dropG = round((material?.density ?? FINISHED_DENSITY) / Math.max(1, dropsPerMl), decimals);
+
     const metaTokens: { key: string; node: React.ReactNode }[] = [];
     if (showInlineTier && material) {
       if (material.isSolvent) {
-        metaTokens.push({
-          key: 'tier',
-          node: <span className="text-muted">{nl ? 'Oplosmiddel' : 'Solvent'}</span>,
-        });
+        metaTokens.push({ key: 'tier', node: <span className="text-muted">{nl ? 'Oplosmiddel' : 'Solvent'}</span> });
       } else if (material.notePosition) {
         metaTokens.push({
           key: 'tier',
@@ -1114,17 +1569,11 @@ export default function LabEditor({
       }
     }
     if (famLabel) {
-      metaTokens.push({
-        key: 'fam',
-        node: <span className="text-ink/75">{famLabel}</span>,
-      });
+      metaTokens.push({ key: 'fam', node: <span className="text-ink/75">{famLabel}</span> });
     }
     if (strength != null && strength >= 1 && strength <= 4) {
       const sText = `${L.strength}: ${L[`strength${strength}`] ?? `${strength}/4`}`;
-      metaTokens.push({
-        key: 'str',
-        node: <StrengthBars level={strength} title={sText} />,
-      });
+      metaTokens.push({ key: 'str', node: <StrengthBars level={strength} title={sText} /> });
     }
     if (inStock != null) {
       metaTokens.push({
@@ -1140,14 +1589,53 @@ export default function LabEditor({
         ),
       });
     }
+    if (safeInfo && safeInfo.limitPct < 100 && !isMuted) {
+      if (status === 'over') {
+        metaTokens.push({
+          key: 'cap',
+          node: (
+            <button
+              type="button"
+              onClick={() => clampRowToIfra(row.key, safeInfo.maxGrams)}
+              className="font-mono font-semibold text-danger tabular-nums hover:underline"
+              title={nl ? `Verlaag naar veilige IFRA ${category} limiet` : `Clamp to IFRA ${category} limit`}
+            >
+              {nl ? 'Begrens' : 'Clamp'} {fmt(safeInfo.maxGrams, decimals)}g
+            </button>
+          ),
+        });
+      } else {
+        metaTokens.push({
+          key: 'max',
+          node: (
+            <span
+              className="font-mono tabular-nums"
+              title={`IFRA ${category}: max ${fmt(safeInfo.limitPct, 2)}% (${fmt(safeInfo.maxGrams, decimals)}g)`}
+            >
+              max {fmt(safeInfo.maxGrams, safeInfo.maxGrams >= 10 ? 1 : decimals)}g
+            </span>
+          ),
+        });
+      }
+    }
+    if (highDoseHint && know) {
+      metaTokens.push({
+        key: 'dose',
+        node: (
+          <span
+            className="font-mono text-tier-top tabular-nums"
+            title={nl ? `${know.tipNl} (nu ${fmt(concSharePct, 1)}% van concentraat)` : `${know.tipEn} (now ${fmt(concSharePct, 1)}% of concentrate)`}
+          >
+            typ. {know.typicalPct[0]}–{know.typicalPct[1]}%
+          </span>
+        ),
+      });
+    }
     if (material && !material.isSolvent && !material.notePosition) {
       metaTokens.push({
         key: 'setpos',
         node: (
-          <Link
-            href={materialEditHref(row.material_id, '')}
-            className="text-accent-ink hover:underline"
-          >
+          <Link href={materialEditHref(row.material_id, '')} className="text-accent-ink hover:underline">
             {nl ? 'Positie instellen' : 'Set position'}
           </Link>
         ),
@@ -1158,204 +1646,301 @@ export default function LabEditor({
       <div
         key={row.key}
         className={cx(
-          'grid grid-cols-[minmax(0,1fr)_70px_56px_30px_28px] items-start gap-1.5 px-3 py-2.5 transition-colors sm:grid-cols-[minmax(0,1fr)_78px_60px_34px_28px] sm:gap-2 sm:px-3.5',
+          'px-3 py-2.5 transition-colors sm:px-3.5',
           isHighlighted ? 'bg-tint/60' : 'hover:bg-fill/30',
+          isMuted && 'opacity-50',
         )}
       >
-        <div className="min-w-0">
-          {isEditing ? (
-            <MaterialPicker
-              id={`lab-m-${row.key}`}
-              value={row.material_id}
-              options={pickerOptions}
-              tierLabels={pickerTierLabels}
-              inFormulaIds={usedMaterialIds}
-              autoFocus={editingRowKey === row.key}
-              onCancel={() => {
-                if (row.material_id) setEditingRowKey(null);
-              }}
-              onChange={(id) => {
-                setRow(row.key, { material_id: id });
-                setPctDraft({});
-                setEditingRowKey(null);
-              }}
-              placeholder={L.pickMaterial}
-              empty={L.matNoResults.replace('{q}', '…')}
-            />
-          ) : (
-            <>
-              <div className="flex min-w-0 items-center gap-1.5">
-                <span
-                  className="size-2 shrink-0 rounded-[2px]"
-                  style={{ backgroundColor: gramsNum > 0 ? color(row.key) : 'var(--line)' }}
-                  aria-hidden="true"
-                />
-                <button
-                  type="button"
-                  onClick={() => setEditingRowKey(row.key)}
-                  title={nl ? 'Klik om grondstof te wisselen' : 'Click to swap material'}
-                  className="group/name inline-flex min-w-0 cursor-pointer items-center gap-1 bg-transparent p-0 text-left text-[13.5px] leading-snug font-medium text-ink transition-colors hover:text-accent-ink"
-                >
-                  <span className="truncate">{material?.name ?? L.pickMaterial}</span>
-                  <ArrowLeftRight
-                    className="size-3 shrink-0 text-muted opacity-0 transition-opacity group-hover/name:opacity-100"
+        <div className="grid grid-cols-[minmax(0,1fr)_68px_54px_28px_50px] items-start gap-1.5 sm:grid-cols-[minmax(0,1fr)_76px_58px_32px_54px] sm:gap-2">
+          <div className="min-w-0">
+            {isEditing ? (
+              <MaterialPicker
+                id={`lab-m-${row.key}`}
+                value={row.material_id}
+                options={pickerOptions}
+                tierLabels={pickerTierLabels}
+                inFormulaIds={usedMaterialIds}
+                autoFocus={editingRowKey === row.key}
+                onCancel={() => {
+                  if (row.material_id) setEditingRowKey(null);
+                }}
+                onChange={(id) => {
+                  pushUndo();
+                  setRow(row.key, { material_id: id });
+                  setPctDraft({});
+                  setEditingRowKey(null);
+                }}
+                placeholder={L.pickMaterial}
+                empty={L.matNoResults.replace('{q}', '…')}
+              />
+            ) : (
+              <>
+                <div className="flex min-w-0 items-center gap-1.5">
+                  <span
+                    className="size-2 shrink-0 rounded-[2px]"
+                    style={{ backgroundColor: !isMuted && gramsNum > 0 ? color(row.key) : 'var(--line)' }}
                     aria-hidden="true"
                   />
-                </button>
-                {material && material.dilutionPct < 100 && (
-                  <span className="shrink-0 font-mono text-[11px] text-muted tabular-nums">
-                    {material.dilutionPct}%
-                  </span>
-                )}
-                {row.flag && (
                   <button
                     type="button"
-                    onClick={() => setRow(row.key, { flag: null })}
-                    title={nl ? 'Markering wissen' : 'Clear flag'}
-                    className={cx(
-                      'inline-flex shrink-0 items-center gap-0.5 text-[10.5px] font-semibold whitespace-nowrap transition-opacity hover:opacity-75',
-                      row.flag === 'strong' ? 'text-tier-top' : 'text-accent-ink',
-                    )}
+                    onClick={() => setEditingRowKey(row.key)}
+                    title={
+                      know
+                        ? `${nl ? 'Klik om te wisselen' : 'Click to swap'} · ${nl ? know.tipNl : know.tipEn}`
+                        : nl
+                          ? 'Klik om grondstof te wisselen'
+                          : 'Click to swap material'
+                    }
+                    className="group/name inline-flex min-w-0 cursor-pointer items-center gap-1 bg-transparent p-0 text-left text-[13.5px] leading-snug font-medium text-ink transition-colors hover:text-accent-ink"
                   >
-                    <span>· {row.flag === 'strong' ? L.flagStrong : L.flagWeak}</span>
-                    <span aria-hidden="true">×</span>
-                  </button>
-                )}
-              </div>
-
-              {metaTokens.length > 0 && (
-                <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 pl-3.5 text-[11px] text-muted">
-                  {metaTokens.map((tok, idx) => (
-                    <span key={tok.key} className="inline-flex items-center gap-1.5">
-                      {idx > 0 && <span aria-hidden="true">·</span>}
-                      {tok.node}
+                    <span className={cx('truncate', isMuted && 'line-through')}>
+                      {material?.name ?? L.pickMaterial}
                     </span>
-                  ))}
+                    <ArrowLeftRight
+                      className="size-3 shrink-0 text-muted opacity-0 transition-opacity group-hover/name:opacity-100"
+                      aria-hidden="true"
+                    />
+                  </button>
+                  {material && material.dilutionPct < 100 && (
+                    <span className="shrink-0 font-mono text-[11px] text-muted tabular-nums">
+                      {material.dilutionPct}%
+                    </span>
+                  )}
+                  {isMuted && (
+                    <span className="shrink-0 text-[10.5px] text-muted">
+                      · {nl ? 'gedempt' : 'muted'}
+                    </span>
+                  )}
+                  {row.flag && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        pushUndo();
+                        setRow(row.key, { flag: null });
+                      }}
+                      title={nl ? 'Markering wissen' : 'Clear flag'}
+                      className={cx(
+                        'inline-flex shrink-0 items-center gap-0.5 text-[10.5px] font-semibold whitespace-nowrap transition-opacity hover:opacity-75',
+                        row.flag === 'strong' ? 'text-tier-top' : 'text-accent-ink',
+                      )}
+                    >
+                      <span>· {row.flag === 'strong' ? L.flagStrong : L.flagWeak}</span>
+                      <span aria-hidden="true">×</span>
+                    </button>
+                  )}
                 </div>
-              )}
 
-              {odor && (
-                <p
-                  title={odor}
-                  className="mt-0.5 mb-0 line-clamp-2 pl-3.5 text-[11.5px] leading-snug text-muted"
-                >
-                  {odor}
-                </p>
-              )}
-            </>
-          )}
+                {metaTokens.length > 0 && (
+                  <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 pl-3.5 text-[11px] text-muted">
+                    {metaTokens.map((tok, idx) => (
+                      <span key={tok.key} className="inline-flex items-center gap-1.5">
+                        {idx > 0 && <span aria-hidden="true">·</span>}
+                        {tok.node}
+                      </span>
+                    ))}
+                  </div>
+                )}
 
-          {(message || pctErrors[row.key]) && (
-            <div className="mt-1 flex flex-wrap gap-x-2 pl-3.5 text-[11px] text-danger">
-              {message && <span>{message}</span>}
-              {pctErrors[row.key] && <span>{pctErrors[row.key]}</span>}
-            </div>
-          )}
-        </div>
+                {odor && (
+                  <p title={odor} className="mt-0.5 mb-0 line-clamp-2 pl-3.5 text-[11.5px] leading-snug text-muted">
+                    {odor}
+                  </p>
+                )}
+              </>
+            )}
 
-        <Input
-          id={`lab-g-${row.key}`}
-          type="text"
-          inputMode="decimal"
-          value={row.grams}
-          placeholder="0"
-          aria-label={`${L.colGrams}: ${material?.name ?? ''}`}
-          aria-invalid={Boolean(message)}
-          className="!h-8 !px-2 text-right font-mono text-[12.5px] tabular-nums"
-          onChange={(event) => {
-            setRow(row.key, { grams: event.target.value });
-            setPctDraft({});
-            if (message) {
+            {(message || pctErrors[row.key]) && (
+              <div className="mt-1 flex flex-wrap gap-x-2 pl-3.5 text-[11px] text-danger">
+                {message && <span>{message}</span>}
+                {pctErrors[row.key] && <span>{pctErrors[row.key]}</span>}
+              </div>
+            )}
+          </div>
+
+          <Input
+            id={`lab-g-${row.key}`}
+            type="text"
+            inputMode="decimal"
+            value={row.grams}
+            placeholder="0"
+            aria-label={`${L.colGrams}: ${material?.name ?? ''}`}
+            aria-invalid={Boolean(message)}
+            className={cx('!h-8 !px-2 text-right font-mono text-[12.5px] tabular-nums', isMuted && 'line-through')}
+            onFocus={() => setFocusedRowKey(row.key)}
+            onChange={(event) => {
+              setRow(row.key, { grams: event.target.value });
+              setPctDraft({});
+              if (message) {
+                setErrors((current) => {
+                  const copy = { ...current };
+                  delete copy[row.key];
+                  return copy;
+                });
+              }
+            }}
+            onBlur={() => {
+              const next = rowError(row);
               setErrors((current) => {
                 const copy = { ...current };
-                delete copy[row.key];
+                if (next) copy[row.key] = next;
+                else delete copy[row.key];
                 return copy;
               });
-            }
-          }}
-          onBlur={() => {
-            const next = rowError(row);
-            setErrors((current) => {
-              const copy = { ...current };
-              if (next) copy[row.key] = next;
-              else delete copy[row.key];
-              return copy;
-            });
-          }}
-        />
+            }}
+          />
 
-        <Input
-          id={`lab-p-${row.key}`}
-          type="text"
-          inputMode="decimal"
-          value={pctText(row)}
-          placeholder="0"
-          aria-label={`${L.labPct}: ${material?.name ?? ''}`}
-          aria-invalid={Boolean(pctErrors[row.key])}
-          className="!h-8 !px-1.5 text-right font-mono text-[12.5px] tabular-nums"
-          onChange={(event) => editPct(row, event.target.value)}
-          onBlur={() => applyPct(row)}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter') {
-              event.preventDefault();
-              applyPct(row);
-              event.currentTarget.blur();
-            }
-          }}
-        />
+          <Input
+            id={`lab-p-${row.key}`}
+            type="text"
+            inputMode="decimal"
+            value={pctText(row)}
+            placeholder="0"
+            disabled={isMuted}
+            aria-label={`${L.labPct}: ${material?.name ?? ''}`}
+            aria-invalid={Boolean(pctErrors[row.key])}
+            className="!h-8 !px-1.5 text-right font-mono text-[12.5px] tabular-nums"
+            onChange={(event) => editPct(row, event.target.value)}
+            onBlur={() => applyPct(row)}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') {
+                event.preventDefault();
+                applyPct(row);
+                event.currentTarget.blur();
+              }
+            }}
+          />
 
-        <div className="flex h-8 items-center justify-center">
-          {result && status ? (
-            status === 'over' || status === 'warn' || status === 'unknown' ? (
-              <Link
-                href={materialEditHref(row.material_id)}
-                title={ifraTip(status, result.actualPct, result.limitPct)}
-                aria-label={ifraTip(status, result.actualPct, result.limitPct)}
-                className={cx(
-                  'grid size-6 place-items-center rounded-control text-[11px] font-bold no-underline transition-transform hover:scale-105 hover:no-underline',
-                  IFRA_STATUS_CLS[status],
-                )}
-              >
-                {IFRA_STATUS_ICON[status]}
-              </Link>
+          <div className="flex h-8 items-center justify-center">
+            {result && status ? (
+              status === 'over' || status === 'warn' || status === 'unknown' ? (
+                <Link
+                  href={materialEditHref(row.material_id)}
+                  title={ifraTip(status, result.actualPct, result.limitPct)}
+                  aria-label={ifraTip(status, result.actualPct, result.limitPct)}
+                  className={cx(
+                    'grid size-6 place-items-center rounded-control text-[11px] font-bold no-underline transition-transform hover:scale-105 hover:no-underline',
+                    IFRA_STATUS_CLS[status],
+                  )}
+                >
+                  {IFRA_STATUS_ICON[status]}
+                </Link>
+              ) : (
+                <span
+                  title={ifraTip(status, result.actualPct, result.limitPct)}
+                  aria-label={ifraTip(status, result.actualPct, result.limitPct)}
+                  className={cx(
+                    'grid size-6 place-items-center rounded-control text-[11px] font-bold',
+                    IFRA_STATUS_CLS[status],
+                  )}
+                >
+                  {IFRA_STATUS_ICON[status]}
+                </span>
+              )
             ) : (
-              <span
-                title={ifraTip(status, result.actualPct, result.limitPct)}
-                aria-label={ifraTip(status, result.actualPct, result.limitPct)}
-                className={cx(
-                  'grid size-6 place-items-center rounded-control text-[11px] font-bold',
-                  IFRA_STATUS_CLS[status],
-                )}
-              >
-                {IFRA_STATUS_ICON[status]}
-              </span>
-            )
-          ) : (
-            <span className="text-[11px] text-muted">–</span>
-          )}
+              <span className="text-[11px] text-muted">–</span>
+            )}
+          </div>
+
+          <div className="flex h-8 items-center justify-end gap-0.5">
+            <button
+              type="button"
+              onClick={() => toggleMute(row.key)}
+              aria-pressed={isMuted}
+              title={
+                isMuted
+                  ? nl
+                    ? 'Weer meerekenen'
+                    : 'Unmute in blend'
+                  : nl
+                    ? 'Tijdelijk dempen (niet verwijderen)'
+                    : 'Mute temporarily'
+              }
+              aria-label={
+                isMuted
+                  ? `${nl ? 'Dempen opheffen' : 'Unmute'}: ${material?.name ?? ''}`
+                  : `${nl ? 'Dempen' : 'Mute'}: ${material?.name ?? ''}`
+              }
+              className={cx(
+                'grid size-6 place-items-center rounded-control transition-colors',
+                isMuted ? 'bg-fill text-ink' : 'text-muted hover:bg-fill hover:text-ink',
+              )}
+            >
+              {isMuted ? <EyeOff className="size-3.5" aria-hidden="true" /> : <Eye className="size-3.5" aria-hidden="true" />}
+            </button>
+            <button
+              type="button"
+              onClick={() => removeRow(row.key)}
+              aria-label={`${L.removeLine}: ${material?.name ?? ''}`}
+              className="grid size-6 place-items-center rounded-control text-muted transition-colors hover:bg-danger/10 hover:text-danger"
+            >
+              <Trash2 className="size-3.5" aria-hidden="true" />
+            </button>
+          </div>
         </div>
 
-        <div className="flex h-8 items-center justify-center">
-          <button
-            type="button"
-            onClick={() => removeRow(row.key)}
-            aria-label={`${L.removeLine}: ${material?.name ?? ''}`}
-            className="grid size-7 place-items-center rounded-control text-muted transition-colors hover:bg-danger/10 hover:text-danger"
-          >
-            <Trash2 className="size-3.5" aria-hidden="true" />
-          </button>
-        </div>
+        {/* Subtiele micro-dosering enkel voor de actief gefocuste rij */}
+        {isFocused && !isMuted && !isEditing && (
+          <div className="mt-1.5 flex flex-wrap items-center justify-end gap-1 pl-3.5 text-[10.5px]">
+            <span className="mr-1 text-muted">
+              {nl ? 'Bijsturen:' : 'Nudge:'}
+            </span>
+            {gramsNum > 0 && (
+              <>
+                <button
+                  type="button"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => nudgeRow(row, { factor: 0.9 })}
+                  className="h-5 rounded border border-line bg-fill/50 px-1.5 font-mono text-muted tabular-nums hover:bg-fill hover:text-ink"
+                >
+                  −10%
+                </button>
+                <button
+                  type="button"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => nudgeRow(row, { factor: 1.1 })}
+                  className="h-5 rounded border border-line bg-fill/50 px-1.5 font-mono text-muted tabular-nums hover:bg-fill hover:text-ink"
+                >
+                  +10%
+                </button>
+              </>
+            )}
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => nudgeRow(row, { delta: dropG })}
+              title={`+${fmt(dropG, decimals)} g (${dropsPerMl} ${nl ? 'dr/ml' : 'drops/ml'})`}
+              className="h-5 rounded border border-line bg-fill/50 px-1.5 font-mono text-muted tabular-nums hover:bg-fill hover:text-ink"
+            >
+              +1 {nl ? 'dr' : 'drop'}
+            </button>
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => nudgeRow(row, { delta: 0.1 })}
+              className="h-5 rounded border border-line bg-fill/50 px-1.5 font-mono text-muted tabular-nums hover:bg-fill hover:text-ink"
+            >
+              +0,1g
+            </button>
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => nudgeRow(row, { delta: 0.5 })}
+              className="h-5 rounded border border-line bg-fill/50 px-1.5 font-mono text-muted tabular-nums hover:bg-fill hover:text-ink"
+            >
+              +0,5g
+            </button>
+          </div>
+        )}
       </div>
     );
   };
 
   return (
     <>
-      {/* Compact single-row control ribbon: version, inline diff toggle, IFRA category, organ toggle */}
+      {/* Compact single-row control ribbon */}
       <div className="mb-4 rounded-card border border-line bg-surface px-3.5 py-2 backdrop-blur-xl">
         <div className="flex flex-wrap items-center justify-between gap-2.5">
           <div className="flex flex-wrap items-center gap-2">
-            {/* Mobile/tablet organ toggle */}
             <button
               type="button"
               onClick={() => setMobileOrganOpen((v) => !v)}
@@ -1375,7 +1960,6 @@ export default function LabEditor({
               <span>{nl ? 'Geurenorgel' : 'Scent organ'}</span>
             </button>
 
-            {/* Desktop organ toggle (shown cleanly when collapsed so reopening is effortless) */}
             {!desktopOrganOpen && (
               <button
                 type="button"
@@ -1470,7 +2054,7 @@ export default function LabEditor({
             )}
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2">
             {saving && (
               <span className="inline-flex items-center gap-1 text-[11.5px] text-muted whitespace-nowrap">
                 <Loader2 className="size-3 animate-spin" aria-hidden="true" />
@@ -1484,6 +2068,7 @@ export default function LabEditor({
                 aria-label={L.ifraCategory}
                 className="!h-7 !w-auto !px-2 text-[12px] font-medium text-ink"
                 onChange={(event) => {
+                  pushUndo();
                   setCategory(event.target.value);
                   touch();
                 }}
@@ -1493,10 +2078,19 @@ export default function LabEditor({
                 ))}
               </Select>
             </label>
+
+            <Button
+              size="sm"
+              variant="tinted"
+              onClick={() => setJarvisOpen(true)}
+              className="!h-7 !px-2.5 text-[12px]"
+            >
+              <Bot className="size-3.5" aria-hidden="true" />
+              <span>JARVIS</span>
+            </Button>
           </div>
         </div>
 
-        {/* Collapsible compact version diff */}
         {diffOpen && diff && changed.length > 0 && (
           <div className="mt-2.5 overflow-x-auto border-t border-line pt-2.5">
             <table className="w-full border-collapse text-[12px]">
@@ -1551,7 +2145,7 @@ export default function LabEditor({
           navPending && 'pointer-events-none opacity-55',
         )}
       >
-        {/* LEFT (sticky on xl, collapsible full-width shelf on < xl): Browseable Scent Organ */}
+        {/* LEFT: Browseable Scent Organ + Smart Pairings */}
         <div
           className={cx(
             'min-w-0 lg:col-span-2 xl:col-span-1',
@@ -1561,6 +2155,7 @@ export default function LabEditor({
         >
           <MaterialOrgan
             items={organItems}
+            pairings={pairings}
             tierFilter={organTier}
             onTierFilterChange={setOrganTier}
             searchInputRef={organSearchRef}
@@ -1577,50 +2172,99 @@ export default function LabEditor({
           />
         </div>
 
-        {/* CENTER (dominant focal anchor): On the Scale */}
+        {/* CENTER: On the Scale */}
         <div className="min-w-0 space-y-3">
           <section
             className="overflow-hidden rounded-card border border-line bg-solid shadow-soft"
             aria-labelledby="lab-scale"
           >
-            {/* Primary card header: title + Piramide / Lijst toggle */}
+            {/* Primary card header */}
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-3.5 py-2.5 sm:px-4">
-              <div className="flex items-baseline gap-2">
+              <div className="flex flex-wrap items-baseline gap-2">
                 <h2 id="lab-scale" className="text-[15px] font-semibold">
                   {L.labBoardTitle}
                 </h2>
                 <span className="font-mono text-[12px] text-muted tabular-nums">{rows.length}</span>
+                {mutedKeys.size > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setMutedKeys(new Set())}
+                    className="text-[11px] font-medium text-accent-ink hover:underline"
+                  >
+                    · {mutedKeys.size} {nl ? 'gedempt' : 'muted'} ({nl ? 'alles aan' : 'unmute all'})
+                  </button>
+                )}
               </div>
 
-              <div
-                className="inline-flex items-center gap-0.5 rounded-control bg-fill p-0.5"
-                role="group"
-                aria-label={nl ? 'Weergave' : 'View'}
-              >
-                {(
-                  [
-                    ['pyramid', nl ? 'Piramide' : 'Pyramid'],
-                    ['list', nl ? 'Lijst' : 'List'],
-                  ] as const
-                ).map(([key, label]) => (
+              <div className="flex items-center gap-1.5">
+                {/* Undo / Redo */}
+                <div className="inline-flex items-center gap-0.5">
                   <button
-                    key={key}
                     type="button"
-                    aria-pressed={scaleView === key}
-                    onClick={() => setScaleView(key)}
-                    className={cx(
-                      'rounded-[6px] px-2.5 py-1 text-[11.5px] font-medium whitespace-nowrap transition-colors',
-                      scaleView === key ? 'bg-solid text-ink shadow-soft' : 'text-muted hover:text-ink',
-                    )}
+                    disabled={!undoStack.length}
+                    onClick={undo}
+                    title={nl ? 'Ongedaan maken (Ctrl+Z)' : 'Undo (Ctrl+Z)'}
+                    aria-label={nl ? 'Ongedaan maken' : 'Undo'}
+                    className="grid size-7 place-items-center rounded-control text-muted transition-colors hover:bg-fill hover:text-ink disabled:pointer-events-none disabled:opacity-30"
                   >
-                    {label}
+                    <Undo2 className="size-3.5" aria-hidden="true" />
                   </button>
-                ))}
+                  <button
+                    type="button"
+                    disabled={!redoStack.length}
+                    onClick={redo}
+                    title={nl ? 'Opnieuw (Ctrl+Shift+Z)' : 'Redo (Ctrl+Shift+Z)'}
+                    aria-label={nl ? 'Opnieuw' : 'Redo'}
+                    className="grid size-7 place-items-center rounded-control text-muted transition-colors hover:bg-fill hover:text-ink disabled:pointer-events-none disabled:opacity-30"
+                  >
+                    <Redo2 className="size-3.5" aria-hidden="true" />
+                  </button>
+                </div>
+
+                {/* Saved Accords */}
+                <button
+                  type="button"
+                  onClick={() => setAccordsOpen(true)}
+                  className="inline-flex h-7 items-center gap-1 rounded-control border border-line bg-solid px-2 text-[11.5px] font-medium text-ink whitespace-nowrap transition-colors hover:bg-fill"
+                >
+                  <Layers className="size-3 text-muted" aria-hidden="true" />
+                  <span>{nl ? 'Akkoorden' : 'Accords'}</span>
+                  {accords.length > 0 && (
+                    <span className="font-mono text-[10.5px] text-muted tabular-nums">{accords.length}</span>
+                  )}
+                </button>
+
+                {/* Piramide / Lijst toggle */}
+                <div
+                  className="inline-flex items-center gap-0.5 rounded-control bg-fill p-0.5"
+                  role="group"
+                  aria-label={nl ? 'Weergave' : 'View'}
+                >
+                  {(
+                    [
+                      ['pyramid', nl ? 'Piramide' : 'Pyramid'],
+                      ['list', nl ? 'Lijst' : 'List'],
+                    ] as const
+                  ).map(([key, label]) => (
+                    <button
+                      key={key}
+                      type="button"
+                      aria-pressed={scaleView === key}
+                      onClick={() => setScaleView(key)}
+                      className={cx(
+                        'rounded-[6px] px-2 py-1 text-[11.5px] font-medium whitespace-nowrap transition-colors',
+                        scaleView === key ? 'bg-solid text-ink shadow-soft' : 'text-muted hover:text-ink',
+                      )}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
               </div>
             </div>
 
-            {/* Target weight toolbar */}
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-fill/20 px-3.5 py-2 sm:px-4">
+            {/* Target weight + Concentrate presets toolbar */}
+            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 border-b border-line bg-fill/20 px-3.5 py-2 sm:px-4">
               <div className="flex flex-wrap items-center gap-1.5">
                 <span className="text-[11px] font-medium text-muted">{L.labTarget}</span>
                 {TARGET_PRESETS.map((preset) => (
@@ -1647,23 +2291,51 @@ export default function LabEditor({
                     placeholder={L.labTargetAuto}
                     value={targetInput}
                     onChange={(e) => setTargetInput(e.target.value)}
-                    className="!h-6 !w-14 !px-1.5 text-right font-mono text-[11px] tabular-nums"
+                    className="!h-6 !w-13 !px-1.5 text-right font-mono text-[11px] tabular-nums"
                   />
                   <span className="text-[11px] text-muted">g</span>
                 </div>
+                {totals.totalGrams > 0 && activeTarget != null && Math.abs(activeTarget - totals.totalGrams) > 0.01 && (
+                  <button
+                    type="button"
+                    onClick={() => scaleToTarget(activeTarget)}
+                    className="h-6 rounded-control border border-accent/35 bg-tint px-2 text-[11px] font-medium text-accent-ink whitespace-nowrap transition-colors hover:brightness-95"
+                  >
+                    {L.labScaleTo.replace('{g}', fmt(activeTarget, Number.isInteger(activeTarget) ? 0 : decimals))}
+                  </button>
+                )}
               </div>
-              {totals.totalGrams > 0 && activeTarget != null && Math.abs(activeTarget - totals.totalGrams) > 0.01 && (
-                <button
-                  type="button"
-                  onClick={() => scaleToTarget(activeTarget)}
-                  className="h-6 rounded-control border border-accent/35 bg-tint px-2.5 text-[11px] font-medium text-accent-ink whitespace-nowrap transition-colors hover:brightness-95"
-                >
-                  {L.labScaleTo.replace('{g}', fmt(activeTarget, Number.isInteger(activeTarget) ? 0 : decimals))}
-                </button>
+
+              {hasAromaticWeight && (
+                <div className="flex flex-wrap items-center gap-1">
+                  {CONC_PRESETS.map((preset) => {
+                    const isClose = Math.abs(totals.concentratePct - preset.pct) < 0.35 && totals.totalGrams > 0;
+                    return (
+                      <button
+                        key={preset.pct}
+                        type="button"
+                        onClick={() => applyConcentratePreset(preset.pct)}
+                        title={
+                          nl
+                            ? `Schaal concentraat naar ${preset.pct}% en vul aan met oplosmiddel`
+                            : `Scale concentrate to ${preset.pct}% and top up with solvent`
+                        }
+                        className={cx(
+                          'h-6 rounded-control border px-2 font-mono text-[10.5px] whitespace-nowrap tabular-nums transition-colors',
+                          isClose
+                            ? 'border-accent bg-tint font-semibold text-accent-ink'
+                            : 'border-line bg-solid text-muted hover:text-ink',
+                        )}
+                      >
+                        {preset.label}
+                      </button>
+                    );
+                  })}
+                </div>
               )}
             </div>
 
-            {/* Scent ideas quick-load strip from Inspiration tab */}
+            {/* Scent ideas quick-load strip */}
             {(pyramidMatches.ready.length > 0 || pyramidMatches.missing.length > 0) && (
               <div className="border-b border-line bg-tint/30 px-3.5 py-2.5 sm:px-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1735,9 +2407,9 @@ export default function LabEditor({
               </div>
             )}
 
-            {/* Scale table header */}
+            {/* Table column header */}
             {rows.length > 0 && (
-              <div className="grid grid-cols-[minmax(0,1fr)_70px_56px_30px_28px] items-center gap-1.5 border-b border-line bg-fill/40 px-3 py-1.5 text-[11px] font-medium text-muted sm:grid-cols-[minmax(0,1fr)_78px_60px_34px_28px] sm:gap-2 sm:px-3.5">
+              <div className="grid grid-cols-[minmax(0,1fr)_68px_54px_28px_50px] items-center gap-1.5 border-b border-line bg-fill/40 px-3 py-1.5 text-[11px] font-medium text-muted sm:grid-cols-[minmax(0,1fr)_76px_58px_32px_54px] sm:gap-2 sm:px-3.5">
                 <span>{nl ? 'Grondstof & geur' : 'Material & scent'}</span>
                 <span className="text-right">{L.colGrams}</span>
                 <span className="text-right">{L.labPct}</span>
@@ -1746,12 +2418,14 @@ export default function LabEditor({
               </div>
             )}
 
-            {/* Formula rows: grouped by Pyramid (default) or flat List */}
+            {/* Formula rows */}
             {scaleView === 'pyramid' ? (
               <div>
                 {TIERS.map((tier) => {
                   const tierRows = groupedScaleRows[tier];
-                  const tierGrams = tierRows.reduce((sum, r) => sum + Math.max(0, num(r.grams) ?? 0), 0);
+                  const tierGrams = tierRows
+                    .filter((r) => !mutedKeys.has(r.key))
+                    .reduce((sum, r) => sum + Math.max(0, num(r.grams) ?? 0), 0);
                   const tierPure = analysis.pyramid[tier].reduce((sum, n) => sum + n.weight, 0);
                   const tierShare = totalTierPureWeight > 0 ? Math.round((tierPure / totalTierPureWeight) * 100) : 0;
 
@@ -1784,8 +2458,8 @@ export default function LabEditor({
                       ) : (
                         <div className="px-3 py-2.5 text-[12px] text-muted sm:px-3.5">
                           {nl
-                            ? `Nog geen ${tierTitle(tier).toLowerCase()} — klik op een grondstof in het geurenorgel.`
-                            : `No ${tierTitle(tier).toLowerCase()} yet — pick one from the scent organ.`}
+                            ? `Nog geen ${tierTitle(tier).toLowerCase()} — kies er een in het geurenorgel of vraag het aan JARVIS.`
+                            : `No ${tierTitle(tier).toLowerCase()} yet — pick one from the scent organ or ask JARVIS.`}
                         </div>
                       )}
                     </div>
@@ -1819,7 +2493,9 @@ export default function LabEditor({
                         </span>
                         <span className="font-mono text-[11px] text-muted tabular-nums">
                           {fmt(
-                            groupedScaleRows.solvent.reduce((s, r) => s + Math.max(0, num(r.grams) ?? 0), 0),
+                            groupedScaleRows.solvent
+                              .filter((r) => !mutedKeys.has(r.key))
+                              .reduce((s, r) => s + Math.max(0, num(r.grams) ?? 0), 0),
                             decimals,
                           )}
                           g
@@ -1833,14 +2509,12 @@ export default function LabEditor({
                 )}
               </div>
             ) : rows.length > 0 ? (
-              <div className="divide-y divide-line">
-                {rows.map((row) => renderScaleRow(row, true))}
-              </div>
+              <div className="divide-y divide-line">{rows.map((row) => renderScaleRow(row, true))}</div>
             ) : (
               <div className="px-4 py-8 text-center text-[13px] text-muted">{L.emptyFormula}</div>
             )}
 
-            {/* Quick-add material + Alcohol top-up footer */}
+            {/* Quick-add + Solvent top-up footer */}
             <div className="space-y-2.5 border-t border-line bg-fill/25 p-3 sm:px-3.5">
               <div>
                 <label className="sr-only" htmlFor="lab-pick">
@@ -1919,18 +2593,25 @@ export default function LabEditor({
             </div>
           </section>
 
-          {/* Actionable IFRA Alerts */}
+          {/* Actionable IFRA Alerts with 1-click "Begrens alles" */}
           {totalIfraIssues > 0 && (
             <section
               className="rounded-card border border-danger/30 bg-danger/8 p-3.5 text-[12px]"
               role="status"
               aria-label={L.ifraTitle}
             >
-              <div className="mb-2 flex items-center gap-2 font-semibold text-danger">
-                <AlertTriangle className="size-4 shrink-0" aria-hidden="true" />
-                <span>
-                  {L.ifraTitle} {category} · {L.labIfraAttention.replace('{n}', String(totalIfraIssues))}
-                </span>
+              <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 font-semibold text-danger">
+                  <AlertTriangle className="size-4 shrink-0" aria-hidden="true" />
+                  <span>
+                    {L.ifraTitle} {category} · {L.labIfraAttention.replace('{n}', String(totalIfraIssues))}
+                  </span>
+                </div>
+                {ifraOvers.length > 0 && (
+                  <Button size="sm" variant="danger" className="!h-6 !px-2 text-[11px]" onClick={clampAllIfra}>
+                    {nl ? 'Begrens op IFRA' : 'Clamp to IFRA'}
+                  </Button>
+                )}
               </div>
               <ul className="m-0 list-none space-y-1.5 p-0">
                 {ifraIssues.map((res) => {
@@ -2015,7 +2696,6 @@ export default function LabEditor({
             </section>
           )}
 
-          {/* Unknown IFRA limits notice */}
           {ifraUnknown.length > 0 && (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-card border border-line bg-surface px-3.5 py-2 text-[12px] text-muted">
               <span>
@@ -2040,7 +2720,6 @@ export default function LabEditor({
             </div>
           )}
 
-          {/* Stock alert */}
           {tracked.length > 0 && (
             <div
               className={cx(
@@ -2063,12 +2742,12 @@ export default function LabEditor({
           )}
         </div>
 
-        {/* RIGHT: Compact Live Test Tube + Pyramid Balance & Scent Profile + Telemetry */}
+        {/* RIGHT: Compact Tube + Pyramid/Profile + Evaporation Timeline + Influence + IFRA + Allergens */}
         <aside className="min-w-0 space-y-3.5">
           <section className="rounded-card border border-line bg-surface p-3.5 backdrop-blur-xl">
             <div className="grid grid-cols-[88px_minmax(0,1fr)] items-center gap-3">
               <CompactTestTube
-                layers={rows.flatMap((row) => {
+                layers={activeRows.flatMap((row) => {
                   const material = by.get(row.material_id);
                   const grams = num(row.grams) ?? 0;
                   return material && grams > 0
@@ -2132,6 +2811,24 @@ export default function LabEditor({
               L={L}
             />
           </section>
+
+          {evaporation.hasData && (
+            <section className="rounded-card border border-line bg-surface p-4 backdrop-blur-xl">
+              <div className="mb-2 flex items-baseline justify-between gap-2">
+                <h2 className="text-[14px] font-semibold">
+                  {nl ? 'Geurtijdlijn' : 'Evaporation timeline'}
+                </h2>
+                <span className="text-[10.5px] text-muted">{nl ? 'schatting' : 'estimate'}</span>
+              </div>
+              <EvaporationTimeline
+                points={evaporation.points}
+                milestones={evaporation.milestones}
+                onFocusRow={focusRow}
+                nl={nl}
+                L={L}
+              />
+            </section>
+          )}
 
           <section className="rounded-card border border-line bg-surface p-4 backdrop-blur-xl">
             <h2 className="mb-2 text-[14px] font-semibold">{L.influenceTitle}</h2>
@@ -2305,6 +3002,49 @@ export default function LabEditor({
           </section>
         </aside>
       </div>
+
+      {/* JARVIS Slide-over Assistant */}
+      <LabJarvisDrawer
+        open={jarvisOpen}
+        onClose={() => setJarvisOpen(false)}
+        aiEnabled={aiEnabled}
+        formulaId={formula.id}
+        versionId={version.id}
+        category={category}
+        targetGrams={activeTarget}
+        currentItems={rows
+          .filter((r) => Boolean(r.material_id))
+          .map((r) => ({
+            material_id: r.material_id,
+            grams: Math.max(0, num(r.grams) ?? 0),
+            flag: r.flag,
+            muted: mutedKeys.has(r.key) || undefined,
+          }))}
+        hasFormulaRows={rows.length > 0}
+        hasIfraIssues={totalIfraIssues > 0}
+        hasMissingMeta={hasMissingMeta}
+        hasBriefOrIdeas={Boolean(version.notes?.trim() || (scentIdeas && scentIdeas.length > 0))}
+        nameOf={nameOf}
+        onApplyActions={applyJarvisActions}
+        fmt={fmt}
+        decimals={decimals}
+        nl={nl}
+      />
+
+      {/* Saved Accords Modal */}
+      <AccordsDialog
+        open={accordsOpen}
+        onClose={() => setAccordsOpen(false)}
+        accords={accords}
+        canSaveCurrent={activeAromaticRows.length > 0}
+        currentAromaticCount={activeAromaticRows.length}
+        nameOf={nameOf}
+        onSaveCurrent={handleSaveAccord}
+        onInsertAccord={handleInsertAccord}
+        onDeleteAccord={handleDeleteAccord}
+        busy={accordsBusy}
+        nl={nl}
+      />
 
       {/* Make Batch Modal Dialog */}
       <Dialog open={batchDialogOpen} onClose={() => setBatchDialogOpen(false)} title={L.batchNew}>

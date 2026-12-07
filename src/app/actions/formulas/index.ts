@@ -711,3 +711,85 @@ export async function loadIfraTable(overwrite: boolean): Promise<{ standards: nu
   const r = await applyIfraRows(s, rows, overwrite, byName);
   return { standards: standards.length, n: r.n, matched: r.matched, none: r.none, unsure, groups };
 }
+
+const SavedAccordSchema = z.array(
+  z.object({
+    id: z.string().trim().min(1).max(64),
+    name: z.string().trim().min(1).max(80),
+    items: z
+      .array(
+        z.object({
+          material_id: z.string().uuid(),
+          grams: z.number().positive().max(100_000),
+        }),
+      )
+      .min(1)
+      .max(40),
+    created_at: z.string().max(40),
+  }),
+).max(40);
+
+/** Slaat herbruikbare basis-akkoorden op in het eigen profiel (profiles.layout.accords). */
+export async function saveUserAccords(
+  accords: z.input<typeof SavedAccordSchema>,
+): Promise<{ ok: boolean }> {
+  const s = await createClient();
+  const { data: { user } } = await s.auth.getUser();
+  if (!user) return { ok: false };
+  const parsed = SavedAccordSchema.safeParse(accords);
+  if (!parsed.success) return { ok: false };
+  const { data: prof } = await s.from('profiles').select('layout').eq('id', user.id).single();
+  const prev = (prof?.layout as Record<string, unknown> | null) ?? {};
+  const { error } = await s
+    .from('profiles')
+    .update({ layout: { ...prev, accords: parsed.data } })
+    .eq('id', user.id);
+  if (!error) refresh();
+  return { ok: !error };
+}
+
+const MaterialMetaPatchSchema = z.object({
+  note_position: z.enum(['top', 'heart', 'base']).nullable().optional(),
+  family: z.string().trim().max(40).nullable().optional(),
+  odor_desc: z.string().trim().max(180).nullable().optional(),
+  strength: z.number().int().min(1).max(4).nullable().optional(),
+  tenacity_hours: z.number().positive().max(1000).nullable().optional(),
+});
+
+export type MaterialMetaSnapshot = z.infer<typeof MaterialMetaPatchSchema>;
+
+/** Werkt geur-metadata van één eigen grondstof bij (met before-snapshot zodat JARVIS-wijzigingen terugdraaibaar zijn). */
+export async function patchMaterialMeta(
+  materialId: string,
+  patch: MaterialMetaSnapshot,
+): Promise<{ ok: boolean; before?: MaterialMetaSnapshot }> {
+  const s = await auth();
+  if (!z.string().uuid().safeParse(materialId).success) return { ok: false };
+  const parsed = MaterialMetaPatchSchema.safeParse(patch);
+  if (!parsed.success) return { ok: false };
+  const clean: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(parsed.data)) {
+    if (v !== undefined) clean[k] = v;
+  }
+  if (!Object.keys(clean).length) return { ok: true };
+  const { data: current } = await s
+    .from('materials')
+    .select('note_position,family,odor_desc,strength,tenacity_hours')
+    .eq('id', materialId)
+    .single();
+  if (!current) return { ok: false };
+  const { error } = await s.from('materials').update(clean).eq('id', materialId);
+  if (error) return { ok: false };
+  refresh();
+  return {
+    ok: true,
+    before: {
+      note_position: (current.note_position as 'top' | 'heart' | 'base' | null) ?? null,
+      family: (current.family as string | null) ?? null,
+      odor_desc: (current.odor_desc as string | null) ?? null,
+      strength: current.strength == null ? null : Number(current.strength),
+      tenacity_hours: current.tenacity_hours == null ? null : Number(current.tenacity_hours),
+    },
+  };
+}
+
