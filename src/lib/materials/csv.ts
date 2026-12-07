@@ -1,5 +1,13 @@
 import type { MaterialRow, Tier } from '@/lib/types/materials';
-import { EU_ALLERGENS } from '@/lib/materials/catalog';
+import {
+  EU_ALLERGENS,
+  findCatalogMatch,
+  findEuAllergenByCas,
+  isComplexNaturalOrSpecialty,
+  isFurocoumarinFreeName,
+  isSchiffBase,
+  solventDensity,
+} from '@/lib/materials/catalog';
 
 export const IFRA_CATS = ['1', '2', '3', '4', '5A', '5B', '5C', '5D', '6', '7A', '7B', '8', '9', '10A', '10B', '11A', '11B', '12'];
 
@@ -8,6 +16,7 @@ export type CsvTargetField =
   | 'name'
   | 'cas'
   | 'inci'
+  | 'material_type'
   | 'supplier_name'
   | 'note_position'
   | 'family'
@@ -18,12 +27,23 @@ export type CsvTargetField =
   | 'price'
   | 'pack_g'
   | 'stock_g'
+  | 'unit'
   | 'lot_code'
   | 'density'
   | 'strength'
   | 'tenacity_hours'
   | 'ifra_all'
   | 'allergens';
+
+export type CsvUnit = 'g' | 'kg' | 'mg' | 'ml' | 'l';
+
+export type CsvEntryWarning =
+  | 'ml_converted'
+  | 'ml_default_density'
+  | 'unmatched'
+  | 'fcr_check_ifra'
+  | 'natural_check_ifra'
+  | 'schiff_check_ifra';
 
 export type CsvDelimiter = ',' | ';' | '\t' | '|';
 
@@ -39,7 +59,13 @@ export type MaterialInsert = Omit<MaterialRow, 'id' | 'parent_id'>;
 export interface ParsedMaterialEntry {
   material: MaterialInsert;
   stockG: number | null;
+  rawQty: number | null;
+  rawUnit: CsvUnit | null;
+  stockEstimated: boolean;
   lotCode: string | null;
+  materialType: string | null;
+  catalogMatched: boolean;
+  warnings: CsvEntryWarning[];
 }
 
 const DELIMITERS: CsvDelimiter[] = [';', ',', '\t', '|'];
@@ -67,14 +93,41 @@ export function numFlex(raw?: string | null): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
-/** Parses weight strings (converting kg -> g when explicit). */
+/** Normalizes an explicit unit token like "ml", "g", "gram", "kg", "mg", "l". */
+export function parseUnitToken(raw?: string | null): CsvUnit | null {
+  if (!raw) return null;
+  const s = raw.trim().toLowerCase().replace(/\.+$/, '');
+  if (!s) return null;
+  if (/^(ml|milliliter|milliliters|millilitre|millilitres|cc|cm3)$/.test(s)) return 'ml';
+  if (/^(l|lt|ltr|liter|liters|litre|litres)$/.test(s)) return 'l';
+  if (/^(kg|kilo|kilogram|kilograms)$/.test(s)) return 'kg';
+  if (/^(mg|milligram|milligrams)$/.test(s)) return 'mg';
+  if (/^(g|gr|gram|grams|grammen)$/.test(s)) return 'g';
+  return null;
+}
+
+/** Extracts an inline unit from a quantity string like "10 ml" or "0.5 kg". */
+function detectInlineUnit(raw?: string | null): CsvUnit | null {
+  if (!raw) return null;
+  const s = String(raw).trim();
+  if (/\bkg\b/i.test(s) || /\bkilo(?:gram)?s?\b/i.test(s)) return 'kg';
+  if (/\bmg\b/i.test(s) || /\bmilligrams?\b/i.test(s)) return 'mg';
+  if (/\bml\b/i.test(s) || /\bmillilit(?:er|re)s?\b/i.test(s)) return 'ml';
+  if (/\b(?:l|ltr|lit(?:er|re)s?)\b/i.test(s)) return 'l';
+  if (/\b(?:g|gr|grams?|grammen)\b/i.test(s)) return 'g';
+  return null;
+}
+
+/** Parses weight strings (converting kg -> g and mg -> g when explicit). */
 export function parseWeightGrams(raw?: string | null): number | null {
   if (raw == null) return null;
   const s = String(raw).trim();
   if (!s) return null;
   const base = numFlex(s);
   if (base == null || base < 0) return null;
-  if (/\bkg\b/i.test(s)) return Math.round(base * 1000 * 1000) / 1000;
+  const inline = detectInlineUnit(s);
+  if (inline === 'kg') return Math.round(base * 1000 * 1000) / 1000;
+  if (inline === 'mg') return Math.round((base / 1000) * 1000) / 1000;
   return base;
 }
 
@@ -213,7 +266,8 @@ const HEADER_SYNONYMS: Record<Exclude<CsvTargetField, 'ignore'>, string[]> = {
   ],
   cas: ['cas', 'cas no', 'cas nr', 'cas number', 'cas nummer', 'casnr', 'cas num', 'cas id'],
   inci: ['inci', 'inci name', 'inci naam'],
-  supplier_name: ['supplier', 'leverancier', 'vendor', 'brand', 'merk', 'fabrikant', 'manufacturer', 'source', 'bron', 'shop', 'winkel', 'huis', 'house'],
+  material_type: ['type', 'soort', 'kind', 'material type', 'class', 'klasse', 'vorm', 'form', 'nature'],
+  supplier_name: ['supplier', 'leverancier', 'leverancier set', 'vendor', 'brand', 'merk', 'fabrikant', 'manufacturer', 'source', 'bron', 'shop', 'winkel', 'huis', 'house', 'set', 'kit'],
   note_position: ['note position', 'note', 'noot', 'piramide', 'pyramid', 'tier', 'laag', 'positie', 'position', 'level', 'top heart base', 'note tier'],
   family: ['family', 'familie', 'geurfamilie', 'scent family', 'olfactive', 'olfactive family', 'accord', 'akkoord', 'category', 'categorie', 'group', 'groep'],
   odor_desc: ['odor desc', 'odour desc', 'odor description', 'odour description', 'odor', 'odour', 'description', 'beschrijving', 'omschrijving', 'geurprofiel', 'scent profile', 'profile', 'profiel', 'notes', 'notities', 'opmerking', 'opmerkingen', 'comments', 'comment', 'smell', 'aroma profile'],
@@ -222,7 +276,8 @@ const HEADER_SYNONYMS: Record<Exclude<CsvTargetField, 'ignore'>, string[]> = {
   is_solvent: ['is solvent', 'solvent?', 'oplosmiddel?', 'carrier?'],
   price: ['price', 'prijs', 'cost', 'kosten', 'aankoopprijs', 'unit price', 'stukprijs', 'bedrag', 'eur', 'usd'],
   pack_g: ['pack g', 'pack', 'pack size', 'verpakking', 'package', 'bottle', 'fles', 'size', 'inhoud', 'content', 'unit weight', 'gewicht', 'weight'],
-  stock_g: ['stock g', 'stock', 'voorraad', 'voorraad g', 'qty', 'quantity', 'aantal', 'hoeveelheid', 'in stock', 'on hand', 'available', 'beschikbaar', 'gram', 'grams', 'remaining', 'rest', 'saldo'],
+  stock_g: ['stock g', 'stock', 'voorraad', 'voorraad g', 'qty', 'quantity', 'aantal', 'hoeveelheid', 'in stock', 'on hand', 'available', 'beschikbaar', 'gram', 'grams', 'remaining', 'rest', 'saldo', 'amount', 'volume'],
+  unit: ['unit', 'eenheid', 'uom', 'measure', 'maat', 'units', 'eenheden'],
   lot_code: ['lot code', 'lot', 'lot nr', 'lot number', 'batch', 'batch nr', 'charge'],
   density: ['density', 'dichtheid', 'sg', 'specific gravity', 'soortelijk gewicht'],
   strength: ['strength', 'sterkte', 'intensity', 'intensiteit', 'impact', 'kracht', 'power'],
@@ -293,6 +348,16 @@ export function suggestColumnMapping(headers: string[], sampleRows: string[][] =
       const vals = sampleRows.slice(0, 8).map((r) => (r[idx] ?? '').trim()).filter(Boolean);
       if (vals.length > 0 && vals.filter((v) => parseTierValue(v) != null).length >= Math.ceil(vals.length * 0.6)) {
         claim(idx, 'note_position');
+      }
+    });
+  }
+
+  if (!used.has('unit')) {
+    headers.forEach((_, idx) => {
+      if (result[idx] !== 'ignore' || used.has('unit')) return;
+      const vals = sampleRows.slice(0, 8).map((r) => (r[idx] ?? '').trim()).filter(Boolean);
+      if (vals.length > 0 && vals.filter((v) => parseUnitToken(v) != null).length >= Math.ceil(vals.length * 0.7)) {
+        claim(idx, 'unit');
       }
     });
   }
@@ -427,12 +492,16 @@ const yes = (s?: string) => ['1', 'true', 'ja', 'yes', 'x', 'y', 'solvent', 'opl
 
 /**
  * Converts a raw row + explicit column mapping into a complete material insert + optional initial stock lot.
+ * Automatically enriches missing fields (CAS, INCI, note position, family, strength, density, odor, EU allergen)
+ * from the curated perfumery catalog without ever overwriting values present in the CSV.
  */
 export function buildMaterialEntryFromCells(
   cells: string[],
   headers: string[],
   mapping: CsvTargetField[],
+  options?: { autoEnrich?: boolean },
 ): ParsedMaterialEntry | null {
+  const autoEnrich = options?.autoEnrich !== false;
   const fields: Partial<Record<CsvTargetField, string>> = {};
   const ifra: Record<string, number> = {};
 
@@ -459,8 +528,16 @@ export function buildMaterialEntryFromCells(
   const name = (fields.name ?? '').trim();
   if (!name) return null;
 
+  const materialType = fields.material_type?.trim() || null;
   const casMatch = fields.cas?.match(CAS_RE);
-  const cas = casMatch ? casMatch[1] : fields.cas?.trim() || null;
+  const rawCas = casMatch ? casMatch[1] : fields.cas?.trim() || null;
+
+  const catalog = autoEnrich
+    ? (rawCas ? findCatalogMatch(rawCas) : null) ?? findCatalogMatch(name)
+    : null;
+
+  const cas = rawCas ?? catalog?.cas ?? null;
+  const euAllergen = autoEnrich && cas ? findEuAllergenByCas(cas) : null;
 
   const dilParsed = parseDilutionAndSolvent(fields.dilution_pct);
   const solvent = fields.solvent?.trim() || dilParsed.solvent || null;
@@ -468,41 +545,114 @@ export function buildMaterialEntryFromCells(
   const ifraFromCol = parseIfraFlexible(fields.ifra_all);
   const mergedIfra = { ...(ifraFromCol ?? {}), ...ifra };
 
-  const notePos = parseTierValue(fields.note_position);
+  const rawNotePos = parseTierValue(fields.note_position);
+  const typeIsSolvent = /^(solvent|oplosmiddel|carrier|drager|diluent)$/i.test(materialType ?? '');
   const familyIsSolvent = /^(solvent|oplosmiddel|carrier|drager)$/i.test(fields.family ?? '')
     || /^(solvent|oplosmiddel|carrier|drager)$/i.test(fields.note_position ?? '');
+  const isSolvent = yes(fields.is_solvent) || familyIsSolvent || typeIsSolvent || Boolean(!fields.is_solvent && catalog?.solvent);
 
-  const stockG = parseWeightGrams(fields.stock_g);
+  const rawDensity = numFlex(fields.density);
+  const density = rawDensity ?? catalog?.density ?? null;
+
+  const rawQty = numFlex(fields.stock_g);
+  const unitFromCol = parseUnitToken(fields.unit);
+  const rawUnit: CsvUnit | null = unitFromCol ?? detectInlineUnit(fields.stock_g) ?? (rawQty != null ? 'g' : null);
+
+  let stockG: number | null = null;
+  let stockEstimated = false;
+  const warnings: CsvEntryWarning[] = [];
+
+  if (rawQty != null && rawQty > 0) {
+    if (rawUnit === 'kg') {
+      stockG = Math.round(rawQty * 1000 * 1000) / 1000;
+    } else if (rawUnit === 'mg') {
+      stockG = Math.round((rawQty / 1000) * 1000) / 1000;
+    } else if (rawUnit === 'ml' || rawUnit === 'l') {
+      const ml = rawUnit === 'l' ? rawQty * 1000 : rawQty;
+      const baseDensity = density ?? 0.9;
+      const effectiveDensity =
+        dilParsed.dilutionPct < 100 && solvent
+          ? (dilParsed.dilutionPct / 100) * baseDensity + (1 - dilParsed.dilutionPct / 100) * solventDensity(solvent)
+          : baseDensity;
+      stockG = Math.round(ml * effectiveDensity * 100) / 100;
+      stockEstimated = true;
+      warnings.push(density != null ? 'ml_converted' : 'ml_default_density');
+    } else {
+      stockG = Math.round(rawQty * 1000) / 1000;
+    }
+  }
+
+  let allergens = parseAllergensFlexible(fields.allergens);
+  if (!allergens && autoEnrich && cas && (euAllergen || catalog?.allergen)) {
+    const label = catalog?.inci ?? euAllergen?.name ?? catalog?.name ?? name;
+    allergens = [{ name: label, cas, pct: 100 }];
+  }
+
+  if (autoEnrich && !catalog && !rawCas) {
+    warnings.push('unmatched');
+  }
+  if (isFurocoumarinFreeName(name) && !Object.keys(mergedIfra).length) {
+    warnings.push('fcr_check_ifra');
+  } else if (isSchiffBase(name, cas) && !Object.keys(mergedIfra).length) {
+    warnings.push('schiff_check_ifra');
+  } else if (isComplexNaturalOrSpecialty(name, cas, materialType) && !Object.keys(mergedIfra).length) {
+    warnings.push('natural_check_ifra');
+  }
+
+  const rawPack = numFlex(fields.pack_g);
+  const packInline = detectInlineUnit(fields.pack_g);
+  let packG: number | null = parseWeightGrams(fields.pack_g);
+  if (rawPack != null && rawPack > 0 && (packInline === 'ml' || packInline === 'l')) {
+    const ml = packInline === 'l' ? rawPack * 1000 : rawPack;
+    packG = Math.round(ml * (density ?? 0.9) * 100) / 100;
+  }
+
+  const family = isSolvent
+    ? null
+    : fields.family?.trim() || catalog?.family || null;
+
+  const odorDesc = fields.odor_desc?.trim()
+    || (catalog?.odor ?? null);
 
   return {
     material: {
       name: name.slice(0, 160),
-      inci: fields.inci?.trim() || null,
+      inci: fields.inci?.trim() || catalog?.inci || (euAllergen ? euAllergen.name.toUpperCase() : null),
       cas,
       supplier_name: fields.supplier_name?.trim() || null,
       dilution_pct: dilParsed.dilutionPct,
       solvent,
-      is_solvent: yes(fields.is_solvent) || familyIsSolvent,
+      is_solvent: isSolvent,
       price: numFlex(fields.price),
-      pack_g: parseWeightGrams(fields.pack_g),
-      density: numFlex(fields.density),
-      odor_desc: fields.odor_desc?.trim() || null,
-      family: familyIsSolvent ? null : fields.family?.trim() || null,
-      note_position: notePos,
-      tenacity_hours: parseTenacityValue(fields.tenacity_hours),
-      strength: parseStrengthValue(fields.strength),
+      pack_g: packG,
+      density,
+      odor_desc: odorDesc,
+      family,
+      note_position: rawNotePos ?? catalog?.pos ?? null,
+      tenacity_hours: parseTenacityValue(fields.tenacity_hours) ?? catalog?.tenacity ?? null,
+      strength: parseStrengthValue(fields.strength) ?? catalog?.strength ?? null,
       ifra: Object.keys(mergedIfra).length ? mergedIfra : null,
-      allergens: parseAllergensFlexible(fields.allergens),
+      allergens,
     },
     stockG: stockG != null && stockG > 0 ? stockG : null,
+    rawQty: rawQty != null && rawQty > 0 ? rawQty : null,
+    rawUnit,
+    stockEstimated,
     lotCode: fields.lot_code?.trim().slice(0, 60) || null,
+    materialType,
+    catalogMatched: Boolean(catalog),
+    warnings,
   };
 }
 
 /**
  * Parses arbitrary CSV/TSV text with either a user-adjusted column mapping or automatic column detection.
  */
-export function parseMaterialEntries(text: string, customMapping?: CsvTargetField[]): ParsedMaterialEntry[] {
+export function parseMaterialEntries(
+  text: string,
+  customMapping?: CsvTargetField[],
+  options?: { autoEnrich?: boolean },
+): ParsedMaterialEntry[] {
   const table = parseFlexibleTable(text);
   if (!table.headers.length || !table.rows.length) return [];
   const mapping =
@@ -510,6 +660,6 @@ export function parseMaterialEntries(text: string, customMapping?: CsvTargetFiel
       ? customMapping
       : suggestColumnMapping(table.headers, table.rows);
   return table.rows
-    .map((cells) => buildMaterialEntryFromCells(cells, table.headers, mapping))
+    .map((cells) => buildMaterialEntryFromCells(cells, table.headers, mapping, options))
     .filter((entry): entry is ParsedMaterialEntry => entry !== null);
 }

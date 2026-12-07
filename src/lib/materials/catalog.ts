@@ -150,30 +150,96 @@ export const EXTRA_CATALOG: CatalogEntry[] = [
   { name: 'Kruidnagelolie', cas: '8000-34-8', inci: 'EUGENIA CARYOPHYLLUS OIL', family: 'kruidig', pos: 'heart', strength: 4, tenacity: 96, density: 1.045, odor: 'warme kruidnagel, eugenol', allergen: true },
   { name: 'Rozenolie (Rosa damascena)', cas: '8007-01-0', family: 'bloemig', pos: 'heart', strength: 3, tenacity: 120, density: 0.855, odor: 'rijke roos, honing, kruidig' },
   { name: 'Sandelhoutolie (Mysore/Album)', cas: '8006-87-9', family: 'houtig', pos: 'base', strength: 2, tenacity: 300, density: 0.975, odor: 'melkachtig sandelhout, fluweel' },
-  { name: 'Cederhoutolie (Atlas)', cas: '8000-27-9', family: 'houtig', pos: 'base', strength: 3, tenacity: 200, density: 0.935, odor: 'zoet harsig cederhout', aliases: ['ceder atlas'] },
-  { name: 'Guaiachoutolie', cas: '8016-23-7', family: 'houtig', pos: 'base', strength: 2, tenacity: 240, density: 0.968, odor: 'rokerig, roosachtig hout, vanille' },
-  { name: 'Wierookolie (Olibanum)', cas: '8016-36-2', family: 'balsamico', pos: 'base', strength: 2, tenacity: 140, density: 0.875, odor: 'citrus-harsig, kerkwierook, peper' },
-  { name: 'Mirre-olie', cas: '8016-37-3', family: 'balsamico', pos: 'base', strength: 3, tenacity: 180, density: 1.005, odor: 'bittere balsem, drop, aards' },
-  { name: 'Labdanum resinoïde', cas: '8016-26-0', family: 'amber', pos: 'base', strength: 3, tenacity: 360, density: 1.04, odor: 'diepe amber, leer, honing, rokerig' },
-  { name: 'Benzoë resinoïde (Siam)', cas: '9000-72-0', family: 'balsamico', pos: 'base', strength: 2, tenacity: 260, density: 1.09, odor: 'vanillebalsem, kaneel, romig' },
-  { name: 'Tonkaboon absolue', cas: '8046-22-8', family: 'zoet', pos: 'base', strength: 3, tenacity: 280, density: 1.05, odor: 'coumarine, amandel, tabak, vanille' },
-  { name: 'Galbanumolie', cas: '8023-91-4', family: 'groen', pos: 'top', strength: 4, tenacity: 48, density: 0.88, odor: 'bitter groen, gekneusde stengel, hars' },
-  { name: 'Eikenmos absolue (IFRA-conform)', cas: '90028-68-5', inci: 'EVERNIA PRUNASTRI EXTRACT', family: 'houtig', pos: 'base', strength: 4, tenacity: 320, density: 0.98, odor: 'vochtig bos, chypre, inkt, aards', allergen: true },
-  { name: 'Evernyl (Veramoss)', cas: '4707-47-5', family: 'houtig', pos: 'base', strength: 2, tenacity: 260, density: 1.25, odor: 'schoon eikenmos, poederig, houtig', aliases: ['veramoss', 'evernyl'] },
+  { name: 'Cederhoutolie (Atlas)', cas: '8023-85-6', inci: 'CEDRUS ATLANTICA OIL/EXTRACT', family: 'houtig', pos: 'base', strength: 3, tenacity: 200, density: 0.935, odor: 'zoet harsig cederhout', aliases: ['ceder atlas', 'cederhout atlas', 'atlas cedarwood', 'cedarwood atlas'] },
+  { name: 'Guaiachoutolie', cas: '8016-23-7', family: 'houtig', pos: 'base', strength: 2, tenacity: 240, density: 0.968, odor: 'rokerig, roosachtig hout, vanille', aliases: ['guaiacwood', 'guaiac wood', 'guaiachout'] },
+  { name: 'Wierookolie (Olibanum)', cas: '8016-36-2', family: 'balsamico', pos: 'base', strength: 2, tenacity: 140, density: 0.875, odor: 'citrus-harsig, kerkwierook, peper', aliases: ['wierook', 'olibanum', 'frankincense'] },
+  { name: 'Mirre-olie', cas: '8016-37-3', family: 'balsamico', pos: 'base', strength: 3, tenacity: 180, density: 1.005, odor: 'bittere balsem, drop, aards', aliases: ['mirre', 'myrrh'] },
+  { name: 'Labdanum resinoïde', cas: '8016-26-0', inci: 'CISTUS LADANIFERUS RESIN', family: 'amber', pos: 'base', strength: 3, tenacity: 360, density: 1.04, odor: 'diepe amber, leer, honing, rokerig', aliases: ['labdanum', 'labdanum absolue', 'labdanum absolute', 'cistus labdanum'] },
+  { name: 'Benzoë resinoïde (Siam)', cas: '9000-72-0', inci: 'STYRAX TONKINENSIS RESIN EXTRACT', family: 'balsamico', pos: 'base', strength: 2, tenacity: 260, density: 1.09, odor: 'vanillebalsem, kaneel, romig', aliases: ['benzoe siam', 'benzoin siam', 'benzoe', 'benzoin', 'styrax tonkinensis'] },
+  { name: 'Tonkaboon absolue', cas: '8046-22-8', family: 'zoet', pos: 'base', strength: 3, tenacity: 280, density: 1.05, odor: 'coumarine, amandel, tabak, vanille', aliases: ['tonka', 'tonkaboon', 'tonka bean'] },
+  { name: 'Galbanumolie', cas: '8023-91-4', family: 'groen', pos: 'top', strength: 4, tenacity: 48, density: 0.88, odor: 'bitter groen, gekneusde stengel, hars', aliases: ['galbanum'] },
+  { name: 'Eikenmos absolue (IFRA-conform)', cas: '90028-68-5', inci: 'EVERNIA PRUNASTRI EXTRACT', family: 'houtig', pos: 'base', strength: 4, tenacity: 320, density: 0.98, odor: 'vochtig bos, chypre, inkt, aards', allergen: true, aliases: ['eikenmos', 'eikenmos absolue', 'oakmoss', 'oakmoss absolute', 'mousse de chene'] },
+  { name: 'Evernyl (Veramoss)', cas: '4707-47-5', family: 'houtig', pos: 'base', strength: 2, tenacity: 260, density: 1.25, odor: 'schoon eikenmos, poederig, houtig', aliases: ['veramoss', 'evernyl', 'methyl atrarate'] },
+  { name: 'Methyljonon (gemengde isomeren)', cas: '1335-46-2', inci: 'METHYL IONONES', family: 'poederig', pos: 'heart', strength: 2, tenacity: 110, density: 0.93, odor: 'viooltje, iris, poederig, warm hout', aliases: ['methyljonon', 'methylionon', 'methyl ionone', 'methyl ionone gamma', 'raldeine'] },
+  { name: 'Aldehyde C-12 Lauryl (Dodecanal)', cas: '112-54-9', inci: 'DODECANAL', family: 'fris', pos: 'top', strength: 4, tenacity: 48, density: 0.835, odor: 'schoon zeepachtig, wasachtig, citrus, bloemig', aliases: ['aldehyde c12 lauryl', 'aldehyde c12 lauric', 'aldehyde c 12 lauryl', 'lauric aldehyde', 'lauryl aldehyde', 'dodecanal'] },
+  { name: 'Aurantiol', cas: '89-43-0', inci: 'HYDROXYCITRONELLAL METHYL ANTHRANILATE', family: 'bloemig', pos: 'base', strength: 3, tenacity: 300, density: 1.073, odor: 'rijke oranjebloesem, neroli, honing, druif', aliases: ['aurantiol', 'aurantiol pure', 'aurantiol extra', 'aurantiol schiff base', 'aurantiene'] },
 ];
 
+/** Aanvullende dichtheden (g/ml), INCI-namen en veelgebruikte NL/EN-synoniemen voor de basiscatalogus. */
+const STARTER_META: Record<string, { density?: number; inci?: string; tenacity?: number; aliases?: string[] }> = {
+  '64-17-5': { density: 0.789, inci: 'ALCOHOL DENAT.', aliases: ['ethanol', 'alcohol', 'parfumalcohol', 'perfumers alcohol', 'sda 40b'] },
+  '25265-71-8': { density: 1.023, inci: 'DIPROPYLENE GLYCOL', aliases: ['dpg', 'dipropylene glycol', 'dipropyleenglycol'] },
+  '110-27-0': { density: 0.853, inci: 'ISOPROPYL MYRISTATE', aliases: ['ipm', 'isopropyl myristate'] },
+  '77-93-0': { density: 1.137, inci: 'TRIETHYL CITRATE', aliases: ['tec', 'triethyl citrate'] },
+  '7732-18-5': { density: 1.0, inci: 'AQUA', aliases: ['aqua', 'water', 'demiwater', 'distilled water'] },
+  '138-86-3': { density: 0.842, tenacity: 6, aliases: ['limonene', 'limoneen', 'd limonene'] },
+  '78-70-6': { density: 0.861, tenacity: 12, aliases: ['linalool'] },
+  '115-95-7': { density: 0.901, inci: 'LINALYL ACETATE', tenacity: 16, aliases: ['linalyl acetate', 'linalylacetaat'] },
+  '5392-40-5': { density: 0.888, tenacity: 14, aliases: ['citral'] },
+  '18479-58-8': { density: 0.835, tenacity: 24, aliases: ['dihydromyrcenol', 'dhm'] },
+  '928-96-1': { density: 0.848, tenacity: 8, aliases: ['cis 3 hexenol', 'leaf alcohol'] },
+  '140-11-4': { density: 1.055, inci: 'BENZYL ACETATE', tenacity: 16, aliases: ['benzyl acetate', 'benzylacetaat'] },
+  '100-51-6': { density: 1.044, tenacity: 20, aliases: ['benzyl alcohol', 'benzylalcohol'] },
+  '28940-11-6': { density: 1.2, tenacity: 72, aliases: ['calone', 'calone 1951', 'calone 17', 'watermelon ketone'] },
+  '106-22-9': { density: 0.855, tenacity: 36, aliases: ['citronellol'] },
+  '106-24-1': { density: 0.879, tenacity: 36, aliases: ['geraniol'] },
+  '107-75-5': { density: 0.922, tenacity: 80, aliases: ['hydroxycitronellal'] },
+  '60-12-8': { density: 1.02, inci: 'PHENETHYL ALCOHOL', tenacity: 28, aliases: ['phenylethyl alcohol', 'phenethyl alcohol', 'pea', 'fenylethylalcohol'] },
+  '24851-98-7': { density: 1.003, inci: 'METHYL DIHYDROJASMONATE', tenacity: 120, aliases: ['hedione', 'hedione hc', 'methyl dihydrojasmonate', 'kharismal', 'mdj'] },
+  '101-86-0': { density: 0.95, tenacity: 140, aliases: ['hexyl cinnamal', 'hexyl cinnamic aldehyde', 'hca'] },
+  '122-40-7': { density: 0.97, tenacity: 120, aliases: ['amyl cinnamal', 'amyl cinnamic aldehyde'] },
+  '127-51-5': { density: 0.931, tenacity: 120, aliases: ['isoraldeine 95', 'isoraldeine 70', 'isoraldeine', 'alpha isomethyl ionone', 'alfa isomethylionon', 'isomethyl ionone', 'cetone alpha'] },
+  '97-53-0': { density: 1.066, tenacity: 96, aliases: ['eugenol'] },
+  '97-54-1': { density: 1.08, tenacity: 110, aliases: ['isoeugenol'] },
+  '104-54-1': { density: 1.044, tenacity: 120, aliases: ['cinnamyl alcohol', 'kaneelalcohol'] },
+  '4602-84-0': { density: 0.887, tenacity: 140, aliases: ['farnesol'] },
+  '134-20-3': { density: 1.168, tenacity: 80, aliases: ['methyl anthranilate', 'methylanthranilaat'] },
+  '104-67-6': { density: 0.944, tenacity: 160, aliases: ['gamma undecalactone', 'aldehyde c14', 'peach aldehyde'] },
+  '2050-08-0': { density: 1.052, inci: 'AMYL SALICYLATE', tenacity: 120, aliases: ['amyl salicylate', 'amylsalicylaat'] },
+  '6259-76-3': { density: 1.036, inci: 'HEXYL SALICYLATE', tenacity: 160, aliases: ['hexyl salicylate', 'hexylsalicylaat'] },
+  '118-58-1': { density: 1.179, tenacity: 220, aliases: ['benzyl salicylate', 'benzylsalicylaat'] },
+  '120-51-4': { density: 1.118, tenacity: 240, aliases: ['benzyl benzoate', 'benzylbenzoaat'] },
+  '91-64-5': { density: 0.935, tenacity: 280, aliases: ['coumarin', 'coumarine', 'cumarine'] },
+  '121-33-5': { density: 1.056, inci: 'VANILLIN', tenacity: 320, aliases: ['vanillin', 'vanilline'] },
+  '121-32-4': { density: 1.186, tenacity: 360, aliases: ['ethyl vanillin', 'ethylvanilline'] },
+  '118-71-8': { density: 1.3, tenacity: 200, aliases: ['maltol'] },
+  '4940-11-8': { density: 1.25, tenacity: 240, aliases: ['ethyl maltol', 'ethylmaltol', 'veltol plus'] },
+  '54464-57-2': { density: 0.962, inci: 'TETRAMETHYL ACETYLOCTAHYDRONAPHTHALENES', tenacity: 170, aliases: ['iso e super', 'timbersilk', 'sylvamber', 'otne', 'isocyclemone e', 'orbitone'] },
+  '33704-61-9': { density: 0.96, tenacity: 260, aliases: ['cashmeran'] },
+  '77-53-2': { density: 0.99, tenacity: 300, aliases: ['cedrol'] },
+  '117-98-6': { density: 0.995, tenacity: 260, aliases: ['vetiveryl acetate', 'vetiverylacetaat'] },
+  '6790-58-5': { density: 0.97, tenacity: 400, aliases: ['ambroxan', 'ambrox', 'ambroxide', 'ambrofix', 'ambrox super'] },
+  '105-95-3': { density: 1.042, inci: 'ETHYLENE BRASSYLATE', tenacity: 380, aliases: ['ethylene brassylate', 'ethyleenbrassylaat', 'musk t', 'astrone'] },
+  '8007-75-8': { density: 0.878, inci: 'CITRUS AURANTIUM BERGAMIA PEEL OIL', tenacity: 10, aliases: ['bergamot', 'bergamot oil', 'bergamotolie', 'bergamot fcr', 'bergamot fcf', 'bergamot bf'] },
+  '8008-56-8': { density: 0.85, inci: 'CITRUS LIMON PEEL OIL', tenacity: 6, aliases: ['citroen', 'citroen cp', 'citroenolie', 'lemon', 'lemon oil', 'lemon cp'] },
+  '8008-57-9': { density: 0.844, inci: 'CITRUS SINENSIS PEEL OIL', tenacity: 6, aliases: ['sinaasappel', 'sinaasappel zoet', 'zoete sinaasappel', 'sweet orange', 'orange sweet', 'orange oil'] },
+  '8000-28-0': { density: 0.885, inci: 'LAVANDULA OIL/EXTRACT', tenacity: 18, aliases: ['lavendel', 'lavendelolie', 'lavender', 'lavender oil', 'lavender bulgaria'] },
+  '8000-46-2': { density: 0.892, inci: 'PELARGONIUM GRAVEOLENS FLOWER OIL', tenacity: 48, aliases: ['geranium', 'geraniumolie', 'geranium oil', 'geranium egypt', 'geranium bourbon'] },
+  '8006-81-3': { density: 0.935, inci: 'CANANGA ODORATA OIL/EXTRACT', tenacity: 96, aliases: ['ylang ylang', 'ylang ylang compleet', 'ylang ylang complete', 'ylang ylang extra', 'ylang'] },
+  '8022-96-6': { density: 0.945, inci: 'JASMINUM GRANDIFLORUM FLOWER EXTRACT', tenacity: 140, aliases: ['jasmijn', 'jasmijn absolue', 'jasmine', 'jasmine absolute', 'jasmine grandiflorum'] },
+  '8000-27-9': { density: 0.945, inci: 'JUNIPERUS VIRGINIANA OIL', tenacity: 220, aliases: ['cederhout virginia', 'ceder virginia', 'virginia cedarwood', 'cedarwood virginia', 'juniperus virginiana'] },
+  '8016-96-4': { density: 1.005, tenacity: 340, aliases: ['vetiver', 'vetiverolie', 'vetiver oil'] },
+  '8014-09-3': { density: 0.96, inci: 'POGOSTEMON CABLIN OIL', tenacity: 360, aliases: ['patchouli', 'patchoeli', 'patchouliolie', 'patchouli oil', 'patchouli dark', 'patchouli light'] },
+};
+
 export const FULL_CATALOG: CatalogEntry[] = [
-  ...STARTER.map((s) => ({
-    name: s.name,
-    cas: s.cas,
-    inci: s.inci,
-    family: s.family,
-    pos: s.pos,
-    strength: s.strength,
-    odor: s.odor,
-    solvent: s.solvent,
-    allergen: s.allergen,
-  })),
+  ...STARTER.map((s) => {
+    const meta = STARTER_META[s.cas];
+    return {
+      name: s.name,
+      cas: s.cas,
+      inci: s.inci ?? meta?.inci,
+      family: s.family,
+      pos: s.pos,
+      strength: s.strength,
+      tenacity: meta?.tenacity,
+      density: meta?.density,
+      odor: s.odor,
+      solvent: s.solvent,
+      allergen: s.allergen,
+      aliases: meta?.aliases,
+    };
+  }),
   ...EXTRA_CATALOG,
 ];
 
@@ -185,6 +251,86 @@ const norm = (v: string) =>
     .replace(/[^a-z0-9]+/g, ' ')
     .trim();
 
+const SUPPLIER_PAREN_RE = /\(([^)]*(?:givaudan|iff|firmenich|symrise|takasago|mane|robertet|basf|bedoukian|kalle|de hekserij|hekserij|ventos|kao|berje|pell wall|fraterworks|perfumers apprentice|tpa|heinsson|dsm|biolandes|payan|charabot)[^)]*)\)/gi;
+
+const QUALIFIER_TOKENS = new Set([
+  'cp', 'fcr', 'fcf', 'bf', 'eo', 'co2', 'hc', 'np', 'abs', 'res', 'pure', 'puur', 'extra', 'superior',
+  'compleet', 'complete', 'rectified', 'gerectificeerd', 'distilled', 'gedestilleerd', 'expressed',
+  'geperst', 'koudgeperst', 'cold', 'pressed', 'bio', 'organic', 'biologisch', 'natural', 'natuurlijk',
+  'bergapten', 'furocoumarin', 'free', 'reduced', 'conform', 'ifra',
+  'oil', 'olie', 'essential', 'etherische', 'absolue', 'absolute', 'resinoide', 'resinoid', 'hars',
+  'resin', 'extract', 'tinctuur', 'tincture', 'wax', 'concrete',
+  'bulgarije', 'bulgaria', 'bulgarian', 'indonesie', 'indonesia', 'indonesian', 'egypte', 'egypt',
+  'egyptian', 'frankrijk', 'france', 'french', 'italie', 'italy', 'italian', 'calabrie', 'calabria',
+  'india', 'indian', 'madagascar', 'comoren', 'comoros', 'marokko', 'morocco', 'haiti', 'java',
+  'bourbon', 'spanje', 'spain', 'spanish', 'china', 'chinese', 'usa', 'brazil', 'brazilie', 'paraguay',
+  'nagel', 'knop', 'bud', 'blad', 'leaf', 'schil', 'peel', 'bloem', 'flower', 'wortel', 'root', 'hout', 'wood',
+  'top', 'select', 'grade', 'i', 'ii', 'iii', 'dark', 'light', 'iron',
+]);
+
+/** Verwijdert leveranciers-tags zoals "(IFF)" of "(Firmenich)" voor schonere naamkoppeling. */
+export function stripSupplierTags(raw: string): string {
+  return raw.replace(SUPPLIER_PAREN_RE, ' ').replace(/\s+/g, ' ').trim();
+}
+
+function coreTokens(raw: string): string[] {
+  const cleaned = norm(stripSupplierTags(raw));
+  if (!cleaned) return [];
+  return cleaned
+    .split(' ')
+    .map((tok) => (tok.length > 5 && tok.endsWith('olie') ? tok.slice(0, -4) : tok))
+    .filter((tok) => tok.length > 0 && !QUALIFIER_TOKENS.has(tok));
+}
+
+/** Detecteert bergapteen-/furocoumarinevrije citrusoliën (FCR / FCF / BF). */
+export function isFurocoumarinFreeName(name?: string | null): boolean {
+  if (!name) return false;
+  return /\b(?:fcr|fcf|bf|bergapten[\s-]*free|furocoumarin[\s-]*(?:free|reduced)|bergapteenvrij)\b/i.test(name);
+}
+
+/** Detecteert Schiff-basen (zoals Aurantiol) die IFRA-beperkte bestanddelen bevatten/vrijgeven. */
+export function isSchiffBase(name?: string | null, cas?: string | null): boolean {
+  if (cas?.trim() === '89-43-0') return true;
+  if (!name) return false;
+  return /\b(?:aurantiol|aurantiene|schiff[\s-]*base|verdantiol|vertosine|meorantol|ligantraal)\b/i.test(name);
+}
+
+/**
+ * Herkent complexe natuurlijke oliën, absolues, harsen of samengestelde geuroliën/specialties.
+ * Deze mogen nooit zomaar "geen IFRA-beperking" krijgen zonder leverancierscertificaat.
+ */
+export function isComplexNaturalOrSpecialty(
+  name?: string | null,
+  cas?: string | null,
+  materialType?: string | null,
+): boolean {
+  const cleanCas = (cas ?? '').trim();
+  if (/^(?:8\d{3}|9\d{3,4})-\d{2}-\d$/.test(cleanCas)) return true;
+  const typeStr = (materialType ?? '').trim();
+  if (/(?:etherische\s*olie|essential\s*oil|\bolie\b|\boil\b|absolue|absolute|\bhars\b|resin|resino|extract|co2|geurolie|fragrance|base|specialty|tinctu|natuurlijk|natural)/i.test(typeStr)) {
+    return true;
+  }
+  const n = (name ?? '').trim();
+  if (/(?:\bolie\b|\boil\b|absolue|absolute|\bhars\b|resin|resino|extract|tinctu|geurolie|fragrance\s*oil)/i.test(n)) {
+    return true;
+  }
+  return isSchiffBase(name, cas);
+}
+
+/** Standaard dichtheid (g/ml) voor veelgebruikte dragers / oplosmiddelen. */
+export function solventDensity(solvent?: string | null): number {
+  const s = norm(solvent ?? '');
+  if (!s) return 0.95;
+  if (s.includes('ethanol') || s.includes('alcohol') || s.includes('sda')) return 0.789;
+  if (s === 'dpg' || s.includes('dipropyl') || s.includes('dipropyleen')) return 1.023;
+  if (s === 'ipm' || s.includes('isopropyl')) return 0.853;
+  if (s === 'tec' || s.includes('triethyl')) return 1.137;
+  if (s === 'bb' || s.includes('benzyl benz') || s.includes('benzylbenz')) return 1.118;
+  if (s.includes('water') || s.includes('aqua')) return 1.0;
+  if (s.includes('jojoba') || s.includes('fraction') || s.includes('mct')) return 0.92;
+  return 0.95;
+}
+
 export function findCatalogMatch(query: string): CatalogEntry | null {
   const q = query.trim();
   if (!q) return null;
@@ -192,24 +338,60 @@ export function findCatalogMatch(query: string): CatalogEntry | null {
   if (byCas) return byCas;
 
   const nq = norm(q);
+  const nqNoSup = norm(stripSupplierTags(q));
   if (!nq) return null;
 
-  const exact = FULL_CATALOG.find(
-    (c) =>
-      norm(c.name) === nq ||
-      (c.inci && norm(c.inci) === nq) ||
-      c.aliases?.some((a) => norm(a) === nq),
-  );
+  // 1. Exacte match op naam, INCI of alias (ook na strippen van "(Givaudan)", "(IFF)", "(Firmenich)")
+  const exact = FULL_CATALOG.find((c) => {
+    const names = [c.name, c.inci ?? '', ...(c.aliases ?? [])].map(norm).filter(Boolean);
+    return names.includes(nq) || (nqNoSup && names.includes(nqNoSup));
+  });
   if (exact) return exact;
 
-  return (
-    FULL_CATALOG.find(
-      (c) =>
-        norm(c.name).includes(nq) ||
-        (c.inci && norm(c.inci).includes(nq)) ||
-        c.aliases?.some((a) => norm(a).includes(nq)),
-    ) ?? null
-  );
+  // 2. Kern-token match (stript herkomst/graad zoals CP, FCR, Bulgarije, Indonesië, Egypte, compleet, nagel)
+  const qCore = coreTokens(q);
+  if (qCore.length > 0) {
+    const qCoreKey = qCore.join(' ');
+    const qSet = new Set(qCore);
+    let best: { entry: CatalogEntry; score: number } | null = null;
+
+    for (const c of FULL_CATALOG) {
+      const variants = [c.name, ...(c.aliases ?? []), ...(c.inci ? [c.inci] : [])];
+      for (const v of variants) {
+        const vCore = coreTokens(v);
+        if (!vCore.length) continue;
+        const vCoreKey = vCore.join(' ');
+        if (vCoreKey === qCoreKey) {
+          return c;
+        }
+        // Check of een volledige multi-token variant of unieke enkele-token kern exact in de query zit
+        const vInQ = vCore.every((t) => qSet.has(t));
+        const qInV = qCore.every((t) => vCore.includes(t));
+        if (vInQ && (vCore.length >= 2 || (vCore[0].length >= 5 && qCore.length <= 2))) {
+          const score = vCore.length * 100 - Math.abs(qCore.length - vCore.length) * 15 + vCoreKey.length;
+          if (!best || score > best.score) best = { entry: c, score };
+        } else if (qInV && qCore.length >= 2) {
+          const score = qCore.length * 90 - Math.abs(vCore.length - qCore.length) * 15 + qCoreKey.length;
+          if (!best || score > best.score) best = { entry: c, score };
+        }
+      }
+    }
+    if (best) return best.entry;
+  }
+
+  // 3. Veilige substring-match (alleen voor langere, eenduidige queries)
+  if (nqNoSup.length >= 5) {
+    return (
+      FULL_CATALOG.find(
+        (c) =>
+          norm(c.name).includes(nqNoSup) ||
+          (c.inci && norm(c.inci).includes(nqNoSup)) ||
+          c.aliases?.some((a) => norm(a).includes(nqNoSup)),
+      ) ?? null
+    );
+  }
+
+  return null;
 }
 
 export function findEuAllergenByCas(cas: string): { name: string; cas: string } | null {

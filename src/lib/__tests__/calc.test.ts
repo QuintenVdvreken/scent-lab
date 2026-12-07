@@ -125,6 +125,39 @@ test('csv-flex: herkent willekeurige NL/EN-kolommen, tab/Excel, prijzen, verdunn
   assert.equal(entries[1].material.allergens?.[0]?.cas, '54464-57-2');
   assert.ok(withDefaultAllergenRefs([]).length >= 50);
 });
+test('csv-enrich: verrijkt NL/leveranciersnamen, zet ml om naar g en vlagt FCR/Schiff/onbekende specialty', () => {
+  const csv = [
+    'naam,type,hoeveelheid,eenheid,verdunning,leverancier_set',
+    'Bergamot FCR,Etherische olie,10,ml,,Test Set',
+    'Iso E Super (IFF),Aromachemicalie,10,ml,,Test Set',
+    'Benzoë Siam,Hars,10,ml,50% in DPG,Test Set',
+    'Aurantiol,Aromachemicalie,10,ml,50% in DPG,Test Set',
+    'Aldehyde C12 Lauryl,Aromachemicalie,10,ml,,Test Set',
+    'Eikenmos absolue,Absolue,5,g,,Test Set',
+    'Dorinia SA E (Firmenich),Aromachemicalie,10,ml,,Test Set',
+  ].join('\n');
+  const table = parseFlexibleTable(csv);
+  const mapping = suggestColumnMapping(table.headers, table.rows);
+  assert.deepEqual(mapping, ['name', 'material_type', 'stock_g', 'unit', 'dilution_pct', 'supplier_name']);
+  const entries = parseMaterialEntries(csv);
+  assert.equal(entries[0].material.cas, '8007-75-8');
+  assert.equal(entries[0].stockG, 8.78);
+  assert.ok(entries[0].warnings.includes('fcr_check_ifra'));
+  assert.equal(entries[1].material.cas, '54464-57-2');
+  assert.equal(entries[1].material.note_position, 'base');
+  assert.equal(entries[2].material.cas, '9000-72-0');
+  assert.equal(entries[2].material.dilution_pct, 50);
+  assert.equal(entries[2].material.solvent, 'DPG');
+  assert.equal(entries[2].stockG, 10.57);
+  assert.equal(entries[3].material.cas, '89-43-0');
+  assert.ok(entries[3].warnings.includes('schiff_check_ifra'));
+  assert.equal(entries[4].material.cas, '112-54-9');
+  assert.equal(entries[5].stockG, 5);
+  assert.equal(entries[5].stockEstimated, false);
+  assert.equal(entries[6].material.cas, null);
+  assert.ok(entries[6].warnings.includes('unmatched'));
+  assert.ok(entries[6].warnings.includes('ml_default_density'));
+});
 test('formulier: IFRA en allergenen tekst', () => {
   assert.deepEqual(parseIfra('4=0.5, 1=0.1, 99=2, x=3'), { '4': 0.5, '1': 0.1 }); assert.equal(parseIfra(''), null);
   assert.deepEqual(parseAllergens('Linalool|78-70-6|12.5\nkapot'), [{ name: 'Linalool', cas: '78-70-6', pct: 12.5 }]);
