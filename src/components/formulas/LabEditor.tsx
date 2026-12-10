@@ -293,30 +293,31 @@ function NotesPyramid({
                 </span>
               </div>
               {notes.length > 0 ? (
-                <p className="m-0 flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 text-[12px] leading-snug text-ink">
-                  {notes.map((note, idx) => {
-                    const pctOfNotes = totalNoteWeight > 0 ? Math.round((note.weight / totalNoteWeight) * 100) : 0;
+                <ul className="m-0 list-none space-y-1 p-0">
+                  {notes.map((note) => {
+                    const pctOfNotes = totalNoteWeight > 0 ? (note.weight / totalNoteWeight) * 100 : 0;
                     return (
-                      <span key={note.key} className="inline-flex items-baseline gap-1">
-                        {idx > 0 && (
-                          <span className="text-muted" aria-hidden="true">
-                            ·
-                          </span>
-                        )}
+                      <li key={note.key}>
                         <button
                           type="button"
                           onClick={() => onFocusRow(note.key)}
-                          className="cursor-pointer bg-transparent p-0 text-left font-medium text-ink transition-colors hover:text-accent-ink hover:underline"
+                          className="group grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 bg-transparent p-0 text-left text-[12px]"
                         >
-                          {note.name}
+                          <span className="truncate font-medium text-ink transition-colors group-hover:text-accent-ink">{note.name}</span>
+                          <span className="font-mono text-[10.5px] text-muted tabular-nums">
+                            {pctOfNotes >= 1 ? Math.round(pctOfNotes) : '<1'}%
+                          </span>
+                          <span className="col-span-2 mt-0.5 h-1 overflow-hidden rounded-full bg-fill">
+                            <span
+                              className={cx('block h-full rounded-full opacity-70 transition-all duration-200', TIER_BG_CLS[tier])}
+                              style={{ width: `${Math.max(3, Math.min(100, pctOfNotes))}%` }}
+                            />
+                          </span>
                         </button>
-                        {pctOfNotes > 0 && (
-                          <span className="font-mono text-[10.5px] text-muted tabular-nums">{pctOfNotes}%</span>
-                        )}
-                      </span>
+                      </li>
                     );
                   })}
-                </p>
+                </ul>
               ) : (
                 <p className="m-0 text-[11.5px] text-muted">
                   {nl ? 'Nog geen noten' : 'No notes yet'}
@@ -646,6 +647,9 @@ export default function LabEditor({
   const loc = nl ? 'nl-BE' : 'en-GB';
   const fmt = (value: number, digits = 2) =>
     value.toLocaleString(loc, { minimumFractionDigits: digits, maximumFractionDigits: digits });
+  /** Zonder overbodige nullen: voor subtotalen en knoppen, waar 1,8 g leesbaarder is dan 1,800g. */
+  const fmtT = (value: number, digits = decimals) =>
+    value.toLocaleString(loc, { minimumFractionDigits: 0, maximumFractionDigits: digits });
   const money = (value: number, digits = 2) => {
     try {
       return new Intl.NumberFormat(loc, {
@@ -1588,6 +1592,26 @@ export default function LabEditor({
         );
       }
     }
+    if (row.flag) {
+      compactSubParts.push(
+        <button
+          key="flag"
+          type="button"
+          onClick={() => {
+            pushUndo();
+            setRow(row.key, { flag: null });
+          }}
+          title={nl ? 'Markering wissen' : 'Clear flag'}
+          className={cx(
+            'inline-flex items-center gap-1 rounded-full px-1.5 py-px text-[10.5px] font-semibold whitespace-nowrap transition-opacity hover:opacity-75',
+            row.flag === 'strong' ? 'bg-warn/15 text-warn-ink' : 'bg-tint text-accent-ink',
+          )}
+        >
+          {row.flag === 'strong' ? L.flagStrong : L.flagWeak}
+          <span aria-hidden="true">×</span>
+        </button>,
+      );
+    }
     if (famLabel) {
       compactSubParts.push(<span key="fam">{famLabel}</span>);
     }
@@ -1621,8 +1645,8 @@ export default function LabEditor({
           isMuted && 'opacity-50',
         )}
       >
-        <div className="grid grid-cols-[minmax(0,1fr)_68px_54px_26px_54px] items-center gap-1.5 sm:grid-cols-[minmax(0,1fr)_78px_58px_28px_60px] sm:gap-2">
-          <div className="min-w-0">
+        <div className="grid grid-cols-[minmax(0,1fr)_72px_60px_26px_78px] items-center gap-x-1.5 gap-y-1.5 sm:grid-cols-[minmax(0,1fr)_78px_62px_28px_78px] sm:gap-x-2">
+          <div className="col-span-5 min-w-0 sm:col-span-1">
             {isEditing ? (
               <MaterialPicker
                 id={`lab-m-${row.key}`}
@@ -1675,23 +1699,6 @@ export default function LabEditor({
                       · {nl ? 'gedempt' : 'muted'}
                     </span>
                   )}
-                  {row.flag && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        pushUndo();
-                        setRow(row.key, { flag: null });
-                      }}
-                      title={nl ? 'Markering wissen' : 'Clear flag'}
-                      className={cx(
-                        'inline-flex shrink-0 items-center gap-0.5 text-[10.5px] font-semibold whitespace-nowrap transition-opacity hover:opacity-75',
-                        row.flag === 'strong' ? 'text-tier-top' : 'text-accent-ink',
-                      )}
-                    >
-                      <span>· {row.flag === 'strong' ? L.flagStrong : L.flagWeak}</span>
-                      <span aria-hidden="true">×</span>
-                    </button>
-                  )}
                 </div>
 
                 {compactSubParts.length > 0 && (
@@ -1723,7 +1730,7 @@ export default function LabEditor({
             placeholder="0"
             aria-label={`${L.colGrams}: ${material?.name ?? ''}`}
             aria-invalid={Boolean(message)}
-            className={cx('!h-8 !px-2 text-right font-mono text-[12.5px] tabular-nums', isMuted && 'line-through')}
+            className={cx('col-start-2 !h-8 !px-2 text-right font-mono text-[12.5px] tabular-nums sm:col-start-auto', isMuted && 'line-through')}
             onFocus={() => setFocusedRowKey(row.key)}
             onChange={(event) => {
               setRow(row.key, { grams: event.target.value });
@@ -2091,30 +2098,6 @@ export default function LabEditor({
               </div>
             )}
 
-            <button
-              type="button"
-              onClick={() => setJarvisOpen((v) => !v)}
-              aria-expanded={jarvisOpen}
-              className={cx(
-                'inline-flex h-8 items-center gap-1.5 rounded-control border px-2.5 text-[12px] font-semibold whitespace-nowrap transition-colors',
-                jarvisOpen
-                  ? 'border-accent/40 bg-tint text-accent-ink'
-                  : 'border-line bg-solid/85 text-ink hover:bg-fill',
-              )}
-            >
-              <span className="grid size-4 place-items-center text-accent-ink" aria-hidden="true">
-                <svg viewBox="0 0 24 24" className="size-3.5" fill="none">
-                  <path
-                    d="M4 13h2.5l2-5.5L11.5 18l3-12 2.5 7H20"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                </svg>
-              </span>
-              <span>Lumen</span>
-            </button>
           </div>
         </div>
 
@@ -2427,8 +2410,8 @@ export default function LabEditor({
 
             {/* Table Column Header */}
             {rows.length > 0 && (
-              <div className="grid grid-cols-[minmax(0,1fr)_68px_54px_26px_54px] items-center gap-1.5 border-b border-line bg-fill/35 px-3.5 py-1.5 text-[11px] font-medium text-muted sm:grid-cols-[minmax(0,1fr)_78px_58px_28px_60px] sm:gap-2 sm:px-4">
-                <span>{nl ? 'Grondstof' : 'Material'}</span>
+              <div className="grid grid-cols-[minmax(0,1fr)_72px_60px_26px_78px] items-center gap-1.5 border-b border-line bg-fill/35 px-3.5 py-1.5 text-[11px] font-medium text-muted sm:grid-cols-[minmax(0,1fr)_78px_62px_28px_78px] sm:gap-2 sm:px-4">
+                <span className="invisible sm:visible">{nl ? 'Grondstof' : 'Material'}</span>
                 <span className="text-right">{L.colGrams}</span>
                 <span className="text-right">{L.labPct}</span>
                 <span className="text-center">IFRA</span>
@@ -2473,7 +2456,7 @@ export default function LabEditor({
                           {tierRows.length > 0 && (
                             <span className="font-mono text-[11px] text-muted tabular-nums">
                               {tierShare > 0 ? `${tierShare}% · ` : ''}
-                              {fmt(tierGrams, decimals)}g
+                              {fmtT(tierGrams)} g
                             </span>
                           )}
                         </div>
@@ -2526,12 +2509,11 @@ export default function LabEditor({
                           {nl ? 'Oplosmiddel' : 'Solvent'}
                         </span>
                         <span className="font-mono text-[11px] text-muted tabular-nums">
-                          {fmt(
+                          {fmtT(
                             groupedScaleRows.solvent
                               .filter((r) => !mutedKeys.has(r.key))
                               .reduce((s, r) => s + Math.max(0, num(r.grams) ?? 0), 0),
-                            decimals,
-                          )}
+                          )}{' '}
                           g
                         </span>
                       </div>
@@ -2593,7 +2575,7 @@ export default function LabEditor({
 
                     {remainingGrams > 0.001 ? (
                       <Button variant="tinted" size="sm" onClick={fillRestWithSolvent}>
-                        {L.labFillRest.replace('{g}', fmt(remainingGrams, decimals))}
+                        {L.labFillRest.replace('{g}', fmtT(remainingGrams))}
                       </Button>
                     ) : (
                       <Button
@@ -2631,7 +2613,12 @@ export default function LabEditor({
 
         {/* RIGHT: 1 Unified Sticky Studio Monitor Card */}
         <aside className="min-w-0 lg:sticky lg:top-5">
-          <section className="overflow-hidden rounded-card border border-line bg-solid shadow-soft">
+          <section
+            className={cx(
+              'overflow-hidden rounded-card border border-line bg-solid shadow-soft lg:overflow-y-auto lg:overscroll-contain',
+              aiBarDocked ? 'lg:max-h-[calc(100dvh-2.5rem)]' : 'lg:max-h-[calc(100dvh-7.5rem)]',
+            )}
+          >
             {/* Vitals Top Strip */}
             <div className="grid grid-cols-[84px_minmax(0,1fr)] items-center gap-3.5 p-4">
               <CompactTestTube
