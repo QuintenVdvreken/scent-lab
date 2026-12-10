@@ -49,7 +49,8 @@ function classifyError(err: unknown): 'quota' | 'not-found' | 'auth' | 'retryabl
 }
 
 function extractJsonText(raw: string): string {
-  const cleaned = raw
+  const withoutThink = raw.replace(/<think>[\s\S]*?<\/think>/gi, '');
+  const cleaned = withoutThink
     .replace(/^```(?:json)?\s*/i, '')
     .replace(/\s*```$/i, '')
     .trim();

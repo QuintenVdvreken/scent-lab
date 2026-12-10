@@ -232,8 +232,21 @@ export async function POST(req: Request) {
 
   const refTotal = targetGrams ?? (currentTotalG > 0 ? currentTotalG : 10);
 
-  // Compact grounded cabinet representation (token-efficient even for 200+ materials)
-  const cabinet = resolved.slice(0, 220).map((m) => {
+  const activeIdSet = new Set(currentLines.map((l) => l.material_id));
+  const prioritized = [...resolved].sort((a, b) => {
+    const aActive = activeIdSet.has(a.id) ? 1 : 0;
+    const bActive = activeIdSet.has(b.id) ? 1 : 0;
+    if (aActive !== bActive) return bActive - aActive;
+    const aStk = stock[a.id] != null && stock[a.id] > 0 ? 1 : 0;
+    const bStk = stock[b.id] != null && stock[b.id] > 0 ? 1 : 0;
+    if (aStk !== bStk) return bStk - aStk;
+    return a.name.localeCompare(b.name);
+  });
+
+  // Compact grounded cabinet representation (blijft ook onder 8K TPM-limieten van gratis tiers zoals Groq)
+  const cabinetSlice = prioritized.slice(0, 110);
+  const compactMode = cabinetSlice.length > 70;
+  const cabinet = cabinetSlice.map((m) => {
     const raw = rawById.get(m.id);
     const k = lookupKnowledge(raw?.cas, m.name);
     const typ = k?.typicalPct ?? fallbackTypicalPct(m.strength);
@@ -246,7 +259,7 @@ export async function POST(req: Request) {
     if (m.dilutionPct < 100) entry.dil = m.dilutionPct;
     if (m.notePosition) entry.pos = m.notePosition;
     if (m.family) entry.fam = m.family;
-    if (m.odorDesc) entry.odor = m.odorDesc.slice(0, 90);
+    if (m.odorDesc) entry.odor = m.odorDesc.slice(0, compactMode ? 42 : 80);
     if (m.strength) entry.str = m.strength;
     if (m.tenacityHours) entry.ten = m.tenacityHours;
     if (stock[m.id] != null) entry.stk = round(stock[m.id], 2);
