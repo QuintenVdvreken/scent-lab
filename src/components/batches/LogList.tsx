@@ -4,7 +4,8 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { useToast } from '@/components/common/useToast';
 import { deleteMix, restoreMix } from '@/app/actions/perfumes';
-import { Button, ButtonLink, Empty, listCard } from '@/components/ui';
+import { Trash2 } from 'lucide-react';
+import { ButtonLink, Empty, cx, listCard } from '@/components/ui';
 
 export interface MixRow {
   id: string;
@@ -66,27 +67,32 @@ export default function LogList({
 
   return (
     <>
-      <div className={listCard}>
+      <ul className={cx(listCard, 'm-0 list-none bg-solid p-0 shadow-soft')}>
         {shown.map((row) => (
-          <div key={row.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-4 border-b border-line px-4 py-2 last:border-0">
-            <div className="min-w-0">
-              <strong>{row.name}</strong>
-              <small className="block text-muted">
-                {row.items.map((item) => `${item.sprays}× ${names[item.perfume_id] ?? '?'}`).join(' + ')},{' '}
-                {new Date(row.created_at).toLocaleDateString(locale === 'nl' ? 'nl-BE' : 'en-GB')}
+          <li key={row.id} className="group grid animate-enter grid-cols-[minmax(0,1fr)_auto] items-center gap-4 border-b border-line px-5 py-3 last:border-0">
+            <Link href={`/app/mixlab?mix=${row.id}`} className="min-w-0 text-ink no-underline hover:no-underline">
+              <span className="flex items-baseline justify-between gap-3">
+                <strong className="font-semibold group-hover:text-accent-ink">{row.name}</strong>
+                <time className="shrink-0 text-[12px] text-muted tabular-nums">
+                  {new Date(row.created_at).toLocaleDateString(locale === 'nl' ? 'nl-BE' : 'en-GB', { day: 'numeric', month: 'short' })}
+                </time>
+              </span>
+              <small className="mt-0.5 block truncate text-[12.5px] text-muted">
+                {row.items.map((item) => `${item.sprays}× ${names[item.perfume_id] ?? '?'}`).join(' + ')}
               </small>
-            </div>
-            <div className="flex gap-2">
-              <ButtonLink href={`/app/mixlab?mix=${row.id}`} size="sm">
-                {L.openInLab}
-              </ButtonLink>
-              <Button size="sm" variant="danger" onClick={() => remove(row)}>
-                {L.del}
-              </Button>
-            </div>
-          </div>
+            </Link>
+            <button
+              type="button"
+              onClick={() => remove(row)}
+              aria-label={`${L.del} ${row.name}`}
+              title={L.del}
+              className="grid size-8 place-items-center rounded-full text-muted opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 hover:bg-fill hover:text-danger focus-visible:opacity-100 max-sm:opacity-100"
+            >
+              <Trash2 className="size-4" aria-hidden="true" />
+            </button>
+          </li>
         ))}
-      </div>
+      </ul>
       {node}
     </>
   );

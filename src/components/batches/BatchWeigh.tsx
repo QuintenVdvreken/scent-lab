@@ -77,7 +77,7 @@ export default function BatchWeigh({
   const weightsLocked = locked || stageNum >= 2;
   const loc = locale === 'nl' ? 'nl-BE' : 'en-GB';
   const fmt = (value: number, digits = decimals) =>
-    value.toLocaleString(loc, { minimumFractionDigits: digits, maximumFractionDigits: digits });
+    value.toLocaleString(loc, { minimumFractionDigits: Math.min(1, digits), maximumFractionDigits: digits });
 
   const validateRows = useCallback(
     (candidateRows: { id: string; actual: string; lot: string }[]) => {
