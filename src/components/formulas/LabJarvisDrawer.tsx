@@ -72,3 +72,191 @@ export function LumenEmblem({ active = false, size = 'md' }: { active?: boolean;
     </span>
   );
 }
+
+function actionSymbol(kind: LabJarvisAction['t']): string {
+  switch (kind) {
+    case 'remove_line':
+    case 'clear':
+      return '−';
+    case 'upsert_line':
+    case 'set_formula':
+    case 'fill_solvent':
+      return '+';
+    case 'replace_line':
+      return '⇄';
+    case 'scale_target':
+    case 'set_concentrate':
+      return '⚖';
+    case 'clamp_ifra':
+      return '✓';
+    default:
+      return '·';
+  }
+}
+
+export default function LabJarvisDrawer({
+  open,
+  onOpenChange,
+  docked,
+  onDockedChange,
+  dockContainer,
+  hidden = false,
+  queuedPrompt,
+  onConsumeQueuedPrompt,
+  aiEnabled,
+  formulaId,
+  versionId,
+  category,
+  targetGrams,
+  currentItems,
+  hasFormulaRows,
+  hasIfraIssues,
+  hasMissingMeta,
+  hasBriefOrIdeas,
+  nameOf,
+  onApplyActions,
+  fmt,
+  decimals,
+  nl,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  docked: boolean;
+  onDockedChange: (docked: boolean) => void;
+  dockContainer?: HTMLElement | null;
+  hidden?: boolean;
+  queuedPrompt?: { id: number; text: string } | null;
+  onConsumeQueuedPrompt?: () => void;
+  aiEnabled: boolean;
+  formulaId: string;
+  versionId: string;
+  category: string;
+  targetGrams: number | null;
+  currentItems: { material_id: string; grams: number; flag: 'strong' | 'weak' | null; muted?: boolean }[];
+  hasFormulaRows: boolean;
+  hasIfraIssues: boolean;
+  hasMissingMeta: boolean;
+  hasBriefOrIdeas: boolean;
+  nameOf: (id: string) => string;
+  onApplyActions: (actions: LabJarvisAction[]) => Promise<JarvisUndoToken | undefined>;
+  fmt: (v: number, d?: number) => string;
+  decimals: number;
+  nl: boolean;
+}) {
+  const storeKey = `${formulaId}:${versionId}`;
+  const [messages, setMessages] = useState<ChatMessage[]>(() => sessionHistoryStore.get(storeKey) ?? []);
+  const [draft, setDraft] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [selectedModel, setSelectedModel] = useState<string>('auto');
+  const [undoBusyId, setUndoBusyId] = useState<string | null>(null);
+  const [expandedWhy, setExpandedWhy] = useState<Record<string, boolean>>({});
+  const listRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  const handledPromptId = useRef<number | null>(null);
+
+  useEffect(() => {
+    setMessages(sessionHistoryStore.get(storeKey) ?? []);
+  }, [storeKey]);
+
+  const updateMessages = useCallback(
+    (updater: (cur: ChatMessage[]) => ChatMessage[]) => {
+      setMessages((cur) => {
+        const next = updater(cur);
+        sessionHistoryStore.set(storeKey, next);
+        return next;
+      });
+    },
+    [storeKey],
+  );
+
+  const liveTotalG = useMemo(
+    () => currentItems.filter((i) => !i.muted).reduce((s, i) => s + Math.max(0, i.grams), 0),
+    [currentItems],
+  );
+
+  // Escape sluit alleen de uitgebreide chat terug naar de compacte balk
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onOpenChange(false);
+    };
+    document.addEventListener('keydown', onKey);
+    const t = setTimeout(() => inputRef.current?.focus(), 60);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      clearTimeout(t);
+    };
+  }, [open, onOpenChange]);
+
+  useEffect(() => {
+    if (!open) return;
+    const el = listRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [messages, busy, open]);
+
+  // Auto-size textarea subtiel binnen 1–3 regels
+  useEffect(() => {
+    const el = inputRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${Math.min(el.scrollHeight, 112)}px`;
+  }, [draft, open]);
+
+  const suggestions = useMemo(() => {
+    const list: string[] = [];
+    if (!hasFormulaRows) {
+      if (hasBriefOrIdeas) {
+        list.push(
+          nl
+            ? 'Bouw een startformule (10g, 18% EDP) uit mijn idee en eigen collectie'
+            : 'Build a starter formula (10g, 18% EDP) from my idea and own stock',
+        );
+      }
+      list.push(
+        nl
+          ? 'Stel een frisse citrus-hout EDP (10g) samen uit mijn eigen collectie'
+          : 'Compose a fresh citrus-woody EDP (10g) from my collection',
+      );
+      list.push(
+        nl
+          ? 'Maak een warm basisakkoord van 5g met wat ik in huis heb'
+          : 'Create a warm 5g base accord from what I own',
+      );
+    } else {
+      if (hasIfraIssues) {
+        list.push(
+          nl ? 'Breng alle grondstoffen onder de IFRA-limiet' : 'Bring all materials within IFRA limits',
+        );
+      }
+      list.push(nl ? 'Maak de opening frisser en luchtiger' : 'Make the opening fresher and airier');
+      list.push(nl ? 'Analyseer de balans, doseringen en houdbaarheid' : 'Analyze balance, dosages, and longevity');
+      list.push(nl ? 'Zet om naar 18% EDP op 30g' : 'Convert to 18% EDP in 30g');
+    }
+    if (hasMissingMeta) {
+      list.push(
+        nl
+          ? 'Vul ontbrekende geuromschrijvingen en posities aan'
+          : 'Fill in missing odor descriptions and positions',
+      );
+    }
+    return list.slice(0, 4);
+  }, [hasBriefOrIdeas, hasFormulaRows, hasIfraIssues, hasMissingMeta, nl]);
+
+  const quickChips = useMemo(() => {
+    if (!hasFormulaRows) {
+      return [
+        nl ? 'Bouw 10g EDP uit mijn idee' : 'Build 10g EDP from my idea',
+        nl ? 'Zet een frisse basis op' : 'Set up a fresh base',
+      ];
+    }
+    return [
+      ...(hasIfraIssues
+        ? [nl ? 'Begrens op IFRA' : 'Clamp IFRA']
+        : [nl ? 'Maak frisser' : 'Make fresher', nl ? 'Balanceer' : 'Balance']),
+      nl ? 'Kritische check' : 'Critical check',
+    ];
+  }, [hasFormulaRows, hasIfraIssues, nl]);
+
+  // TEMP RESTORE MARKER - full component continues in next commit if truncated
+  return null;
+}
