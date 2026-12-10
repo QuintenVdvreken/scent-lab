@@ -491,10 +491,10 @@ export default function LabJarvisView({
     <div
       data-lumen-dock="float"
       className={cx(
-        'pointer-events-none fixed z-50 transition-[width,transform,opacity] duration-[380ms] ease-[cubic-bezier(0.32,0.72,0,1)]',
+        'pointer-events-none fixed z-50 right-3 bottom-3.5 sm:right-4 transition-[width,max-width,transform,opacity] duration-[380ms] ease-[cubic-bezier(0.32,0.72,0,1)]',
         open
-          ? 'inset-x-3 bottom-3.5 mx-auto w-[calc(100%-1.5rem)] max-w-[420px] sm:inset-x-auto sm:right-4 sm:left-auto sm:w-[min(420px,calc(100vw-2rem))]'
-          : 'right-3 bottom-3.5 w-[min(220px,calc(100vw-1.5rem))] sm:right-4',
+          ? 'w-[min(420px,calc(100vw-1.5rem))]'
+          : 'w-[min(220px,calc(100vw-1.5rem))]',
       )}
     >
       {glassSurface}
