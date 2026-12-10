@@ -56,6 +56,18 @@ const TIER_CLS: Record<Tier, string> = {
 
 const TIER_ORDER: Record<string, number> = { top: 0, heart: 1, base: 2 };
 
+/** Meet de echte hoogte van de zwevende Lumen-balk (incl. margin tot onderkant viewport). */
+function measureBottomDock(): number {
+  if (typeof document === 'undefined') return 120;
+  const el = document.querySelector<HTMLElement>('[data-lumen-dock="float"]');
+  if (!el) return 96;
+  const r = el.getBoundingClientRect();
+  // Hoeveel de balk de onderkant van het scherm bezet (bottom margin inbegrepen)
+  const occupied = Math.max(0, window.innerHeight - r.top);
+  // Extra ademruimte zodat de dropdown nooit tegen de glass edge plakt
+  return Math.min(window.innerHeight * 0.72, occupied + 12);
+}
+
 export default function MaterialPicker({
   id,
   value,
@@ -80,6 +92,7 @@ export default function MaterialPicker({
     top?: number;
     bottom?: number;
     maxHeight: number;
+    openUp: boolean;
   } | null>(null);
   const field = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -94,8 +107,7 @@ export default function MaterialPicker({
     added: tierLabels?.added ?? 'In formule',
   };
 
-  /* Het menu hangt aan body met vaste coördinaten: geen clipping door tabellen,
-     altijd binnen de viewport, en vrij van de zwevende Lumen-balk onderaan. */
+  /* Menu via portal op body: geen clipping, binnen viewport, en altijd vrij van de Lumen-balk. */
   const place = () => {
     const rect = field.current?.getBoundingClientRect();
     if (!rect) return;
@@ -104,23 +116,22 @@ export default function MaterialPicker({
     const maxWidth = Math.min(420, vw - 16);
     const width = Math.min(Math.max(rect.width, 310), maxWidth);
     const left = Math.max(8, Math.min(rect.left, vw - width - 8));
-    // Ruimte voor de floating AI-balk (ingeklapt ~64px + margin; veiligheidsmarge)
-    const aiDock = 120;
     const gap = 6;
+    const aiDock = measureBottomDock();
     const spaceBelow = vh - rect.bottom - gap - aiDock;
     const spaceAbove = rect.top - 12;
-    // Alleen omhoog als er onder echt te weinig is én boven meer ruimte is
-    const openUp = spaceBelow < 180 && spaceAbove > spaceBelow + 40;
+    // Prefer upward near the dock, or when below has less usable room than above
+    const openUp =
+      spaceBelow < 200 || (spaceAbove > spaceBelow + 24 && spaceBelow < 260);
     const available = openUp ? spaceAbove : Math.max(0, spaceBelow);
-    const maxHeight = Math.max(160, Math.min(320, available));
+    const maxHeight = Math.max(140, Math.min(340, available));
     setBox({
       left,
       width,
       maxWidth,
       maxHeight,
-      ...(openUp
-        ? { bottom: vh - rect.top + gap }
-        : { top: rect.bottom + gap }),
+      openUp,
+      ...(openUp ? { bottom: vh - rect.top + gap } : { top: rect.bottom + gap }),
     });
   };
 
@@ -133,6 +144,11 @@ export default function MaterialPicker({
   useEffect(() => {
     if (!open) return;
     place();
+    // Herplaats bij resize van de Lumen-balk (expand/collapse)
+    const dock = document.querySelector('[data-lumen-dock="float"]');
+    const ro = dock ? new ResizeObserver(() => place()) : null;
+    if (dock && ro) ro.observe(dock);
+
     const away = (event: MouseEvent) => {
       const target = event.target as Node;
       if (!field.current?.contains(target) && !popover.current?.contains(target)) {
@@ -146,6 +162,7 @@ export default function MaterialPicker({
     window.addEventListener('scroll', place, true);
     window.addEventListener('resize', place);
     return () => {
+      ro?.disconnect();
       document.removeEventListener('mousedown', away);
       window.removeEventListener('scroll', place, true);
       window.removeEventListener('resize', place);
@@ -239,12 +256,16 @@ export default function MaterialPicker({
         createPortal(
           <div
             ref={popover}
-            className="z-[90] flex flex-col overflow-hidden rounded-card border border-line bg-solid shadow-lift origin-top animate-[panel-in_0.2s_cubic-bezier(0.32,0.72,0,1)_both]"
+            className={cx(
+              'z-[100] flex flex-col overflow-hidden rounded-card border border-line bg-solid shadow-lift',
+              'animate-[panel-in_0.22s_cubic-bezier(0.32,0.72,0,1)_both]',
+              box.openUp ? 'origin-bottom' : 'origin-top',
+            )}
             style={{
               position: 'fixed',
               left: box.left,
               ...(box.top !== undefined ? { top: box.top } : {}),
-              ...(box.bottom !== undefined ? { bottom: box.bottom, transformOrigin: 'bottom center' } : {}),
+              ...(box.bottom !== undefined ? { bottom: box.bottom } : {}),
               width: box.width,
               maxWidth: box.maxWidth,
               maxHeight: box.maxHeight,
@@ -263,7 +284,7 @@ export default function MaterialPicker({
                         onMouseDown={(event) => event.preventDefault()}
                         onClick={() => setTier(key)}
                         className={cx(
-                          'rounded-[6px] px-2 py-1 text-[11px] font-medium whitespace-nowrap transition-colors',
+                          'rounded-[6px] px-2 py-1 text-[11px] font-medium whitespace-nowrap transition-colors duration-150',
                           active
                             ? 'bg-solid text-ink shadow-soft'
                             : 'text-muted hover:text-ink',
@@ -289,7 +310,7 @@ export default function MaterialPicker({
                         onMouseEnter={() => setActiveIndex(idx)}
                         onClick={() => choose(option)}
                         className={cx(
-                          'block w-full rounded-[7px] px-2.5 py-2 text-left transition-colors',
+                          'block w-full rounded-[7px] px-2.5 py-2 text-left transition-colors duration-100',
                           idx === activeIndex ? 'bg-fill/80' : 'hover:bg-fill/60',
                         )}
                       >
