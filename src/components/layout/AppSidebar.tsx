@@ -127,7 +127,7 @@ export default function AppSidebar({ brand, groups, account, newLabel, searchLab
 
       {/* Mobiele drawer */}
       {open && (
-        <div className="fixed inset-0 z-50 lg:hidden">
+        <div className="fixed inset-0 z-[60] lg:hidden">
           <button type="button" className="absolute inset-0 bg-black/30 backdrop-blur-sm" aria-label="Sluiten" onClick={() => setOpen(false)} />
                       <div className="animate-rise absolute inset-y-0 left-0 flex w-[280px] max-w-[86vw] flex-col border-r border-line bg-solid/95 p-3 pb-5 shadow-lift backdrop-blur-xl">
             <div className="mb-4 flex items-center justify-between px-1 py-1">

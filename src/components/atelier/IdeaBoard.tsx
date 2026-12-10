@@ -87,6 +87,7 @@ export default function IdeaBoard({
   } | null>(null);
   const [whyOpen, setWhyOpen] = useState(true);
   const [undoNotes, setUndoNotes] = useState<IdeaNote[] | null>(null);
+  const [draggingId, setDraggingId] = useState<string | null>(null);
   const canvas = useRef<HTMLDivElement>(null);
   const drag = useRef<{ id: string; sx: number; sy: number; ox: number; oy: number; w: number; h: number } | null>(null);
   const mounted = useRef(false);
@@ -203,6 +204,7 @@ export default function IdeaBoard({
     const rect = canvas.current?.getBoundingClientRect();
     if (!rect) return;
     drag.current = { id: note.id, sx: event.clientX, sy: event.clientY, ox: note.x, oy: note.y, w: rect.width, h: rect.height };
+    setDraggingId(note.id);
     event.currentTarget.setPointerCapture(event.pointerId);
   };
 
@@ -218,6 +220,7 @@ export default function IdeaBoard({
   const endDrag = (event: React.PointerEvent<HTMLDivElement>) => {
     if (!drag.current) return;
     drag.current = null;
+    setDraggingId(null);
     if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
   };
 
@@ -365,7 +368,12 @@ export default function IdeaBoard({
           return (
             <div
               key={note.id}
-              className="group absolute w-[170px] rounded-[10px] sm:w-[190px] shadow-[0_10px_24px_rgba(20,18,15,.14)] transition-shadow focus-within:shadow-[0_14px_30px_rgba(20,18,15,.2)]"
+              className={cx(
+                'group absolute w-[170px] rounded-[10px] sm:w-[190px] transition-shadow focus-within:z-10 focus-within:shadow-[0_14px_30px_rgba(20,18,15,.2)]',
+                draggingId === note.id
+                  ? 'z-20 shadow-[0_16px_34px_rgba(20,18,15,.24)]'
+                  : 'shadow-[0_10px_24px_rgba(20,18,15,.14)]',
+              )}
               style={{ left: `${note.x}%`, top: `${note.y}%`, transform: 'translate(-50%,-50%)', background: color.bg, border: `1px solid ${color.edge}` }}
             >
               <div

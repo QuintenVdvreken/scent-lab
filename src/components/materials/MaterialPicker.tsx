@@ -73,7 +73,14 @@ export default function MaterialPicker({
   const [query, setQuery] = useState('');
   const [tier, setTier] = useState<TierFilter>('all');
   const [activeIndex, setActiveIndex] = useState(0);
-  const [box, setBox] = useState<{ left: number; top: number; width: number; maxWidth: number } | null>(null);
+  const [box, setBox] = useState<{
+    left: number;
+    width: number;
+    maxWidth: number;
+    top?: number;
+    bottom?: number;
+    maxHeight: number;
+  } | null>(null);
   const field = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const popover = useRef<HTMLDivElement>(null);
@@ -87,18 +94,27 @@ export default function MaterialPicker({
     added: tierLabels?.added ?? 'In formule',
   };
 
-  /* Het menu hangt aan body met vaste coördinaten: geen clipping door tabellen en altijd binnen de viewport. */
+  /* Het menu hangt aan body met vaste coördinaten: geen clipping door tabellen, altijd binnen de viewport en strak boven of onder het veld. */
   const place = () => {
     const rect = field.current?.getBoundingClientRect();
     if (!rect) return;
     const vw = window.innerWidth;
+    const vh = window.innerHeight;
     const maxWidth = Math.min(420, vw - 16);
     const width = Math.min(Math.max(rect.width, 310), maxWidth);
     const left = Math.max(8, Math.min(rect.left, vw - width - 8));
-    const estHeight = 330;
-    const below = rect.bottom + 4;
-    const top = below + estHeight > window.innerHeight ? Math.max(8, rect.top - estHeight - 4) : below;
-    setBox({ left, top, width, maxWidth });
+    const bottomClearance = 84;
+    const spaceBelow = vh - rect.bottom - 8 - bottomClearance;
+    const spaceAbove = rect.top - 12;
+    const openUp = spaceBelow < 220 && spaceAbove > spaceBelow;
+    const maxHeight = Math.max(170, Math.min(340, openUp ? spaceAbove : vh - rect.bottom - 12));
+    setBox({
+      left,
+      width,
+      maxWidth,
+      maxHeight,
+      ...(openUp ? { bottom: vh - rect.top + 4 } : { top: rect.bottom + 4 }),
+    });
   };
 
   useEffect(() => {
@@ -216,11 +232,19 @@ export default function MaterialPicker({
         createPortal(
           <div
             ref={popover}
-            className="z-50 overflow-hidden rounded-card border border-line bg-solid shadow-lift"
-            style={{ position: 'fixed', left: box.left, top: box.top, width: box.width, maxWidth: box.maxWidth }}
+            className="z-[75] flex flex-col overflow-hidden rounded-card border border-line bg-solid shadow-lift"
+            style={{
+              position: 'fixed',
+              left: box.left,
+              ...(box.top !== undefined ? { top: box.top } : {}),
+              ...(box.bottom !== undefined ? { bottom: box.bottom } : {}),
+              width: box.width,
+              maxWidth: box.maxWidth,
+              maxHeight: box.maxHeight,
+            }}
           >
             {hasPositions && (
-              <div className="border-b border-line bg-fill/35 p-1.5">
+              <div className="shrink-0 border-b border-line bg-fill/35 p-1.5">
                 <div className="grid grid-cols-4 gap-0.5 rounded-control bg-fill p-0.5" role="group" aria-label={labels.all}>
                   {(['all', 'top', 'heart', 'base'] as const).map((key) => {
                     const active = tier === key;
@@ -245,7 +269,7 @@ export default function MaterialPicker({
                 </div>
               </div>
             )}
-            <ul role="listbox" className="m-0 max-h-[272px] list-none divide-y divide-line/60 overflow-auto p-1">
+            <ul role="listbox" className="m-0 min-h-0 flex-1 list-none divide-y divide-line/60 overflow-auto p-1">
               {list.length ? (
                 list.map((option, idx) => {
                   const alreadyUsed = Boolean(inFormulaIds?.has(option.id)) && option.id !== value;

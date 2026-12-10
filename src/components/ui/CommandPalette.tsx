@@ -91,7 +91,7 @@ export default function CommandPalette({ L }: { L: Record<string, string> }) {
     .filter((group) => group.items.length);
 
   return (
-    <div className="fixed inset-0 z-[80]">
+    <div className="fixed inset-0 z-[85]">
       <button type="button" aria-label={L.searchTitle} className="absolute inset-0 bg-black/35 backdrop-blur-sm" onClick={() => setOpen(false)} />
       <div
         role="dialog"

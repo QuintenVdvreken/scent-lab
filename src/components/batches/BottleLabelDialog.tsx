@@ -30,7 +30,7 @@ export default function BottleLabelDialog({
   return createPortal(
     <div
       data-label-dialog="1"
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 print:static print:block print:p-0"
+      className="fixed inset-0 z-[60] flex items-center justify-center p-4 print:static print:block print:p-0"
       role="dialog"
       aria-modal="true"
       aria-labelledby="label-dialog-title"

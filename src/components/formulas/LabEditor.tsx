@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useTransition } from 'react';
+import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -3080,32 +3081,35 @@ export default function LabEditor({
       </div>
 
       {/* Left Slide-Over Scent Organ Drawer */}
-      {organOpen && (
-        <div className="fixed inset-0 z-50 flex" role="dialog" aria-modal="true" aria-label={nl ? 'Geurenorgel' : 'Scent organ'}>
-          <div
-            className="fixed inset-0 bg-black/35 backdrop-blur-[1px]"
-            onClick={() => setOrganOpen(false)}
-            aria-hidden="true"
-          />
-          <div className="relative z-10 h-full w-full max-w-[380px] border-r border-line bg-solid shadow-2xl">
-            <MaterialOrgan
-              items={organItems}
-              pairings={pairings}
-              tierFilter={organTier}
-              onTierFilterChange={setOrganTier}
-              searchInputRef={organSearchRef}
-              onAdd={addMaterial}
-              onFocusExisting={focusMaterialInFormula}
-              onCollapse={() => setOrganOpen(false)}
-              locale={locale}
-              L={L}
-              decimals={decimals}
-              fmt={fmt}
-              className="!static !max-h-none h-full !rounded-none !border-0 !shadow-none"
+      {organOpen &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div className="fixed inset-0 z-[60] flex" role="dialog" aria-modal="true" aria-label={nl ? 'Geurenorgel' : 'Scent organ'}>
+            <div
+              className="fixed inset-0 bg-black/35 backdrop-blur-[1px]"
+              onClick={() => setOrganOpen(false)}
+              aria-hidden="true"
             />
-          </div>
-        </div>
-      )}
+            <div className="relative z-10 h-full w-full max-w-[380px] border-r border-line bg-solid shadow-2xl">
+              <MaterialOrgan
+                items={organItems}
+                pairings={pairings}
+                tierFilter={organTier}
+                onTierFilterChange={setOrganTier}
+                searchInputRef={organSearchRef}
+                onAdd={addMaterial}
+                onFocusExisting={focusMaterialInFormula}
+                onCollapse={() => setOrganOpen(false)}
+                locale={locale}
+                L={L}
+                decimals={decimals}
+                fmt={fmt}
+                className="!static !max-h-none h-full !rounded-none !border-0 !shadow-none"
+              />
+            </div>
+          </div>,
+          document.body,
+        )}
 
       {/* Unified On-Screen Apple Glass Lumen Chat (Floats bottom-center or docks inline) */}
       <LabJarvisDrawer

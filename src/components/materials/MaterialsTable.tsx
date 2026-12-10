@@ -1,6 +1,7 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { MoreHorizontal, Search, X } from 'lucide-react';
@@ -79,6 +80,12 @@ export default function MaterialsTable({
   const [mergeQuery, setMergeQuery] = useState('');
   const [mergeTargetId, setMergeTargetId] = useState('');
   const [mergeBusy, setMergeBusy] = useState(false);
+
+  // Portaled rij-actiemenu: voorkomt clipping door tabel-overflow en houdt hooguit één menu open
+  const [menuRowId, setMenuRowId] = useState<string | null>(null);
+  const [menuBox, setMenuBox] = useState<{ right: number; top?: number; bottom?: number } | null>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const menuBtnRefs = useRef<Record<string, HTMLButtonElement | null>>({});
 
   const byId = useMemo(() => new Map(rows.map((row) => [row.id, row])), [rows]);
   const visible = useMemo(() => rows.filter((row) => !hidden.has(row.id)), [rows, hidden]);
@@ -226,6 +233,60 @@ export default function MaterialsTable({
     syncUrl({ q: '', pos: '', fam: '', filter: 'all' });
   };
 
+  const menuRow = useMemo(
+    () => (menuRowId ? shown.find((r) => r.id === menuRowId) ?? null : null),
+    [menuRowId, shown],
+  );
+
+  const placeMenu = useCallback(() => {
+    if (!menuRowId) return;
+    const btn = menuBtnRefs.current[menuRowId];
+    const rect = btn?.getBoundingClientRect();
+    if (!rect) return;
+    const vh = window.innerHeight;
+    const vw = window.innerWidth;
+    if (rect.bottom < 0 || rect.top > vh) {
+      setMenuRowId(null);
+      return;
+    }
+    const right = Math.max(8, Math.min(vw - rect.right, vw - 244));
+    const spaceBelow = vh - rect.bottom - 12;
+    const spaceAbove = rect.top - 12;
+    const openUp = spaceBelow < 200 && spaceAbove > spaceBelow;
+    setMenuBox({
+      right,
+      ...(openUp ? { bottom: vh - rect.top + 4 } : { top: rect.bottom + 4 }),
+    });
+  }, [menuRowId]);
+
+  useEffect(() => {
+    if (!menuRowId) {
+      setMenuBox(null);
+      return;
+    }
+    placeMenu();
+    const onDown = (event: MouseEvent) => {
+      const target = event.target as Node;
+      const btn = menuBtnRefs.current[menuRowId];
+      if (!menuRef.current?.contains(target) && !btn?.contains(target)) {
+        setMenuRowId(null);
+      }
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setMenuRowId(null);
+    };
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    window.addEventListener('scroll', placeMenu, true);
+    window.addEventListener('resize', placeMenu);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('keydown', onKey);
+      window.removeEventListener('scroll', placeMenu, true);
+      window.removeEventListener('resize', placeMenu);
+    };
+  }, [menuRowId, placeMenu]);
+
   const unhide = (id: string) =>
     setHidden((current) => {
       const next = new Set(current);
@@ -234,6 +295,7 @@ export default function MaterialsTable({
     });
 
   const remove = async (row: MaterialRow) => {
+    setMenuRowId(null);
     setHidden((current) => new Set(current).add(row.id));
     const result = await deleteMaterial(row.id);
     if (!result.ok) {
@@ -254,6 +316,7 @@ export default function MaterialsTable({
     const result = await makeDilution(row.id, pct);
     if (result.ok) {
       setDilution((cur) => ({ ...cur, [row.id]: '' }));
+      setMenuRowId(null);
       router.refresh();
     }
     flash(result.ok ? L.dilDone.replace('{name}', result.name ?? '') : L.errMatPct);
@@ -535,7 +598,6 @@ export default function MaterialsTable({
                 const strength = row.strength ?? parent?.strength;
                 const qty = stock[row.id];
                 const low = isLowStock(row);
-                const openUpward = shown.length > 2 && rowIndex >= shown.length - 2;
                 const isLast = rowIndex === shown.length - 1;
                 const cell = cx(td, 'py-2.5 text-[13px]', isLast && 'border-b-0');
 
@@ -651,65 +713,23 @@ export default function MaterialsTable({
                       <ButtonLink href={`/app/materials/edit/${row.id}`} size="sm" variant="quiet">
                         {L.edit}
                       </ButtonLink>
-                      <details className="relative ml-1 inline-block">
-                        <summary
-                          className="inline-flex size-7 cursor-pointer list-none items-center justify-center rounded-control text-muted transition-colors hover:bg-fill hover:text-ink [&::-webkit-details-marker]:hidden"
-                          aria-label={`${L.moreActions}: ${row.name}`}
-                        >
-                          <MoreHorizontal className="size-4" aria-hidden="true" />
-                        </summary>
-                        <div
-                          className={cx(
-                            'absolute right-0 z-20 grid min-w-[228px] gap-2.5 rounded-card border border-line bg-solid p-3 text-left shadow-lift',
-                            openUpward ? 'bottom-8' : 'top-8',
-                          )}
-                        >
-                          {!row.parent_id && (
-                            <div className="border-b border-line pb-2.5">
-                              <label htmlFor={`d${row.id}`} className="mb-1.5 block text-[12px] font-medium text-muted">
-                                {L.makeDilution}
-                              </label>
-                              <div className="flex gap-1.5">
-                                <Input
-                                  id={`d${row.id}`}
-                                  type="number"
-                                  min={1}
-                                  max={99}
-                                  step="any"
-                                  placeholder="10%"
-                                  value={dilution[row.id] ?? ''}
-                                  onChange={(event) => setDilution({ ...dilution, [row.id]: event.target.value })}
-                                  className="h-8 w-[84px] font-mono text-[12px] tabular-nums"
-                                />
-                                <Button size="sm" onClick={() => dilute(row)} className="h-8">
-                                  {L.dilCreate}
-                                </Button>
-                              </div>
-                            </div>
-                          )}
-                          {!row.parent_id && visible.length > 1 && (
-                            <button
-                              type="button"
-                              className={cx(menuLink, 'text-ink')}
-                              onClick={(e) => {
-                                (e.currentTarget.closest('details') as HTMLDetailsElement | null)?.removeAttribute('open');
-                                setMergeSource(row);
-                                setMergeQuery('');
-                                setMergeTargetId('');
-                              }}
-                            >
-                              {nl ? 'Samenvoegen met…' : 'Merge into…'}
-                            </button>
-                          )}
-                          <button
-                            type="button"
-                            className={cx(menuLink, 'text-danger')}
-                            onClick={() => remove(row)}
-                          >
-                            {L.del}
-                          </button>
-                        </div>
-                      </details>
+                      <button
+                        ref={(el) => {
+                          if (el) menuBtnRefs.current[row.id] = el;
+                          else delete menuBtnRefs.current[row.id];
+                        }}
+                        type="button"
+                        aria-expanded={menuRowId === row.id}
+                        aria-haspopup="menu"
+                        aria-label={`${L.moreActions}: ${row.name}`}
+                        onClick={() => setMenuRowId((cur) => (cur === row.id ? null : row.id))}
+                        className={cx(
+                          'ml-1 inline-flex size-7 cursor-pointer items-center justify-center rounded-control text-muted transition-colors hover:bg-fill hover:text-ink',
+                          menuRowId === row.id && 'bg-fill text-ink',
+                        )}
+                      >
+                        <MoreHorizontal className="size-4" aria-hidden="true" />
+                      </button>
                     </td>
                   </tr>
                 );
@@ -828,6 +848,72 @@ export default function MaterialsTable({
           </div>
         )}
       </Dialog>
+
+      {menuRow &&
+        menuBox &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            ref={menuRef}
+            role="menu"
+            aria-label={`${L.moreActions}: ${menuRow.name}`}
+            className="z-[75] grid min-w-[228px] max-w-[calc(100vw-16px)] gap-2.5 rounded-card border border-line bg-solid p-3 text-left shadow-lift"
+            style={{
+              position: 'fixed',
+              right: menuBox.right,
+              ...(menuBox.top !== undefined ? { top: menuBox.top } : {}),
+              ...(menuBox.bottom !== undefined ? { bottom: menuBox.bottom } : {}),
+            }}
+          >
+            {!menuRow.parent_id && (
+              <div className="border-b border-line pb-2.5">
+                <label htmlFor={`d${menuRow.id}`} className="mb-1.5 block text-[12px] font-medium text-muted">
+                  {L.makeDilution}
+                </label>
+                <div className="flex gap-1.5">
+                  <Input
+                    id={`d${menuRow.id}`}
+                    type="number"
+                    min={1}
+                    max={99}
+                    step="any"
+                    placeholder="10%"
+                    value={dilution[menuRow.id] ?? ''}
+                    onChange={(event) => setDilution({ ...dilution, [menuRow.id]: event.target.value })}
+                    className="h-8 w-[84px] font-mono text-[12px] tabular-nums"
+                  />
+                  <Button size="sm" onClick={() => dilute(menuRow)} className="h-8">
+                    {L.dilCreate}
+                  </Button>
+                </div>
+              </div>
+            )}
+            {!menuRow.parent_id && visible.length > 1 && (
+              <button
+                type="button"
+                role="menuitem"
+                className={cx(menuLink, 'text-ink')}
+                onClick={() => {
+                  setMenuRowId(null);
+                  setMergeSource(menuRow);
+                  setMergeQuery('');
+                  setMergeTargetId('');
+                }}
+              >
+                {nl ? 'Samenvoegen met…' : 'Merge into…'}
+              </button>
+            )}
+            <button
+              type="button"
+              role="menuitem"
+              className={cx(menuLink, 'text-danger')}
+              onClick={() => remove(menuRow)}
+            >
+              {L.del}
+            </button>
+          </div>,
+          document.body,
+        )}
 
       {node}
     </>

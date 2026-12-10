@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { createPortal } from 'react-dom';
@@ -140,11 +140,22 @@ export default function ScentIdeas({
   const [mounted, setMounted] = useState(false);
   const drag = useRef<Drag | null>(null);
 
-  /* Eén centraal snelzoekveld op de kaart + klik-op-noot popover om laag te wisselen */
+  /* Eén centraal snelzoekveld op de kaart + klik-op-noot popover om laag te wisselen (beide geportaled naar body) */
   const [quickQuery, setQuickQuery] = useState('');
   const [quickOpen, setQuickOpen] = useState(false);
+  const [quickBox, setQuickBox] = useState<{
+    left: number;
+    width: number;
+    top?: number;
+    bottom?: number;
+    maxHeight: number;
+  } | null>(null);
   const [activeNoteId, setActiveNoteId] = useState<string | null>(null);
+  const [noteBox, setNoteBox] = useState<{ left: number; top?: number; bottom?: number } | null>(null);
   const quickRef = useRef<HTMLDivElement>(null);
+  const quickMenuRef = useRef<HTMLDivElement>(null);
+  const noteBtnRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const noteMenuRef = useRef<HTMLDivElement>(null);
 
   /* AI-boom assistent */
   const [aiInstruction, setAiInstruction] = useState('');
@@ -167,18 +178,108 @@ export default function ScentIdeas({
     ctx?.setTree(items);
   }, [items]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const activeNote = useMemo(
+    () => (activeNoteId ? items.find((item) => item.id === activeNoteId) ?? null : null),
+    [activeNoteId, items],
+  );
+
+  const placeQuick = useCallback(() => {
+    const rect = quickRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    const vh = window.innerHeight;
+    const vw = window.innerWidth;
+    if (rect.bottom < 0 || rect.top > vh) {
+      setQuickOpen(false);
+      return;
+    }
+    const width = Math.min(rect.width, vw - 16);
+    const left = Math.max(8, Math.min(rect.left, vw - width - 8));
+    const spaceBelow = vh - rect.bottom - 12;
+    const spaceAbove = rect.top - 12;
+    const openUp = spaceBelow < 180 && spaceAbove > spaceBelow;
+    const maxHeight = Math.max(150, Math.min(260, openUp ? spaceAbove : spaceBelow));
+    setQuickBox({
+      left,
+      width,
+      maxHeight,
+      ...(openUp ? { bottom: vh - rect.top + 4 } : { top: rect.bottom + 4 }),
+    });
+  }, []);
+
+  const placeNoteMenu = useCallback(() => {
+    if (!activeNoteId) return;
+    const rect = noteBtnRefs.current[activeNoteId]?.getBoundingClientRect();
+    if (!rect) return;
+    const vh = window.innerHeight;
+    const vw = window.innerWidth;
+    if (rect.bottom < 0 || rect.top > vh) {
+      setActiveNoteId(null);
+      return;
+    }
+    const left = Math.max(8, Math.min(rect.left - 8, vw - 210));
+    const spaceBelow = vh - rect.bottom - 12;
+    const spaceAbove = rect.top - 12;
+    const openUp = spaceBelow < 52 && spaceAbove > spaceBelow;
+    setNoteBox({
+      left,
+      ...(openUp ? { bottom: vh - rect.top + 6 } : { top: rect.bottom + 6 }),
+    });
+  }, [activeNoteId]);
+
   useEffect(() => {
-    const onDocDown = (e: MouseEvent) => {
-      if (quickRef.current && !quickRef.current.contains(e.target as Node)) {
+    if (!quickOpen) {
+      setQuickBox(null);
+      return;
+    }
+    placeQuick();
+    const onDown = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (!quickRef.current?.contains(target) && !quickMenuRef.current?.contains(target)) {
         setQuickOpen(false);
       }
-      if (!(e.target as HTMLElement | null)?.closest('[data-scent-note]')) {
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setQuickOpen(false);
+    };
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    window.addEventListener('scroll', placeQuick, true);
+    window.addEventListener('resize', placeQuick);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('keydown', onKey);
+      window.removeEventListener('scroll', placeQuick, true);
+      window.removeEventListener('resize', placeQuick);
+    };
+  }, [quickOpen, placeQuick]);
+
+  useEffect(() => {
+    if (!activeNoteId) {
+      setNoteBox(null);
+      return;
+    }
+    placeNoteMenu();
+    const onDown = (e: MouseEvent) => {
+      const target = e.target as Node;
+      const btn = noteBtnRefs.current[activeNoteId];
+      if (!noteMenuRef.current?.contains(target) && !btn?.contains(target)) {
         setActiveNoteId(null);
       }
     };
-    document.addEventListener('mousedown', onDocDown);
-    return () => document.removeEventListener('mousedown', onDocDown);
-  }, []);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setActiveNoteId(null);
+    };
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    window.addEventListener('scroll', placeNoteMenu, true);
+    window.addEventListener('resize', placeNoteMenu);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('keydown', onKey);
+      window.removeEventListener('scroll', placeNoteMenu, true);
+      window.removeEventListener('resize', placeNoteMenu);
+    };
+  }, [activeNoteId, placeNoteMenu]);
 
   const commit = async (next: ScentIdea[]) => {
     setItems(next);
@@ -482,67 +583,85 @@ export default function ScentIdeas({
             className="h-9 pl-9 pr-3 text-[13px]"
           />
 
-          {quickOpen && nonSolventOwned.length > 0 && (
-            <div className="absolute right-0 left-0 z-30 mt-1 max-h-[240px] overflow-y-auto rounded-card border border-line bg-solid p-1.5 shadow-lift">
-              {quickResults.length ? (
-                <ul className="m-0 list-none divide-y divide-line/60 p-0">
-                  {quickResults.map((entry) => {
-                    const stockText = formatStock(entry.stock);
-                    const defaultTier = entry.position ?? 'heart';
-                    return (
-                      <li
-                        key={entry.key}
-                        className="flex items-center justify-between gap-2 px-2.5 py-2 text-[12.5px] transition-colors hover:bg-fill/40"
-                      >
-                        <button
-                          type="button"
-                          onClick={() => {
-                            place(entry.name, entry.family, defaultTier);
-                            setQuickQuery('');
-                            setQuickOpen(false);
-                          }}
-                          className="min-w-0 flex-1 text-left"
+          {mounted &&
+            quickOpen &&
+            quickBox &&
+            nonSolventOwned.length > 0 &&
+            createPortal(
+              <div
+                ref={quickMenuRef}
+                className="z-[75] overflow-y-auto rounded-card border border-line bg-solid p-1.5 shadow-lift"
+                style={{
+                  position: 'fixed',
+                  left: quickBox.left,
+                  width: quickBox.width,
+                  maxHeight: quickBox.maxHeight,
+                  ...(quickBox.top !== undefined ? { top: quickBox.top } : {}),
+                  ...(quickBox.bottom !== undefined ? { bottom: quickBox.bottom } : {}),
+                }}
+              >
+                {quickResults.length ? (
+                  <ul className="m-0 list-none divide-y divide-line/60 p-0">
+                    {quickResults.map((entry) => {
+                      const stockText = formatStock(entry.stock);
+                      const defaultTier = entry.position ?? 'heart';
+                      return (
+                        <li
+                          key={entry.key}
+                          className="flex items-center justify-between gap-2 px-2.5 py-2 text-[12.5px] transition-colors hover:bg-fill/40"
                         >
-                          <span className="font-medium text-ink">{entry.name}</span>
-                          <span className="ml-2 text-[11.5px] text-muted">
-                            {[
-                              entry.family ? scentLabel(entry.family, locale) : '',
-                              stockText ?? '',
-                            ]
-                              .filter(Boolean)
-                              .join(' · ')}
-                          </span>
-                        </button>
-                        <div className="flex shrink-0 items-center gap-1">
-                          {POSITIONS.map((t) => (
-                            <button
-                              key={t}
-                              type="button"
-                              onClick={() => {
-                                place(entry.name, entry.family, t);
-                                setQuickQuery('');
-                                setQuickOpen(false);
-                              }}
-                              className={cx(
-                                'rounded-control px-2 py-0.5 text-[11px] font-medium transition-colors hover:bg-accent hover:text-on-accent',
-                                entry.position === t ? `${TIER_TONE[t]} bg-fill/60` : 'text-muted',
-                              )}
-                            >
-                              + {tierLabel(t)}
-                            </button>
-                          ))}
-                        </div>
-                      </li>
-                    );
-                  })}
-                </ul>
-              ) : (
-                <p className="m-0 px-3 py-2 text-[12px] text-muted">
-                  {nl ? 'Geen ongebruikte grondstof gevonden in je collectie.' : 'No unused material matched in your collection.'}
-                </p>
-              )}
-            </div>
-          )}
+                          <button
+                            type="button"
+                            onMouseDown={(e) => e.preventDefault()}
+                            onClick={() => {
+                              place(entry.name, entry.family, defaultTier);
+                              setQuickQuery('');
+                              setQuickOpen(false);
+                            }}
+                            className="min-w-0 flex-1 text-left"
+                          >
+                            <span className="font-medium text-ink">{entry.name}</span>
+                            <span className="ml-2 text-[11.5px] text-muted">
+                              {[
+                                entry.family ? scentLabel(entry.family, locale) : '',
+                                stockText ?? '',
+                              ]
+                                .filter(Boolean)
+                                .join(' · ')}
+                            </span>
+                          </button>
+                          <div className="flex shrink-0 items-center gap-1">
+                            {POSITIONS.map((t) => (
+                              <button
+                                key={t}
+                                type="button"
+                                onMouseDown={(e) => e.preventDefault()}
+                                onClick={() => {
+                                  place(entry.name, entry.family, t);
+                                  setQuickQuery('');
+                                  setQuickOpen(false);
+                                }}
+                                className={cx(
+                                  'rounded-control px-2 py-0.5 text-[11px] font-medium transition-colors hover:bg-accent hover:text-on-accent',
+                                  entry.position === t ? `${TIER_TONE[t]} bg-fill/60` : 'text-muted',
+                                )}
+                              >
+                                + {tierLabel(t)}
+                              </button>
+                            ))}
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                ) : (
+                  <p className="m-0 px-3 py-2 text-[12px] text-muted">
+                    {nl ? 'Geen ongebruikte grondstof gevonden in je collectie.' : 'No unused material matched in your collection.'}
+                  </p>
+                )}
+              </div>,
+              document.body,
+            )}
         </div>
 
         {/* AI helper regel — rustig en zonder geneste kaart */}
@@ -748,8 +867,13 @@ export default function ScentIdeas({
                           )}
                         >
                           <button
+                            ref={(el) => {
+                              if (el) noteBtnRefs.current[item.id] = el;
+                              else delete noteBtnRefs.current[item.id];
+                            }}
                             type="button"
                             onClick={() => setActiveNoteId(menuOpen ? null : item.id)}
+                            aria-expanded={menuOpen}
                             title={nl ? 'Klik om laag te wisselen, of sleep' : 'Click to switch layer, or drag'}
                             className="inline-flex items-center gap-1.5 bg-transparent p-0 text-left font-medium text-ink"
                           >
@@ -780,26 +904,6 @@ export default function ScentIdeas({
                             <X className="size-3" aria-hidden="true" />
                           </button>
                         </div>
-
-                        {menuOpen && (
-                          <div className="absolute top-full left-0 z-30 mt-1 flex items-center gap-0.5 rounded-control border border-line bg-solid p-1 shadow-lift">
-                            {POSITIONS.map((t) => (
-                              <button
-                                key={t}
-                                type="button"
-                                onClick={() => move(item.id, t)}
-                                className={cx(
-                                  'rounded-[6px] px-2 py-1 text-[11px] font-medium whitespace-nowrap transition-colors',
-                                  item.position === t
-                                    ? 'bg-accent text-on-accent'
-                                    : 'text-muted hover:bg-fill hover:text-ink',
-                                )}
-                              >
-                                {tierLabel(t)}
-                              </button>
-                            ))}
-                          </div>
-                        )}
                       </li>
                     );
                   })}
@@ -838,9 +942,43 @@ export default function ScentIdeas({
         </div>
       )}
 
+      {/* Laag-wisselaar popover voor gekozen geurnoot */}
+      {mounted &&
+        activeNote &&
+        noteBox &&
+        createPortal(
+          <div
+            ref={noteMenuRef}
+            className="z-[75] flex items-center gap-0.5 rounded-control border border-line bg-solid p-1 shadow-lift"
+            style={{
+              position: 'fixed',
+              left: noteBox.left,
+              ...(noteBox.top !== undefined ? { top: noteBox.top } : {}),
+              ...(noteBox.bottom !== undefined ? { bottom: noteBox.bottom } : {}),
+            }}
+          >
+            {POSITIONS.map((t) => (
+              <button
+                key={t}
+                type="button"
+                onClick={() => move(activeNote.id, t)}
+                className={cx(
+                  'rounded-[6px] px-2 py-1 text-[11px] font-medium whitespace-nowrap transition-colors',
+                  activeNote.position === t
+                    ? 'bg-accent text-on-accent'
+                    : 'text-muted hover:bg-fill hover:text-ink',
+                )}
+              >
+                {tierLabel(t)}
+              </button>
+            ))}
+          </div>,
+          document.body,
+        )}
+
       {/* Collectie-modal */}
       {mounted && open && createPortal(
-        <div className="fixed inset-0 z-[90] flex items-end justify-center p-2 sm:items-center sm:p-4">
+        <div className="fixed inset-0 z-[60] flex items-end justify-center p-2 sm:items-center sm:p-4">
           <button type="button" aria-label={L.scentIdeasDone} className="absolute inset-0 bg-black/45 backdrop-blur-sm" onClick={() => setOpen(false)} />
           <div
             role="dialog"

@@ -1413,7 +1413,7 @@ export default function MaterialForm({
         className={cx(
           'flex flex-wrap items-center justify-between gap-3 transition-[background,box-shadow,border-color] duration-150',
           dirty
-            ? 'sticky bottom-3 z-10 rounded-card border border-line bg-solid/95 px-4 py-2.5 shadow-lift backdrop-blur-xl'
+            ? 'sticky bottom-3 z-20 rounded-card border border-line bg-solid/95 px-4 py-2.5 shadow-lift backdrop-blur-xl'
             : 'border-t border-line pt-4',
         )}
       >

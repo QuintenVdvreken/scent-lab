@@ -883,7 +883,7 @@ export default function FormulaEditor({
           </div>
         </section>
 
-        <div className="sticky bottom-3 flex items-center justify-between gap-4 rounded-card border border-line bg-surface px-3 py-2 shadow-soft backdrop-blur-xl">
+        <div className="sticky bottom-3 z-20 flex items-center justify-between gap-4 rounded-card border border-line bg-surface px-3 py-2 shadow-soft backdrop-blur-xl">
           <span className="text-[13px] text-muted" role="status">{dirty ? L.unsavedFormula : ''}</span>
           <Button variant="primary" onClick={save} aria-busy={saving} disabled={!dirty && !saving}>
             {saving ? L.loading : L.saveFormula}

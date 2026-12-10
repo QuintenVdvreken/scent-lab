@@ -1,8 +1,8 @@
 import Link from 'next/link';
 import type { ComponentPropsWithRef, ReactNode } from 'react';
+import { cx } from './cx';
 
-/** Voegt classnamen samen zonder lege waarden. */
-export const cx = (...parts: (string | false | null | undefined)[]) => parts.filter(Boolean).join(' ');
+export { cx } from './cx';
 
 type Variant = 'primary' | 'tinted' | 'quiet' | 'danger' | 'outline';
 type Size = 'md' | 'sm';
@@ -314,29 +314,4 @@ export const fieldset = 'mb-4 rounded-card border border-line bg-surface p-4';
 export const legend = 'px-2 font-semibold';
 export const muted = 'text-muted';
 
-/** Simpele modale dialog. Gebruik portal via fixed position. */
-export interface DialogProps {
-  open: boolean;
-  onClose: () => void;
-  title: ReactNode;
-  children: ReactNode;
-  className?: string;
-}
-
-export function Dialog({ open, onClose, title, children, className }: DialogProps) {
-  if (!open) return null;
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="dialog-title">
-      <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={onClose} aria-hidden="true" />
-      <div className={cx('relative z-10 w-full max-w-lg overflow-hidden rounded-shell border border-line bg-solid shadow-lift', className)}>
-        <div className="flex items-center justify-between gap-3 border-b border-line px-5 py-3.5">
-          <h2 id="dialog-title" className="text-base font-semibold">{title}</h2>
-          <button type="button" onClick={onClose} className="grid size-8 place-items-center rounded-full text-lg text-muted transition-colors hover:bg-fill hover:text-ink" aria-label="Close">
-            ×
-          </button>
-        </div>
-        <div className="p-5">{children}</div>
-      </div>
-    </div>
-  );
-}
+export { Dialog, type DialogProps } from './Dialog';
