@@ -147,12 +147,14 @@ export default function LabJarvisView({
     <section
       aria-label="Lumen"
       className={cx(
-        'pointer-events-auto flex flex-col overflow-hidden rounded-[22px] border border-[color-mix(in_srgb,var(--line)_95%,transparent)] bg-[color-mix(in_srgb,var(--solid)_78%,transparent)] text-ink backdrop-blur-2xl backdrop-saturate-[185%]',
+        'pointer-events-auto flex flex-col overflow-hidden border border-[color-mix(in_srgb,var(--line)_95%,transparent)] bg-[color-mix(in_srgb,var(--solid)_82%,transparent)] text-ink backdrop-blur-2xl backdrop-saturate-[185%]',
         'shadow-[0_22px_54px_-16px_rgba(0,0,0,0.20),0_4px_14px_rgba(0,0,0,0.06),inset_0_1px_0_color-mix(in_srgb,var(--solid)_75%,rgba(255,255,255,0.14))]',
-        'transition-[max-height,box-shadow,transform,opacity] duration-[380ms] ease-[cubic-bezier(0.32,0.72,0,1)]',
-        !docked && open && 'max-h-[min(64dvh,560px)]',
-        docked && open && 'max-h-[540px]',
-        !open && 'max-h-[88px]',
+        'transition-[width,max-height,border-radius,box-shadow,transform,opacity] duration-[380ms] ease-[cubic-bezier(0.32,0.72,0,1)]',
+        open ? 'rounded-[22px]' : 'rounded-[18px]',
+        !docked && open && 'max-h-[min(64dvh,560px)] w-full',
+        docked && open && 'max-h-[540px] w-full',
+        !open && !docked && 'max-h-[52px]',
+        !open && docked && 'max-h-[88px] w-full',
         open && 'animate-[soft-expand_0.34s_cubic-bezier(0.32,0.72,0,1)_both]',
       )}
     >
@@ -188,7 +190,7 @@ export default function LabJarvisView({
               onClick={() => onDockedChange(!docked)}
               title={
                 docked
-                  ? nl ? 'Zwevend onderaan het scherm' : 'Float at bottom of screen'
+                  ? nl ? 'Zwevend in de hoek' : 'Float in the corner'
                   : nl ? 'Vastzetten onder de formule' : 'Dock below formula'
               }
               className="inline-flex h-7 items-center gap-1 rounded-[9px] border border-line/75 bg-fill/40 px-2.5 text-[11px] font-medium text-ink whitespace-nowrap transition-colors hover:bg-fill/75"
@@ -230,72 +232,45 @@ export default function LabJarvisView({
           </div>
         </div>
       ) : (
-        <div className="hidden items-center justify-between gap-2 px-3.5 pt-2.5 pb-1 sm:flex">
-          <div className="flex min-w-0 items-center gap-2">
+        <div className="flex items-center gap-2 px-2.5 py-1.5">
+          <button
+            type="button"
+            onClick={() => onOpenChange(true)}
+            className="flex min-w-0 flex-1 items-center gap-2 rounded-[14px] px-1.5 py-1 text-left transition-colors hover:bg-fill/40"
+          >
             <LumenEmblem active={busy} size="sm" />
-            <span className="text-[12.5px] font-semibold tracking-tight text-ink whitespace-nowrap">Lumen</span>
-            <span className="text-muted/50" aria-hidden="true">·</span>
-
-            {messages.length > 0 ? (
-              <button
-                type="button"
-                onClick={() => onOpenChange(true)}
-                className="inline-flex items-center gap-1.5 text-[11.5px] font-medium text-accent-ink whitespace-nowrap hover:underline"
-              >
-                <span>
-                  {nl
-                    ? `Hervat gesprek (${messages.length})`
-                    : `Resume chat (${messages.length})`}
-                </span>
-              </button>
-            ) : (
-              <div className="flex items-center gap-3 overflow-hidden">
-                {quickChips.map((chip) => (
-                  <button
-                    key={chip}
-                    type="button"
-                    onClick={() => send(chip)}
-                    className="truncate text-[11.5px] font-medium text-muted whitespace-nowrap transition-colors hover:text-ink"
-                  >
-                    {chip}
-                  </button>
-                ))}
-              </div>
+            <span className="truncate text-[13px] font-semibold tracking-tight text-ink">Lumen</span>
+            {messages.length > 0 && (
+              <span className="shrink-0 rounded-full bg-accent/15 px-1.5 py-0.5 font-mono text-[10.5px] font-medium text-accent-ink tabular-nums">
+                {messages.length}
+              </span>
             )}
-          </div>
-
-          <div className="flex shrink-0 items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => onOpenChange(true)}
-              className="inline-flex h-6 items-center gap-1 rounded-[7px] px-2 text-[11px] font-medium text-accent-ink whitespace-nowrap transition-colors hover:bg-tint"
-            >
-              <ChevronUp className="size-3" aria-hidden="true" />
-              <span>{nl ? 'Chat openen' : 'Open chat'}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => onDockedChange(!docked)}
-              title={
-                docked
-                  ? nl ? 'Zwevend onderaan het scherm' : 'Float at bottom of screen'
-                  : nl ? 'Vastzetten onder de formule' : 'Dock below formula'
-              }
-              className="inline-flex h-6 items-center gap-1 rounded-[7px] px-2 text-[11px] font-medium text-muted whitespace-nowrap transition-colors hover:bg-fill/75 hover:text-ink"
-            >
-              {docked ? (
-                <>
-                  <ArrowUpRight className="size-3" aria-hidden="true" />
-                  <span>{nl ? 'Zwevend' : 'Float'}</span>
-                </>
-              ) : (
-                <>
-                  <PanelBottom className="size-3" aria-hidden="true" />
-                  <span>{nl ? 'Vastzetten' : 'Dock'}</span>
-                </>
-              )}
-            </button>
-          </div>
+          </button>
+          <button
+            type="button"
+            onClick={() => onDockedChange(!docked)}
+            title={
+              docked
+                ? nl ? 'Zwevend in de hoek' : 'Float in the corner'
+                : nl ? 'Vastzetten onder de formule' : 'Dock below formula'
+            }
+            className="grid size-8 shrink-0 place-items-center rounded-[10px] text-muted transition-colors hover:bg-fill/70 hover:text-ink"
+          >
+            {docked ? (
+              <ArrowUpRight className="size-3.5" aria-hidden="true" />
+            ) : (
+              <PanelBottom className="size-3.5" aria-hidden="true" />
+            )}
+          </button>
+          <button
+            type="button"
+            onClick={() => onOpenChange(true)}
+            title={nl ? 'Chat openen' : 'Open chat'}
+            aria-label={nl ? 'Chat openen' : 'Open chat'}
+            className="grid size-8 shrink-0 place-items-center rounded-[10px] bg-accent text-on-accent shadow-[0_2px_8px_rgba(0,113,227,0.28)] transition-transform active:scale-95"
+          >
+            <ChevronUp className="size-4" aria-hidden="true" />
+          </button>
         </div>
       )}
 
@@ -439,7 +414,7 @@ export default function LabJarvisView({
         </div>
       )}
 
-      {(aiEnabled || !open) && (
+      {((aiEnabled && open) || (aiEnabled && docked) || (!open && docked)) && (
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -515,7 +490,12 @@ export default function LabJarvisView({
   return (
     <div
       data-lumen-dock="float"
-      className="pointer-events-none fixed inset-x-0 bottom-3.5 z-50 mx-auto w-[calc(100%-1.5rem)] max-w-[700px] transition-[transform,opacity] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)]"
+      className={cx(
+        'pointer-events-none fixed z-50 transition-[width,transform,opacity] duration-[380ms] ease-[cubic-bezier(0.32,0.72,0,1)]',
+        open
+          ? 'inset-x-3 bottom-3.5 mx-auto w-[calc(100%-1.5rem)] max-w-[420px] sm:inset-x-auto sm:right-4 sm:left-auto sm:w-[min(420px,calc(100vw-2rem))]'
+          : 'right-3 bottom-3.5 w-[min(220px,calc(100vw-1.5rem))] sm:right-4',
+      )}
     >
       {glassSurface}
     </div>
