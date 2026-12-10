@@ -53,7 +53,6 @@ export default function ScentIdeasCollectionDialog({ v }: { v: any }) {
 
   return (
     <>
-      {/* Collectie-modal */}
       {mounted && open && createPortal(
         <div className="fixed inset-0 z-[60] flex items-end justify-center p-2 sm:items-center sm:p-4">
           <button type="button" aria-label={L.scentIdeasDone} className="absolute inset-0 bg-black/45 backdrop-blur-sm" onClick={() => setOpen(false)} />
