@@ -137,7 +137,7 @@ export default function CommandPalette({ L }: { L: Record<string, string> }) {
           ) : (
             groups.map((group) => (
               <div key={group.kind} className="mb-1 last:mb-0">
-                <p className="mb-1 mt-2 px-3 text-[10px] font-semibold uppercase tracking-[.14em] text-muted/80">{group.label}</p>
+                <p className="mb-1 mt-2 px-3 text-[12px] font-medium text-muted">{group.label}</p>
                 {group.items.map((hit) => {
                   const index = hits.indexOf(hit);
                   return (

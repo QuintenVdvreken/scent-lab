@@ -145,7 +145,7 @@ export default async function PublicBatch({ params }: { params: Promise<{ token:
           {/* Hero Paspoortkaart */}
           <section className="relative overflow-hidden rounded-[24px] border border-line bg-solid p-6 shadow-lift sm:p-8">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-[11px] font-semibold uppercase tracking-[.14em] text-accent-ink">
+              <span className="text-[12.5px] font-medium text-accent-ink">
                 {t('brand')} · {t('batchPage')}
               </span>
               <div className="flex flex-wrap items-center gap-1.5">
@@ -226,7 +226,7 @@ export default async function PublicBatch({ params }: { params: Promise<{ token:
           {/* Inspiratie / Verhaal */}
           {inspiration && inspiration.trim() && (
             <section className="rounded-[22px] border border-line bg-surface p-6 backdrop-blur-xl">
-              <div className="mb-2.5 flex items-center gap-2 text-[12px] font-semibold uppercase tracking-[.08em] text-muted">
+              <div className="mb-2.5 flex items-center gap-2 text-[12.5px] font-medium text-muted">
                 <Quote className="size-3.5 text-accent-ink" aria-hidden="true" />
                 {t('pubStory')}
               </div>
@@ -249,7 +249,7 @@ export default async function PublicBatch({ params }: { params: Promise<{ token:
                         <div key={row.key} className="space-y-1.5">
                           <div className="flex items-center gap-2">
                             <span className={cx('h-2.5 w-1 rounded-full', row.barColor)} aria-hidden="true" />
-                            <span className="text-[11px] font-semibold uppercase tracking-[.08em] text-muted">
+                            <span className="text-[12px] font-medium text-muted">
                               {row.label}
                             </span>
                           </div>
@@ -328,7 +328,7 @@ export default async function PublicBatch({ params }: { params: Promise<{ token:
 
             <div className="space-y-4">
               <div>
-                <h3 className="m-0 mb-1.5 text-[11px] font-semibold uppercase tracking-[.08em] text-muted">
+                <h3 className="m-0 mb-1.5 text-[12px] font-medium text-muted">
                   {t('ingredients')}
                 </h3>
                 <p className="m-0 font-mono text-[13px] leading-relaxed text-ink">
@@ -337,7 +337,7 @@ export default async function PublicBatch({ params }: { params: Promise<{ token:
               </div>
 
               <div className="border-t border-line pt-4">
-                <h3 className="m-0 mb-2 text-[11px] font-semibold uppercase tracking-[.08em] text-muted">
+                <h3 className="m-0 mb-2 text-[12px] font-medium text-muted">
                   {t('allergens')}
                 </h3>
                 {info.allergens?.length ? (

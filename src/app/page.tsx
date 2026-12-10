@@ -80,7 +80,7 @@ export default async function Landing() {
         <section className="pt-10 pb-10 md:pt-16 md:pb-14">
           <div className="mx-auto grid w-full max-w-[1160px] items-stretch gap-8 px-4 sm:px-6 lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)] lg:gap-10">
             <div className="flex flex-col justify-center">
-              <p className="m-0 text-[12px] font-semibold tracking-wider text-accent-ink uppercase">
+              <p className="m-0 text-[13px] font-medium text-accent-ink">
                 {nl ? 'Parfumformules & batchproductie' : 'Perfume formulation & batch lab'}
               </p>
               <h1 className="mt-3 max-w-[16ch] text-balance text-[clamp(2.25rem,4.3vw,3.65rem)] font-bold leading-[1.04] tracking-[-.04em] text-ink">

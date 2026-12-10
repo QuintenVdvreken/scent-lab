@@ -549,7 +549,7 @@ export default function BatchActions({
           ) : (
             <div className="mb-3 space-y-2 rounded-control border border-line bg-solid p-3">
               <div className="flex items-center justify-between">
-                <span className="text-[11px] font-semibold uppercase tracking-[.08em] text-muted">
+                <span className="text-[12px] font-medium text-muted">
                   {L.bottles}
                 </span>
                 {num(bottles) != null && num(ml) != null && (
@@ -606,7 +606,7 @@ export default function BatchActions({
           {/* Automatische ingrediënten voor QR/veiligheid */}
           <div className="mb-4 rounded-control border border-line/70 bg-fill/40 px-3 py-2.5">
             <div className="mb-1 flex items-center justify-between gap-2">
-              <span className="text-[11px] font-semibold uppercase tracking-[.08em] text-muted">
+              <span className="text-[12px] font-medium text-muted">
                 {L.ingredients}
               </span>
               {!batch.locked && (

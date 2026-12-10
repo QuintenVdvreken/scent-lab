@@ -90,7 +90,9 @@ html[data-theme="dark"] {
 /* Tokens als Tailwind-thema, zodat elke utility het actieve thema volgt. */
 @theme {
   --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", Inter, "Segoe UI", system-ui, sans-serif;
-  --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+  /* Codes en getallen: zelfde letter als de rest, met cijfers van gelijke breedte (geen typemachineletter). */
+  --font-mono: -apple-system, BlinkMacSystemFont, "SF Pro Text", Inter, "Segoe UI", system-ui, sans-serif;
+  --font-mono--font-feature-settings: "tnum" 1;
   --spacing: 4px;
   --radius-control: 8px;
   --radius-card: 12px;

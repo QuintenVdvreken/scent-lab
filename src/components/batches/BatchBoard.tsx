@@ -29,7 +29,7 @@ const KEY: Record<string, string> = {
   finished: 'bsFinished',
 };
 
-const select = 'mt-0.5 h-7 w-full rounded-control border-0 bg-fill px-2 text-[12px] text-muted';
+const select = 'mt-1.5 h-7 w-full rounded-control border-0 bg-fill/70 px-2 text-[12px] text-muted hover:bg-fill';
 
 export default function BatchBoard({
   items,
@@ -107,7 +107,7 @@ export default function BatchBoard({
 
   return (
     <>
-      <div className="grid auto-cols-[minmax(225px,1fr)] grid-flow-col items-start gap-3 overflow-x-auto pb-3">
+      <div className="grid auto-cols-[minmax(168px,1fr)] grid-flow-col items-start gap-3 overflow-x-auto pb-3">
         {columns.map((stage) => {
           const columnItems = list.filter((item) => columnFor(stageOfItem(item)) === stage.key);
           return (
@@ -121,13 +121,13 @@ export default function BatchBoard({
               onDragLeave={() => setOver((current) => (current === stage.key ? null : current))}
               onDrop={(event) => drop(event, stage.key)}
               className={cx(
-                'min-h-[170px] rounded-card border border-transparent bg-fill p-3 transition-[border-color,background] duration-300',
+                'min-h-[160px] rounded-card border border-transparent bg-fill/60 p-2.5 transition-[border-color,background] duration-300',
                 over === stage.key && 'border-accent bg-tint',
               )}
             >
-              <div className="flex justify-between gap-2 px-0.5 pb-2 text-[12px] text-muted">
-                <span>{label(stage)}</span>
-                <span>{columnItems.length}</span>
+              <div className="flex items-baseline justify-between gap-2 px-1 pb-2.5 text-[13px]">
+                <span className="font-semibold text-ink">{label(stage)}</span>
+                <span className="text-[12px] text-muted tabular-nums">{columnItems.length}</span>
               </div>
               <div className="flex flex-col gap-2">
                 {columnItems.map((item) => {
@@ -137,7 +137,7 @@ export default function BatchBoard({
                     <article
                       key={item.id}
                       className={cx(
-                        'flex cursor-grab flex-col gap-1.5 rounded-card border border-line bg-surface p-4 text-ink transition-[transform,box-shadow] hover:-translate-y-0.5 hover:shadow-lift active:cursor-grabbing',
+                        'flex animate-enter cursor-grab flex-col gap-1 rounded-card border border-line bg-solid p-3.5 text-ink shadow-soft transition-shadow hover:shadow-lift active:cursor-grabbing',
                         busy === item.id && 'opacity-50',
                       )}
                       draggable
@@ -146,30 +146,30 @@ export default function BatchBoard({
                         event.dataTransfer.effectAllowed = 'move';
                       }}
                     >
-                      <div className="flex items-center justify-between gap-2">
-                        <Link className="font-mono text-[13px] tracking-wide text-accent-ink" href={`/app/batches/${item.id}`}>
-                          {item.number}
-                        </Link>
-                        {item.version ? <Pill>v{item.version}</Pill> : null}
-                      </div>
-                      {actual !== stage.key && <Pill>{stageLabel(actual)}</Pill>}
-                      <strong className="text-base leading-snug">
-                        <Link href={`/app/batches/${item.id}`} className="text-ink hover:no-underline">
+                      <div className="flex items-start justify-between gap-2">
+                        <Link href={`/app/batches/${item.id}`} className="min-w-0 text-[14.5px] leading-snug font-semibold text-ink hover:text-accent-ink hover:no-underline">
                           {variant === 'idea' ? `${L.version} ${item.version ?? 1}` : item.name}
                         </Link>
-                      </strong>
-                      <span className="text-[12px] text-muted">
-                        {item.target ? `${item.target.toLocaleString(loc)} g` : '—'}
-                        {item.total ? ` · ${L.progress.replace('{n}', String(item.done)).replace('{m}', String(item.total))}` : ''}
+                        {item.version && variant !== 'idea' ? (
+                          <span className="shrink-0 rounded-full bg-fill px-1.5 text-[11.5px] leading-5 font-medium text-muted tabular-nums">v{item.version}</span>
+                        ) : null}
+                      </div>
+                      <span className="truncate text-[12px] text-muted tabular-nums" title={item.number}>
+                        {item.number}
                       </span>
+                      {actual !== stage.key && <Pill>{stageLabel(actual)}</Pill>}
                       {item.total > 0 && (
-                        <div className="mt-0.5 h-1.5 overflow-hidden rounded-[3px] bg-fill" aria-hidden="true">
-                          <b
-                            className="block h-full rounded-[3px] bg-[linear-gradient(90deg,var(--blue),#5E5CE6)] transition-[width] duration-300"
-                            style={{ width: `${Math.round((item.done / item.total) * 100)}%` }}
-                          />
+                        <div className="mt-1 flex items-center gap-2 text-[11.5px] text-muted tabular-nums">
+                          <span className="h-1 flex-1 overflow-hidden rounded-full bg-fill" aria-hidden="true">
+                            <span
+                              className={cx('block h-full rounded-full transition-[width] duration-500', item.done === item.total ? 'bg-success' : 'bg-accent')}
+                              style={{ width: `${Math.round((item.done / item.total) * 100)}%` }}
+                            />
+                          </span>
+                          {item.done}/{item.total}
                         </div>
                       )}
+                      <span className="text-[12px] text-muted tabular-nums">{item.target ? `${item.target.toLocaleString(loc)} g` : ''}</span>
                       <select
                         className={select}
                         aria-label={`${L.moveTo} ${item.number}`}
@@ -188,8 +188,8 @@ export default function BatchBoard({
                 })}
               </div>
               {!columnItems.length && (
-                <p className="my-4 text-center text-[13px] text-muted" aria-hidden="true">
-                  —
+                <p className="m-0 rounded-[10px] border border-dashed border-line px-3 py-5 text-center text-[12px] text-muted">
+                  {L.boardDropHere}
                 </p>
               )}
             </section>

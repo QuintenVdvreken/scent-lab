@@ -45,7 +45,7 @@ function Navigation({ groups, onNavigate }: {
     <nav className="flex flex-col gap-6" aria-label="Hoofdnavigatie">
       {groups.map((group) => (
         <div key={group.label}>
-          <p className="mb-1.5 px-2.5 text-[10px] font-semibold uppercase tracking-[.14em] text-muted/80">{group.label}</p>
+          <p className="mb-1.5 px-2.5 text-[12px] font-medium text-muted">{group.label}</p>
           <div className="flex flex-col gap-0.5">
             {group.items.map((entry) =>
               entry.disabled ? (

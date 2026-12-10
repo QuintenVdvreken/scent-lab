@@ -136,7 +136,7 @@ export default function WorkflowLayoutEditor({
     <div className="space-y-5">
       {/* Snelkeuze presets */}
       <div>
-        <div className="mb-2 flex items-center gap-1.5 text-[12px] font-semibold uppercase tracking-[.08em] text-muted">
+        <div className="mb-2 flex items-center gap-1.5 text-[12.5px] font-medium text-muted">
           <Sparkles className="size-3.5 text-accent-ink" aria-hidden="true" />
           {L.wfPresets}
         </div>
@@ -260,7 +260,7 @@ export default function WorkflowLayoutEditor({
       {/* Live Mini Layout Preview */}
       <div className="rounded-card border border-line bg-fill/20 p-3.5">
         <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
-          <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[.08em] text-muted">
+          <span className="inline-flex items-center gap-1.5 text-[12px] font-medium text-muted">
             <Eye className="size-3.5 text-accent-ink" aria-hidden="true" />
             {L.wfPreviewTitle}
           </span>

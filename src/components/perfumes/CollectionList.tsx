@@ -6,7 +6,8 @@ import { BottleSvg } from '@/components/ui/Beaker';
 import { useToast } from '@/components/common/useToast';
 import { deletePerfume, restorePerfume } from '@/app/actions/perfumes';
 import type { PerfumeRow } from '@/lib/types';
-import { Button, ButtonLink, Empty, Input, Pill, Segmented, listCard } from '@/components/ui';
+import { Trash2 } from 'lucide-react';
+import { ButtonLink, Empty, Input, Pill, Segmented } from '@/components/ui';
 
 export default function CollectionList({ rows, L }: { rows: PerfumeRow[]; L: Record<string, string> }) {
   const { flash, node } = useToast();
@@ -72,30 +73,43 @@ export default function CollectionList({ rows, L }: { rows: PerfumeRow[]; L: Rec
       )}
 
       {shown.length ? (
-        <div className={listCard}>
-          {shown.map((row) => (
-            <div key={row.id} className="grid grid-cols-[32px_minmax(0,1fr)_auto] items-center gap-4 border-b border-line px-4 py-2 last:border-0">
-              <span className="w-[26px]">
-                <BottleSvg color={row.color} seed={row.id} />
-              </span>
-              <div className="min-w-0">
-                <strong className="inline-flex items-center gap-2">
-                  {row.name}
+        <ul className="m-0 grid list-none gap-3 p-0 [grid-template-columns:repeat(auto-fill,minmax(176px,1fr))]">
+          {shown.map((row) => {
+            const notes = [...(row.pyramid?.top ?? []), ...(row.pyramid?.heart ?? []), ...(row.pyramid?.base ?? [])].slice(0, 3);
+            return (
+              <li key={row.id} className="group relative animate-enter">
+                <Link
+                  href={`/app/collection/edit/${row.id}`}
+                  className="flex h-full flex-col items-center gap-3 rounded-card border border-line bg-solid px-4 pt-6 pb-4 text-center text-ink no-underline shadow-soft transition-[box-shadow,border-color] duration-300 hover:border-accent/30 hover:no-underline hover:shadow-lift focus-visible:outline-2 focus-visible:outline-accent"
+                >
+                  <span
+                    className="grid h-[92px] w-full place-items-center rounded-[10px]"
+                    style={{ background: `color-mix(in srgb, ${row.color} 14%, transparent)` }}
+                  >
+                    <span className="block w-[38px] transition-transform duration-500 ease-[cubic-bezier(0.32,0.72,0,1)] group-hover:-translate-y-1">
+                      <BottleSvg color={row.color} seed={row.id} />
+                    </span>
+                  </span>
+                  <span className="min-w-0">
+                    <strong className="block text-[14px] leading-snug font-semibold">{row.name}</strong>
+                    <small className="block text-[12.5px] text-muted">{row.house}</small>
+                  </span>
+                  {notes.length > 0 && <span className="mt-auto line-clamp-1 text-[12px] text-muted capitalize">{notes.join(', ')}</span>}
                   {row.note_check && <Pill>{L.checkName}</Pill>}
-                </strong>
-                <small className="block text-muted">{row.house}</small>
-              </div>
-              <div className="flex gap-2">
-                <ButtonLink href={`/app/collection/edit/${row.id}`} size="sm">
-                  {L.edit}
-                </ButtonLink>
-                <Button size="sm" variant="danger" onClick={() => remove(row)}>
-                  {L.del}
-                </Button>
-              </div>
-            </div>
-          ))}
-        </div>
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => remove(row)}
+                  aria-label={`${L.del} ${row.name}`}
+                  title={L.del}
+                  className="absolute top-2 right-2 grid size-7 place-items-center rounded-full bg-solid/90 text-muted opacity-0 shadow-soft transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 hover:text-danger focus-visible:opacity-100 max-sm:opacity-100"
+                >
+                  <Trash2 className="size-3.5" aria-hidden="true" />
+                </button>
+              </li>
+            );
+          })}
+        </ul>
       ) : (
         <Empty>
           <p>{rows.length ? L.noResults : L.emptyShelf}</p>

@@ -62,7 +62,7 @@ export default function BatchScentProfile({
         <div className="grid gap-2.5 sm:grid-cols-3">
           {tiers.map((tier) => (
             <div key={tier.key} className="rounded-control border border-line/70 bg-fill/30 p-3">
-              <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-[.08em] text-muted">
+              <div className="mb-1.5 text-[12px] font-medium text-muted">
                 {tier.label}
               </div>
               {tier.notes.length ? (

@@ -307,7 +307,7 @@ export const stepBullet = (state: 'done' | 'now' | 'todo') =>
     state === 'now' && 'bg-accent text-on-accent',
     state === 'todo' && 'bg-fill text-muted',
   );
-export const meta = 'font-mono text-[13px] tracking-wide text-accent-ink';
+export const meta = 'font-mono text-[12.5px] text-muted';
 export const libraryList = 'm-0 mt-2 grid list-none gap-2 p-0 [&_li]:grid [&_li]:gap-px';
 
 export const fieldset = 'mb-4 rounded-card border border-line bg-surface p-4';
