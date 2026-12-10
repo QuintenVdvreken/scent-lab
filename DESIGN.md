@@ -19,6 +19,7 @@ Licht/donker schakelt via `data-theme` op `<html>`; dezelfde utilities volgen au
 | Invulling (velden) | `bg-fill` | grijs 12% | grijs 24% |
 | Lijn | `border-line` | grijs 14% | grijs 28% |
 | Fout / goed | `text-danger` / `text-success` | #D70015 / #248A3D | #FF6961 / #30D158 |
+| Waarschuwing | `text-warn-ink` / `bg-warn` | #B25E00 / #FF9F0A | #FFB340 |
 
 Maat: `--spacing: 4px` (dus `p-3` = 12 px), radius `rounded-control` (8), `rounded-card` (12), `rounded-shell` (18), schaduw `shadow-soft` en `shadow-lift`, beweging `duration-150/300` met `cubic-bezier(.32,.72,0,1)`. Beweging valt weg bij `prefers-reduced-motion`.
 
