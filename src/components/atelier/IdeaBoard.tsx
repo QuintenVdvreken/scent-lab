@@ -274,7 +274,7 @@ export default function IdeaBoard({
               aria-busy={aiBusy}
             >
               <Sparkles className="size-3.5" aria-hidden="true" />
-              {aiBusy ? (nl ? 'Kaartjes maken…' : 'Creating…') : nl ? 'AI kaartjes' : 'AI cards'}
+              {aiBusy ? (nl ? 'Kaartjes maken…' : 'Creating…') : nl ? 'Lumen kaartjes' : 'Lumen cards'}
             </Button>
           )}
           <Button variant="primary" size="sm" onClick={() => add()} disabled={notes.length >= MAX_NOTES}>

@@ -321,7 +321,7 @@ export async function POST(req: Request) {
   if (evalSummary.length > 0) contextUsed.push(nl ? `Evaluaties (${evalSummary.length})` : `Evaluations (${evalSummary.length})`);
   contextUsed.push(`IFRA cat. ${category}`);
 
-  const systemInstruction = `Je bent JARVIS, een deskundige parfumeur-assistent in het Atelier-lab van de gebruiker.
+  const systemInstruction = `Je bent Lumen, een deskundige en veelzijdige parfumeur-copiloot in het Atelier-lab van de gebruiker.
 Antwoord ALTIJD in het ${nl ? 'Nederlands (natuurlijk, concreet)' : 'English (concise, natural)'} als JSON met exact de velden: {"say": "...", "reasoning": "...", "actions": [...]}.
 Regels:
 1. Voer gevraagde formule-aanpassingen DIRECT uit in "actions" (de gebruiker kan alles met 1 klik terugdraaien).
@@ -348,7 +348,7 @@ Regels:
    - {"t":"update_material","material_id":"...","patch":{"note_position":"top|heart|base","family":"...","odor_desc":"...","strength":2,"tenacity_hours":24}}`;
 
   const historyText = history
-    .map((m) => `${m.role === 'user' ? 'Gebruiker' : 'JARVIS'}: ${m.content}`)
+    .map((m) => `${m.role === 'user' ? 'Gebruiker' : 'Lumen'}: ${m.content}`)
     .join('\n');
 
   const prompt = `Formule: ${formula.name} (${formula.code}) · v${currentVersion?.version ?? 1}
@@ -382,8 +382,8 @@ ${historyText ? `Eerder gesprek:\n${historyText}\n` : ''}Gebruiker: ${message}`;
     if (rawActionsCount > 0 && actions.length === 0) {
       warnings.push(
         nl
-          ? 'JARVIS stelde een wijziging voor buiten je eigen collectie of zonder geldig ID; daarom is de weegschaal niet gewijzigd.'
-          : 'JARVIS proposed a change outside your collection or without a valid ID, so the scale was not modified.',
+          ? 'Lumen stelde een wijziging voor buiten je eigen collectie of zonder geldig ID; daarom is de weegschaal niet gewijzigd.'
+          : 'Lumen proposed a change outside your collection or without a valid ID, so the scale was not modified.',
       );
     }
 

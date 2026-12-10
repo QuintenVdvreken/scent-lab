@@ -324,7 +324,7 @@ export default function LabJarvisDrawer({
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end" role="dialog" aria-modal="true" aria-label="JARVIS">
+    <div className="fixed inset-0 z-50 flex justify-end" role="dialog" aria-modal="true" aria-label="Lumen">
       <div
         className="fixed inset-0 bg-black/35 backdrop-blur-[2px] transition-opacity"
         onClick={onClose}
@@ -338,9 +338,9 @@ export default function LabJarvisDrawer({
               <JarvisEmblem active={busy} />
               <div className="min-w-0">
                 <div className="flex items-baseline gap-2">
-                  <h2 className="m-0 text-[16px] font-semibold tracking-tight text-white">JARVIS</h2>
+                  <h2 className="m-0 text-[16px] font-semibold tracking-tight text-white">Lumen</h2>
                   <span className="text-[11px] text-[#94a3b8]">
-                    {nl ? 'Parfumeur-copiloot · eigen collectie' : 'Perfumer copilot · collection only'}
+                    {nl ? 'Creatieve studio-partner · eigen collectie' : 'Creative partner · collection only'}
                   </span>
                 </div>
                 <p className="m-0 mt-0.5 truncate font-mono text-[11px] text-[#cbd5e1] tabular-nums">
@@ -391,8 +391,8 @@ export default function LabJarvisDrawer({
           <div className="flex flex-1 flex-col items-start justify-center gap-3 p-6 text-[13px] text-muted">
             <p className="m-0 text-ink">
               {nl
-                ? 'JARVIS staat momenteel uit in je accountinstellingen.'
-                : 'JARVIS is currently turned off in your account settings.'}
+                ? 'Lumen staat momenteel uit in je accountinstellingen.'
+                : 'Lumen is currently turned off in your account settings.'}
             </p>
             <Link href="/app/settings" className="font-medium text-accent-ink hover:underline">
               {nl ? 'Inschakelen bij Instellingen →' : 'Enable in Settings →'}
@@ -557,7 +557,7 @@ export default function LabJarvisDrawer({
               {busy && (
                 <div className="inline-flex items-center gap-2 rounded-[14px] border border-line bg-fill/35 px-3.5 py-2 text-[12px] text-muted" role="status">
                   <Loader2 className="size-3.5 animate-spin text-accent-ink" aria-hidden="true" />
-                  <span>{nl ? 'JARVIS analyseert collectie & IFRA…' : 'JARVIS is analyzing collection & IFRA…'}</span>
+                  <span>{nl ? 'Lumen analyseert collectie & IFRA…' : 'Lumen is analyzing collection & IFRA…'}</span>
                 </div>
               )}
             </div>
@@ -629,9 +629,9 @@ export default function LabJarvisDrawer({
                   placeholder={
                     nl
                       ? 'Zeg wat je wilt aanpassen… (bv. “verwijder vanilline” of “maak frisser”)'
-                      : 'Tell JARVIS what to adjust…'
+                      : 'Tell Lumen what to adjust…'
                   }
-                  aria-label={nl ? 'Bericht aan JARVIS' : 'Message JARVIS'}
+                  aria-label={nl ? 'Bericht aan Lumen' : 'Message Lumen'}
                   className="max-h-28 min-h-[44px] flex-1 resize-none rounded-control border border-line bg-solid px-3 py-2 text-[13px] text-ink placeholder:text-muted focus:border-accent focus:ring-3 focus:ring-accent/25 focus:outline-none"
                 />
                 <Button

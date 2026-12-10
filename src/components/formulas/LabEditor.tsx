@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import {
   AlertTriangle,
   ArrowLeftRight,
+  ArrowUpRight,
   Check,
   ChevronDown,
   ChevronUp,
@@ -17,6 +18,8 @@ import {
   Info,
   Layers,
   Loader2,
+  MessageSquare,
+  PanelBottom,
   PanelLeftOpen,
   Plus,
   Redo2,
@@ -507,6 +510,7 @@ export default function LabEditor({
   const [organOpen, setOrganOpen] = useState(false);
   const [ideaStripOpen, setIdeaStripOpen] = useState(false);
   const [jarvisOpen, setJarvisOpen] = useState(false);
+  const [aiBarDocked, setAiBarDocked] = useState(false);
   const [jarvisQuickDraft, setJarvisQuickDraft] = useState('');
   const [queuedJarvisPrompt, setQueuedJarvisPrompt] = useState<{ id: number; text: string } | null>(null);
   const [accordsOpen, setAccordsOpen] = useState(false);
@@ -1167,7 +1171,7 @@ export default function LabEditor({
           await patchMaterialMeta(item.id, item.before);
           setMaterialOverrides((cur) => ({ ...cur, [item.id]: item.before }));
         }
-        flash(nl ? 'JARVIS-aanpassing teruggedraaid' : 'JARVIS change undone');
+        flash(nl ? 'Lumen-aanpassing teruggedraaid' : 'Lumen change undone');
       },
     };
   };
@@ -2090,13 +2094,38 @@ export default function LabEditor({
               </Select>
             </label>
 
+            {ifraOvers.length > 0 && (
+              <div
+                className="inline-flex h-8 items-center gap-1.5 rounded-control border border-danger/35 bg-danger/10 pr-1 pl-2 text-[11.5px] font-medium text-danger"
+                role="status"
+              >
+                <button
+                  type="button"
+                  onClick={() => setCockpitTab('safety')}
+                  title={nl ? 'Bekijk IFRA-details in Veiligheid' : 'View IFRA details in Safety tab'}
+                  className="inline-flex items-center gap-1 whitespace-nowrap hover:underline"
+                >
+                  <AlertTriangle className="size-3.5 shrink-0" aria-hidden="true" />
+                  <span className="font-mono tabular-nums">{ifraOvers.length}</span>
+                  <span>IFRA</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={clampAllIfra}
+                  className="rounded-[5px] bg-danger px-2 py-0.5 text-[11px] font-semibold text-white transition-opacity hover:opacity-90"
+                >
+                  {nl ? 'Begrens' : 'Clamp'}
+                </button>
+              </div>
+            )}
+
             <button
               type="button"
               onClick={() => setJarvisOpen(true)}
               className="inline-flex h-8 items-center gap-1.5 rounded-control border border-[#232b3a] bg-[#121620] px-3 text-[12px] font-semibold text-white whitespace-nowrap shadow-soft transition-colors hover:bg-[#1a2030]"
             >
               <JarvisWaveIcon className="size-3.5 text-[#7dd3fc]" />
-              <span>JARVIS</span>
+              <span>Lumen</span>
             </button>
           </div>
         </div>
@@ -2145,49 +2174,16 @@ export default function LabEditor({
         )}
       </div>
 
-      {/* Focused 2-Column Perfumer Studio: [Formula Scale + JARVIS Copilot | Unified Studio Monitor] */}
+      {/* Focused 2-Column Perfumer Studio: [Formula Scale | Unified Studio Monitor] */}
       <div
         className={cx(
           'grid items-start gap-6 transition-opacity duration-150 lg:grid-cols-[minmax(0,1fr)_356px] xl:grid-cols-[minmax(0,1fr)_380px]',
+          !aiBarDocked && 'pb-32',
           navPending && 'pointer-events-none opacity-55',
         )}
       >
-        {/* LEFT: Formula Scale + Inline JARVIS Studio Strip */}
+        {/* LEFT: Formula Scale */}
         <div className="min-w-0 space-y-4">
-          {/* Critical IFRA Top Alert Strip (only when over limit so safety stays visible without clutter) */}
-          {ifraOvers.length > 0 && (
-            <div
-              className="flex flex-wrap items-center justify-between gap-2 rounded-card border border-danger/35 bg-danger/8 px-3.5 py-2.5 text-[12.5px]"
-              role="status"
-            >
-              <div className="flex items-center gap-2 font-medium text-danger">
-                <AlertTriangle className="size-4 shrink-0" aria-hidden="true" />
-                <span>
-                  {L.ifraTitle} {category}: {ifraOvers.length}{' '}
-                  {nl
-                    ? ifraOvers.length === 1
-                      ? 'stof boven de limiet'
-                      : 'stoffen boven de limiet'
-                    : ifraOvers.length === 1
-                      ? 'material over limit'
-                      : 'materials over limit'}
-                </span>
-              </div>
-              <div className="flex items-center gap-2">
-                <Button size="sm" variant="danger" className="!h-7 !px-2.5 text-[11.5px]" onClick={clampAllIfra}>
-                  {nl ? 'Begrens op IFRA' : 'Clamp to IFRA'}
-                </Button>
-                <button
-                  type="button"
-                  onClick={() => setCockpitTab('safety')}
-                  className="text-[11.5px] font-semibold text-danger hover:underline"
-                >
-                  {nl ? 'Details' : 'Details'}
-                </button>
-              </div>
-            </div>
-          )}
-
           {/* Primary Formula Scale Card */}
           <section
             className="overflow-hidden rounded-card border border-line bg-solid shadow-soft"
@@ -2467,7 +2463,7 @@ export default function LabEditor({
                     className="inline-flex h-8 items-center gap-1.5 rounded-control border border-[#232b3a] bg-[#121620] px-3 text-[12px] font-semibold text-white transition-colors hover:bg-[#1a2030]"
                   >
                     <JarvisWaveIcon className="size-3.5 text-[#7dd3fc]" />
-                    <span>{nl ? 'Laat JARVIS opzetten' : 'Build with JARVIS'}</span>
+                    <span>{nl ? 'Laat Lumen opzetten' : 'Build with Lumen'}</span>
                   </button>
                 </div>
               </div>
@@ -2641,79 +2637,98 @@ export default function LabEditor({
             </div>
           </section>
 
-          {/* Cool Inline JARVIS Studio Copilot Strip */}
-          <section
-            aria-label="JARVIS Studio Copilot"
-            className="rounded-card border border-[#232b3a] bg-[#121620] p-3.5 text-white shadow-soft sm:px-4"
-          >
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2.5">
-                <span className="grid size-7 shrink-0 place-items-center rounded-[8px] border border-white/15 bg-white/8 text-[#7dd3fc]">
-                  <JarvisWaveIcon className="size-4" />
-                </span>
-                <div>
-                  <div className="flex items-center gap-2">
-                    <h2 className="text-[13.5px] font-semibold tracking-tight text-white">JARVIS Copilot</h2>
+          {/* Docked Lumen Bar (when docked inline under the formula scale) */}
+          {aiBarDocked && (
+            <section
+              aria-label="Lumen"
+              className="rounded-card border border-[#232b3a] bg-[#121620] p-3.5 text-white shadow-soft sm:px-4"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2.5">
+                  <span className="grid size-7 shrink-0 place-items-center rounded-[8px] border border-white/15 bg-white/8 text-[#7dd3fc]">
+                    <JarvisWaveIcon className="size-4" />
+                  </span>
+                  <div className="flex items-baseline gap-2">
+                    <h2 className="text-[13.5px] font-semibold tracking-tight text-white">Lumen</h2>
                     <span className="text-[11px] text-white/55">
                       {nl ? 'Enkel uit jouw collectie' : 'Collection-only'}
                     </span>
                   </div>
                 </div>
-              </div>
 
-              <div className="flex flex-wrap items-center gap-1.5">
-                {(rows.length === 0
-                  ? [
-                      nl ? 'Bouw 10g EDP uit mijn idee' : 'Build 10g EDP from my idea',
-                      nl ? 'Zet een frisse basis op' : 'Set up a fresh base',
-                    ]
-                  : [
-                      ...(ifraOvers.length > 0
-                        ? [nl ? 'Begrens alles op IFRA' : 'Clamp to IFRA']
-                        : [nl ? 'Maak frisser' : 'Make fresher', nl ? 'Balanceer verhoudingen' : 'Balance ratios']),
-                      nl ? 'Kritische check' : 'Critical check',
-                    ]
-                ).map((chip) => (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {(rows.length === 0
+                    ? [
+                        nl ? 'Bouw 10g EDP uit mijn idee' : 'Build 10g EDP from my idea',
+                        nl ? 'Zet een frisse basis op' : 'Set up a fresh base',
+                      ]
+                    : [
+                        ...(ifraOvers.length > 0
+                          ? [nl ? 'Begrens alles op IFRA' : 'Clamp to IFRA']
+                          : [nl ? 'Maak frisser' : 'Make fresher', nl ? 'Balanceer verhoudingen' : 'Balance ratios']),
+                        nl ? 'Kritische check' : 'Critical check',
+                      ]
+                  ).map((chip) => (
+                    <button
+                      key={chip}
+                      type="button"
+                      onClick={() => dispatchJarvisPrompt(chip)}
+                      className="rounded-control border border-white/15 bg-white/6 px-2.5 py-1 text-[11px] font-medium text-white/85 transition-colors hover:border-[#7dd3fc]/50 hover:bg-white/12 hover:text-white"
+                    >
+                      {chip}
+                    </button>
+                  ))}
+
                   <button
-                    key={chip}
                     type="button"
-                    onClick={() => dispatchJarvisPrompt(chip)}
-                    className="rounded-control border border-white/15 bg-white/6 px-2.5 py-1 text-[11px] font-medium text-white/85 transition-colors hover:border-[#7dd3fc]/50 hover:bg-white/12 hover:text-white"
+                    onClick={() => setAiBarDocked(false)}
+                    title={nl ? 'Zwevend onderaan het scherm' : 'Float at bottom of screen'}
+                    className="inline-flex h-6 items-center gap-1 rounded-control border border-white/15 bg-white/6 px-2 text-[11px] font-medium text-white/75 transition-colors hover:bg-white/12 hover:text-white"
                   >
-                    {chip}
+                    <ArrowUpRight className="size-3" aria-hidden="true" />
+                    <span>{nl ? 'Zwevend' : 'Float'}</span>
                   </button>
-                ))}
+                </div>
               </div>
-            </div>
 
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (jarvisQuickDraft.trim()) dispatchJarvisPrompt(jarvisQuickDraft);
-                else setJarvisOpen(true);
-              }}
-              className="mt-2.5 flex items-center gap-2"
-            >
-              <input
-                type="text"
-                value={jarvisQuickDraft}
-                onChange={(e) => setJarvisQuickDraft(e.target.value)}
-                placeholder={
-                  nl
-                    ? 'Geef JARVIS een opdracht (bv. “verwijder vanilline”, “verhoog bergamot met 20%”)…'
-                    : 'Ask JARVIS (e.g. “remove vanillin”, “increase bergamot by 20%”)…'
-                }
-                className="h-9 min-w-0 flex-1 rounded-control border border-white/15 bg-white/8 px-3 text-[13px] text-white placeholder:text-white/45 focus:border-[#7dd3fc]/60 focus:outline-none"
-              />
-              <button
-                type="submit"
-                className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-control bg-[#38bdf8] px-3.5 text-[12.5px] font-semibold text-[#0b1018] transition-colors hover:bg-[#7dd3fc]"
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (jarvisQuickDraft.trim()) dispatchJarvisPrompt(jarvisQuickDraft);
+                  else setJarvisOpen(true);
+                }}
+                className="mt-2.5 flex items-center gap-2"
               >
-                <Send className="size-3.5" aria-hidden="true" />
-                <span>{jarvisQuickDraft.trim() ? (nl ? 'Uitvoeren' : 'Run') : nl ? 'Openen' : 'Open'}</span>
-              </button>
-            </form>
-          </section>
+                <input
+                  type="text"
+                  value={jarvisQuickDraft}
+                  onChange={(e) => setJarvisQuickDraft(e.target.value)}
+                  placeholder={
+                    nl
+                      ? 'Vraag Lumen alles (bv. “verwijder vanilline”, “verhoog bergamot met 20%”)…'
+                      : 'Ask Lumen anything (e.g. “remove vanillin”, “increase bergamot by 20%”)…'
+                  }
+                  className="h-9 min-w-0 flex-1 rounded-control border border-white/15 bg-white/8 px-3 text-[13px] text-white placeholder:text-white/45 focus:border-[#7dd3fc]/60 focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={() => setJarvisOpen(true)}
+                  title={nl ? 'Open volledig gesprek' : 'Open full chat'}
+                  aria-label={nl ? 'Open volledig gesprek' : 'Open full chat'}
+                  className="inline-flex h-9 shrink-0 items-center justify-center rounded-control border border-white/15 bg-white/8 px-2.5 text-white/80 transition-colors hover:bg-white/15 hover:text-white"
+                >
+                  <MessageSquare className="size-4" aria-hidden="true" />
+                </button>
+                <button
+                  type="submit"
+                  className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-control bg-[#38bdf8] px-3.5 text-[12.5px] font-semibold text-[#0b1018] transition-colors hover:bg-[#7dd3fc]"
+                >
+                  <Send className="size-3.5" aria-hidden="true" />
+                  <span>{jarvisQuickDraft.trim() ? (nl ? 'Uitvoeren' : 'Run') : nl ? 'Openen' : 'Open'}</span>
+                </button>
+              </form>
+            </section>
+          )}
         </div>
 
         {/* RIGHT: 1 Unified Sticky Studio Monitor Card */}
@@ -2885,11 +2900,25 @@ export default function LabEditor({
                           />
                         )}
                         {analysis.longevityHours != null && (
-                          <div className="flex items-center justify-between text-[12px]">
-                            <span className="text-muted">{L.longevityEst}</span>
-                            <span className="font-mono text-[11px] font-medium text-ink tabular-nums">
-                              ~{fmt(analysis.longevityHours, 1)} {L.hours}
-                            </span>
+                          <div
+                            className="space-y-0.5 pt-1"
+                            title={
+                              nl
+                                ? 'Geschatte draagtijd op de huid, berekend uit je concentraat-% en de gewogen verdamping/houdbaarheid van de grondstoffen.'
+                                : 'Estimated skin wear time derived from concentrate % and weighted material volatility.'
+                            }
+                          >
+                            <div className="flex items-center justify-between text-[12px]">
+                              <span className="text-muted">{L.longevityEst}</span>
+                              <span className="font-mono text-[11px] font-medium text-ink tabular-nums">
+                                ~{fmt(analysis.longevityHours, 1)} {L.hours}
+                              </span>
+                            </div>
+                            <p className="m-0 text-[10.5px] text-muted">
+                              {nl
+                                ? 'Huidinschatting o.b.v. concentraat % & verdamping'
+                                : 'Skin wear estimate from conc. % & volatility'}
+                            </p>
                           </div>
                         )}
                       </div>
@@ -3181,7 +3210,96 @@ export default function LabEditor({
         </div>
       )}
 
-      {/* JARVIS Slide-over Studio Copilot */}
+      {/* Floating Lumen Command Bar (dockable with 1 click) */}
+      {!aiBarDocked && !jarvisOpen && !organOpen && (
+        <div className="pointer-events-none fixed inset-x-0 bottom-4 z-40 mx-auto w-[calc(100%-1.5rem)] max-w-[680px]">
+          <section
+            aria-label="Lumen"
+            className="pointer-events-auto rounded-[16px] border border-white/15 bg-[#121620]/95 p-3 text-white shadow-[0_20px_50px_-12px_rgba(0,0,0,0.5)] backdrop-blur-xl sm:px-3.5"
+          >
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <span className="grid size-6 shrink-0 place-items-center rounded-[7px] border border-white/15 bg-white/10 text-[#7dd3fc]">
+                  <JarvisWaveIcon className="size-3.5" />
+                </span>
+                <span className="text-[12.5px] font-semibold tracking-tight text-white">Lumen</span>
+                <div className="hidden items-center gap-1 sm:flex">
+                  {(rows.length === 0
+                    ? [
+                        nl ? 'Bouw 10g EDP uit mijn idee' : 'Build 10g EDP from idea',
+                        nl ? 'Zet frisse basis op' : 'Set fresh base',
+                      ]
+                    : [
+                        ...(ifraOvers.length > 0
+                          ? [nl ? 'Begrens op IFRA' : 'Clamp IFRA']
+                          : [nl ? 'Maak frisser' : 'Make fresher', nl ? 'Balanceer' : 'Balance']),
+                        nl ? 'Kritische check' : 'Critical check',
+                      ]
+                  ).map((chip) => (
+                    <button
+                      key={chip}
+                      type="button"
+                      onClick={() => dispatchJarvisPrompt(chip)}
+                      className="rounded-control border border-white/12 bg-white/6 px-2 py-0.5 text-[10.5px] font-medium text-white/80 transition-colors hover:border-[#7dd3fc]/50 hover:bg-white/12 hover:text-white"
+                    >
+                      {chip}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setAiBarDocked(true)}
+                title={nl ? 'Vastzetten onder de formule' : 'Dock below formula'}
+                className="inline-flex h-6 items-center gap-1 rounded-control border border-white/15 bg-white/8 px-2 text-[10.5px] font-medium text-white/80 transition-colors hover:bg-white/15 hover:text-white"
+              >
+                <PanelBottom className="size-3" aria-hidden="true" />
+                <span>{nl ? 'Vastzetten' : 'Dock'}</span>
+              </button>
+            </div>
+
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (jarvisQuickDraft.trim()) dispatchJarvisPrompt(jarvisQuickDraft);
+                else setJarvisOpen(true);
+              }}
+              className="flex items-center gap-2"
+            >
+              <input
+                type="text"
+                value={jarvisQuickDraft}
+                onChange={(e) => setJarvisQuickDraft(e.target.value)}
+                placeholder={
+                  nl
+                    ? 'Vraag Lumen alles (bv. “verwijder vanilline”, “maak frisser”)…'
+                    : 'Ask Lumen anything (e.g. “remove vanillin”, “make fresher”)…'
+                }
+                className="h-9 min-w-0 flex-1 rounded-control border border-white/15 bg-white/8 px-3 text-[13px] text-white placeholder:text-white/45 focus:border-[#7dd3fc]/60 focus:outline-none"
+              />
+              <button
+                type="button"
+                onClick={() => setJarvisOpen(true)}
+                title={nl ? 'Open volledig gesprek' : 'Open full chat'}
+                aria-label={nl ? 'Open volledig gesprek' : 'Open full chat'}
+                className="inline-flex h-9 shrink-0 items-center justify-center rounded-control border border-white/15 bg-white/8 px-2.5 text-white/80 transition-colors hover:bg-white/15 hover:text-white"
+              >
+                <MessageSquare className="size-4" aria-hidden="true" />
+              </button>
+              <button
+                type="submit"
+                className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-control bg-[#38bdf8] px-3.5 text-[12.5px] font-semibold text-[#0b1018] transition-colors hover:bg-[#7dd3fc]"
+              >
+                <Send className="size-3.5" aria-hidden="true" />
+                <span>{jarvisQuickDraft.trim() ? (nl ? 'Uitvoeren' : 'Run') : nl ? 'Openen' : 'Open'}</span>
+              </button>
+            </form>
+          </section>
+        </div>
+      )}
+
+      {/* Atelier AI Slide-over Studio Copilot */}
       <LabJarvisDrawer
         open={jarvisOpen}
         onClose={() => setJarvisOpen(false)}

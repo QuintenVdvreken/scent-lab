@@ -1,6 +1,6 @@
 import type { AllergenRef } from '@/lib/formulas/allergens';
 import { suggestLabel, type BoardStage, type LabelItem, type StageModules } from '@/lib/batches/calc';
-import { FINISHED_DENSITY, STRENGTH_FACTOR } from '@/lib/formulas/atelier';
+import { estimateSkinLongevity, FINISHED_DENSITY, STRENGTH_FACTOR } from '@/lib/formulas/atelier';
 
 export type BatchVerdict = 'keep' | 'adjust' | 'reject';
 export type ScentBalance = 'too_strong' | 'balanced' | 'too_weak';
@@ -124,7 +124,7 @@ export function buildBatchLabelSummary(
   }
 
   const projection = pg > 0 ? round1(1 + ((ps / pg - 1) / 3) * 4) : null;
-  const longevityHours = lg > 0 ? round1(lh / lg) : null;
+  const longevityHours = lg > 0 ? round1(estimateSkinLongevity(lh / lg, concentratePct)) : null;
 
   const payload: BatchLabelPayload = {
     ingredients,

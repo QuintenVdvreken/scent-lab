@@ -26,6 +26,21 @@ export function resolveMaterials(rows: MaterialRow[]): Mat[] {
 export interface Line { key: string; material: Mat; grams: number; flag?: 'strong' | 'weak' | null }
 export const STRENGTH_FACTOR: Record<number, number> = { 1: 1, 2: 2, 3: 4, 4: 8 };
 export const FINISHED_DENSITY = 0.9;
+
+/**
+ * Zet de gewogen teststrip-houdbaarheid (uren op mouillette) + concentraat-% om
+ * naar een realistische draagtijd op de huid (typisch ~1,5 tot 14 uur).
+ */
+export function estimateSkinLongevity(avgBlotterHours: number, concentratePct: number): number {
+  if (!(avgBlotterHours > 0)) return 0;
+  const base = 1.1 + 1.9 * Math.log(1 + avgBlotterHours / 3);
+  const concFactor =
+    concentratePct > 0
+      ? Math.min(1.35, Math.max(0.65, Math.pow(concentratePct / 15, 0.22)))
+      : 1;
+  return Math.min(16, Math.max(0.5, base * concFactor));
+}
+
 export function analyse(lines: Line[], category: string, refs: AllergenRef[]) {
   const fl: FormulaLine[] = lines.map((l) => ({ id: l.key, grams: l.grams, dilutionPct: l.material.dilutionPct, isSolvent: l.material.isSolvent }));
   const t = totals(fl);
@@ -46,7 +61,7 @@ export function analyse(lines: Line[], category: string, refs: AllergenRef[]) {
   const sum = infl.reduce((a, x) => a + x.score, 0);
   const influence = infl.map((x) => ({ ...x, share: sum ? x.score / sum : 0 })).sort((a, b) => b.share - a.share);
   const projection = pg ? 1 + ((ps / pg - 1) / 3) * 4 : null;
-  const longevityHours = lg ? lh / lg : null;
+  const longevityHours = lg ? estimateSkinLongevity(lh / lg, t.concentratePct) : null;
   const ifra = checkIfra(lines.map((l): IfraLine => ({ id: l.key, grams: l.grams, dilutionPct: l.material.dilutionPct, isSolvent: l.material.isSolvent, name: l.material.name, limits: l.material.ifra, noStandard: l.material.noStandard })), category);
   const allergens = allergenDeclaration(lines.map((l): AllergenLine => ({ id: l.key, grams: l.grams, dilutionPct: l.material.dilutionPct, isSolvent: l.material.isSolvent, name: l.material.name, composition: l.material.allergens ? l.material.allergens.map((a) => ({ cas: a.cas, pct: a.pct })) : null })), refs);
   let cost = 0; const missingPrice: string[] = [];

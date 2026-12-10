@@ -82,10 +82,16 @@ test('atelier: analyse van een formule', () => {
   const a = analyse([{ key: '1', material: by.a, grams: 2 }, { key: '2', material: by.b, grams: 2 }, { key: '3', material: by.s, grams: 96 }], '4', [{ cas: '78-70-6', inci: 'Linalool', thresholdLeaveOn: 0.001, thresholdRinseOff: 0.01 }]);
   assert.equal(a.totals.concentratePct, 4); assert.equal(a.pyramid.top[0].name, 'Aroma A'); assert.equal(a.pyramid.base[0].name, 'Aroma B');
   assert.equal(Math.round(a.influence[0].share * 100), 89);                       // 2*8 tegenover 2*1
-  assert.ok(a.projection! > 2 && a.projection! < 5); assert.equal(Math.round(a.longevityHours!), 11);
+  assert.ok(a.projection! > 2 && a.projection! < 5); assert.ok(a.longevityHours! >= 2 && a.longevityHours! <= 5);
   assert.equal(a.ifra.worst, 'over');                                              // Aroma A: 2% tegenover limiet 1%
   assert.equal(a.allergens.declared[0].inci, 'Linalool'); assert.equal(a.allergens.missing[0], 'Aroma B');
   assert.equal(Math.round(a.cost.total * 100) / 100, 1.56); assert.deepEqual(a.cost.missingPrice, []);
+  const heavyEdp = analyse([
+    { key: '1', material: by.a, grams: 4 },
+    { key: '2', material: { ...by.b, tenacityHours: 360 }, grams: 14 },
+    { key: '3', material: by.s, grams: 82 },
+  ], '4', []);
+  assert.ok(heavyEdp.longevityHours! >= 6 && heavyEdp.longevityHours! <= 14);
 });
 test('csv: scheidingsteken, aanhalingstekens en kolommen', () => {
   const rows = parseCsv('name;cas;price;pack_g;note_position;strength;ifra_4;is_solvent\n"Bergamot; oil";8007-75-8;12,5;50;Top;3;0,5;nee\nEthanol;64-17-5;;;;;;ja\n');

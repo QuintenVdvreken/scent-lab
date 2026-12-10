@@ -311,7 +311,7 @@ export default function MixLab({
 
       if (mixed) {
         const before = mix;
-        commit('JARVIS', next);
+        commit('Lumen', next);
         undos.push(() => setMix(before));
         setPulse((value) => value + 1);
       }

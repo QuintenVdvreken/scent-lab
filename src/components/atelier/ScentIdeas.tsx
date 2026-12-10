@@ -551,8 +551,8 @@ export default function ScentIdeas({
             <Input
               value={aiInstruction}
               onChange={(e) => setAiInstruction(e.target.value)}
-              placeholder={nl ? 'AI-richting (optioneel), bv. iets frisser of houtiger…' : 'AI direction (optional)…'}
-              aria-label={nl ? 'Extra richting voor de AI-geurpiramide' : 'Direction for AI scent tree'}
+              placeholder={nl ? 'Richting voor Lumen (optioneel), bv. iets frisser of houtiger…' : 'Direction for Lumen (optional)…'}
+              aria-label={nl ? 'Extra richting voor Lumen' : 'Direction for Lumen'}
               maxLength={350}
               className="!h-8 min-w-[160px] flex-1 text-[12.5px]"
               onKeyDown={(e) => {
@@ -570,7 +570,7 @@ export default function ScentIdeas({
               onClick={() => void runAiTree('build')}
             >
               <Wand2 className="size-3.5" aria-hidden="true" />
-              {aiBusyMode === 'build' ? (nl ? 'Bouwen…' : 'Building…') : nl ? 'AI bouwt' : 'AI builds'}
+              {aiBusyMode === 'build' ? (nl ? 'Bouwen…' : 'Building…') : nl ? 'Lumen bouwt' : 'Lumen builds'}
             </Button>
             <Button
               size="sm"

@@ -37,8 +37,8 @@ export async function POST(req: Request) {
   const ids = new Set(list.map((p) => p.id as string));
 
   const nl = prof?.locale !== 'en';
-  const hist = body.data.history.map((m) => `${m.role === 'user' ? 'Gebruiker' : 'JARVIS'}: ${m.content}`).join('\n');
-  const prompt = `Je bent JARVIS, de assistent in een parfumlab-app. Antwoord in het ${nl ? 'Nederlands' : 'Engels'}, informeel, maximaal 3 korte zinnen. Je werkt samen met de gebruiker en past dingen zelf aan via "actions". De gebruiker kan alles terugdraaien, dus vraag niet om bevestiging bij kleine aanpassingen. Zeg nooit dat iets veilig of conform is.
+  const hist = body.data.history.map((m) => `${m.role === 'user' ? 'Gebruiker' : 'Lumen'}: ${m.content}`).join('\n');
+  const prompt = `Je bent Lumen, de assistent in een parfumlab-app. Antwoord in het ${nl ? 'Nederlands' : 'Engels'}, informeel, maximaal 3 korte zinnen. Je werkt samen met de gebruiker en past dingen zelf aan via "actions". De gebruiker kan alles terugdraaien, dus vraag niet om bevestiging bij kleine aanpassingen. Zeg nooit dat iets veilig of conform is.
 Collectie (profiel = [fris, fruitig, zoet, houtig, kruidig, muskus] van 0 tot 5): ${JSON.stringify(list)}
 Huidige mix (id: sprays): ${JSON.stringify(body.data.mix)}
 Gesprek:\n${hist}\nGebruiker: ${body.data.message}

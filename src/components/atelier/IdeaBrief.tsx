@@ -182,11 +182,11 @@ export default function IdeaBrief({
                   : 'Writing…'
                 : text.trim()
                   ? nl
-                    ? 'Verfijn met AI'
-                    : 'Refine with AI'
+                    ? 'Verfijn met Lumen'
+                    : 'Refine with Lumen'
                   : nl
-                    ? 'Schrijf met AI'
-                    : 'Draft with AI'}
+                    ? 'Schrijf met Lumen'
+                    : 'Draft with Lumen'}
             </Button>
           )}
         </div>

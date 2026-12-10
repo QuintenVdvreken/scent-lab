@@ -225,7 +225,7 @@ export function SettingsForm({
             htmlFor="ai_model"
             help={
               p.locale === 'nl'
-                ? 'Bij Auto kiest JARVIS het beste beschikbare model en schakelt automatisch door bij limieten (Gemini, Groq, OpenRouter, OpenAI, Anthropic).'
+                ? 'Bij Auto kiest Lumen het beste beschikbare model en schakelt automatisch door bij limieten (Gemini, Groq, OpenRouter, OpenAI, Anthropic).'
                 : 'Auto uses the best configured model and automatically fails over on limits (Gemini, Groq, OpenRouter, OpenAI, Anthropic).'
             }
             className="mb-0"
