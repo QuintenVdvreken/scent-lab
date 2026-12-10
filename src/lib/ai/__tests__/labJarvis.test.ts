@@ -214,6 +214,79 @@ test('applyLabActions executes set_formula, upsert, adjust, replace, set_concent
   assert.equal(r3.state.targetGrams, 20);
 });
 
+test('sanitizeLabActions normalizes remove_line aliases, id fields, and exact material names via idByName', () => {
+  const idByName = new Map<string, string>([
+    ['bergamot fcf', BERGAMOT.id],
+    ['hedione', HEDIONE.id],
+    ['iso e super', ISO_E.id],
+  ]);
+
+  const actions = sanitizeLabActions(
+    [
+      { action: 'delete_line', id: BERGAMOT.id },
+      { type: 'remove', material: 'Hedione' },
+      { t: 'remove_line', materialId: ISO_E.id },
+      { t: 'upsert_line', name: 'Bergamot FCF', grams: 0 },
+      { t: 'replace_line', from: 'Hedione', to: 'Iso E Super', grams: 0.4 },
+    ],
+    VALID_IDS,
+    SOLVENT_IDS,
+    idByName,
+  );
+
+  assert.deepEqual(actions, [
+    { t: 'remove_line', material_id: BERGAMOT.id },
+    { t: 'remove_line', material_id: HEDIONE.id },
+    { t: 'remove_line', material_id: ISO_E.id },
+    { t: 'upsert_line', material_id: BERGAMOT.id, grams: 0 },
+    { t: 'replace_line', from_id: HEDIONE.id, to_id: ISO_E.id, grams: 0.4 },
+  ]);
+});
+
+test('applyLabActions removes line on remove_line and 0g upsert_line, and filters 0g rows from set_formula', () => {
+  const initial: SimpleLabState = {
+    category: '4',
+    targetGrams: 10,
+    lines: [
+      { material_id: BERGAMOT.id, grams: 0.4, flag: null },
+      { material_id: HEDIONE.id, grams: 1.2, flag: null },
+      { material_id: ISO_E.id, grams: 0.8, flag: null },
+    ],
+  };
+
+  const r1 = applyLabActions(
+    initial,
+    [
+      { t: 'remove_line', material_id: BERGAMOT.id },
+      { t: 'upsert_line', material_id: HEDIONE.id, grams: 0 },
+    ],
+    BY_ID,
+    ETHANOL.id,
+  );
+  assert.deepEqual(
+    r1.state.lines.map((l) => l.material_id),
+    [ISO_E.id],
+  );
+
+  const r2 = applyLabActions(
+    initial,
+    [
+      {
+        t: 'set_formula',
+        target_g: 10,
+        items: [
+          { material_id: BERGAMOT.id, grams: 0 },
+          { material_id: ISO_E.id, grams: 1.5 },
+        ],
+      },
+    ],
+    BY_ID,
+    ETHANOL.id,
+  );
+  assert.deepEqual(r2.state.lines, [{ material_id: ISO_E.id, grams: 1.5, flag: null }]);
+});
+
+
 test('applyLabActions clamp_ifra safely caps both neat and 10% diluted materials', () => {
   const initial: SimpleLabState = {
     category: '4',

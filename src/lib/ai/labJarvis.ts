@@ -37,6 +37,21 @@ const posNum = (v: unknown, max = 100_000): number | null => {
   return n;
 };
 
+function resolveMaterialId(
+  candidate: unknown,
+  validIds: ReadonlySet<string>,
+  idByName?: ReadonlyMap<string, string>,
+): string {
+  const raw = typeof candidate === 'string' ? candidate.trim() : '';
+  if (!raw) return '';
+  if (validIds.has(raw)) return raw;
+  if (idByName) {
+    const found = idByName.get(raw.toLowerCase());
+    if (found && validIds.has(found)) return found;
+  }
+  return '';
+}
+
 /**
  * Valideert en schoont elke AI-actie streng op tegen de echte grondstoffen-ID's van de gebruiker.
  * Onbekende ID's, extreme getallen en ongeldige enums worden genegeerd.
@@ -45,6 +60,7 @@ export function sanitizeLabActions(
   raw: unknown,
   validIds: ReadonlySet<string>,
   solventIds: ReadonlySet<string>,
+  idByName?: ReadonlyMap<string, string>,
 ): LabJarvisAction[] {
   if (!Array.isArray(raw)) return [];
   const out: LabJarvisAction[] = [];
@@ -52,16 +68,19 @@ export function sanitizeLabActions(
   for (const entry of raw.slice(0, 20)) {
     if (!entry || typeof entry !== 'object') continue;
     const x = entry as Record<string, unknown>;
-    const t = typeof x.t === 'string' ? x.t : '';
+    const rawType = typeof x.t === 'string' ? x.t : typeof x.type === 'string' ? x.type : typeof x.action === 'string' ? x.action : '';
+    const t = rawType.trim().toLowerCase();
+
+    const matCandidate = x.material_id ?? x.id ?? x.materialId ?? x.material ?? x.name;
 
     if (t === 'set_formula' && Array.isArray(x.items)) {
       const seen = new Map<string, number>();
       for (const item of x.items.slice(0, 60)) {
         if (!item || typeof item !== 'object') continue;
         const r = item as Record<string, unknown>;
-        const id = typeof r.material_id === 'string' ? r.material_id : '';
-        const g = posNum(r.grams);
-        if (validIds.has(id) && g != null) {
+        const id = resolveMaterialId(r.material_id ?? r.id ?? r.materialId ?? r.material ?? r.name, validIds, idByName);
+        const g = posNum(r.grams ?? r.g);
+        if (id && g != null) {
           seen.set(id, (seen.get(id) ?? 0) + g);
         }
       }
@@ -74,14 +93,14 @@ export function sanitizeLabActions(
         });
       }
     } else if (t === 'upsert_line') {
-      const id = typeof x.material_id === 'string' ? x.material_id : '';
-      const g = posNum(x.grams);
-      if (validIds.has(id) && g != null) {
+      const id = resolveMaterialId(matCandidate, validIds, idByName);
+      const g = posNum(x.grams ?? x.g);
+      if (id && g != null) {
         out.push({ t: 'upsert_line', material_id: id, grams: round(g, 4) });
       }
     } else if (t === 'adjust_line') {
-      const id = typeof x.material_id === 'string' ? x.material_id : '';
-      if (!validIds.has(id)) continue;
+      const id = resolveMaterialId(matCandidate, validIds, idByName);
+      if (!id) continue;
       const factor = Number(x.factor);
       const delta = Number(x.delta_g);
       if (Number.isFinite(factor) && factor > 0 && factor <= 20) {
@@ -89,14 +108,14 @@ export function sanitizeLabActions(
       } else if (Number.isFinite(delta) && Math.abs(delta) <= 10_000 && delta !== 0) {
         out.push({ t: 'adjust_line', material_id: id, delta_g: round(delta, 4) });
       }
-    } else if (t === 'remove_line') {
-      const id = typeof x.material_id === 'string' ? x.material_id : '';
-      if (validIds.has(id)) out.push({ t: 'remove_line', material_id: id });
+    } else if (t === 'remove_line' || t === 'delete_line' || t === 'remove') {
+      const id = resolveMaterialId(matCandidate, validIds, idByName);
+      if (id) out.push({ t: 'remove_line', material_id: id });
     } else if (t === 'replace_line') {
-      const fromId = typeof x.from_id === 'string' ? x.from_id : '';
-      const toId = typeof x.to_id === 'string' ? x.to_id : '';
+      const fromId = resolveMaterialId(x.from_id ?? x.fromId ?? x.from, validIds, idByName);
+      const toId = resolveMaterialId(x.to_id ?? x.toId ?? x.to, validIds, idByName);
       const g = x.grams != null ? posNum(x.grams) : null;
-      if (validIds.has(fromId) && validIds.has(toId) && fromId !== toId) {
+      if (fromId && toId && fromId !== toId) {
         out.push({ t: 'replace_line', from_id: fromId, to_id: toId, ...(g != null ? { grams: round(g, 4) } : {}) });
       }
     } else if (t === 'scale_target') {
@@ -114,7 +133,7 @@ export function sanitizeLabActions(
       }
     } else if (t === 'fill_solvent') {
       const tg = x.target_g != null ? posNum(x.target_g) : null;
-      const sid = typeof x.solvent_id === 'string' && solventIds.has(x.solvent_id) ? x.solvent_id : undefined;
+      const sid = resolveMaterialId(x.solvent_id ?? x.solventId, solventIds, idByName) || undefined;
       out.push({
         t: 'fill_solvent',
         ...(tg != null && tg > 0 ? { target_g: round(tg, 3) } : {}),
@@ -126,15 +145,15 @@ export function sanitizeLabActions(
       const cat = typeof x.category === 'string' ? x.category.trim() : '';
       if (VALID_CATS.has(cat)) out.push({ t: 'set_category', category: cat });
     } else if (t === 'set_flag') {
-      const id = typeof x.material_id === 'string' ? x.material_id : '';
+      const id = resolveMaterialId(matCandidate, validIds, idByName);
       const f = x.flag === 'strong' || x.flag === 'weak' || x.flag === null ? x.flag : undefined;
-      if (validIds.has(id) && f !== undefined) out.push({ t: 'set_flag', material_id: id, flag: f });
+      if (id && f !== undefined) out.push({ t: 'set_flag', material_id: id, flag: f });
     } else if (t === 'clear') {
       out.push({ t: 'clear' });
     } else if (t === 'update_material') {
-      const id = typeof x.material_id === 'string' ? x.material_id : '';
+      const id = resolveMaterialId(matCandidate, validIds, idByName);
       const p = x.patch && typeof x.patch === 'object' ? (x.patch as Record<string, unknown>) : null;
-      if (!validIds.has(id) || !p) continue;
+      if (!id || !p) continue;
       const patch: LabMaterialPatch = {};
       if (typeof p.note_position === 'string' && VALID_TIERS.has(p.note_position as Tier)) {
         patch.note_position = p.note_position as Tier;
@@ -205,7 +224,7 @@ export function applyLabActions(
 
       case 'set_formula':
         lines = act.items
-          .filter((i) => byId.has(i.material_id))
+          .filter((i) => byId.has(i.material_id) && i.grams > 0)
           .map((i) => ({ material_id: i.material_id, grams: round(Math.max(0, i.grams), decimals), flag: null }));
         if (act.target_g != null && act.target_g > 0) targetGrams = act.target_g;
         break;
@@ -214,6 +233,10 @@ export function applyLabActions(
         if (!byId.has(act.material_id)) break;
         const idx = lines.findIndex((l) => l.material_id === act.material_id);
         const g = round(Math.max(0, act.grams), decimals);
+        if (g <= 0) {
+          if (idx >= 0) lines.splice(idx, 1);
+          break;
+        }
         if (idx >= 0) lines[idx] = { ...lines[idx], grams: g };
         else lines.push({ material_id: act.material_id, grams: g, flag: null });
         break;

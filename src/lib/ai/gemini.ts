@@ -1,4 +1,4 @@
-import { GoogleGenAI, type Schema } from '@google/genai';
+import { GoogleGenAI, Type, type Schema } from '@google/genai';
 import { buildCandidateChain, type AiModelOption } from '@/lib/ai/providers';
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -71,6 +71,23 @@ export interface StructuredGeminiOptions {
   preferredModel?: string | null;
 }
 
+function describeSchema(schema?: Schema, depth = 0): string {
+  if (!schema || depth > 3) return 'unknown';
+  if (schema.type === Type.ARRAY) {
+    return `[${describeSchema(schema.items, depth + 1)}]`;
+  }
+  if (schema.type === Type.OBJECT && schema.properties) {
+    const entries = Object.entries(schema.properties).map(([k, v]) => {
+      const hint = v.description ? ` (${v.description})` : '';
+      return `"${k}": ${describeSchema(v, depth + 1)}${hint}`;
+    });
+    return `{ ${entries.join(', ')} }`;
+  }
+  if (schema.type === Type.NUMBER || schema.type === Type.INTEGER) return 'number';
+  if (schema.type === Type.BOOLEAN) return 'boolean';
+  return 'string';
+}
+
 async function callGemini(opt: StructuredGeminiOptions, model: string): Promise<string> {
   const ai = getGeminiClient();
   if (!ai) throw new Error('no-key');
@@ -96,8 +113,12 @@ async function callOpenAiCompat(
 ): Promise<string> {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 32_000);
+  const schemaLine = opt.responseSchema
+    ? `Required JSON schema: ${describeSchema(opt.responseSchema)}`
+    : '';
   const sys = [
     opt.systemInstruction ?? '',
+    schemaLine,
     'Respond ONLY with a single valid JSON object. No markdown, no explanation outside JSON.',
   ]
     .filter(Boolean)
@@ -137,8 +158,12 @@ async function callOpenAiCompat(
 async function callAnthropic(apiKey: string, model: string, opt: StructuredGeminiOptions): Promise<string> {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 32_000);
+  const schemaLine = opt.responseSchema
+    ? `Required JSON schema: ${describeSchema(opt.responseSchema)}`
+    : '';
   const sys = [
     opt.systemInstruction ?? '',
+    schemaLine,
     'Respond ONLY with a valid JSON object matching the instructions.',
   ]
     .filter(Boolean)

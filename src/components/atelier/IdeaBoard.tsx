@@ -1,10 +1,11 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { RotateCcw, Sparkles } from 'lucide-react';
+import { ChevronDown, ChevronUp, Info, RotateCcw, Sparkles, X } from 'lucide-react';
 import { saveBoard } from '@/app/actions/formulas';
 import { useInspirationContext } from '@/components/atelier/InspirationContext';
 import { formatAiErrorMessage } from '@/components/ai/AiModelPicker';
+import { formatAiModelBadge } from '@/lib/ai/providers';
 import { Button, cx } from '@/components/ui';
 
 export interface IdeaNote {
@@ -78,6 +79,13 @@ export default function IdeaBoard({
   const [focusId, setFocusId] = useState<string | null>(null);
   const [aiBusy, setAiBusy] = useState(false);
   const [aiError, setAiError] = useState<string | null>(null);
+  const [aiMeta, setAiMeta] = useState<{
+    say?: string;
+    reasoning?: string;
+    contextUsed?: string[];
+    model?: string | null;
+  } | null>(null);
+  const [whyOpen, setWhyOpen] = useState(true);
   const [undoNotes, setUndoNotes] = useState<IdeaNote[] | null>(null);
   const canvas = useRef<HTMLDivElement>(null);
   const drag = useRef<{ id: string; sx: number; sy: number; ox: number; oy: number; w: number; h: number } | null>(null);
@@ -144,6 +152,10 @@ export default function IdeaBoard({
         }),
       });
       const body = (await res.json().catch(() => ({}))) as {
+        say?: string;
+        reasoning?: string;
+        contextUsed?: string[];
+        model?: string;
         cards?: { text: string; color: IdeaNote['color'] }[];
         error?: string;
         tried?: string[];
@@ -154,6 +166,13 @@ export default function IdeaBoard({
         return;
       }
       setUndoNotes(notes);
+      setAiMeta({
+        say: body.say,
+        reasoning: body.reasoning,
+        contextUsed: body.contextUsed,
+        model: body.model ?? null,
+      });
+      setWhyOpen(true);
       setNotes((current) => {
         const placed = [...current];
         for (const c of body.cards ?? []) {
@@ -212,8 +231,20 @@ export default function IdeaBoard({
     <section className="mb-4 min-w-0 rounded-card border border-line bg-surface p-5 shadow-soft backdrop-blur-xl" aria-labelledby="idea-board">
       <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 id="idea-board">{L.ideaBoardTitle}</h2>
-          <p className="mt-1 text-[12px] text-muted">{L.ideaBoardHelp}</p>
+          <div className="flex items-baseline gap-2">
+            <span className="font-mono text-[11px] font-semibold text-accent-ink tabular-nums">03</span>
+            <h2 id="idea-board">{L.ideaBoardTitle}</h2>
+            {notes.length > 0 && (
+              <span className="font-mono text-[11px] text-muted tabular-nums">{notes.length}</span>
+            )}
+            {status === 'saving' && (
+              <span className="text-[11px] text-muted">{nl ? 'Opslaan…' : 'Saving…'}</span>
+            )}
+            {status === 'saved' && (
+              <span className="text-[11px] text-muted">{nl ? 'Opgeslagen' : 'Saved'}</span>
+            )}
+          </div>
+          <p className="mt-1 mb-0 text-[12px] text-muted">{L.ideaBoardHelp}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {status === 'error' && (
@@ -228,6 +259,7 @@ export default function IdeaBoard({
               onClick={() => {
                 setNotes(undoNotes);
                 setUndoNotes(null);
+                setAiMeta(null);
               }}
             >
               <RotateCcw className="size-3.5" aria-hidden="true" />
@@ -256,6 +288,51 @@ export default function IdeaBoard({
         <p role="alert" className="mt-0 mb-3 rounded-control border border-danger/30 bg-danger/10 px-3 py-2 text-[12px] text-danger">
           {aiError}
         </p>
+      )}
+
+      {aiMeta && !aiError && (
+        <div className="mb-3 rounded-control border border-line bg-fill/50 px-3 py-2 text-[12px]">
+          <div className="flex items-center justify-between gap-2">
+            <span className="min-w-0 truncate font-medium text-ink">
+              {aiMeta.say || (nl ? 'Moodboard-kaartjes toegevoegd.' : 'Moodboard cards added.')}
+            </span>
+            <div className="flex shrink-0 items-center gap-2">
+              {aiMeta.model && (
+                <span className="font-mono text-[10.5px] text-muted">{formatAiModelBadge(aiMeta.model)}</span>
+              )}
+              {(aiMeta.reasoning || aiMeta.contextUsed?.length) && (
+                <button
+                  type="button"
+                  onClick={() => setWhyOpen((v) => !v)}
+                  className="inline-flex items-center gap-1 text-[11px] font-medium text-accent-ink hover:underline"
+                >
+                  <Info className="size-3" aria-hidden="true" />
+                  {nl ? 'Waarom?' : 'Why?'}
+                  {whyOpen ? <ChevronUp className="size-3" /> : <ChevronDown className="size-3" />}
+                </button>
+              )}
+              <button
+                type="button"
+                aria-label={nl ? 'Sluit' : 'Dismiss'}
+                onClick={() => setAiMeta(null)}
+                className="grid size-5 place-items-center rounded-control text-muted hover:bg-fill hover:text-ink"
+              >
+                <X className="size-3" aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+          {whyOpen && (aiMeta.reasoning || aiMeta.contextUsed?.length) && (
+            <div className="mt-1.5 border-t border-line/70 pt-1.5 text-[11.5px] leading-relaxed text-muted">
+              {aiMeta.reasoning && <p className="m-0 text-ink/90">{aiMeta.reasoning}</p>}
+              {aiMeta.contextUsed && aiMeta.contextUsed.length > 0 && (
+                <p className="m-0 mt-1 text-[10.5px] text-muted">
+                  <span className="font-semibold text-ink/80">{nl ? 'Gebruikte context: ' : 'Context used: '}</span>
+                  {aiMeta.contextUsed.join(' · ')}
+                </p>
+              )}
+            </div>
+          )}
+        </div>
       )}
 
       {/* Op smalle schermen schuift het bord mee in plaats van de kaartjes op elkaar te stapelen. */}

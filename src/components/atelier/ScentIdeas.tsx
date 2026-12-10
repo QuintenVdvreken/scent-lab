@@ -4,7 +4,20 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { createPortal } from 'react-dom';
-import { ArrowRight, Check, Plus, RotateCcw, Search, Sparkles, Wand2, X } from 'lucide-react';
+import {
+  ArrowRight,
+  Check,
+  ChevronDown,
+  ChevronUp,
+  GripVertical,
+  Info,
+  Plus,
+  RotateCcw,
+  Search,
+  Sparkles,
+  Wand2,
+  X,
+} from 'lucide-react';
 import { saveScentIdeas } from '@/app/actions/formulas';
 import { useInspirationContext } from '@/components/atelier/InspirationContext';
 import { formatAiErrorMessage } from '@/components/ai/AiModelPicker';
@@ -24,69 +37,43 @@ export interface ScentIdea {
 export interface ScentIdeaData {
   items: ScentIdea[];
 }
-/** Wat we uit de grondstoffen kennen: naam, laag in de piramide en geurfamilie. */
+/** Wat we uit de grondstoffen kennen: naam, laag in de piramide, familie, voorraad en geurprofiel. */
 export interface ScentMaterial {
+  id?: string;
   name: string;
   position: string | null;
   family: string | null;
+  isSolvent?: boolean;
+  stock?: number | null;
+  odorDesc?: string | null;
 }
 
 const POSITIONS: ScentTier[] = ['top', 'heart', 'base'];
 const TIER_BAR_WIDTH: Record<ScentTier, number> = { top: 44, heart: 72, base: 100 };
+const TIER_SHORT: Record<ScentTier, string> = { top: 'T', heart: 'H', base: 'B' };
 const norm = (value: string) => value.trim().toLowerCase();
 const uid = () => (globalThis.crypto?.randomUUID?.() ?? `s${Date.now()}${Math.random().toString(16).slice(2)}`).slice(0, 40);
 const tierOf = (value: string | null): ScentTier | null => (value === 'top' || value === 'heart' || value === 'base' ? value : null);
 
-/** De startset als catalogus: alles wat een parfumeur meestal in huis heeft, ook als jij het nog niet hebt. */
+/** Optionele referentiecatalogus (alleen getoond als "Alleen uit mijn collectie" wordt uitgeschakeld). */
 const CATALOGUE: { name: string; position: ScentTier | null; family: string }[] = STARTER.filter((entry) => !entry.solvent).map((entry) => ({
   name: entry.name,
   position: entry.pos ?? null,
   family: entry.family,
 }));
 
-const ACCORD_PRESETS: {
-  key: 'scentPresetFresh' | 'scentPresetFloral' | 'scentPresetWarm';
-  items: { name: string; position: ScentTier; family: string }[];
-}[] = [
-  {
-    key: 'scentPresetFresh',
-    items: [
-      { name: 'Bergamotolie', position: 'top', family: 'citrus' },
-      { name: 'Lavendelolie', position: 'heart', family: 'aromatisch' },
-      { name: 'Iso E Super (OTNE)', position: 'base', family: 'houtig' },
-      { name: 'Ambroxan', position: 'base', family: 'amber' },
-    ],
-  },
-  {
-    key: 'scentPresetFloral',
-    items: [
-      { name: 'Linalool', position: 'top', family: 'bloemig' },
-      { name: 'Hedione (methyldihydrojasmonaat)', position: 'heart', family: 'bloemig' },
-      { name: 'Geraniumolie', position: 'heart', family: 'bloemig' },
-      { name: 'Ethyleenbrassylaat', position: 'base', family: 'muskus' },
-    ],
-  },
-  {
-    key: 'scentPresetWarm',
-    items: [
-      { name: 'Zoete sinaasappelolie', position: 'top', family: 'citrus' },
-      { name: 'Eugenol', position: 'heart', family: 'kruidig' },
-      { name: 'Vanilline', position: 'base', family: 'zoet' },
-      { name: 'Patchouliolie', position: 'base', family: 'houtig' },
-    ],
-  },
-];
-
 interface LibraryEntry {
   key: string;
   name: string;
   position: ScentTier | null;
   family: string;
-  /** Staat deze geur in je eigen grondstoffen (je collectie)? */
   owned: boolean;
+  stock: number | null;
+  odorDesc: string | null;
 }
 
 interface AiTreeSuggestion {
+  material_id?: string;
   name: string;
   position: ScentTier;
   family: string | null;
@@ -96,9 +83,17 @@ interface AiTreeSuggestion {
 type Drag = { kind: 'library'; name: string; family: string } | { kind: 'item'; id: string };
 type Level = 'all' | ScentTier;
 
+function formatStock(stock: number | null | undefined, nl: boolean): string | null {
+  if (stock == null || !Number.isFinite(stock)) return null;
+  const rounded = Math.round(stock * 10) / 10;
+  if (rounded <= 0) return nl ? '0g' : '0g';
+  return `${rounded}g`;
+}
+
 /**
- * De richting van een idee: een piramide met de geuren die je voor ogen hebt.
- * Bewerken gebeurt in een dialoog of meteen via AI op basis van het geschreven idee en moodboard.
+ * De geurpiramide van je idee: Top, Hart en Basis.
+ * Werkt rechtstreeks vanuit je eigen collectie met inline snel-toevoegen, 1-klik laag wisselen (T/H/B),
+ * drag-and-drop en collectiegebonden AI-hulp met uitleg.
  */
 export default function ScentIdeas({
   formulaId,
@@ -129,20 +124,32 @@ export default function ScentIdeas({
   const [status, setStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const [level, setLevel] = useState<Level>('all');
   const [family, setFamily] = useState('all');
-  const [ownedOnly, setOwnedOnly] = useState(false);
+  const [ownedOnly, setOwnedOnly] = useState(true);
+  const [inStockOnly, setInStockOnly] = useState(false);
   const [query, setQuery] = useState('');
   const [creating, setCreating] = useState(false);
   const [draftName, setDraftName] = useState('');
   const [draftFamily, setDraftFamily] = useState('');
   const [over, setOver] = useState<ScentTier | null>(null);
+  const [cardOver, setCardOver] = useState<ScentTier | null>(null);
   const [mounted, setMounted] = useState(false);
   const drag = useRef<Drag | null>(null);
+
+  /* Inline snel toevoegen per laag in de kaart */
+  const [inlineTier, setInlineTier] = useState<ScentTier | null>(null);
+  const [inlineQuery, setInlineQuery] = useState('');
 
   /* AI-boom assistent */
   const [aiInstruction, setAiInstruction] = useState('');
   const [aiBusyMode, setAiBusyMode] = useState<'build' | 'suggest' | null>(null);
   const [aiError, setAiError] = useState<string | null>(null);
-  const [aiNote, setAiNote] = useState<{ say: string; model: string | null } | null>(null);
+  const [aiNote, setAiNote] = useState<{
+    say: string;
+    reasoning?: string;
+    contextUsed?: string[];
+    model: string | null;
+  } | null>(null);
+  const [whyOpen, setWhyOpen] = useState(true);
   const [aiSuggestions, setAiSuggestions] = useState<AiTreeSuggestion[]>([]);
   const [undoItems, setUndoItems] = useState<ScentIdea[] | null>(null);
 
@@ -161,29 +168,68 @@ export default function ScentIdeas({
     if (result.ok) router.refresh();
   };
 
-  const ownedNames = useMemo(() => new Set(materials.map((m) => norm(m.name))), [materials]);
+  const nonSolventOwned = useMemo(
+    () => materials.filter((m) => !m.isSolvent),
+    [materials],
+  );
 
-  /* Je eigen grondstoffen eerst (die bezit je), dan de startset als catalogus, dan wat je zelf typte. */
+  const ownedByNormName = useMemo(() => {
+    const map = new Map<string, ScentMaterial>();
+    for (const m of nonSolventOwned) map.set(norm(m.name), m);
+    return map;
+  }, [nonSolventOwned]);
+
+  /* Eigen non-solvent grondstoffen eerst, daarna evt. referentiecatalogus (alleen als filter uit staat). */
   const library = useMemo<LibraryEntry[]>(() => {
     const seen = new Set<string>();
     const out: LibraryEntry[] = [];
-    const push = (name: string, position: ScentTier | null, entryFamily: string, owned: boolean) => {
+    const push = (
+      name: string,
+      position: ScentTier | null,
+      entryFamily: string,
+      owned: boolean,
+      stock: number | null,
+      odorDesc: string | null,
+    ) => {
       const trimmed = name.trim();
       if (!trimmed || seen.has(norm(trimmed))) return;
       seen.add(norm(trimmed));
-      out.push({ key: `${owned ? 'm' : 'c'}-${norm(trimmed).slice(0, 60)}`, name: trimmed, position, family: entryFamily, owned });
+      out.push({
+        key: `${owned ? 'm' : 'c'}-${norm(trimmed).slice(0, 60)}`,
+        name: trimmed,
+        position,
+        family: entryFamily,
+        owned,
+        stock,
+        odorDesc,
+      });
     };
-    for (const material of materials) push(material.name, tierOf(material.position), material.family ?? '', true);
-    for (const entry of CATALOGUE) push(entry.name, entry.position, entry.family, false);
-    for (const entry of custom) push(entry.name, entry.position, entry.family, false);
+    for (const material of nonSolventOwned) {
+      push(
+        material.name,
+        tierOf(material.position),
+        material.family ?? '',
+        true,
+        material.stock ?? null,
+        material.odorDesc ?? null,
+      );
+    }
+    for (const entry of CATALOGUE) push(entry.name, entry.position, entry.family, false, null, null);
+    for (const entry of custom) push(entry.name, entry.position, entry.family, false, null, null);
     return out;
-  }, [materials, custom]);
+  }, [nonSolventOwned, custom]);
 
   const available = useMemo(() => {
     const taken = new Set(items.map((item) => norm(item.name)));
     return library
       .filter((entry) => !taken.has(norm(entry.name)))
-      .sort((a, b) => (a.owned === b.owned ? a.name.localeCompare(b.name, locale) : a.owned ? -1 : 1));
+      .sort((a, b) => {
+        if (a.owned !== b.owned) return a.owned ? -1 : 1;
+        const aInStock = (a.stock ?? 0) > 0;
+        const bInStock = (b.stock ?? 0) > 0;
+        if (aInStock !== bInStock) return aInStock ? -1 : 1;
+        return a.name.localeCompare(b.name, locale);
+      });
   }, [library, items, locale]);
 
   const familiesInUse = useMemo(() => {
@@ -197,12 +243,17 @@ export default function ScentIdeas({
       (level === 'all' || entry.position === level) &&
       (family === 'all' || scentKey(entry.family) === family) &&
       (!ownedOnly || entry.owned) &&
-      (!search || norm(entry.name).includes(search)),
+      (!inStockOnly || (entry.stock ?? 0) > 0) &&
+      (!search || norm(entry.name).includes(search) || (entry.odorDesc ? norm(entry.odorDesc).includes(search) : false)),
   );
   const ownedTotal = available.filter((entry) => entry.owned).length;
-  const readyInCollection = items.filter((item) => ownedNames.has(norm(item.name))).length;
+  const readyInCollection = items.filter((item) => ownedByNormName.has(norm(item.name))).length;
 
   const tierLabel = (tier: ScentTier) => (tier === 'top' ? L.noteTop : tier === 'heart' ? L.noteHeart : L.noteBase);
+  const tierHint = (tier: ScentTier) => {
+    if (nl) return tier === 'top' ? '0–15 min · eerste indruk' : tier === 'heart' ? '15 min–4 u · kern' : '4 u+ · basis & fixatie';
+    return tier === 'top' ? '0–15m · opening' : tier === 'heart' ? '15m–4h · core' : '4h+ · dry-down';
+  };
 
   /** Sleep of klik: een gekozen laag wint, anders de laag die de geur normaal heeft. */
   const target = (entry: LibraryEntry): ScentTier => (level === 'all' ? (entry.position ?? 'heart') : level);
@@ -212,27 +263,16 @@ export default function ScentIdeas({
     void commit([...items, { id: uid(), name: name.trim().slice(0, 80), position, family: entryFamily || null }]);
   };
 
-  const applyPreset = (presetItems: { name: string; position: ScentTier; family: string }[]) => {
-    setUndoItems(items);
-    const next = presetItems.map((p) => ({
-      id: uid(),
-      name: p.name,
-      position: p.position,
-      family: p.family,
-    }));
-    void commit(next);
-  };
-
   const move = (id: string, position: ScentTier) => {
     if (items.some((item) => item.id === id && item.position === position)) return;
     void commit(items.map((item) => (item.id === id ? { ...item, position } : item)));
   };
 
-  const drop = (position: ScentTier) => (event: React.DragEvent) => {
+  const dropTo = (position: ScentTier, clearOver: () => void) => (event: React.DragEvent) => {
     event.preventDefault();
     const payload = drag.current;
     drag.current = null;
-    setOver(null);
+    clearOver();
     if (!payload) return;
     if (payload.kind === 'library') place(payload.name, payload.family, position);
     else move(payload.id, position);
@@ -241,11 +281,37 @@ export default function ScentIdeas({
   const create = () => {
     const name = draftName.trim().slice(0, 80);
     if (!name || library.some((entry) => norm(entry.name) === norm(name))) return;
-    setCustom((current) => [...current, { key: `c-${uid()}`, name, position: null, family: draftFamily, owned: false }]);
+    setCustom((current) => [...current, { key: `c-${uid()}`, name, position: null, family: draftFamily, owned: false, stock: null, odorDesc: null }]);
     setDraftName('');
     setDraftFamily('');
     setCreating(false);
+    setOwnedOnly(false);
   };
+
+  /** Inline suggesties per laag: strikt uit de eigen collectie, prioriteit op bijpassende laag + voorraad. */
+  const inlineCandidates = useMemo(() => {
+    if (!inlineTier) return [];
+    const q = norm(inlineQuery);
+    return available
+      .filter((entry) => entry.owned)
+      .filter(
+        (entry) =>
+          !q ||
+          norm(entry.name).includes(q) ||
+          (entry.odorDesc ? norm(entry.odorDesc).includes(q) : false) ||
+          (entry.family ? norm(scentLabel(entry.family, locale)).includes(q) : false),
+      )
+      .sort((a, b) => {
+        const aMatch = a.position === inlineTier ? 0 : 1;
+        const bMatch = b.position === inlineTier ? 0 : 1;
+        if (aMatch !== bMatch) return aMatch - bMatch;
+        const aStock = (a.stock ?? 0) > 0 ? 0 : 1;
+        const bStock = (b.stock ?? 0) > 0 ? 0 : 1;
+        if (aStock !== bStock) return aStock - bStock;
+        return a.name.localeCompare(b.name, locale);
+      })
+      .slice(0, 14);
+  }, [available, inlineTier, inlineQuery, locale]);
 
   const runAiTree = async (mode: 'build' | 'suggest') => {
     if (aiBusyMode) return;
@@ -268,6 +334,8 @@ export default function ScentIdeas({
       });
       const body = (await res.json().catch(() => ({}))) as {
         say?: string;
+        reasoning?: string;
+        contextUsed?: string[];
         notes?: AiTreeSuggestion[];
         model?: string;
         error?: string;
@@ -280,10 +348,20 @@ export default function ScentIdeas({
       }
       const returned = Array.isArray(body.notes) ? body.notes : [];
       if (!returned.length) {
-        setAiError(nl ? 'AI gaf geen bruikbare noten terug. Probeer het met wat extra uitleg in je idee.' : 'AI did not return notes. Try adding a bit more detail to your idea.');
+        setAiError(
+          nl
+            ? 'AI vond geen passende stoffen in jouw huidige collectie. Probeer wat breder of voeg extra grondstoffen toe.'
+            : 'AI found no matching notes in your current collection. Try a broader prompt or add more materials.',
+        );
         return;
       }
-      setAiNote({ say: body.say ?? '', model: body.model ?? null });
+      setAiNote({
+        say: body.say ?? '',
+        reasoning: body.reasoning,
+        contextUsed: body.contextUsed,
+        model: body.model ?? null,
+      });
+      setWhyOpen(true);
 
       if (mode === 'build') {
         setUndoItems(items);
@@ -359,10 +437,10 @@ export default function ScentIdeas({
         <Button
           size="sm"
           variant="primary"
-          disabled={aiBusyMode !== null}
+          disabled={aiBusyMode !== null || nonSolventOwned.length === 0}
           aria-busy={aiBusyMode === 'build'}
           onClick={() => void runAiTree('build')}
-          title={nl ? 'Laat AI automatisch een gebalanceerde boom maken op basis van je idee' : 'Let AI compose a balanced tree from your idea'}
+          title={nl ? 'Stelt uitsluitend uit jouw eigen collectie een gebalanceerde piramide samen' : 'Builds a balanced pyramid using only your collection'}
         >
           <Wand2 className="size-3.5" aria-hidden="true" />
           {aiBusyMode === 'build'
@@ -372,10 +450,10 @@ export default function ScentIdeas({
         <Button
           size="sm"
           variant="outline"
-          disabled={aiBusyMode !== null}
+          disabled={aiBusyMode !== null || nonSolventOwned.length === 0}
           aria-busy={aiBusyMode === 'suggest'}
           onClick={() => void runAiTree('suggest')}
-          title={nl ? 'Laat AI losse geuren voorstellen die je zelf toevoegt' : 'Let AI propose individual notes'}
+          title={nl ? 'Laat AI losse geuren uit je eigen collectie voorstellen' : 'Propose individual notes from your collection'}
         >
           <Sparkles className="size-3.5 text-accent-ink" aria-hidden="true" />
           {aiBusyMode === 'suggest'
@@ -397,17 +475,45 @@ export default function ScentIdeas({
       )}
 
       {aiNote && !aiError && (
-        <p className="mt-2 mb-0 text-[11.5px] leading-snug text-muted">
-          <span className="font-medium text-ink">{aiNote.say}</span>
-          {aiNote.model && <span> · {formatAiModelBadge(aiNote.model)}</span>}
-        </p>
+        <div className="mt-2 rounded-control border border-line/70 bg-solid/80 px-2.5 py-2 text-[12px]">
+          <div className="flex items-center justify-between gap-2">
+            <span className="min-w-0 truncate font-medium text-ink">{aiNote.say}</span>
+            <div className="flex shrink-0 items-center gap-2">
+              {aiNote.model && (
+                <span className="font-mono text-[10.5px] text-muted">{formatAiModelBadge(aiNote.model)}</span>
+              )}
+              {(aiNote.reasoning || aiNote.contextUsed?.length) && (
+                <button
+                  type="button"
+                  onClick={() => setWhyOpen((v) => !v)}
+                  className="inline-flex items-center gap-1 text-[11px] font-medium text-accent-ink hover:underline"
+                >
+                  <Info className="size-3" aria-hidden="true" />
+                  {nl ? 'Waarom?' : 'Why?'}
+                  {whyOpen ? <ChevronUp className="size-3" /> : <ChevronDown className="size-3" />}
+                </button>
+              )}
+            </div>
+          </div>
+          {whyOpen && (aiNote.reasoning || aiNote.contextUsed?.length) && (
+            <div className="mt-1.5 border-t border-line/70 pt-1.5 text-[11.5px] leading-relaxed text-muted">
+              {aiNote.reasoning && <p className="m-0 text-ink/90">{aiNote.reasoning}</p>}
+              {aiNote.contextUsed && aiNote.contextUsed.length > 0 && (
+                <p className="m-0 mt-1 text-[10.5px] text-muted">
+                  <span className="font-semibold text-ink/80">{nl ? 'Gebruikte context: ' : 'Context used: '}</span>
+                  {aiNote.contextUsed.join(' · ')}
+                </p>
+              )}
+            </div>
+          )}
+        </div>
       )}
 
       {aiSuggestions.length > 0 && (
         <div className="mt-2.5 border-t border-line/70 pt-2">
           <div className="mb-1.5 flex items-center justify-between gap-2">
             <span className="text-[11px] font-semibold uppercase tracking-[.1em] text-muted">
-              {nl ? 'AI-voorstellen (klik om toe te voegen)' : 'AI proposals (click to add)'}
+              {nl ? 'Voorstellen uit jouw collectie' : 'Proposals from your collection'}
             </span>
             <div className="flex items-center gap-2">
               <button
@@ -428,23 +534,26 @@ export default function ScentIdeas({
           </div>
           <ul className="m-0 flex list-none flex-col gap-1 p-0">
             {aiSuggestions.map((s) => {
-              const owned = ownedNames.has(norm(s.name));
+              const ownedMat = ownedByNormName.get(norm(s.name));
+              const stockText = formatStock(ownedMat?.stock, nl);
               return (
                 <li
                   key={`${s.position}-${s.name}`}
                   className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-line bg-solid px-2.5 py-1.5 text-[12px]"
                 >
                   <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex flex-wrap items-center gap-1.5">
                       <span
-                        className={cx('size-1.5 shrink-0 rounded-full', owned ? 'bg-success' : 'bg-muted/40')}
-                        title={owned ? L.scentIdeasOwned : L.scentIdeasNotOwned}
+                        className={cx('size-1.5 shrink-0 rounded-full', ownedMat ? 'bg-success' : 'bg-muted/40')}
                         aria-hidden="true"
                       />
                       <span className="font-medium text-ink">{s.name}</span>
-                      <span className="text-[10.5px] uppercase tracking-wider text-muted">{tierLabel(s.position)}</span>
+                      <span className="text-[10.5px] font-semibold uppercase tracking-wider text-muted">{tierLabel(s.position)}</span>
+                      {stockText && (
+                        <span className="font-mono text-[10.5px] text-muted tabular-nums">· {stockText}</span>
+                      )}
                     </div>
-                    {s.reason && <p className="m-0 mt-0.5 text-[11px] text-muted">{s.reason}</p>}
+                    {s.reason && <p className="m-0 mt-0.5 text-[11px] leading-snug text-muted">{s.reason}</p>}
                   </div>
                   <Button
                     size="sm"
@@ -473,9 +582,13 @@ export default function ScentIdeas({
     >
       <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-baseline gap-2">
+          <span className="font-mono text-[11px] font-semibold text-accent-ink tabular-nums">02</span>
           <h2 id="scent-ideas">{L.scentIdeasTitle}</h2>
-          {items.length > 0 && (
-            <span className="font-mono text-[12px] text-muted tabular-nums">{items.length}</span>
+          <span className="font-mono text-[11px] text-muted tabular-nums">
+            {items.length} · {nonSolventOwned.length} {nl ? 'in kast' : 'in cabinet'}
+          </span>
+          {status === 'saving' && (
+            <span className="text-[11px] text-muted">{nl ? 'Opslaan…' : 'Saving…'}</span>
           )}
         </div>
         <div className="flex items-center gap-2">
@@ -484,108 +597,263 @@ export default function ScentIdeas({
               {L.scentIdeasError}
             </span>
           )}
-          <Button size="sm" onClick={() => setOpen(true)}>
-            <Plus className="size-3.5" aria-hidden="true" />
-            {L.scentIdeasEdit}
+          <Button size="sm" variant="outline" onClick={() => setOpen(true)}>
+            <Search className="size-3.5" aria-hidden="true" />
+            {nl ? 'Collectie-overzicht' : 'Browse collection'}
           </Button>
         </div>
       </div>
-      <p className="mt-0 mb-3 text-[12px] leading-snug text-muted">{L.scentIdeasHelp}</p>
+      <p className="mt-0 mb-3 text-[12px] leading-snug text-muted">
+        {nl
+          ? 'Voeg rechtstreeks geuren uit jouw collectie per laag toe, sleep noten tussen lagen of gebruik T / H / B om ze direct te verplaatsen.'
+          : 'Add notes from your collection straight into each layer, drag between layers, or tap T / H / B to move them.'}
+      </p>
+
+      {nonSolventOwned.length === 0 && (
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-control border border-dashed border-line bg-fill/40 px-3 py-2.5 text-[12px]">
+          <span className="text-muted">
+            {nl
+              ? 'Je hebt nog geen geurstoffen in je collectie. Voeg eerst grondstoffen toe zodat AI en de piramide daarmee kunnen werken.'
+              : 'Your collection has no aroma materials yet. Add materials first so AI and the pyramid can work with them.'}
+          </span>
+          <Link href="/app/materials/edit/new" className="font-semibold text-accent-ink hover:underline">
+            {nl ? '+ Eerste grondstof' : '+ Add material'}
+          </Link>
+        </div>
+      )}
 
       {aiControls}
 
-      {items.length ? (
-        <div className="flex-1 divide-y divide-line">
-          {POSITIONS.map((tier) => {
-            const group = items.filter((item) => item.position === tier);
-            return (
-              <div key={tier} className="py-2.5 first:pt-0 last:pb-0">
-                <div className="mb-1.5 flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-semibold uppercase tracking-[.12em] text-muted">
+      {/* Altijd alle 3 lagen overzichtelijk onder elkaar, met inline "+ Toevoegen", drag-and-drop en 1-klik T/H/B. */}
+      <div className="flex flex-1 flex-col gap-2.5">
+        {POSITIONS.map((tier) => {
+          const group = items.filter((item) => item.position === tier);
+          const inlineOpen = inlineTier === tier;
+          return (
+            <div
+              key={tier}
+              onDragOver={(event) => {
+                event.preventDefault();
+                event.dataTransfer.dropEffect = 'move';
+                if (cardOver !== tier) setCardOver(tier);
+              }}
+              onDragLeave={() => {
+                if (cardOver === tier) setCardOver(null);
+              }}
+              onDrop={dropTo(tier, () => setCardOver(null))}
+              className={cx(
+                'rounded-control border p-3 transition-colors',
+                cardOver === tier
+                  ? 'border-accent bg-tint/45'
+                  : 'border-line bg-fill/25',
+              )}
+            >
+              <div className="mb-1.5 flex items-center justify-between gap-2">
+                <div className="flex min-w-0 items-baseline gap-2">
+                  <span className="text-[11px] font-semibold uppercase tracking-[.12em] text-ink">
                     {tierLabel(tier)}
                   </span>
-                  <span className="font-mono text-[11px] text-muted tabular-nums">
-                    {group.length || '—'}
-                  </span>
+                  <span className="hidden text-[11px] text-muted sm:inline">{tierHint(tier)}</span>
+                  <span className="font-mono text-[11px] text-muted tabular-nums">({group.length})</span>
                 </div>
-                <div className="mb-2 h-1 w-full overflow-hidden rounded-full bg-fill">
-                  <div
-                    className="h-full rounded-full bg-accent/65 transition-all duration-300"
-                    style={{ width: `${group.length ? TIER_BAR_WIDTH[tier] : 0}%` }}
-                  />
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (inlineOpen) {
+                      setInlineTier(null);
+                      setInlineQuery('');
+                    } else {
+                      setInlineTier(tier);
+                      setInlineQuery('');
+                    }
+                  }}
+                  className={cx(
+                    'inline-flex shrink-0 items-center gap-1 rounded-control px-2 py-0.5 text-[11.5px] font-medium transition-colors',
+                    inlineOpen
+                      ? 'bg-accent text-on-accent'
+                      : 'border border-line bg-solid text-ink hover:bg-tint hover:text-accent-ink',
+                  )}
+                >
+                  {inlineOpen ? <X className="size-3" aria-hidden="true" /> : <Plus className="size-3" aria-hidden="true" />}
+                  {inlineOpen ? (nl ? 'Sluit' : 'Close') : (nl ? 'Toevoegen' : 'Add')}
+                </button>
+              </div>
+
+              <div className="mb-2 h-1 w-full overflow-hidden rounded-full bg-fill">
+                <div
+                  className="h-full rounded-full bg-accent/65 transition-all duration-300"
+                  style={{ width: `${group.length ? TIER_BAR_WIDTH[tier] : 0}%` }}
+                />
+              </div>
+
+              {inlineOpen && (
+                <div className="mb-2.5 rounded-control border border-line bg-solid p-2">
+                  <div className="relative">
+                    <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted" aria-hidden="true" />
+                    <Input
+                      value={inlineQuery}
+                      onChange={(e) => setInlineQuery(e.target.value)}
+                      placeholder={
+                        nl
+                          ? `Zoek in je collectie voor ${tierLabel(tier).toLowerCase()}…`
+                          : `Search your collection for ${tierLabel(tier).toLowerCase()}…`
+                      }
+                      aria-label={nl ? `Zoek in collectie voor ${tierLabel(tier)}` : `Search collection for ${tierLabel(tier)}`}
+                      autoFocus
+                      className="!h-8 pr-2 pl-8 text-[12px]"
+                      onKeyDown={(e) => {
+                        if (e.key === 'Escape') {
+                          setInlineTier(null);
+                          setInlineQuery('');
+                        }
+                      }}
+                    />
+                  </div>
+                  <div className="mt-1.5 max-h-[160px] overflow-y-auto">
+                    {inlineCandidates.length ? (
+                      <ul className="m-0 flex list-none flex-col gap-1 p-0">
+                        {inlineCandidates.map((entry) => {
+                          const stockText = formatStock(entry.stock, nl);
+                          return (
+                            <li key={entry.key}>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  place(entry.name, entry.family, tier);
+                                  setInlineQuery('');
+                                }}
+                                className="flex w-full items-center justify-between gap-2 rounded-control px-2 py-1.5 text-left text-[12px] transition-colors hover:bg-tint hover:text-accent-ink"
+                              >
+                                <span className="min-w-0 flex-1 truncate">
+                                  <span className="font-medium text-ink">{entry.name}</span>
+                                  {entry.odorDesc && (
+                                    <span className="ml-1.5 text-[11px] text-muted">· {entry.odorDesc}</span>
+                                  )}
+                                </span>
+                                <span className="flex shrink-0 items-center gap-1.5 font-mono text-[10.5px] text-muted tabular-nums">
+                                  {entry.family && (
+                                    <span className="font-sans">{scentLabel(entry.family, locale)}</span>
+                                  )}
+                                  {stockText && <span>{stockText}</span>}
+                                  <Plus className="size-3.5 text-accent-ink" aria-hidden="true" />
+                                </span>
+                              </button>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    ) : (
+                      <p className="m-0 px-2 py-1.5 text-[11.5px] text-muted">
+                        {nonSolventOwned.length === 0
+                          ? nl
+                            ? 'Geen eigen grondstoffen gevonden.'
+                            : 'No owned materials found.'
+                          : nl
+                            ? 'Geen bijpassende ongebruikte grondstof in je collectie.'
+                            : 'No matching unused material in your collection.'}
+                      </p>
+                    )}
+                  </div>
                 </div>
-                {group.length ? (
-                  <ul className="m-0 flex list-none flex-wrap gap-1.5 p-0">
-                    {group.map((item) => {
-                      const owned = ownedNames.has(norm(item.name));
-                      return (
-                        <li
-                          key={item.id}
-                          className="group inline-flex max-w-full items-center gap-1.5 rounded-control border border-line bg-solid py-1 pr-1.5 pl-2.5 text-[12px] leading-none"
-                          title={owned ? L.scentIdeasOwned : L.scentIdeasNotOwned}
-                        >
+              )}
+
+              {group.length ? (
+                <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
+                  {group.map((item) => {
+                    const ownedMat = ownedByNormName.get(norm(item.name));
+                    const owned = Boolean(ownedMat);
+                    const stockText = formatStock(ownedMat?.stock, nl);
+                    return (
+                      <li
+                        key={item.id}
+                        draggable
+                        onDragStart={(event) => {
+                          drag.current = { kind: 'item', id: item.id };
+                          event.dataTransfer.setData('text/plain', item.name);
+                          event.dataTransfer.effectAllowed = 'move';
+                        }}
+                        onDragEnd={() => {
+                          drag.current = null;
+                          setCardOver(null);
+                        }}
+                        className="group flex flex-wrap items-center justify-between gap-2 rounded-control border border-line bg-solid px-2.5 py-1.5 text-[12px] transition-colors hover:border-ink/20"
+                      >
+                        <div className="flex min-w-0 flex-1 items-center gap-2">
+                          <GripVertical
+                            className="size-3.5 shrink-0 cursor-grab text-muted/60 active:cursor-grabbing"
+                            aria-hidden="true"
+                          />
                           <span
-                            className={cx('size-1.5 shrink-0 rounded-full', owned ? 'bg-success' : 'bg-muted/40')}
+                            className={cx('size-1.5 shrink-0 rounded-full', owned ? 'bg-success' : 'bg-amber-500')}
+                            title={owned ? L.scentIdeasOwned : L.scentIdeasNotOwned}
                             aria-hidden="true"
                           />
                           <span className="truncate font-medium text-ink">{item.name}</span>
                           {item.family && (
-                            <span className="hidden text-[10px] text-muted sm:inline">
+                            <span className="hidden text-[11px] text-muted sm:inline">
                               {scentLabel(item.family, locale)}
                             </span>
+                          )}
+                          {stockText && (
+                            <span className="font-mono text-[10.5px] text-muted tabular-nums">{stockText}</span>
                           )}
                           {!owned && (
                             <Link
                               href={`/app/materials/edit/new?name=${encodeURIComponent(item.name)}&pos=${item.position}${item.family ? `&family=${encodeURIComponent(item.family)}` : ''}&lookup=1&returnTo=${encodeURIComponent(`/app/atelier/${formulaId}`)}`}
                               title={`${L.matNew}: ${item.name}`}
-                              aria-label={`${L.matNew}: ${item.name}`}
-                              className="grid size-4 shrink-0 place-items-center rounded-control text-accent-ink transition-colors hover:bg-tint"
+                              className="text-[10.5px] font-medium text-accent-ink hover:underline"
                             >
-                              <Plus className="size-3" aria-hidden="true" />
+                              {nl ? '+ Collectie' : '+ Collection'}
                             </Link>
                           )}
+                        </div>
+
+                        <div className="flex shrink-0 items-center gap-1">
+                          <div
+                            className="inline-flex rounded-control border border-line bg-fill/45 p-0.5"
+                            role="group"
+                            aria-label={nl ? `Verplaats ${item.name}` : `Move ${item.name}`}
+                          >
+                            {POSITIONS.map((t) => (
+                              <button
+                                key={t}
+                                type="button"
+                                onClick={() => move(item.id, t)}
+                                aria-pressed={item.position === t}
+                                title={`${nl ? 'Zet in' : 'Move to'} ${tierLabel(t)}`}
+                                className={cx(
+                                  'grid h-5 min-w-[20px] place-items-center rounded-[5px] px-1 text-[10px] font-semibold transition-colors',
+                                  item.position === t
+                                    ? 'bg-accent text-on-accent'
+                                    : 'text-muted hover:text-ink',
+                                )}
+                              >
+                                {TIER_SHORT[t]}
+                              </button>
+                            ))}
+                          </div>
                           <button
                             type="button"
                             onClick={() => void commit(items.filter((entry) => entry.id !== item.id))}
                             aria-label={`${L.scentIdeasRemove}: ${item.name}`}
-                            className="grid size-4 shrink-0 place-items-center rounded-control text-muted transition-colors hover:bg-fill hover:text-ink"
+                            className="grid size-6 shrink-0 place-items-center rounded-control text-muted transition-colors hover:bg-fill hover:text-ink"
                           >
-                            <X className="size-3" aria-hidden="true" />
+                            <X className="size-3.5" aria-hidden="true" />
                           </button>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                ) : (
-                  <span className="text-[12px] text-muted/70">—</span>
-                )}
-              </div>
-            );
-          })}
-        </div>
-      ) : (
-        <div className="flex flex-1 flex-col justify-between gap-4 rounded-control border border-dashed border-line bg-fill/35 p-4">
-          <p className="m-0 text-[12px] leading-relaxed text-muted">{L.scentIdeasEmptyCard}</p>
-          <div>
-            <p className="m-0 mb-2 flex items-center gap-1.5 text-[11px] font-medium text-muted">
-              <Sparkles className="size-3.5 text-accent-ink" aria-hidden="true" />
-              {L.scentPresetTitle}
-            </p>
-            <div className="flex flex-wrap gap-1.5">
-              {ACCORD_PRESETS.map((preset) => (
-                <button
-                  key={preset.key}
-                  type="button"
-                  onClick={() => applyPreset(preset.items)}
-                  className="rounded-control border border-line bg-solid px-2.5 py-1.5 text-[12px] font-medium text-ink transition-colors hover:border-accent/50 hover:bg-fill"
-                >
-                  {L[preset.key]}
-                </button>
-              ))}
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              ) : (
+                <p className="m-0 text-[11.5px] text-muted/80">
+                  {nl ? 'Sleep een noot hierheen of klik op + Toevoegen.' : 'Drop a note here or click + Add.'}
+                </p>
+              )}
             </div>
-          </div>
-        </div>
-      )}
+          );
+        })}
+      </div>
 
       {items.length > 0 && openLabHref && (
         <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3">
@@ -624,7 +892,11 @@ export default function ScentIdeas({
                 <h2 id="scent-dialog" className="m-0 text-[17px]">
                   {L.scentIdeasDialogTitle}
                 </h2>
-                <p className="mt-0.5 mb-0 text-[12px] leading-snug text-muted">{L.scentIdeasDialogHelp}</p>
+                <p className="mt-0.5 mb-0 text-[12px] leading-snug text-muted">
+                  {nl
+                    ? 'Klik op T, H of B bij een grondstof uit je collectie (of sleep) om hem direct in de piramide te zetten.'
+                    : 'Tap T, H or B next to a material from your collection (or drag) to place it in the pyramid.'}
+                </p>
               </div>
               <div className="flex shrink-0 items-center gap-2.5">
                 {status === 'error' && (
@@ -636,7 +908,7 @@ export default function ScentIdeas({
                   <Button
                     variant="outline"
                     size="sm"
-                    disabled={aiBusyMode !== null}
+                    disabled={aiBusyMode !== null || nonSolventOwned.length === 0}
                     onClick={() => void runAiTree('build')}
                   >
                     <Wand2 className="size-3.5 text-accent-ink" aria-hidden="true" />
@@ -649,8 +921,8 @@ export default function ScentIdeas({
               </div>
             </div>
 
-            <div className="grid min-h-0 flex-1 gap-4 overflow-y-auto p-4 md:grid-cols-[minmax(0,360px)_minmax(0,1fr)] md:overflow-hidden">
-              {/* Links: zoeken, filteren op laag en familie, dan je geuren. Slepen of klikken zet ze rechts. */}
+            <div className="grid min-h-0 flex-1 gap-4 overflow-y-auto p-4 md:grid-cols-[minmax(0,400px)_minmax(0,1fr)] md:overflow-hidden">
+              {/* Links: zoeken & filteren in je eigen collectie, 1-klik T / H / B of slepen. */}
               <div className="flex min-h-0 flex-col gap-2">
                 <div className="flex flex-col gap-1.5">
                   <div className="relative">
@@ -695,61 +967,97 @@ export default function ScentIdeas({
                 </div>
 
                 <div className="flex flex-wrap items-center justify-between gap-2 text-[12px]">
-                  <label className="flex items-center gap-1.5 text-muted">
-                    <input
-                      type="checkbox"
-                      className="size-3.5 shrink-0 accent-[var(--blue)]"
-                      checked={ownedOnly}
-                      onChange={(event) => setOwnedOnly(event.target.checked)}
-                    />
-                    {L.scentIdeasOwnedOnly}
-                  </label>
+                  <div className="flex flex-wrap items-center gap-3">
+                    <label className="flex items-center gap-1.5 text-muted">
+                      <input
+                        type="checkbox"
+                        className="size-3.5 shrink-0 accent-[var(--blue)]"
+                        checked={ownedOnly}
+                        onChange={(event) => setOwnedOnly(event.target.checked)}
+                      />
+                      {L.scentIdeasOwnedOnly}
+                    </label>
+                    <label className="flex items-center gap-1.5 text-muted">
+                      <input
+                        type="checkbox"
+                        className="size-3.5 shrink-0 accent-[var(--blue)]"
+                        checked={inStockOnly}
+                        onChange={(event) => setInStockOnly(event.target.checked)}
+                      />
+                      {nl ? 'Op voorraad' : 'In stock'}
+                    </label>
+                  </div>
                   <span className="font-mono text-[11px] text-muted tabular-nums">
                     {L.scentIdeasOwnedCount.replace('{n}', String(ownedTotal))}
                   </span>
                 </div>
 
-                <div className="max-h-[38vh] min-h-[120px] overflow-y-auto rounded-control border border-line bg-fill/40 p-1.5 md:max-h-none md:min-h-0 md:flex-1">
+                <div className="max-h-[38vh] min-h-[140px] overflow-y-auto rounded-control border border-line bg-fill/40 p-1.5 md:max-h-none md:min-h-0 md:flex-1">
                   {filtered.length ? (
                     <ul className="m-0 flex list-none flex-col gap-1 p-0">
-                      {filtered.map((entry) => (
-                        <li key={entry.key}>
-                          <div
-                            role="button"
-                            tabIndex={0}
-                            draggable
-                            title={entry.family ? scentLabel(entry.family, locale) : undefined}
-                            onDragStart={(event) => {
-                              drag.current = { kind: 'library', name: entry.name, family: entry.family };
-                              event.dataTransfer.setData('text/plain', entry.name);
-                              event.dataTransfer.effectAllowed = 'copyMove';
-                            }}
-                            onDragEnd={() => {
-                              drag.current = null;
-                              setOver(null);
-                            }}
-                            onClick={() => place(entry.name, entry.family, target(entry))}
-                            onKeyDown={(event) => {
-                              if (event.key === 'Enter' || event.key === ' ') {
-                                event.preventDefault();
-                                place(entry.name, entry.family, target(entry));
-                              }
-                            }}
-                            className="flex w-full cursor-grab items-center justify-between gap-2 rounded-control border border-line bg-solid px-2.5 py-1.5 text-left text-[12px] transition-colors hover:bg-tint hover:text-accent-ink focus-visible:ring-3 focus-visible:ring-accent/25 focus-visible:outline-none active:cursor-grabbing"
-                          >
-                            <span className="truncate font-medium">{entry.name}</span>
-                            <span
-                              className={cx(
-                                'inline-flex shrink-0 items-center gap-1 text-[10px] leading-none',
-                                entry.owned ? 'font-semibold text-success' : 'text-muted',
-                              )}
+                      {filtered.map((entry) => {
+                        const stockText = formatStock(entry.stock, nl);
+                        return (
+                          <li key={entry.key}>
+                            <div
+                              draggable
+                              title={entry.odorDesc || (entry.family ? scentLabel(entry.family, locale) : undefined)}
+                              onDragStart={(event) => {
+                                drag.current = { kind: 'library', name: entry.name, family: entry.family };
+                                event.dataTransfer.setData('text/plain', entry.name);
+                                event.dataTransfer.effectAllowed = 'copyMove';
+                              }}
+                              onDragEnd={() => {
+                                drag.current = null;
+                                setOver(null);
+                              }}
+                              className="flex w-full cursor-grab items-center justify-between gap-2 rounded-control border border-line bg-solid px-2.5 py-1.5 text-left text-[12px] transition-colors hover:border-ink/20 active:cursor-grabbing"
                             >
-                              {entry.owned && <Check className="size-3" aria-hidden="true" />}
-                              {entry.owned ? L.scentIdeasOwned : L.scentIdeasNotOwned}
-                            </span>
-                          </div>
-                        </li>
-                      ))}
+                              <button
+                                type="button"
+                                onClick={() => place(entry.name, entry.family, target(entry))}
+                                className="min-w-0 flex-1 text-left"
+                              >
+                                <div className="flex items-center gap-1.5">
+                                  {entry.owned ? (
+                                    <Check className="size-3 shrink-0 text-success" aria-hidden="true" />
+                                  ) : (
+                                    <span className="size-1.5 shrink-0 rounded-full bg-muted/40" aria-hidden="true" />
+                                  )}
+                                  <span className="truncate font-medium text-ink">{entry.name}</span>
+                                </div>
+                                {(entry.family || stockText || entry.odorDesc) && (
+                                  <div className="mt-0.5 truncate pl-4.5 text-[10.5px] text-muted">
+                                    {[
+                                      entry.family ? scentLabel(entry.family, locale) : '',
+                                      stockText ?? '',
+                                      entry.odorDesc ?? '',
+                                    ]
+                                      .filter(Boolean)
+                                      .join(' · ')}
+                                  </div>
+                                )}
+                              </button>
+                              <div className="flex shrink-0 items-center gap-0.5 rounded-control border border-line bg-fill/45 p-0.5">
+                                {POSITIONS.map((tier) => (
+                                  <button
+                                    key={tier}
+                                    type="button"
+                                    onClick={() => place(entry.name, entry.family, tier)}
+                                    title={`${nl ? 'Zet in' : 'Add to'} ${tierLabel(tier)}`}
+                                    className={cx(
+                                      'grid h-5 min-w-[22px] place-items-center rounded-[5px] px-1 text-[10px] font-semibold transition-colors hover:bg-accent hover:text-on-accent',
+                                      entry.position === tier ? 'text-accent-ink' : 'text-muted',
+                                    )}
+                                  >
+                                    {TIER_SHORT[tier]}
+                                  </button>
+                                ))}
+                              </div>
+                            </div>
+                          </li>
+                        );
+                      })}
                     </ul>
                   ) : (
                     <p className="m-0 p-2 text-[12px] text-muted">{L.scentIdeasNoMatch}</p>
@@ -805,7 +1113,7 @@ export default function ScentIdeas({
                 )}
               </div>
 
-              {/* Rechts: de piramide, laag op laag, met de top bovenaan. Sleep een kaartje naar de laag waar het hoort. */}
+              {/* Rechts: de piramide, laag op laag, met de top bovenaan. */}
               <div className="flex min-h-0 flex-col gap-2.5 overflow-y-auto md:h-full">
                 {POSITIONS.map((tier) => {
                   const group = items.filter((item) => item.position === tier);
@@ -817,23 +1125,30 @@ export default function ScentIdeas({
                         event.dataTransfer.dropEffect = 'move';
                         if (over !== tier) setOver(tier);
                       }}
-                      onDrop={drop(tier)}
+                      onDragLeave={() => {
+                        if (over === tier) setOver(null);
+                      }}
+                      onDrop={dropTo(tier, () => setOver(null))}
                       className={cx(
-                        'mx-auto flex min-h-[100px] w-full flex-col rounded-card border border-dashed p-3 transition-colors md:min-h-0',
+                        'mx-auto flex min-h-[110px] w-full flex-col rounded-card border border-dashed p-3 transition-colors md:min-h-0',
                         over === tier ? 'border-accent bg-tint/60' : 'border-line bg-fill/35',
-                        tier === 'top' && 'md:w-[62%] md:flex-[0.85]',
-                        tier === 'heart' && 'md:w-[82%] md:flex-[1]',
+                        tier === 'top' && 'md:w-[70%] md:flex-[0.85]',
+                        tier === 'heart' && 'md:w-[86%] md:flex-[1]',
                         tier === 'base' && 'md:flex-[1.2]',
                       )}
                     >
                       <div className="mb-2 flex items-baseline justify-between gap-2 px-0.5">
-                        <p className="m-0 text-[10px] font-semibold uppercase tracking-[.14em] text-muted">{tierLabel(tier)}</p>
+                        <div className="flex items-baseline gap-2">
+                          <p className="m-0 text-[10px] font-semibold uppercase tracking-[.14em] text-ink">{tierLabel(tier)}</p>
+                          <span className="text-[10.5px] text-muted">{tierHint(tier)}</span>
+                        </div>
                         <span className="font-mono text-[11px] text-muted tabular-nums">{group.length}</span>
                       </div>
                       {group.length ? (
                         <ul className="m-0 flex min-h-0 list-none flex-wrap content-start gap-1.5 overflow-y-auto p-0">
                           {group.map((item) => {
-                            const owned = ownedNames.has(norm(item.name));
+                            const ownedMat = ownedByNormName.get(norm(item.name));
+                            const owned = Boolean(ownedMat);
                             return (
                               <li
                                 key={item.id}
@@ -847,16 +1162,28 @@ export default function ScentIdeas({
                                   drag.current = null;
                                   setOver(null);
                                 }}
-                                className="flex max-w-full cursor-grab items-center gap-1.5 rounded-control border border-line bg-solid py-1 pr-1.5 pl-2.5 text-[12px] active:cursor-grabbing"
+                                className="flex max-w-full cursor-grab items-center gap-1.5 rounded-control border border-line bg-solid py-1 pr-1 pl-2.5 text-[12px] active:cursor-grabbing"
                               >
                                 <span
-                                  className={cx('size-1.5 shrink-0 rounded-full', owned ? 'bg-success' : 'bg-muted/40')}
+                                  className={cx('size-1.5 shrink-0 rounded-full', owned ? 'bg-success' : 'bg-amber-500')}
                                   aria-hidden="true"
                                 />
                                 <span className="min-w-0 truncate font-medium">{item.name}</span>
-                                {item.family && (
-                                  <span className="shrink-0 text-[10px] text-muted">{scentLabel(item.family, locale)}</span>
-                                )}
+                                <div className="inline-flex shrink-0 rounded-[5px] border border-line bg-fill/45 p-0.5">
+                                  {POSITIONS.map((t) => (
+                                    <button
+                                      key={t}
+                                      type="button"
+                                      onClick={() => move(item.id, t)}
+                                      className={cx(
+                                        'grid size-4 place-items-center rounded-[3px] text-[9.5px] font-semibold',
+                                        item.position === t ? 'bg-accent text-on-accent' : 'text-muted hover:text-ink',
+                                      )}
+                                    >
+                                      {TIER_SHORT[t]}
+                                    </button>
+                                  ))}
+                                </div>
                                 <button
                                   type="button"
                                   onClick={() => void commit(items.filter((entry) => entry.id !== item.id))}

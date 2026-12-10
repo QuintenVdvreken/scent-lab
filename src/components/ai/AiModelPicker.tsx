@@ -29,6 +29,11 @@ export function formatAiErrorMessage(
       ? `Even rustig aan: wacht ca. ${payload?.retryAfterSec ?? 20} seconden voor je volgende vraag.`
       : `Easy there: please wait ~${payload?.retryAfterSec ?? 20}s before sending another prompt.`;
   }
+  if (code === 'empty-collection') {
+    return nl
+      ? 'Je grondstoffencollectie is nog leeg. Voeg eerst grondstoffen toe aan je kast — de AI kiest alleen uit wat je zelf hebt.'
+      : 'Your material collection is empty. Add materials to your cabinet first — AI only selects from your own stock.';
+  }
   if (code === 'no-key') {
     return nl
       ? 'Geen AI-sleutel ingesteld op de server (bv. GEMINI_API_KEY, GROQ_API_KEY of OPENROUTER_API_KEY).'

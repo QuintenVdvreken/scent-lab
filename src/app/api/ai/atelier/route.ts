@@ -84,36 +84,39 @@ const TREE_SCHEMA: Schema = {
   type: Type.OBJECT,
   properties: {
     say: { type: Type.STRING },
+    reasoning: { type: Type.STRING },
     notes: {
       type: Type.ARRAY,
       items: {
         type: Type.OBJECT,
         properties: {
-          name: { type: Type.STRING },
+          material_id: { type: Type.STRING, description: 'Exact UUID from cabinet' },
+          name: { type: Type.STRING, description: 'Exact name from cabinet' },
           position: { type: Type.STRING, description: 'top | heart | base' },
-          family: { type: Type.STRING },
           reason: { type: Type.STRING },
         },
-        required: ['name', 'position'],
+        required: ['material_id', 'name', 'position', 'reason'],
       },
     },
   },
-  required: ['say', 'notes'],
+  required: ['say', 'reasoning', 'notes'],
 };
 
 const BRIEF_SCHEMA: Schema = {
   type: Type.OBJECT,
   properties: {
     say: { type: Type.STRING },
+    reasoning: { type: Type.STRING },
     brief: { type: Type.STRING },
   },
-  required: ['say', 'brief'],
+  required: ['say', 'reasoning', 'brief'],
 };
 
 const MOODBOARD_SCHEMA: Schema = {
   type: Type.OBJECT,
   properties: {
     say: { type: Type.STRING },
+    reasoning: { type: Type.STRING },
     cards: {
       type: Type.ARRAY,
       items: {
@@ -126,7 +129,7 @@ const MOODBOARD_SCHEMA: Schema = {
       },
     },
   },
-  required: ['say', 'cards'],
+  required: ['say', 'reasoning', 'cards'],
 };
 
 const BATCH_REVIEW_SCHEMA: Schema = {
@@ -176,78 +179,151 @@ export async function POST(req: Request) {
   const preferredModel = data.model ?? readPreferredAiModel(prof?.layout);
   const nl = prof?.locale !== 'en';
   const lang = nl ? 'Nederlands' : 'English';
-  const validFamilyKeys = SCENT_FAMILIES.map((f) => f.key).join(', ');
 
   try {
     if (data.task === 'scent_tree') {
-      const { data: mats } = await supabase
-        .from('materials')
-        .select('name,note_position,family,odor_desc,is_solvent')
-        .eq('is_solvent', false)
-        .limit(180);
+      const [{ data: mats }, { data: lots }] = await Promise.all([
+        supabase
+          .from('materials')
+          .select('id,name,note_position,family,odor_desc,strength,tenacity_hours,is_solvent')
+          .eq('is_solvent', false)
+          .limit(200),
+        supabase.from('material_lots').select('material_id,qty_g'),
+      ]);
 
-      const cabinet = (mats ?? []).map((m) => ({
-        n: m.name,
-        pos: m.note_position,
-        fam: m.family,
-        odor: m.odor_desc ? String(m.odor_desc).slice(0, 60) : undefined,
-      }));
+      const ownedMats = (mats ?? []) as {
+        id: string;
+        name: string;
+        note_position: string | null;
+        family: string | null;
+        odor_desc: string | null;
+        strength: number | null;
+        tenacity_hours: number | null;
+      }[];
+
+      if (!ownedMats.length) {
+        return err(400, 'empty-collection');
+      }
+
+      const stock: Record<string, number> = {};
+      for (const l of lots ?? []) {
+        stock[String(l.material_id)] = (stock[String(l.material_id)] ?? 0) + Number(l.qty_g ?? 0);
+      }
+
+      const byId = new Map(ownedMats.map((m) => [m.id, m]));
+      const byNormName = new Map(ownedMats.map((m) => [m.name.trim().toLowerCase(), m]));
+
+      // Prioriteer grondstoffen met voorraad zodat de AI voorkeur geeft aan wat direct afgewogen kan worden
+      const sortedOwned = [...ownedMats].sort((a, b) => {
+        const as = stock[a.id] ?? 0;
+        const bs = stock[b.id] ?? 0;
+        if ((as > 0) !== (bs > 0)) return as > 0 ? -1 : 1;
+        return a.name.localeCompare(b.name);
+      });
+
+      const cabinet = sortedOwned.slice(0, 160).map((m) => {
+        const item: Record<string, unknown> = { material_id: m.id, n: m.name };
+        if (m.note_position) item.pos = m.note_position;
+        if (m.family) item.fam = m.family;
+        if (m.odor_desc) item.odor = String(m.odor_desc).slice(0, 50);
+        if (stock[m.id] != null) item.stk = round(stock[m.id], 1);
+        return item;
+      });
 
       const modeHint =
         data.mode === 'build'
-          ? 'Vul de bestaande geurpiramide aan of stel een complete gebalanceerde piramide samen (minstens 2 top, 2-3 hart, 2-3 basisnoten; max 12 totaal).'
-          : 'Stel 6 tot 8 concrete geurnoten voor verspreid over top, hart en basis die de gebruiker kan toevoegen (kies niet wat al in de huidige boom staat).';
+          ? 'Stel een complete, gebalanceerde geurpiramide samen (idealiter 2+ top, 2-3 hart, 2-3 basis; max 12 totaal) of vul de huidige boom aan.'
+          : 'Stel 5 tot 8 geschikte geurnoten voor verspreid over top, hart en basis (kies bij voorkeur niet wat al in de huidige boom staat).';
 
-      const sys = `Je bent een meester-parfumeur. Antwoord uitsluitend als JSON in het ${lang}.
-${modeHint}
-Gebruik bij voorkeur grondstoffen uit de eigen collectie van de gebruiker als ze echt passen bij het geschreven idee, aangevuld met klassieke geurnoten als dat nodig is.
-Elke noot heeft: name (korte herkenbare naam), position ("top" | "heart" | "base"), family (bij voorkeur uit: ${validFamilyKeys}), reason (max 12 woorden waarom dit bij het idee past).`;
+      const sys = `Je bent een meester-parfumeur. Antwoord uitsluitend als JSON in het ${lang}: {"say":"...","reasoning":"...","notes":[{"material_id":"...","name":"...","position":"top|heart|base","reason":"..."}]}.
+STRIKTE REGEL:
+- Kies UITSLUITEND grondstoffen die exact in "cabinet" staan, met hun exacte "material_id" en exacte "n" naam!
+- Verzin NOOIT een stof of geurnoot buiten "cabinet". Als een sfeer moeilijk is met de huidige collectie, kies het best passende alternatief uit "cabinet" en leg dat uit in "reasoning".
+- ${modeHint}
+- Leg in "reasoning" (2-3 concrete zinnen) uit op basis van welke elementen uit de brief, moodboard-kaartjes, voorraad ("stk") en huidige boom je deze combinatie koos.
+- Geef bij elke noot in "reason" (max 14 woorden) aan hoe hij bij het idee en de andere gekozen noten past.`;
 
       const prompt = `Naam formule/idee: ${data.formulaName || '(naamloos)'}
 Geschreven idee / brief: ${data.brief.trim() || '(nog leeg)'}
 Brainstormkaartjes (moodboard): ${data.moodboardNotes.length ? JSON.stringify(data.moodboardNotes) : '(geen)'}
 Huidige boom/piramide: ${data.currentTree.length ? JSON.stringify(data.currentTree) : '(leeg)'}
 Extra wens van gebruiker: ${data.instruction?.trim() || '(geen)'}
-Eigen grondstoffen in collectie (${cabinet.length}): ${JSON.stringify(cabinet)}`;
+Eigen collectie van gebruiker ("cabinet", ${cabinet.length} items): ${JSON.stringify(cabinet)}`;
 
       const { data: out, model } = await geminiStructured<{
         say?: unknown;
-        notes?: { name?: unknown; position?: unknown; family?: unknown; reason?: unknown }[];
+        reasoning?: unknown;
+        notes?: { material_id?: unknown; name?: unknown; position?: unknown; reason?: unknown }[];
       }>({
         systemInstruction: sys,
         prompt,
         responseSchema: TREE_SCHEMA,
-        temperature: 0.55,
+        temperature: 0.45,
         preferredModel,
       });
 
-      const seen = new Set<string>();
-      const cleanNotes = (Array.isArray(out?.notes) ? out.notes : [])
-        .map((n) => {
-          const name = String(n?.name ?? '').trim().slice(0, 80);
-          const posRaw = String(n?.position ?? '').toLowerCase();
-          const position: Tier = posRaw === 'top' || posRaw === 'heart' || posRaw === 'base' ? posRaw : 'heart';
-          const famKey = n?.family ? scentKey(String(n.family)) : '';
-          const family = famKey && VALID_FAMILIES.has(famKey) ? famKey : null;
-          const reason = String(n?.reason ?? '').trim().slice(0, 140);
-          return { name, position, family, reason };
-        })
-        .filter((n) => {
-          const k = n.name.toLowerCase();
-          if (!n.name || seen.has(k)) return false;
-          seen.add(k);
-          return true;
-        })
-        .slice(0, 12);
+      const seenIds = new Set<string>();
+      const cleanNotes: { material_id: string; name: string; position: Tier; family: string | null; reason: string }[] = [];
+      for (const n of Array.isArray(out?.notes) ? out.notes : []) {
+        const rawId = typeof n?.material_id === 'string' ? n.material_id.trim() : '';
+        const rawName = typeof n?.name === 'string' ? n.name.trim().toLowerCase() : '';
+        const matched = (rawId ? byId.get(rawId) : undefined) ?? (rawName ? byNormName.get(rawName) : undefined);
+        if (!matched || seenIds.has(matched.id)) continue;
+        seenIds.add(matched.id);
+
+        const posRaw = String(n?.position ?? '').toLowerCase();
+        const fallbackPos: Tier =
+          matched.note_position === 'top' || matched.note_position === 'heart' || matched.note_position === 'base'
+            ? matched.note_position
+            : 'heart';
+        const position: Tier =
+          posRaw === 'top' || posRaw === 'heart' || posRaw === 'base' ? posRaw : fallbackPos;
+        const famKey = matched.family ? scentKey(matched.family) : '';
+        const family = famKey && VALID_FAMILIES.has(famKey) ? famKey : null;
+        const reason = String(n?.reason ?? '').trim().slice(0, 140);
+        cleanNotes.push({
+          material_id: matched.id,
+          name: matched.name,
+          position,
+          family,
+          reason,
+        });
+        if (cleanNotes.length >= 12) break;
+      }
+
+      const contextUsed: string[] = [
+        nl ? `Collectie (${ownedMats.length} eigen grondstoffen)` : `Collection (${ownedMats.length} materials)`,
+      ];
+      if (data.brief.trim()) contextUsed.push(nl ? 'Geschreven idee' : 'Written brief');
+      if (data.moodboardNotes.length) {
+        contextUsed.push(nl ? `Moodboard (${data.moodboardNotes.length} kaartjes)` : `Moodboard (${data.moodboardNotes.length})`);
+      }
+      if (data.currentTree.length) {
+        contextUsed.push(nl ? `Huidige boom (${data.currentTree.length})` : `Current tree (${data.currentTree.length})`);
+      }
+      if (data.instruction?.trim()) contextUsed.push(nl ? 'Eigen richting' : 'Custom instruction');
 
       return NextResponse.json({
-        say: String(out?.say ?? '').trim().slice(0, 400) || (nl ? 'Suggesties klaar.' : 'Suggestions ready.'),
+        say: String(out?.say ?? '').trim().slice(0, 400) || (nl ? 'Selectie uit jouw collectie klaar.' : 'Collection selection ready.'),
+        reasoning: String(out?.reasoning ?? '').trim().slice(0, 1000),
+        contextUsed,
         notes: cleanNotes,
         model,
       });
     }
 
     if (data.task === 'brief' || data.task === 'new_concept') {
+      const { data: mats } = await supabase
+        .from('materials')
+        .select('name,family,note_position')
+        .eq('is_solvent', false)
+        .limit(80);
+      const collectionSample = (mats ?? []).map((m) => ({
+        n: m.name,
+        pos: m.note_position,
+        fam: m.family,
+      }));
+
       const treeContext =
         data.task === 'brief' && data.currentTree.length
           ? `Geurpiramide tot nu toe: ${JSON.stringify(data.currentTree)}`
@@ -258,29 +334,40 @@ Eigen grondstoffen in collectie (${cabinet.length}): ${JSON.stringify(cabinet)}`
           : '';
 
       const sys = `Je bent een creatieve parfumeur. Schrijf of verfijn een heldere, zintuiglijke parfum-brief in het ${lang}.
-Houd het praktisch en beknopt (3 tot 5 zinnen, max ~600 tekens):
+Houd de brief praktisch en concreet (3 tot 5 zinnen, max ~600 tekens):
 - Sfeer, moment of draaggelegenheid
 - Hoe de opening, het hart en de dry-down moeten aanvoelen
 - Gewenste concentratie / projectie
-Geef JSON terug: {"say": "...", "brief": "..."}.`;
+Noem alleen ingrediënten of geurrichtingen die passen bij de eigen collectie van de gebruiker als die is meegegeven.
+Geef JSON terug: {"say": "...", "reasoning": "korte uitleg welke input je hebt gecombineerd", "brief": "..."}.`;
 
       const prompt = `Naam idee: ${data.formulaName || '(nieuw idee)'}
 Bestaande tekst / steekwoorden: ${data.brief.trim() || '(alleen de naam — bedenk een passend concept rond de naam)'}
 ${treeContext}
 ${moodContext}
+Beschikbare collectie (${collectionSample.length} grondstoffen): ${JSON.stringify(collectionSample.slice(0, 50))}
 ${data.task === 'brief' && data.instruction?.trim() ? `Extra richting: ${data.instruction.trim()}` : ''}`;
 
-      const { data: out, model } = await geminiStructured<{ say?: unknown; brief?: unknown }>({
+      const { data: out, model } = await geminiStructured<{ say?: unknown; reasoning?: unknown; brief?: unknown }>({
         systemInstruction: sys,
         prompt,
         responseSchema: BRIEF_SCHEMA,
-        temperature: 0.65,
+        temperature: 0.6,
         preferredModel,
       });
 
       const brief = String(out?.brief ?? '').trim().slice(0, 1900);
+      const contextUsed: string[] = [];
+      if (data.formulaName.trim()) contextUsed.push(nl ? 'Titel' : 'Title');
+      if (data.brief.trim()) contextUsed.push(nl ? 'Bestaande tekst' : 'Existing draft');
+      if (data.task === 'brief' && data.currentTree.length) contextUsed.push(nl ? `Geurpiramide (${data.currentTree.length})` : `Scent tree (${data.currentTree.length})`);
+      if (data.task === 'brief' && data.moodboardNotes.length) contextUsed.push(nl ? `Moodboard (${data.moodboardNotes.length})` : `Moodboard (${data.moodboardNotes.length})`);
+      if (collectionSample.length) contextUsed.push(nl ? `Collectie (${collectionSample.length})` : `Collection (${collectionSample.length})`);
+
       return NextResponse.json({
         say: String(out?.say ?? '').trim().slice(0, 300) || (nl ? 'Brief bijgewerkt.' : 'Brief updated.'),
+        reasoning: String(out?.reasoning ?? '').trim().slice(0, 700),
+        contextUsed,
         brief,
         model,
       });
@@ -288,8 +375,9 @@ ${data.task === 'brief' && data.instruction?.trim() ? `Extra richting: ${data.in
 
     if (data.task === 'moodboard') {
       const sys = `Je bent een creatieve parfumeur. Bedenk 4 of 5 korte, prikkelende moodboard-kaartjes (max 90 tekens per kaartje) op basis van het geschreven idee en de geurpiramide. Antwoord in het ${lang}.
-Mix aspecten: sfeerbeeld, sleutelakkoord, textuur/gevoel, draagmoment en mogelijke twist.
-Kies per kaartje een kleur uit: sun, rose, mint, sky, lilac. Antwoord alleen als JSON: {"say":"...","cards":[{"text":"...","color":"..."}]}.`;
+Mix aspecten: sfeerbeeld, sleutelakkoord, textuur/gevoel, draagmoment en contrast/twist.
+Kies per kaartje een kleur uit: sun, rose, mint, sky, lilac.
+Antwoord alleen als JSON: {"say":"...","reasoning":"...","cards":[{"text":"...","color":"..."}]}.`;
 
       const prompt = `Naam idee: ${data.formulaName || '(nieuw idee)'}
 Geschreven idee / brief: ${data.brief.trim() || '(nog leeg)'}
@@ -299,12 +387,13 @@ ${data.instruction?.trim() ? `Focus: ${data.instruction.trim()}` : ''}`;
 
       const { data: out, model } = await geminiStructured<{
         say?: unknown;
+        reasoning?: unknown;
         cards?: { text?: unknown; color?: unknown }[];
       }>({
         systemInstruction: sys,
         prompt,
         responseSchema: MOODBOARD_SCHEMA,
-        temperature: 0.7,
+        temperature: 0.65,
         preferredModel,
       });
 
@@ -321,8 +410,15 @@ ${data.instruction?.trim() ? `Focus: ${data.instruction.trim()}` : ''}`;
         .filter((c) => c.text.length > 0)
         .slice(0, 6);
 
+      const contextUsed: string[] = [];
+      if (data.brief.trim()) contextUsed.push(nl ? 'Idee-brief' : 'Idea brief');
+      if (data.currentTree.length) contextUsed.push(nl ? `Geurpiramide (${data.currentTree.length})` : `Scent tree (${data.currentTree.length})`);
+      if (data.moodboardNotes.length) contextUsed.push(nl ? `Bestaande kaartjes (${data.moodboardNotes.length})` : `Existing cards (${data.moodboardNotes.length})`);
+
       return NextResponse.json({
         say: String(out?.say ?? '').trim().slice(0, 300) || (nl ? 'Kaartjes toegevoegd.' : 'Cards added.'),
+        reasoning: String(out?.reasoning ?? '').trim().slice(0, 700),
+        contextUsed,
         cards,
         model,
       });
@@ -392,19 +488,19 @@ ${data.instruction?.trim() ? `Focus: ${data.instruction.trim()}` : ''}`;
     const validMatIds = new Set((allMats ?? []).map((m) => String(m.id)));
     for (const it of typedItems) validMatIds.add(it.material_id);
 
-    const sys = `Je bent een senior parfumeur die een proefbatch analyseert voor de volgende iteratie (v${(fv?.version ?? 1) + 1}). Antwoord in het ${lang} uitsluitend als JSON.
+    const sys = `Je bent een senior parfumeur die een proefbatch analyseert voor de volgende iteratie (v${(fv?.version ?? 1) + 1}). Antwoord in het ${lang} uitsluitend als JSON: {"say":"...","analysis":"...","changes":[{"material_id":"...","action":"increase|decrease|keep|remove|add","suggested_grams":0.5,"reason":"..."}]}.
 Geef:
 1. "say": 1 korte samenvattende zin.
-2. "analysis": heldere diagnose in 3-4 korte zinnen op basis van de evaluaties (1u/4u/24u/rijping), de markeringen (te sterk / te zwak) en de oorspronkelijke brief.
-3. "changes": voor alle relevante grondstoffen (en optioneel 1-2 nieuwe uit de kast) concrete nieuwe gewichten ("suggested_grams") om een betere balans voor de volgende versie te maken, plus "action" ("increase"|"decrease"|"keep"|"remove"|"add") en korte "reason".
-Gebruik ALLEEN bestaande "material_id" UUIDs uit de batch of de meegeleverde kast! Houd oplosmiddelen logisch in balans met het doelgewicht.`;
+2. "analysis": heldere diagnose in 3-4 korte zinnen waarom je deze aanpassingen adviseert op basis van de tijdpunt-evaluaties, de markeringen ("too_strong"/"too_weak"), en de oorspronkelijke brief.
+3. "changes": voor relevante grondstoffen concrete nieuwe gewichten ("suggested_grams") + "action" + korte "reason".
+Gebruik ALLEEN bestaande "material_id" UUIDs uit de batch of de eigen kast! Houd oplosmiddelen logisch in balans.`;
 
     const prompt = `Batch: ${batch.number} · ${batch.product_name || ''} · status: ${batch.status} · doelgewicht: ${batch.target_g ?? 'auto'}g
 Oorspronkelijke idee-brief: ${fv?.notes ? String(fv.notes).slice(0, 600) : '(geen)'}
 Batch-review oordeel: ${reviewObj?.verdict ?? '(geen)'} · samenvatting: ${reviewObj?.summary ?? '(geen)'}
 Tijdpunt-evaluaties: ${JSON.stringify(evals ?? [])}
 Afgewogen samenstelling: ${JSON.stringify(batchSummary)}
-Overige grondstoffen in eigen kast (voor eventuele toevoeging): ${JSON.stringify((allMats ?? []).slice(0, 80))}
+Eigen collectie (voor eventuele toevoeging): ${JSON.stringify((allMats ?? []).slice(0, 80))}
 Extra vraag/focus: ${data.instruction?.trim() || '(geen)'}`;
 
     const { data: out, model } = await geminiStructured<{

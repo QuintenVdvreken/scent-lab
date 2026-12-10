@@ -151,8 +151,8 @@ export default async function IdeaPage({ params, searchParams }: { params: Promi
       initialNotes={initialBoard.notes ?? []}
       aiEnabled={aiEnabled}
     >
-      {/* Inspiratie en de geuren die je voor ogen hebt, naast elkaar: tekst links, noten rechts. */}
-      <div className="grid items-stretch gap-4 md:grid-cols-2">
+      {/* Inspiratie en de geurpiramide naast elkaar: idee links (5fr), boom rechts (7fr) voor vlot bewerken. */}
+      <div className="grid items-stretch gap-5 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
         <IdeaBrief
           key={version.id}
           versionId={version.id}
@@ -167,9 +167,13 @@ export default async function IdeaPage({ params, searchParams }: { params: Promi
           formulaName={String(formula.name)}
           initial={initialTree}
           materials={(materials ?? []).map((material) => ({
+            id: String(material.id),
             name: String(material.name),
             position: (material.note_position as string | null) ?? null,
             family: (material.family as string | null) ?? null,
+            isSolvent: Boolean(material.is_solvent),
+            stock: stock[String(material.id)] ?? null,
+            odorDesc: (material.odor_desc as string | null) ?? null,
           }))}
           L={dict[l]}
           locale={l}

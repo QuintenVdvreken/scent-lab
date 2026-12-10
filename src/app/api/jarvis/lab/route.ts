@@ -63,7 +63,7 @@ const ACTION_SCHEMA: Schema = {
       description:
         'Action type: set_formula | upsert_line | adjust_line | remove_line | replace_line | scale_target | set_concentrate | fill_solvent | clamp_ifra | set_category | set_flag | clear | update_material',
     },
-    material_id: { type: Type.STRING },
+    material_id: { type: Type.STRING, description: 'Exact UUID from cabinet or current scale' },
     from_id: { type: Type.STRING },
     to_id: { type: Type.STRING },
     solvent_id: { type: Type.STRING },
@@ -104,7 +104,12 @@ const RESPONSE_SCHEMA: Schema = {
   properties: {
     say: {
       type: Type.STRING,
-      description: 'Concise, practical reply explaining reasoning and what was changed (max 4 sentences).',
+      description: 'Concise, practical reply explaining what was done or advised (max 3-4 sentences).',
+    },
+    reasoning: {
+      type: Type.STRING,
+      description:
+        'Concrete explanation of WHY these choices were made based on the user brief, stock levels, scent pyramid balance, typical dosages, evaluations, and IFRA limits.',
     },
     actions: {
       type: Type.ARRAY,
@@ -112,7 +117,7 @@ const RESPONSE_SCHEMA: Schema = {
       description: 'Structured actions to apply directly to the lab formula or material metadata. Empty if advisory only.',
     },
   },
-  required: ['say', 'actions'],
+  required: ['say', 'reasoning', 'actions'],
 };
 
 const err = (status: number, error: string, extra?: Record<string, unknown>) =>
@@ -187,7 +192,7 @@ export async function POST(req: Request) {
         .select('formula_version_id,timepoint_min,intensity,notes,created_at')
         .in('formula_version_id', versionIds)
         .order('created_at', { ascending: false })
-        .limit(10)
+        .limit(8)
     : { data: [] };
 
   const rawMaterials = (materialRows ?? []) as unknown as MaterialRow[];
@@ -195,6 +200,11 @@ export async function POST(req: Request) {
   const byId = new Map(resolved.map((m) => [m.id, m]));
   const rawById = new Map(rawMaterials.map((m) => [m.id, m]));
   const validIds = new Set(resolved.map((m) => m.id));
+  const idByName = new Map<string, string>();
+  for (const m of resolved) {
+    idByName.set(m.name.trim().toLowerCase(), m.id);
+  }
+
   const solventIds = new Set(
     resolved
       .filter((m) => m.isSolvent || /\b(alcohol|alcool|ethanol|dpg|dipropylene)\b/i.test(m.name))
@@ -207,7 +217,6 @@ export async function POST(req: Request) {
     stock[lot.material_id as string] = (stock[lot.material_id as string] ?? 0) + Number(lot.qty_g ?? 0);
   }
 
-  // Filter live rows to valid user materials
   const currentLines = items
     .filter((i) => validIds.has(i.material_id))
     .map((i) => ({
@@ -243,29 +252,28 @@ export async function POST(req: Request) {
     return a.name.localeCompare(b.name);
   });
 
-  // Compact grounded cabinet representation (blijft ook onder 8K TPM-limieten van gratis tiers zoals Groq)
-  const cabinetSlice = prioritized.slice(0, 110);
-  const compactMode = cabinetSlice.length > 70;
+  // Compact grounded cabinet representation — past alle stoffen tot 180 items ruim onder 8K TPM
+  const cabinetSlice = prioritized.slice(0, 180);
+  const ultraCompact = cabinetSlice.length > 90;
   const cabinet = cabinetSlice.map((m) => {
     const raw = rawById.get(m.id);
     const k = lookupKnowledge(raw?.cas, m.name);
     const typ = k?.typicalPct ?? fallbackTypicalPct(m.strength);
     const lim = m.ifra?.[category];
     const entry: Record<string, unknown> = {
-      id: m.id,
+      material_id: m.id,
       n: m.name,
     };
     if (m.isSolvent || solventIds.has(m.id)) entry.solv = true;
     if (m.dilutionPct < 100) entry.dil = m.dilutionPct;
     if (m.notePosition) entry.pos = m.notePosition;
     if (m.family) entry.fam = m.family;
-    if (m.odorDesc) entry.odor = m.odorDesc.slice(0, compactMode ? 42 : 80);
+    if (m.odorDesc && !ultraCompact) entry.odor = m.odorDesc.slice(0, 50);
+    else if (m.odorDesc && activeIdSet.has(m.id)) entry.odor = m.odorDesc.slice(0, 50);
     if (m.strength) entry.str = m.strength;
-    if (m.tenacityHours) entry.ten = m.tenacityHours;
     if (stock[m.id] != null) entry.stk = round(stock[m.id], 2);
     if (lim != null) entry.ifra = lim;
     else if (m.noStandard) entry.ifra = 'none';
-    if (k?.role) entry.role = k.role;
     if (typ) entry.typ = typ;
     return entry;
   });
@@ -277,7 +285,7 @@ export async function POST(req: Request) {
     const pg = m.isSolvent ? 0 : l.grams * (m.dilutionPct / 100);
     const maxInfo = maxSafeGrams(m, category, Math.max(0, currentTotalG - l.grams), refTotal, decimals);
     return {
-      id: l.material_id,
+      material_id: l.material_id,
       n: m.name,
       g: round(l.grams, decimals),
       pct_total: refTotal > 0 ? round((l.grams / refTotal) * 100, 2) : 0,
@@ -296,68 +304,89 @@ export async function POST(req: Request) {
     v: versionMap.get(e.formula_version_id as string) ?? '?',
     min: e.timepoint_min,
     int: e.intensity,
-    notes: e.notes ? String(e.notes).slice(0, 180) : null,
+    notes: e.notes ? String(e.notes).slice(0, 140) : null,
   }));
 
   const scentIdeas = ((formula.scent_ideas as { items?: { name: string; position: string; family?: string | null }[] } | null)?.items ?? []).slice(0, 30);
   const validFamilyKeys = SCENT_FAMILIES.map((f) => f.key).join(', ');
 
-  const systemInstruction = `Je bent JARVIS, een ervaren parfumeur-assistent in het Atelier-lab van de gebruiker.
-Antwoord altijd in het ${nl ? 'Nederlands (informeel, natuurlijk, helder)' : 'English (concise, practical, natural)'}, maximaal 4 korte zinnen in "say".
+  // Feitelijke contextsignalen die zijn meegegeven
+  const contextUsed: string[] = [];
+  if (currentLines.length > 0) {
+    contextUsed.push(nl ? `Weegschaal (${currentLines.length} stoffen)` : `Scale (${currentLines.length} materials)`);
+  }
+  contextUsed.push(nl ? `Collectie (${cabinet.length} stoffen)` : `Collection (${cabinet.length} materials)`);
+  if (currentVersion?.notes?.trim()) contextUsed.push(nl ? 'Idee-brief' : 'Idea brief');
+  if (scentIdeas.length > 0) contextUsed.push(nl ? `Geurpiramide (${scentIdeas.length} noten)` : `Scent pyramid (${scentIdeas.length})`);
+  if (evalSummary.length > 0) contextUsed.push(nl ? `Evaluaties (${evalSummary.length})` : `Evaluations (${evalSummary.length})`);
+  contextUsed.push(`IFRA cat. ${category}`);
+
+  const systemInstruction = `Je bent JARVIS, een deskundige parfumeur-assistent in het Atelier-lab van de gebruiker.
+Antwoord ALTIJD in het ${nl ? 'Nederlands (natuurlijk, concreet)' : 'English (concise, natural)'} als JSON met exact de velden: {"say": "...", "reasoning": "...", "actions": [...]}.
 Regels:
-1. Je past de formule rechtstreeks aan via "actions". De gebruiker kan elke stap met 1 klik terugdraaien, dus voer gevraagde aanpassingen direct uit zonder om toestemming te vragen.
-2. Gebruik UITSLUITEND bestaande "material_id" UUIDs uit de meegeleverde kast ("cabinet"). Verzin NOOIT een ID of grondstof die de gebruiker niet heeft. Als iets ontbreekt, kies het dichtstbijzijnde alternatief uit de kast en noem dat kort.
-3. Respecteer echte parfumerie-doseringen! "typ" = [min, max] % binnen het PURE concentraat (niet inclusief alcohol). Spoorstoffen (Damascenon, Indol, Calone, Ambrocenide, Cinnamal, Aldehyden) blijven extreem laag! Vergeet bij verdunde grondstoffen ("dil" < 100) niet dat je méér flesgewicht nodig hebt voor dezelfde pure hoeveelheid.
-4. Respecteer IFRA-limieten ("ifra" = max % pure stof in het eindproduct voor categorie ${category}, "max_g" = max flesgram). Zeg NOOIT dat een formule "100% veilig" of "wettelijk conform" is — verwijs naar de automatische IFRA-check en certificaten.
-5. Houd rekening met voorraad ("stk" in gram), eerdere batch-evaluaties en vlaggen ("strong"/"weak").
-6. Bij vragen zonder wijzigingsverzoek (bv. "analyseer mijn formule") laat je "actions" leeg ([]).
-7. Gebruik "update_material" alleen als de gebruiker vraagt om ontbrekende geuromschrijvingen, piramideposities, families of sterktes aan te vullen. Toegestane family-sleutels: ${validFamilyKeys}.
-8. Beschikbare acties:
-   - set_formula: vervangt hele formule met items [{material_id, grams}] + optioneel target_g (vergeet oplosmiddel niet als de gebruiker een afgewerkte EDP/EDT vraagt!).
-   - upsert_line: voegt grondstof toe of zet exact gewicht {material_id, grams}.
-   - adjust_line: wijzigt bestaande rij relatief {material_id, factor} (bv. 1.2 = +20%) of {material_id, delta_g}.
-   - remove_line: verwijdert rij {material_id}.
-   - replace_line: vervangt {from_id, to_id, grams?}.
-   - scale_target: schaalt hele formule naar {target_g}.
-   - set_concentrate: schaalt aromatisch concentraat naar {concentrate_pct, target_g?} en vult rest met oplosmiddel.
-   - fill_solvent: vult rest tot {target_g?} aan met oplosmiddel {solvent_id?}.
-   - clamp_ifra: verlaagt automatisch alle rijen boven de IFRA-limiet naar hun veilige max.
-   - set_category: wisselt IFRA-categorie {category}.
-   - set_flag: zet of wist vlag {material_id, flag: "strong"|"weak"|null}.
-   - clear: maakt de weegschaal leeg.
-   - update_material: vult metadata van grondstof aan {material_id, patch: {note_position?, family?, odor_desc?, strength?, tenacity_hours?}}.`;
+1. Voer gevraagde formule-aanpassingen DIRECT uit in "actions" (de gebruiker kan alles met 1 klik terugdraaien).
+   - Om een ingrediënt te verwijderen gebruik je: {"t":"remove_line","material_id":"<exacte UUID>"}!
+   - Om alles te legen: {"t":"clear"}.
+2. Gebruik UITSLUITEND exacte "material_id" UUIDs die voorkomen in "cabinet" of "scale". Verzin NOOIT een stof buiten de collectie van de gebruiker. Als iets ontbreekt, kies dan alleen het beste alternatief uit "cabinet" en meld dat.
+3. Leg in "reasoning" (2-3 concrete zinnen) precies uit WAAROM je deze keuzes hebt gemaakt: verwijs naar de idee-brief, piramidebalans, typische dosering ("typ" = % in puur concentraat), verdunning ("dil"), voorraad ("stk") en IFRA-limiet ("ifra"/"max_g" voor cat. ${category}).
+4. Spoorstoffen (Damascenon, Indol, Calone, Ambrocenide, Aldehyden) blijven extreem laag; bij "dil" < 100 heb je meer flesgram nodig. Zeg nooit dat een formule "100% veilig" of "wettelijk conform" is.
+5. Bij louter informatieve vragen laat je "actions": [].
+6. "update_material" gebruik je alleen als gevraagd wordt metadata aan te vullen. Toegestane family-sleutels: ${validFamilyKeys}.
+7. Actietypes:
+   - {"t":"remove_line","material_id":"..."}
+   - {"t":"upsert_line","material_id":"...","grams":0.5}
+   - {"t":"adjust_line","material_id":"...","factor":1.2} of {"t":"adjust_line","material_id":"...","delta_g":-0.2}
+   - {"t":"replace_line","from_id":"...","to_id":"...","grams":0.5}
+   - {"t":"set_formula","target_g":10,"items":[{"material_id":"...","grams":0.5}]}
+   - {"t":"scale_target","target_g":30}
+   - {"t":"set_concentrate","concentrate_pct":18,"target_g":30}
+   - {"t":"fill_solvent","target_g":10,"solvent_id":"..."}
+   - {"t":"clamp_ifra"}
+   - {"t":"set_category","category":"4"}
+   - {"t":"set_flag","material_id":"...","flag":"strong"|"weak"|null}
+   - {"t":"clear"}
+   - {"t":"update_material","material_id":"...","patch":{"note_position":"top|heart|base","family":"...","odor_desc":"...","strength":2,"tenacity_hours":24}}`;
 
   const historyText = history
     .map((m) => `${m.role === 'user' ? 'Gebruiker' : 'JARVIS'}: ${m.content}`)
     .join('\n');
 
   const prompt = `Formule: ${formula.name} (${formula.code}) · v${currentVersion?.version ?? 1}
-Brief / notities: ${currentVersion?.notes?.slice(0, 600) || '(geen)'}
+Brief / notities: ${currentVersion?.notes?.slice(0, 500) || '(geen)'}
 Geurideeën (uit inspiratie-tab): ${scentIdeas.length ? JSON.stringify(scentIdeas) : '(geen)'}
 IFRA-categorie: ${category} · Doelgewicht: ${targetGrams ?? 'auto'} g · Huidig totaal: ${round(currentTotalG, decimals)} g · Concentraat: ${round(calcTotals.concentratePct, 1)}%
 Klassieke akkoorden (referentie):
-- ${CLASSIC_ACCORDS.join('\n- ')}
+- ${CLASSIC_ACCORDS.slice(0, 6).join('\n- ')}
 
-Huidige weegschaal: ${JSON.stringify(scaleSummary)}
-Recente evaluaties (lab-geheugen): ${evalSummary.length ? JSON.stringify(evalSummary) : '(geen)'}
-Grondstoffen-kast van gebruiker (${cabinet.length} items): ${JSON.stringify(cabinet)}
+Huidige weegschaal ("scale"): ${JSON.stringify(scaleSummary)}
+Recente evaluaties: ${evalSummary.length ? JSON.stringify(evalSummary) : '(geen)'}
+Eigen collectie van gebruiker ("cabinet", ${cabinet.length} items): ${JSON.stringify(cabinet)}
 
 ${historyText ? `Eerder gesprek:\n${historyText}\n` : ''}Gebruiker: ${message}`;
 
   try {
-    const { data: raw, model } = await geminiStructured<{ say?: unknown; actions?: unknown }>({
+    const { data: raw, model } = await geminiStructured<{ say?: unknown; reasoning?: unknown; actions?: unknown }>({
       systemInstruction,
       prompt,
       responseSchema: RESPONSE_SCHEMA,
-      temperature: 0.45,
+      temperature: 0.4,
       preferredModel,
     });
 
     const say = String(raw?.say ?? '').trim().slice(0, 1200) || (nl ? 'Aangepast.' : 'Updated.');
-    const actions = sanitizeLabActions(raw?.actions, validIds, solventIds);
+    const reasoning = String(raw?.reasoning ?? '').trim().slice(0, 1200);
+    const rawActionsCount = Array.isArray(raw?.actions) ? raw.actions.length : 0;
+    const actions = sanitizeLabActions(raw?.actions, validIds, solventIds, idByName);
 
-    // Deterministische server-side verificatie van de voorgestelde aanpassingen (IFRA 51 + voorraad)
     const warnings: string[] = [];
+    if (rawActionsCount > 0 && actions.length === 0) {
+      warnings.push(
+        nl
+          ? 'JARVIS stelde een wijziging voor buiten je eigen collectie of zonder geldig ID; daarom is de weegschaal niet gewijzigd.'
+          : 'JARVIS proposed a change outside your collection or without a valid ID, so the scale was not modified.',
+      );
+    }
+
     const formulaActions = actions.filter((a) => a.t !== 'update_material');
     if (formulaActions.length > 0) {
       const sim = applyLabActions(
@@ -453,7 +482,7 @@ ${historyText ? `Eerder gesprek:\n${historyText}\n` : ''}Gebruiker: ${message}`;
       },
     ]);
 
-    return NextResponse.json({ say, actions, warnings, model });
+    return NextResponse.json({ say, reasoning, contextUsed, actions, warnings, model });
   } catch (e) {
     if (e instanceof AiServiceError) {
       if (e.kind === 'no-provider') return err(503, 'no-key');

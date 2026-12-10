@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { RotateCcw, Sparkles } from 'lucide-react';
+import { ChevronDown, ChevronUp, Info, RotateCcw, Sparkles } from 'lucide-react';
 import { saveVersionNotes } from '@/app/actions/formulas';
 import { useInspirationContext } from '@/components/atelier/InspirationContext';
 import { formatAiErrorMessage } from '@/components/ai/AiModelPicker';
@@ -28,7 +28,13 @@ export default function IdeaBrief({
   const [status, setStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const [aiBusy, setAiBusy] = useState(false);
   const [aiError, setAiError] = useState<string | null>(null);
-  const [aiModel, setAiModel] = useState<string | null>(null);
+  const [aiMeta, setAiMeta] = useState<{
+    say?: string;
+    reasoning?: string;
+    contextUsed?: string[];
+    model?: string | null;
+  } | null>(null);
+  const [whyOpen, setWhyOpen] = useState(true);
   const [undoText, setUndoText] = useState<string | null>(null);
   const lastSaved = useRef(initial);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -93,6 +99,9 @@ export default function IdeaBrief({
         }),
       });
       const body = (await res.json().catch(() => ({}))) as {
+        say?: string;
+        reasoning?: string;
+        contextUsed?: string[];
         brief?: string;
         model?: string;
         error?: string;
@@ -105,7 +114,13 @@ export default function IdeaBrief({
       }
       setUndoText(text);
       setText(body.brief);
-      setAiModel(body.model ?? null);
+      setAiMeta({
+        say: body.say,
+        reasoning: body.reasoning,
+        contextUsed: body.contextUsed,
+        model: body.model ?? null,
+      });
+      setWhyOpen(true);
       if (timer.current) {
         clearTimeout(timer.current);
         timer.current = null;
@@ -122,7 +137,7 @@ export default function IdeaBrief({
     if (undoText === null) return;
     const prev = undoText;
     setUndoText(null);
-    setAiModel(null);
+    setAiMeta(null);
     setText(prev);
     void persist(prev);
   };
@@ -133,13 +148,22 @@ export default function IdeaBrief({
       aria-labelledby="ib"
     >
       <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
-        <h2 id="ib">{L.ideaTitle}</h2>
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-baseline gap-2">
+          <span className="font-mono text-[11px] font-semibold text-accent-ink tabular-nums">01</span>
+          <h2 id="ib">{L.ideaTitle}</h2>
+          {status === 'saving' && (
+            <span className="text-[11px] text-muted">{nl ? 'Opslaan…' : 'Saving…'}</span>
+          )}
+          {status === 'saved' && (
+            <span className="text-[11px] text-muted">{nl ? 'Opgeslagen' : 'Saved'}</span>
+          )}
           {status === 'error' && (
-            <span aria-live="polite" className="text-[12px] text-danger">
+            <span aria-live="polite" className="text-[11px] text-danger">
               {L.scentIdeasError}
             </span>
           )}
+        </div>
+        <div className="flex items-center gap-1.5">
           {undoText !== null && (
             <Button size="sm" variant="quiet" onClick={handleUndo}>
               <RotateCcw className="size-3.5" aria-hidden="true" />
@@ -171,11 +195,42 @@ export default function IdeaBrief({
           {aiError}
         </p>
       )}
-      {aiModel && !aiError && (
-        <p className="mt-0 mb-2 text-[11px] text-muted">
-          {nl ? 'Uitgewerkt met ' : 'Drafted with '}
-          <strong className="font-medium text-ink">{formatAiModelBadge(aiModel)}</strong>
-        </p>
+
+      {aiMeta && !aiError && (
+        <div className="mb-3 rounded-control border border-line bg-fill/50 px-3 py-2 text-[12px]">
+          <div className="flex items-center justify-between gap-2">
+            <span className="min-w-0 truncate font-medium text-ink">
+              {aiMeta.say || (nl ? 'Brief bijgewerkt op basis van je idee en collectie.' : 'Brief updated from your idea and collection.')}
+            </span>
+            <div className="flex shrink-0 items-center gap-2">
+              {aiMeta.model && (
+                <span className="font-mono text-[10.5px] text-muted">{formatAiModelBadge(aiMeta.model)}</span>
+              )}
+              {(aiMeta.reasoning || aiMeta.contextUsed?.length) && (
+                <button
+                  type="button"
+                  onClick={() => setWhyOpen((v) => !v)}
+                  className="inline-flex items-center gap-1 text-[11px] font-medium text-accent-ink hover:underline"
+                >
+                  <Info className="size-3" aria-hidden="true" />
+                  {nl ? 'Waarom?' : 'Why?'}
+                  {whyOpen ? <ChevronUp className="size-3" /> : <ChevronDown className="size-3" />}
+                </button>
+              )}
+            </div>
+          </div>
+          {whyOpen && (aiMeta.reasoning || aiMeta.contextUsed?.length) && (
+            <div className="mt-1.5 border-t border-line/70 pt-1.5 text-[11.5px] leading-relaxed text-muted">
+              {aiMeta.reasoning && <p className="m-0 text-ink/90">{aiMeta.reasoning}</p>}
+              {aiMeta.contextUsed && aiMeta.contextUsed.length > 0 && (
+                <p className="m-0 mt-1 text-[10.5px] text-muted">
+                  <span className="font-semibold text-ink/80">{nl ? 'Gebruikte context: ' : 'Context used: '}</span>
+                  {aiMeta.contextUsed.join(' · ')}
+                </p>
+              )}
+            </div>
+          )}
+        </div>
       )}
 
       <label className="sr-only" htmlFor="ib-text">
@@ -184,10 +239,10 @@ export default function IdeaBrief({
       <Textarea
         id="ib-text"
         value={text}
-        rows={6}
+        rows={8}
         placeholder={L.ideaPlaceholder}
         onBlur={flushOnBlur}
-        className="min-h-[180px] flex-1 resize-y rounded-control border border-line/60 bg-fill/60 p-3.5 font-sans text-sm leading-relaxed focus:bg-solid"
+        className="min-h-[220px] flex-1 resize-y rounded-control border border-line/60 bg-fill/60 p-3.5 font-sans text-sm leading-relaxed focus:bg-solid"
         onChange={(event) => {
           setText(event.target.value);
         }}
