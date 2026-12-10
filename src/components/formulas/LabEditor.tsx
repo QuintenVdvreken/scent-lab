@@ -6,7 +6,6 @@ import { useRouter } from 'next/navigation';
 import {
   AlertTriangle,
   ArrowLeftRight,
-  ArrowUpRight,
   Check,
   ChevronDown,
   ChevronUp,
@@ -18,12 +17,9 @@ import {
   Info,
   Layers,
   Loader2,
-  MessageSquare,
-  PanelBottom,
   PanelLeftOpen,
   Plus,
   Redo2,
-  Send,
   ShieldAlert,
   ShieldCheck,
   Sparkles,
@@ -69,7 +65,7 @@ import MaterialOrgan, {
 } from '@/components/formulas/MaterialOrgan';
 import EvaporationTimeline from '@/components/formulas/EvaporationTimeline';
 import AccordsDialog from '@/components/formulas/AccordsDialog';
-import LabJarvisDrawer, { type JarvisUndoToken } from '@/components/formulas/LabJarvisDrawer';
+import LabJarvisDrawer, { LumenEmblem, type JarvisUndoToken } from '@/components/formulas/LabJarvisDrawer';
 import { Button, Dialog, Field, Input, Segmented, Select, chipClass, cx } from '@/components/ui';
 
 interface Row {
@@ -100,28 +96,12 @@ const MAX_HISTORY = 30;
 let seq = 0;
 const nextKey = () => `l${++seq}`;
 
-let promptSeq = 0;
-
 function niceCapacity(total: number): number {
   if (total <= 10) return 10;
   if (total <= 30) return 30;
   if (total <= 50) return 50;
   if (total <= 100) return 100;
   return Math.ceil(total / 50) * 50;
-}
-
-function JarvisWaveIcon({ className }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 24 24" className={cx('size-4', className)} fill="none" aria-hidden="true">
-      <path
-        d="M4 13h2.5l2-5.5L11.5 18l3-12 2.5 7H20"
-        stroke="currentColor"
-        strokeWidth="2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
 }
 
 function CompactTestTube({
@@ -511,8 +491,7 @@ export default function LabEditor({
   const [ideaStripOpen, setIdeaStripOpen] = useState(false);
   const [jarvisOpen, setJarvisOpen] = useState(false);
   const [aiBarDocked, setAiBarDocked] = useState(false);
-  const [jarvisQuickDraft, setJarvisQuickDraft] = useState('');
-  const [queuedJarvisPrompt, setQueuedJarvisPrompt] = useState<{ id: number; text: string } | null>(null);
+  const [lumenDockEl, setLumenDockEl] = useState<HTMLDivElement | null>(null);
   const [accordsOpen, setAccordsOpen] = useState(false);
   const [accords, setAccords] = useState<SavedAccord[]>(initialAccords);
   const [accordsBusy, setAccordsBusy] = useState(false);
@@ -797,14 +776,6 @@ export default function LabEditor({
     setTimeout(() => {
       organSearchRef.current?.focus();
     }, 60);
-  };
-
-  const dispatchJarvisPrompt = (text: string) => {
-    const clean = text.trim();
-    if (!clean) return;
-    setQueuedJarvisPrompt({ id: ++promptSeq, text: clean });
-    setJarvisQuickDraft('');
-    setJarvisOpen(true);
   };
 
   const scaleToTarget = (targetG: number) => {
@@ -2121,10 +2092,26 @@ export default function LabEditor({
 
             <button
               type="button"
-              onClick={() => setJarvisOpen(true)}
-              className="inline-flex h-8 items-center gap-1.5 rounded-control border border-[#232b3a] bg-[#121620] px-3 text-[12px] font-semibold text-white whitespace-nowrap shadow-soft transition-colors hover:bg-[#1a2030]"
+              onClick={() => setJarvisOpen((v) => !v)}
+              aria-expanded={jarvisOpen}
+              className={cx(
+                'inline-flex h-8 items-center gap-1.5 rounded-control border px-2.5 text-[12px] font-semibold whitespace-nowrap transition-colors',
+                jarvisOpen
+                  ? 'border-accent/40 bg-tint text-accent-ink'
+                  : 'border-line bg-solid/85 text-ink hover:bg-fill',
+              )}
             >
-              <JarvisWaveIcon className="size-3.5 text-[#7dd3fc]" />
+              <span className="grid size-4 place-items-center text-accent-ink" aria-hidden="true">
+                <svg viewBox="0 0 24 24" className="size-3.5" fill="none">
+                  <path
+                    d="M4 13h2.5l2-5.5L11.5 18l3-12 2.5 7H20"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+              </span>
               <span>Lumen</span>
             </button>
           </div>
@@ -2460,9 +2447,9 @@ export default function LabEditor({
                   <button
                     type="button"
                     onClick={() => setJarvisOpen(true)}
-                    className="inline-flex h-8 items-center gap-1.5 rounded-control border border-[#232b3a] bg-[#121620] px-3 text-[12px] font-semibold text-white transition-colors hover:bg-[#1a2030]"
+                    className="inline-flex h-8 items-center gap-1.5 rounded-control border border-accent/30 bg-tint px-3 text-[12px] font-semibold text-accent-ink transition-colors hover:brightness-95"
                   >
-                    <JarvisWaveIcon className="size-3.5 text-[#7dd3fc]" />
+                    <LumenEmblem size="sm" />
                     <span>{nl ? 'Laat Lumen opzetten' : 'Build with Lumen'}</span>
                   </button>
                 </div>
@@ -2637,98 +2624,8 @@ export default function LabEditor({
             </div>
           </section>
 
-          {/* Docked Lumen Bar (when docked inline under the formula scale) */}
-          {aiBarDocked && (
-            <section
-              aria-label="Lumen"
-              className="rounded-card border border-[#232b3a] bg-[#121620] p-3.5 text-white shadow-soft sm:px-4"
-            >
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2.5">
-                  <span className="grid size-7 shrink-0 place-items-center rounded-[8px] border border-white/15 bg-white/8 text-[#7dd3fc]">
-                    <JarvisWaveIcon className="size-4" />
-                  </span>
-                  <div className="flex items-baseline gap-2">
-                    <h2 className="text-[13.5px] font-semibold tracking-tight text-white">Lumen</h2>
-                    <span className="text-[11px] text-white/55">
-                      {nl ? 'Enkel uit jouw collectie' : 'Collection-only'}
-                    </span>
-                  </div>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-1.5">
-                  {(rows.length === 0
-                    ? [
-                        nl ? 'Bouw 10g EDP uit mijn idee' : 'Build 10g EDP from my idea',
-                        nl ? 'Zet een frisse basis op' : 'Set up a fresh base',
-                      ]
-                    : [
-                        ...(ifraOvers.length > 0
-                          ? [nl ? 'Begrens alles op IFRA' : 'Clamp to IFRA']
-                          : [nl ? 'Maak frisser' : 'Make fresher', nl ? 'Balanceer verhoudingen' : 'Balance ratios']),
-                        nl ? 'Kritische check' : 'Critical check',
-                      ]
-                  ).map((chip) => (
-                    <button
-                      key={chip}
-                      type="button"
-                      onClick={() => dispatchJarvisPrompt(chip)}
-                      className="rounded-control border border-white/15 bg-white/6 px-2.5 py-1 text-[11px] font-medium text-white/85 transition-colors hover:border-[#7dd3fc]/50 hover:bg-white/12 hover:text-white"
-                    >
-                      {chip}
-                    </button>
-                  ))}
-
-                  <button
-                    type="button"
-                    onClick={() => setAiBarDocked(false)}
-                    title={nl ? 'Zwevend onderaan het scherm' : 'Float at bottom of screen'}
-                    className="inline-flex h-6 items-center gap-1 rounded-control border border-white/15 bg-white/6 px-2 text-[11px] font-medium text-white/75 transition-colors hover:bg-white/12 hover:text-white"
-                  >
-                    <ArrowUpRight className="size-3" aria-hidden="true" />
-                    <span>{nl ? 'Zwevend' : 'Float'}</span>
-                  </button>
-                </div>
-              </div>
-
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  if (jarvisQuickDraft.trim()) dispatchJarvisPrompt(jarvisQuickDraft);
-                  else setJarvisOpen(true);
-                }}
-                className="mt-2.5 flex items-center gap-2"
-              >
-                <input
-                  type="text"
-                  value={jarvisQuickDraft}
-                  onChange={(e) => setJarvisQuickDraft(e.target.value)}
-                  placeholder={
-                    nl
-                      ? 'Vraag Lumen alles (bv. “verwijder vanilline”, “verhoog bergamot met 20%”)…'
-                      : 'Ask Lumen anything (e.g. “remove vanillin”, “increase bergamot by 20%”)…'
-                  }
-                  className="h-9 min-w-0 flex-1 rounded-control border border-white/15 bg-white/8 px-3 text-[13px] text-white placeholder:text-white/45 focus:border-[#7dd3fc]/60 focus:outline-none"
-                />
-                <button
-                  type="button"
-                  onClick={() => setJarvisOpen(true)}
-                  title={nl ? 'Open volledig gesprek' : 'Open full chat'}
-                  aria-label={nl ? 'Open volledig gesprek' : 'Open full chat'}
-                  className="inline-flex h-9 shrink-0 items-center justify-center rounded-control border border-white/15 bg-white/8 px-2.5 text-white/80 transition-colors hover:bg-white/15 hover:text-white"
-                >
-                  <MessageSquare className="size-4" aria-hidden="true" />
-                </button>
-                <button
-                  type="submit"
-                  className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-control bg-[#38bdf8] px-3.5 text-[12.5px] font-semibold text-[#0b1018] transition-colors hover:bg-[#7dd3fc]"
-                >
-                  <Send className="size-3.5" aria-hidden="true" />
-                  <span>{jarvisQuickDraft.trim() ? (nl ? 'Uitvoeren' : 'Run') : nl ? 'Openen' : 'Open'}</span>
-                </button>
-              </form>
-            </section>
-          )}
+          {/* Inline Lumen Portal Slot (when docked below the formula scale) */}
+          {aiBarDocked && <div ref={setLumenDockEl} />}
         </div>
 
         {/* RIGHT: 1 Unified Sticky Studio Monitor Card */}
@@ -3210,101 +3107,14 @@ export default function LabEditor({
         </div>
       )}
 
-      {/* Floating Lumen Command Bar (dockable with 1 click) */}
-      {!aiBarDocked && !jarvisOpen && !organOpen && (
-        <div className="pointer-events-none fixed inset-x-0 bottom-4 z-40 mx-auto w-[calc(100%-1.5rem)] max-w-[680px]">
-          <section
-            aria-label="Lumen"
-            className="pointer-events-auto rounded-[16px] border border-white/15 bg-[#121620]/95 p-3 text-white shadow-[0_20px_50px_-12px_rgba(0,0,0,0.5)] backdrop-blur-xl sm:px-3.5"
-          >
-            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <span className="grid size-6 shrink-0 place-items-center rounded-[7px] border border-white/15 bg-white/10 text-[#7dd3fc]">
-                  <JarvisWaveIcon className="size-3.5" />
-                </span>
-                <span className="text-[12.5px] font-semibold tracking-tight text-white">Lumen</span>
-                <div className="hidden items-center gap-1 sm:flex">
-                  {(rows.length === 0
-                    ? [
-                        nl ? 'Bouw 10g EDP uit mijn idee' : 'Build 10g EDP from idea',
-                        nl ? 'Zet frisse basis op' : 'Set fresh base',
-                      ]
-                    : [
-                        ...(ifraOvers.length > 0
-                          ? [nl ? 'Begrens op IFRA' : 'Clamp IFRA']
-                          : [nl ? 'Maak frisser' : 'Make fresher', nl ? 'Balanceer' : 'Balance']),
-                        nl ? 'Kritische check' : 'Critical check',
-                      ]
-                  ).map((chip) => (
-                    <button
-                      key={chip}
-                      type="button"
-                      onClick={() => dispatchJarvisPrompt(chip)}
-                      className="rounded-control border border-white/12 bg-white/6 px-2 py-0.5 text-[10.5px] font-medium text-white/80 transition-colors hover:border-[#7dd3fc]/50 hover:bg-white/12 hover:text-white"
-                    >
-                      {chip}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => setAiBarDocked(true)}
-                title={nl ? 'Vastzetten onder de formule' : 'Dock below formula'}
-                className="inline-flex h-6 items-center gap-1 rounded-control border border-white/15 bg-white/8 px-2 text-[10.5px] font-medium text-white/80 transition-colors hover:bg-white/15 hover:text-white"
-              >
-                <PanelBottom className="size-3" aria-hidden="true" />
-                <span>{nl ? 'Vastzetten' : 'Dock'}</span>
-              </button>
-            </div>
-
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (jarvisQuickDraft.trim()) dispatchJarvisPrompt(jarvisQuickDraft);
-                else setJarvisOpen(true);
-              }}
-              className="flex items-center gap-2"
-            >
-              <input
-                type="text"
-                value={jarvisQuickDraft}
-                onChange={(e) => setJarvisQuickDraft(e.target.value)}
-                placeholder={
-                  nl
-                    ? 'Vraag Lumen alles (bv. “verwijder vanilline”, “maak frisser”)…'
-                    : 'Ask Lumen anything (e.g. “remove vanillin”, “make fresher”)…'
-                }
-                className="h-9 min-w-0 flex-1 rounded-control border border-white/15 bg-white/8 px-3 text-[13px] text-white placeholder:text-white/45 focus:border-[#7dd3fc]/60 focus:outline-none"
-              />
-              <button
-                type="button"
-                onClick={() => setJarvisOpen(true)}
-                title={nl ? 'Open volledig gesprek' : 'Open full chat'}
-                aria-label={nl ? 'Open volledig gesprek' : 'Open full chat'}
-                className="inline-flex h-9 shrink-0 items-center justify-center rounded-control border border-white/15 bg-white/8 px-2.5 text-white/80 transition-colors hover:bg-white/15 hover:text-white"
-              >
-                <MessageSquare className="size-4" aria-hidden="true" />
-              </button>
-              <button
-                type="submit"
-                className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-control bg-[#38bdf8] px-3.5 text-[12.5px] font-semibold text-[#0b1018] transition-colors hover:bg-[#7dd3fc]"
-              >
-                <Send className="size-3.5" aria-hidden="true" />
-                <span>{jarvisQuickDraft.trim() ? (nl ? 'Uitvoeren' : 'Run') : nl ? 'Openen' : 'Open'}</span>
-              </button>
-            </form>
-          </section>
-        </div>
-      )}
-
-      {/* Atelier AI Slide-over Studio Copilot */}
+      {/* Unified On-Screen Apple Glass Lumen Chat (Floats bottom-center or docks inline) */}
       <LabJarvisDrawer
         open={jarvisOpen}
-        onClose={() => setJarvisOpen(false)}
-        queuedPrompt={queuedJarvisPrompt}
-        onConsumeQueuedPrompt={() => setQueuedJarvisPrompt(null)}
+        onOpenChange={setJarvisOpen}
+        docked={aiBarDocked}
+        onDockedChange={setAiBarDocked}
+        dockContainer={lumenDockEl}
+        hidden={organOpen}
         aiEnabled={aiEnabled}
         formulaId={formula.id}
         versionId={version.id}

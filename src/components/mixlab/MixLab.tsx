@@ -2,12 +2,14 @@
 
 import { useEffect, useMemo, useRef, useState, useTransition, type CSSProperties } from 'react';
 import { useRouter } from 'next/navigation';
+import { ArrowUp, ChevronDown, ChevronUp, Loader2, RotateCcw } from 'lucide-react';
 import { blendMix, type Perfume } from '@/lib/perfumes/blend';
 import { Beaker, BottleSvg } from '@/components/ui/Beaker';
 import { useToast } from '@/components/common/useToast';
 import { saveMix, deleteMix, patchPerfume, type PerfumePatch } from '@/app/actions/perfumes';
 import type { JarvisAction } from '@/lib/ai/jarvis';
 import type { PerfumeRow } from '@/lib/types';
+import { LumenEmblem } from '@/components/formulas/LabJarvisDrawer';
 import { Button, ButtonLink, Empty, Input, Segmented, cx } from '@/components/ui';
 
 const MAX = 12;
@@ -573,82 +575,140 @@ export default function MixLab({
       </div>
 
       {aiEnabled ? (
-        <div className="sticky bottom-4 z-10 mx-auto mt-6 max-w-[720px]">
-          <div className="rounded-shell border border-line bg-surface p-2 shadow-lift backdrop-blur-xl">
+        <div className="sticky bottom-3.5 z-20 mx-auto mt-6 max-w-[700px]">
+          <section
+            aria-label={L.jarvis}
+            className="overflow-hidden rounded-[22px] border border-[color-mix(in_srgb,var(--line)_95%,transparent)] bg-[color-mix(in_srgb,var(--solid)_78%,transparent)] shadow-[0_22px_54px_-16px_rgba(0,0,0,0.20),0_4px_14px_rgba(0,0,0,0.06),inset_0_1px_0_color-mix(in_srgb,var(--solid)_75%,rgba(255,255,255,0.14))] backdrop-blur-2xl backdrop-saturate-[185%] transition-all duration-200 ease-[cubic-bezier(0.32,0.72,0,1)]"
+          >
+            {open && (
+              <div className="flex items-center justify-between gap-2 border-b border-line/70 px-4 py-2.5">
+                <div className="flex items-center gap-2.5">
+                  <LumenEmblem active={busy} size="sm" />
+                  <span className="text-[13.5px] font-semibold tracking-tight text-ink">{L.jarvis}</span>
+                  <span className="text-[11px] text-muted">{total} / {MAX} {L.sprays}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setOpen(false)}
+                  aria-label="Minimaliseer"
+                  className="grid size-7 place-items-center rounded-[9px] text-muted transition-colors hover:bg-fill/75 hover:text-ink"
+                >
+                  <ChevronDown className="size-4" aria-hidden="true" />
+                </button>
+              </div>
+            )}
+
             <div
               ref={chat}
               role="log"
               aria-live="polite"
               aria-label={L.jarvis}
-              className={cx('overflow-auto transition-[max-height] duration-300', open ? 'mb-2 max-h-[30vh]' : 'max-h-0')}
+              className={cx(
+                'overflow-auto transition-[max-height] duration-300',
+                open ? 'max-h-[34vh] space-y-2.5 px-4 py-3' : 'max-h-0',
+              )}
             >
-              {!messages.length && <p className="px-3 py-2 text-muted">{L.jarvisIntro}</p>}
+              {!messages.length && <p className="m-0 text-[12.5px] text-muted">{L.jarvisIntro}</p>}
               {messages.map((message, index) => (
-                <div key={index} className={cx('max-w-[74ch] px-3 py-2', message.r === 'u' ? 'ml-auto w-fit rounded-[16px_16px_4px_16px] bg-[#0A66C2] text-white' : 'my-1 w-fit rounded-[16px_16px_16px_4px] bg-fill')} style={message.err ? { color: 'var(--red)' } : undefined}>
-                  {message.t}
+                <div
+                  key={index}
+                  className={cx(
+                    'text-[13px] leading-relaxed',
+                    message.r === 'u'
+                      ? 'ml-auto w-fit max-w-[82%] rounded-[18px] rounded-br-[6px] bg-accent px-3.5 py-2 text-on-accent shadow-[0_1px_3px_rgba(0,113,227,0.22)]'
+                      : 'w-fit max-w-[90%] rounded-[18px] rounded-bl-[6px] border border-line/70 bg-[color-mix(in_srgb,var(--solid)_90%,transparent)] px-3.5 py-2.5 text-ink shadow-[0_1px_3px_rgba(0,0,0,0.04)]',
+                  )}
+                  style={message.err ? { color: 'var(--red)' } : undefined}
+                >
+                  <div>{message.t}</div>
                   {Boolean(message.acts?.length) && (
-                    <div className="mt-2 flex flex-wrap items-center gap-2 text-[12px]">
-                      {message.acts!.map((act) => (
-                        <span key={act} className="rounded-full bg-solid px-3 text-muted">{act}</span>
-                      ))}
+                    <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-line/60 pt-1.5 text-[11.5px] text-muted">
+                      <span>{message.acts!.join(' · ')}</span>
                       {message.undo && !message.rev ? (
-                        <Button
-                          variant="quiet"
-                          size="sm"
+                        <button
+                          type="button"
                           onClick={async () => {
                             await message.undo!();
                             setMessages((current) => current.map((entry, position) => (position === index ? { ...entry, rev: true } : entry)));
                           }}
+                          className="inline-flex items-center gap-1 font-medium text-accent-ink hover:underline"
                         >
-                          {L.revert}
-                        </Button>
+                          <RotateCcw className="size-3" aria-hidden="true" />
+                          <span>{L.revert}</span>
+                        </button>
                       ) : null}
                       {message.rev && <em className="text-muted">{L.reverted}</em>}
                     </div>
                   )}
                 </div>
               ))}
-              {busy && <p className="px-3 py-2 text-muted" role="status">{L.jarvisBusy}...</p>}
+              {busy && (
+                <div className="inline-flex items-center gap-2 rounded-[18px] rounded-bl-[6px] border border-line/70 bg-[color-mix(in_srgb,var(--solid)_90%,transparent)] px-3.5 py-2 text-[12px] text-muted" role="status">
+                  <Loader2 className="size-3.5 animate-spin text-accent-ink" aria-hidden="true" />
+                  <span>{L.jarvisBusy}…</span>
+                </div>
+              )}
             </div>
 
             {open && (
-              <div className="mx-1 mb-2 flex flex-wrap gap-2">
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-line/65 px-4 py-1.5 text-[11.5px]">
                 {chips.map((chip) => (
-                  <Button key={chip} size="sm" onClick={() => ask(chip)} disabled={busy}>
+                  <button
+                    key={chip}
+                    type="button"
+                    onClick={() => ask(chip)}
+                    disabled={busy}
+                    className="font-medium text-muted transition-colors hover:text-ink disabled:opacity-40"
+                  >
                     {chip}
-                  </Button>
+                  </button>
                 ))}
               </div>
             )}
 
             <form
-              className="flex items-center gap-2"
+              className="p-2.5 sm:px-3"
               onSubmit={(event) => {
                 event.preventDefault();
-                void ask(input);
+                if (input.trim()) void ask(input);
+                else setOpen((v) => !v);
               }}
             >
               <label className="sr-only" htmlFor="jin">{L.jarvis}</label>
-              <Input
-                id="jin"
-                type="text"
-                value={input}
-                placeholder={L.jarvisPlaceholder}
-                onChange={(event) => setInput(event.target.value)}
-                onFocus={() => setOpen(true)}
-                autoComplete="off"
-                className="rounded-full px-4"
-              />
-              <Button type="submit" variant="primary" className="rounded-full" aria-busy={busy}>
-                {L.send}
-              </Button>
-              {open && (
-                <Button variant="quiet" className="rounded-full" onClick={() => setOpen(false)} aria-label="−">
-                  −
-                </Button>
-              )}
+              <div className="flex items-center gap-2 rounded-[16px] border border-line/85 bg-[color-mix(in_srgb,var(--solid)_92%,transparent)] px-3 py-1.5 transition-shadow focus-within:border-accent focus-within:ring-3 focus-within:ring-accent/20">
+                {!open && <LumenEmblem active={busy} size="sm" />}
+                <input
+                  id="jin"
+                  type="text"
+                  value={input}
+                  placeholder={L.jarvisPlaceholder}
+                  onChange={(event) => setInput(event.target.value)}
+                  onFocus={() => setOpen(true)}
+                  autoComplete="off"
+                  className="h-8 min-w-0 flex-1 bg-transparent text-[13px] text-ink placeholder:text-muted/80 focus:outline-none"
+                />
+                <button
+                  type="submit"
+                  disabled={busy}
+                  aria-label={input.trim() ? L.send : L.jarvis}
+                  className={cx(
+                    'grid size-7 shrink-0 place-items-center rounded-full transition-all duration-150 active:scale-95',
+                    input.trim()
+                      ? 'bg-accent text-on-accent shadow-[0_2px_6px_rgba(0,113,227,0.3)] hover:brightness-105'
+                      : 'bg-fill text-ink hover:bg-tint hover:text-accent-ink',
+                  )}
+                >
+                  {busy ? (
+                    <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
+                  ) : input.trim() ? (
+                    <ArrowUp className="size-4" aria-hidden="true" />
+                  ) : (
+                    <ChevronUp className={cx('size-4 transition-transform', open && 'rotate-180')} aria-hidden="true" />
+                  )}
+                </button>
+              </div>
             </form>
-          </div>
+          </section>
         </div>
       ) : (
         <p className="mt-6 text-[12px] text-muted">{L.jarvisOff}</p>
