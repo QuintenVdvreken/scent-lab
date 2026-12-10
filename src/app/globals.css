@@ -19,6 +19,8 @@
   --tint: rgba(0, 113, 227, 0.1);
   --red: #d70015;
   --green: #248a3d;
+  --warn: #ff9f0a;
+  --warn-ink: #b25e00;
   --tier-top: #9a5b00;
   --tier-heart: #8e3563;
   --tier-base: #5f432b;
@@ -46,6 +48,8 @@ html[data-theme="dark"] {
   --tint: rgba(10, 132, 255, 0.18);
   --red: #ff6961;
   --green: #30d158;
+  --warn: #ffb340;
+  --warn-ink: #ffb340;
   --tier-top: #ffbd59;
   --tier-heart: #f08ab5;
   --tier-base: #d2a882;
@@ -72,6 +76,8 @@ html[data-theme="dark"] {
     --tint: rgba(10, 132, 255, 0.18);
     --red: #ff6961;
     --green: #30d158;
+    --warn: #ffb340;
+    --warn-ink: #ffb340;
     --tier-top: #ffbd59;
     --tier-heart: #f08ab5;
     --tier-base: #d2a882;
@@ -110,6 +116,8 @@ html[data-theme="dark"] {
   --color-tint: var(--tint);
   --color-danger: var(--red);
   --color-success: var(--green);
+  --color-warn: var(--warn);
+  --color-warn-ink: var(--warn-ink);
   --color-tier-top: var(--tier-top);
   --color-tier-heart: var(--tier-heart);
   --color-tier-base: var(--tier-base);
