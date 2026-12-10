@@ -173,7 +173,7 @@ export function PageHeader({ title, sub, actions, children }: PageHeaderProps) {
 const PILL_TONES = {
   neutral: 'bg-fill text-muted',
   ok: 'bg-success/15 text-success',
-  warn: 'bg-[#FF9F0A]/15 text-[#B25E00]',
+  warn: 'bg-warn/15 text-warn-ink',
   bad: 'bg-danger/15 text-danger',
   accent: 'bg-tint text-accent-ink',
 } as const;
@@ -189,7 +189,7 @@ export function Pill({ children, tone = 'neutral' }: { children: ReactNode; tone
 const NOTE_TONES = {
   ok: 'bg-success/12 text-ink',
   bad: 'bg-danger/10 text-ink',
-  warn: 'bg-[#FF9F0A]/10 text-ink',
+  warn: 'bg-warn/10 text-ink',
 } as const;
 
 export function Notice({ children, tone = 'ok', role }: { children: ReactNode; tone?: keyof typeof NOTE_TONES; role?: 'status' | 'alert' }) {
