@@ -642,7 +642,7 @@ export default function ScentIdeas({
         uid,
         tierOf,
         CATALOGUE,
-        formatStock
+        formatStock,
       }}
     />
   );
