@@ -94,7 +94,8 @@ export default function MaterialPicker({
     added: tierLabels?.added ?? 'In formule',
   };
 
-  /* Het menu hangt aan body met vaste coördinaten: geen clipping door tabellen, altijd binnen de viewport en strak boven of onder het veld. */
+  /* Het menu hangt aan body met vaste coördinaten: geen clipping door tabellen,
+     altijd binnen de viewport, en vrij van de zwevende Lumen-balk onderaan. */
   const place = () => {
     const rect = field.current?.getBoundingClientRect();
     if (!rect) return;
@@ -103,17 +104,23 @@ export default function MaterialPicker({
     const maxWidth = Math.min(420, vw - 16);
     const width = Math.min(Math.max(rect.width, 310), maxWidth);
     const left = Math.max(8, Math.min(rect.left, vw - width - 8));
-    const bottomClearance = 84;
-    const spaceBelow = vh - rect.bottom - 8 - bottomClearance;
+    // Ruimte voor de floating AI-balk (ingeklapt ~64px + margin; veiligheidsmarge)
+    const aiDock = 120;
+    const gap = 6;
+    const spaceBelow = vh - rect.bottom - gap - aiDock;
     const spaceAbove = rect.top - 12;
-    const openUp = spaceBelow < 220 && spaceAbove > spaceBelow;
-    const maxHeight = Math.max(170, Math.min(340, openUp ? spaceAbove : vh - rect.bottom - 12));
+    // Alleen omhoog als er onder echt te weinig is én boven meer ruimte is
+    const openUp = spaceBelow < 180 && spaceAbove > spaceBelow + 40;
+    const available = openUp ? spaceAbove : Math.max(0, spaceBelow);
+    const maxHeight = Math.max(160, Math.min(320, available));
     setBox({
       left,
       width,
       maxWidth,
       maxHeight,
-      ...(openUp ? { bottom: vh - rect.top + 4 } : { top: rect.bottom + 4 }),
+      ...(openUp
+        ? { bottom: vh - rect.top + gap }
+        : { top: rect.bottom + gap }),
     });
   };
 
@@ -232,12 +239,12 @@ export default function MaterialPicker({
         createPortal(
           <div
             ref={popover}
-            className="z-[75] flex flex-col overflow-hidden rounded-card border border-line bg-solid shadow-lift"
+            className="z-[90] flex flex-col overflow-hidden rounded-card border border-line bg-solid shadow-lift origin-top animate-[panel-in_0.2s_cubic-bezier(0.32,0.72,0,1)_both]"
             style={{
               position: 'fixed',
               left: box.left,
               ...(box.top !== undefined ? { top: box.top } : {}),
-              ...(box.bottom !== undefined ? { bottom: box.bottom } : {}),
+              ...(box.bottom !== undefined ? { bottom: box.bottom, transformOrigin: 'bottom center' } : {}),
               width: box.width,
               maxWidth: box.maxWidth,
               maxHeight: box.maxHeight,
