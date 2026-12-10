@@ -1,12 +1,12 @@
 import Link from 'next/link';
-import { ArrowRight, Beaker, CheckCircle2, Clock, FlaskConical, PackageCheck, ShieldAlert } from 'lucide-react';
+import { Beaker, CheckCircle2, Clock, FlaskConical, PackageCheck, ShieldAlert } from 'lucide-react';
 import { getT } from '@/lib/i18n';
 import { dict, type Key } from '@/lib/i18n/dict';
 import { createClient } from '@/lib/db/server';
 import { stageOf } from '@/lib/batches/calc';
 import { lowStock } from '@/lib/formulas/stock';
 import Notifications, { type AppNotification } from '@/components/layout/Notifications';
-import { ButtonLink, Card, Empty, PageHeader, cx, listCard, listRow } from '@/components/ui';
+import { ButtonLink, Card, Empty, PageHeader, cx, flatList, flatRow, listCard, listRow } from '@/components/ui';
 
 interface Batch {
   id: string;
@@ -158,7 +158,7 @@ export default async function DashboardPage() {
   const ifraMissing = Math.max(0, materials.length - ifraCovered);
   const ifraPct = materials.length ? Math.round((ifraCovered / materials.length) * 100) : 0;
 
-  const latestFormula = formulaRows[0] ?? null;
+  const latestFormula = formulaRows.find((f) => f.status !== 'archived') ?? null;
   const latestVersion = latestFormula?.formula_versions?.slice().sort((a, b) => b.version - a.version)[0];
   const recentFormulas = latestFormula ? formulaRows.filter((f) => f.id !== latestFormula.id).slice(0, 5) : [];
   const outCount = alerts.filter((a) => a.reason === 'out').length;
@@ -311,22 +311,22 @@ export default async function DashboardPage() {
                 title={nl ? 'Vandaag in het lab' : 'Today in the lab'}
                 actions={
                   <Link href="/app/batches" className="text-[12px] font-medium text-accent-ink">
-                    {t('batchesTitle')} →
+                    {t('batchesTitle')}
                   </Link>
                 }
               >
                 {actionQueue.length ? (
-                  <ul className={`m-0 ${listCard}`}>
+                  <ul className={flatList}>
                     {actionQueue.map(({ batch, stage }) => {
                       const info = actionMeta(stage, batch);
                       return (
-                        <li key={batch.id} className={cx(listRow, 'flex-wrap py-2.5')}>
+                        <li key={batch.id} className={cx(flatRow, 'flex-wrap py-2.5')}>
                           <div className="min-w-0 flex-1">
-                            <Link href={`/app/batches/${batch.id}`} className="font-mono text-[13px] font-semibold text-ink hover:text-accent-ink">
-                              {batch.number}
+                            <Link href={`/app/batches/${batch.id}`} className="text-[14px] font-semibold text-ink hover:text-accent-ink">
+                              {batch.product_name || batch.number}
                             </Link>
                             <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[12px] text-muted">
-                              {batch.product_name && <span className="font-medium text-ink/85">{batch.product_name}</span>}
+                              {batch.product_name && <span className="tabular-nums">{batch.number}</span>}
                               {batch.product_name && <span aria-hidden="true">·</span>}
                               <span>{info.sub}</span>
                               {batch.target_g != null && (
@@ -339,7 +339,6 @@ export default async function DashboardPage() {
                           </div>
                           <ButtonLink href={`/app/batches/${batch.id}`} size="sm" variant="tinted">
                             {info.cta}
-                            <ArrowRight className="size-3.5" aria-hidden="true" />
                           </ButtonLink>
                         </li>
                       );
@@ -356,7 +355,7 @@ export default async function DashboardPage() {
               {/* Maceratie-tijdlijn */}
               <Card title={nl ? 'Rijping & maceratie' : 'Maceration progress'}>
                 {maturingBatches.length ? (
-                  <div className="space-y-3">
+                  <ul className={flatList}>
                     {maturingBatches.slice(0, 5).map(({ batch }) => {
                       const elapsed = daysSince(batch.created_at);
                       const left = batch.maturation_until ? daysLeft(batch.maturation_until) : null;
@@ -365,10 +364,10 @@ export default async function DashboardPage() {
                       const ready = left != null && left <= 0;
 
                       return (
+                        <li key={batch.id} className="border-b border-line last:border-0">
                         <Link
-                          key={batch.id}
                           href={`/app/batches/${batch.id}`}
-                          className="block rounded-control border border-line bg-solid/50 p-3 text-ink no-underline transition-colors hover:border-accent/40 hover:no-underline"
+                          className="block px-5 py-3 text-ink no-underline transition-colors hover:bg-fill/40 hover:no-underline"
                         >
                           <div className="flex items-center justify-between gap-2 text-[13px]">
                             <span className="min-w-0 truncate font-medium">
@@ -399,9 +398,10 @@ export default async function DashboardPage() {
                             </div>
                           )}
                         </Link>
+                        </li>
                       );
                     })}
-                  </div>
+                  </ul>
                 ) : (
                   <p className="m-0 text-[13px] text-muted">
                     {nl ? 'Geen batches in rijping op dit moment.' : 'No batches currently maturing.'}
@@ -412,12 +412,12 @@ export default async function DashboardPage() {
               {/* Laatste beoordelingen */}
               <Card title={t('dashRecentEvals')}>
                 {(evals ?? []).length ? (
-                  <ul className={`m-0 ${listCard}`}>
+                  <ul className={flatList}>
                     {(evals as unknown as Evaluation[]).map((evaluation) => {
                       const batch = evaluation.batches?.[0];
                       const hours = Math.round((evaluation.timepoint_min / 60) * 10) / 10;
                       return (
-                        <li key={evaluation.id} className={cx(listRow, 'flex-wrap py-2.5')}>
+                        <li key={evaluation.id} className={cx(flatRow, 'flex-wrap py-2.5')}>
                           <div className="min-w-0 flex-1">
                             <span className="text-[13px] font-medium">
                               {batch ? (
@@ -449,7 +449,7 @@ export default async function DashboardPage() {
                 <Card title={nl ? 'Verder werken' : 'Pick up where you left off'}>
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
-                      <span className="font-mono text-[12px] font-semibold text-accent-ink">{latestFormula.code}</span>
+                      <span className="text-[12px] text-muted tabular-nums">{latestFormula.code}</span>
                       <h3 className="mt-0.5 truncate text-base font-semibold text-ink">{latestFormula.name}</h3>
                       <p className="m-0 mt-1 text-[12px] text-muted">
                         {t('version')} {latestVersion?.version ?? 1} · {t(STATUS_KEY[latestFormula.status] ?? 'stDraft')}
@@ -462,8 +462,7 @@ export default async function DashboardPage() {
                       variant="primary"
                       size="sm"
                     >
-                      {t('tabLab')}
-                      <ArrowRight className="size-3.5" aria-hidden="true" />
+                      Open in The Lab
                     </ButtonLink>
                     <ButtonLink href={`/app/atelier/${latestFormula.id}`} variant="outline" size="sm">
                       {nl ? 'Idee-overzicht' : 'Idea overview'}
@@ -477,7 +476,7 @@ export default async function DashboardPage() {
                 title={nl ? 'Voorraad & IFRA-gezondheid' : 'Stock & IFRA health'}
                 actions={
                   <Link href="/app/stock" className="text-[12px] font-medium text-accent-ink">
-                    {t('stockTab')} →
+                    {t('stockTab')}
                   </Link>
                 }
               >
@@ -502,13 +501,13 @@ export default async function DashboardPage() {
                 </div>
 
                 {alerts.length > 0 ? (
-                  <ul className={`m-0 ${listCard}`}>
+                  <ul className={flatList}>
                     {alerts.slice(0, 5).map((alert) => (
-                      <li key={alert.id} className={cx(listRow, 'py-2 text-[13px]')}>
+                      <li key={alert.id} className={cx(flatRow, 'py-2 text-[13px]')}>
                         <Link href={`/app/materials/edit/${alert.id}`} className="min-w-0 flex-1 truncate font-medium text-ink">
                           {alert.name}
                         </Link>
-                        <span className={cx('font-mono text-[12px] tabular-nums', alert.reason === 'low' ? 'text-[#B25E00]' : 'font-semibold text-danger')}>
+                        <span className={cx('font-mono text-[12px] tabular-nums', alert.reason === 'low' ? 'text-warn-ink' : 'font-semibold text-danger')}>
                           {grams(alert.stock)} g · {alert.reason === 'out' ? t('stockAlertOut') : alert.reason === 'short' ? t('stockAlertShort') : t('stockAlertLow')}
                         </span>
                       </li>
@@ -527,13 +526,13 @@ export default async function DashboardPage() {
                   title={t('dashRecentFormulas')}
                   actions={
                     <Link href="/app/atelier" className="text-[12px] font-medium text-accent-ink">
-                      {nl ? 'Alles' : 'All'} →
+                      {nl ? 'Alles' : 'All'}
                     </Link>
                   }
                 >
-                  <ul className={`m-0 ${listCard}`}>
+                  <ul className={flatList}>
                     {recentFormulas.map((f) => (
-                      <li key={f.id} className={cx(listRow, 'py-2 text-[13px]')}>
+                      <li key={f.id} className={cx(flatRow, 'py-2 text-[13px]')}>
                         <Link href={`/app/atelier/${f.id}`} className="min-w-0 flex-1 truncate font-medium text-ink">
                           {f.name}
                         </Link>

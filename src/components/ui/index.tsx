@@ -137,11 +137,11 @@ export function Card({ children, title, actions, id, className, as: Tag = 'secti
     <Tag
       id={id}
       aria-labelledby={labelledBy}
-      className={cx('mb-4 rounded-card border border-line bg-surface p-5 shadow-soft backdrop-blur-xl transition-shadow duration-300 hover:shadow-lift', className)}
+      className={cx('mb-4 rounded-card border border-line bg-solid p-5 shadow-soft', className)}
     >
       {(title || actions) && (
-        <div className="mb-4 flex items-start justify-between gap-3">
-          {title ? <h2>{title}</h2> : <span />}
+        <div className="mb-3 flex items-baseline justify-between gap-3">
+          {title ? <h2 className="m-0 text-[16px] font-semibold tracking-tight">{title}</h2> : <span />}
           {actions}
         </div>
       )}
@@ -285,6 +285,9 @@ export const table = 'w-full border-collapse';
 export const th = 'border-b border-line px-3 py-2 text-left text-[12px] font-medium whitespace-nowrap text-muted';
 export const td = 'border-b border-line px-3 py-2 align-middle';
 export const listCard = 'overflow-hidden rounded-card border border-line bg-surface backdrop-blur-xl';
+/** Lijst die tot de rand van een Card loopt, zonder extra kader eromheen. */
+export const flatList = 'm-0 -mx-5 -mb-5 list-none border-t border-line p-0';
+export const flatRow = 'flex items-center justify-between gap-3 border-b border-line px-5 py-3 last:border-0';
 export const listRow = 'flex items-center justify-between gap-3 border-b border-line px-4 py-2 last:border-0';
 export const toolbar = 'mb-3 flex flex-wrap items-end gap-3';
 export const tabBar = 'mb-4 flex gap-1 border-b border-line';

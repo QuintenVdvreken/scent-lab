@@ -11,7 +11,7 @@ import { SCENT_FAMILIES, scentKey, scentLabel } from '@/lib/materials/families';
 import { hasIfraLimits } from '@/lib/materials/duplicates';
 import type { Locale } from '@/lib/utils/i18n/dict';
 import type { MaterialRow } from '@/lib/types/materials';
-import { Button, ButtonLink, Dialog, Empty, Input, Select, cx, listCard, table, td, th } from '@/components/ui';
+import { Button, Dialog, Empty, Input, Select, cx, listCard, table, td, th } from '@/components/ui';
 
 type SortKey = 'name' | 'strength' | 'price' | 'stock' | 'ifra';
 type StatusFilter = 'all' | 'missing_ifra' | 'low_stock';
@@ -625,7 +625,13 @@ export default function MaterialsTable({
 
                     <td className={cx(cell, HIDE_MD, 'whitespace-nowrap text-ink/90')}>
                       {position ? (
-                        L[position === 'top' ? 'noteTop' : position === 'heart' ? 'noteHeart' : 'noteBase']
+                        <span className="inline-flex items-center gap-2">
+                          <span
+                            aria-hidden="true"
+                            className={cx('h-3 w-1 rounded-full', position === 'top' ? 'bg-tier-top' : position === 'heart' ? 'bg-tier-heart' : 'bg-tier-base')}
+                          />
+                          {L[position === 'top' ? 'noteTop' : position === 'heart' ? 'noteHeart' : 'noteBase']}
+                        </span>
                       ) : (
                         <span className="text-muted/60">–</span>
                       )}
@@ -697,7 +703,7 @@ export default function MaterialsTable({
                       ) : (
                         <Link
                           href={`/app/materials/edit/${row.id}#m-ifra`}
-                          className="text-[12px] font-medium text-[#B25E00] hover:underline"
+                          className="text-[12px] font-medium text-warn-ink hover:underline"
                           title={
                             nl
                               ? 'Klik om een IFRA-limiet of certificaat toe te voegen'
@@ -710,9 +716,6 @@ export default function MaterialsTable({
                     </td>
 
                     <td className={cx(cell, 'text-right whitespace-nowrap')}>
-                      <ButtonLink href={`/app/materials/edit/${row.id}`} size="sm" variant="quiet">
-                        {L.edit}
-                      </ButtonLink>
                       <button
                         ref={(el) => {
                           if (el) menuBtnRefs.current[row.id] = el;
@@ -865,6 +868,9 @@ export default function MaterialsTable({
               ...(menuBox.bottom !== undefined ? { bottom: menuBox.bottom } : {}),
             }}
           >
+            <Link role="menuitem" href={`/app/materials/edit/${menuRow.id}`} className={cx(menuLink, 'text-ink hover:no-underline')}>
+              {L.edit}
+            </Link>
             {!menuRow.parent_id && (
               <div className="border-b border-line pb-2.5">
                 <label htmlFor={`d${menuRow.id}`} className="mb-1.5 block text-[12px] font-medium text-muted">

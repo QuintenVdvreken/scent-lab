@@ -109,8 +109,8 @@ export default async function StockPage() {
                   {shown.map((row) => (
                     <tr key={row.id}>
                       <td className={td}>
-                        <Link href={`/app/materials/edit/${row.id}#stock`}>
-                          <strong>{row.name}</strong>
+                        <Link href={`/app/materials/edit/${row.id}#stock`} className="font-medium text-ink hover:text-accent-ink">
+                          {row.name}
                         </Link>
                       </td>
                       <td className={cx(td, 'font-mono tabular-nums')}>{row.tracked ? `${qty(row.stock)} g` : <span className="font-sans text-muted">{t('stockUntracked')}</span>}</td>
@@ -125,7 +125,10 @@ export default async function StockPage() {
                         ) : row.stock <= 0 ? (
                           <Pill tone="warn">{t('stockEmptyLabel')}</Pill>
                         ) : (
-                          <Pill tone="ok">{t('stockOkLabel')}</Pill>
+                          <span className="inline-flex items-center gap-1.5 text-muted">
+                            <span className="size-1.5 rounded-full bg-success" aria-hidden="true" />
+                            {t('stockOkLabel')}
+                          </span>
                         )}
                       </td>
                     </tr>
@@ -154,8 +157,8 @@ export default async function StockPage() {
                     {overview.shopping.map((row) => (
                       <tr key={row.id}>
                         <td className={td}>
-                          <Link href={`/app/materials/edit/${row.id}#stock`}>
-                            <strong>{row.name}</strong>
+                          <Link href={`/app/materials/edit/${row.id}#stock`} className="font-medium text-ink hover:text-accent-ink">
+                            {row.name}
                           </Link>
                         </td>
                         <td className={cx(td, 'font-mono tabular-nums')}>{qty(row.short)} g</td>
