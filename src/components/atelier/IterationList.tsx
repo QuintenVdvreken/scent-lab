@@ -131,25 +131,29 @@ export default function IterationList({
                 <li
                   key={item.id}
                   className={cx(
-                    'grid animate-enter gap-x-5 gap-y-3 border-b border-line px-5 py-4 last:border-0 sm:grid-cols-[150px_minmax(0,1fr)]',
+                    'grid animate-enter gap-x-5 gap-y-3 border-b border-line px-5 py-4 last:border-0 sm:grid-cols-[170px_minmax(0,1fr)]',
                     busy === item.id && 'opacity-60',
                   )}
                 >
                   <div className="flex items-start justify-between gap-3 sm:block">
-                    <div>
+                    <div className="min-w-0">
                       <Link
                         href={`/app/batches/${item.id}`}
                         className="text-[15px] font-semibold text-ink hover:text-accent-ink hover:no-underline"
                       >
                         {L.version} {item.version ?? 1}
                       </Link>
-                      <p className="m-0 mt-0.5 text-[12px] text-muted tabular-nums">
+                      <p className="m-0 mt-0.5 truncate text-[12px] text-muted tabular-nums" title={item.number}>
                         {item.number}
-                        {item.createdAt && <> · {new Date(item.createdAt).toLocaleDateString(loc, { day: 'numeric', month: 'short' })}</>}
                       </p>
                     </div>
-                    <p className="m-0 text-[12px] text-muted tabular-nums sm:mt-2">
-                      {item.target ? `${item.target.toLocaleString(loc)} g` : '—'}
+                    <p className="m-0 shrink-0 text-right text-[12px] text-muted tabular-nums sm:mt-1 sm:text-left">
+                      {[
+                        item.createdAt ? new Date(item.createdAt).toLocaleDateString(loc, { day: 'numeric', month: 'short' }) : null,
+                        item.target ? `${item.target.toLocaleString(loc)} g` : null,
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
                     </p>
                   </div>
 
