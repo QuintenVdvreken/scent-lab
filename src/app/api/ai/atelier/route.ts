@@ -13,7 +13,7 @@ import { SCENT_FAMILIES, scentKey } from '@/lib/materials/families';
 import type { Tier } from '@/lib/types/materials';
 
 const VALID_FAMILIES = new Set<string>(SCENT_FAMILIES.map((f) => f.key));
-const VALID_COLORS = new Set(['sun', 'rose', 'mint', 'sky', 'lilac']);
+const QUESTION_KEYS = ['goal', 'moment', 'feeling', 'wearer', 'reference', 'avoid'] as const;
 
 const TreeItemInput = z.object({
   name: z.string().max(100),
@@ -43,11 +43,12 @@ const BodySchema = z.discriminatedUnion('task', [
     model: z.string().refine((v) => VALID_AI_MODEL_IDS.has(v)).optional(),
   }),
   z.object({
-    task: z.literal('moodboard'),
+    task: z.literal('questions'),
     formulaName: z.string().max(120).default(''),
     brief: z.string().max(2500).default(''),
-    moodboardNotes: z.array(z.string().max(300)).max(30).default([]),
     currentTree: z.array(TreeItemInput).max(60).default([]),
+    answers: z.record(z.enum(QUESTION_KEYS), z.string().max(600)).default({}),
+    why: z.record(z.string().max(100), z.string().max(240)).default({}),
     instruction: z.string().max(400).optional(),
     model: z.string().refine((v) => VALID_AI_MODEL_IDS.has(v)).optional(),
   }),
@@ -112,24 +113,25 @@ const BRIEF_SCHEMA: Schema = {
   required: ['say', 'reasoning', 'brief'],
 };
 
-const MOODBOARD_SCHEMA: Schema = {
+const QUESTIONS_SCHEMA: Schema = {
   type: Type.OBJECT,
   properties: {
     say: { type: Type.STRING },
     reasoning: { type: Type.STRING },
-    cards: {
+    answers: {
+      type: Type.OBJECT,
+      properties: Object.fromEntries(QUESTION_KEYS.map((key) => [key, { type: Type.STRING }])),
+    },
+    why: {
       type: Type.ARRAY,
       items: {
         type: Type.OBJECT,
-        properties: {
-          text: { type: Type.STRING },
-          color: { type: Type.STRING, description: 'sun | rose | mint | sky | lilac' },
-        },
-        required: ['text'],
+        properties: { name: { type: Type.STRING }, reason: { type: Type.STRING } },
+        required: ['name', 'reason'],
       },
     },
   },
-  required: ['say', 'reasoning', 'cards'],
+  required: ['say', 'answers', 'why'],
 };
 
 const BATCH_REVIEW_SCHEMA: Schema = {
@@ -179,6 +181,7 @@ export async function POST(req: Request) {
   const preferredModel = data.model ?? readPreferredAiModel(prof?.layout);
   const nl = prof?.locale !== 'en';
   const lang = nl ? 'Nederlands' : 'English';
+  const langRule = `Belangrijk: schrijf ALLE tekst (say, reasoning en inhoud) in het ${lang}, ook als de invoer of grondstofnamen in een andere taal staan. Grondstofnamen zelf laat je ongewijzigd.`;
 
   try {
     if (data.task === 'scent_tree') {
@@ -240,12 +243,12 @@ STRIKTE REGEL:
 - Kies UITSLUITEND grondstoffen die exact in "cabinet" staan, met hun exacte "material_id" en exacte "n" naam!
 - Verzin NOOIT een stof of geurnoot buiten "cabinet". Als een sfeer moeilijk is met de huidige collectie, kies het best passende alternatief uit "cabinet" en leg dat uit in "reasoning".
 - ${modeHint}
-- Leg in "reasoning" (2-3 concrete zinnen) uit op basis van welke elementen uit de brief, moodboard-kaartjes, voorraad ("stk") en huidige boom je deze combinatie koos.
+- Leg in "reasoning" (2-3 concrete zinnen) uit op basis van welke elementen uit de brief, de antwoorden op de vragen, voorraad ("stk") en huidige boom je deze combinatie koos.
 - Geef bij elke noot in "reason" (max 14 woorden) aan hoe hij bij het idee en de andere gekozen noten past.`;
 
       const prompt = `Naam formule/idee: ${data.formulaName || '(naamloos)'}
 Geschreven idee / brief: ${data.brief.trim() || '(nog leeg)'}
-Brainstormkaartjes (moodboard): ${data.moodboardNotes.length ? JSON.stringify(data.moodboardNotes) : '(geen)'}
+Antwoorden op de vragen: ${data.moodboardNotes.length ? JSON.stringify(data.moodboardNotes) : '(geen)'}
 Huidige boom/piramide: ${data.currentTree.length ? JSON.stringify(data.currentTree) : '(leeg)'}
 Extra wens van gebruiker: ${data.instruction?.trim() || '(geen)'}
 Eigen collectie van gebruiker ("cabinet", ${cabinet.length} items): ${JSON.stringify(cabinet)}`;
@@ -255,7 +258,7 @@ Eigen collectie van gebruiker ("cabinet", ${cabinet.length} items): ${JSON.strin
         reasoning?: unknown;
         notes?: { material_id?: unknown; name?: unknown; position?: unknown; reason?: unknown }[];
       }>({
-        systemInstruction: sys,
+        systemInstruction: `${sys}\n${langRule}`,
         prompt,
         responseSchema: TREE_SCHEMA,
         temperature: 0.45,
@@ -296,7 +299,7 @@ Eigen collectie van gebruiker ("cabinet", ${cabinet.length} items): ${JSON.strin
       ];
       if (data.brief.trim()) contextUsed.push(nl ? 'Geschreven idee' : 'Written brief');
       if (data.moodboardNotes.length) {
-        contextUsed.push(nl ? `Moodboard (${data.moodboardNotes.length} kaartjes)` : `Moodboard (${data.moodboardNotes.length})`);
+        contextUsed.push(nl ? `Vragen (${data.moodboardNotes.length})` : `Questions (${data.moodboardNotes.length})`);
       }
       if (data.currentTree.length) {
         contextUsed.push(nl ? `Huidige boom (${data.currentTree.length})` : `Current tree (${data.currentTree.length})`);
@@ -330,7 +333,7 @@ Eigen collectie van gebruiker ("cabinet", ${cabinet.length} items): ${JSON.strin
           : '';
       const moodContext =
         data.task === 'brief' && data.moodboardNotes.length
-          ? `Moodboard-kaartjes: ${JSON.stringify(data.moodboardNotes)}`
+          ? `Antwoorden op de vragen: ${JSON.stringify(data.moodboardNotes)}`
           : '';
 
       const sys = `Je bent een creatieve parfumeur. Schrijf of verfijn een heldere, zintuiglijke parfum-brief in het ${lang}.
@@ -349,7 +352,7 @@ Beschikbare collectie (${collectionSample.length} grondstoffen): ${JSON.stringif
 ${data.task === 'brief' && data.instruction?.trim() ? `Extra richting: ${data.instruction.trim()}` : ''}`;
 
       const { data: out, model } = await geminiStructured<{ say?: unknown; reasoning?: unknown; brief?: unknown }>({
-        systemInstruction: sys,
+        systemInstruction: `${sys}\n${langRule}`,
         prompt,
         responseSchema: BRIEF_SCHEMA,
         temperature: 0.6,
@@ -361,7 +364,7 @@ ${data.task === 'brief' && data.instruction?.trim() ? `Extra richting: ${data.in
       if (data.formulaName.trim()) contextUsed.push(nl ? 'Titel' : 'Title');
       if (data.brief.trim()) contextUsed.push(nl ? 'Bestaande tekst' : 'Existing draft');
       if (data.task === 'brief' && data.currentTree.length) contextUsed.push(nl ? `Geurpiramide (${data.currentTree.length})` : `Scent tree (${data.currentTree.length})`);
-      if (data.task === 'brief' && data.moodboardNotes.length) contextUsed.push(nl ? `Moodboard (${data.moodboardNotes.length})` : `Moodboard (${data.moodboardNotes.length})`);
+      if (data.task === 'brief' && data.moodboardNotes.length) contextUsed.push(nl ? `Vragen (${data.moodboardNotes.length})` : `Questions (${data.moodboardNotes.length})`);
       if (collectionSample.length) contextUsed.push(nl ? `Collectie (${collectionSample.length})` : `Collection (${collectionSample.length})`);
 
       return NextResponse.json({
@@ -373,53 +376,62 @@ ${data.task === 'brief' && data.instruction?.trim() ? `Extra richting: ${data.in
       });
     }
 
-    if (data.task === 'moodboard') {
-      const sys = `Je bent een creatieve parfumeur. Bedenk 4 of 5 korte, prikkelende moodboard-kaartjes (max 90 tekens per kaartje) op basis van het geschreven idee en de geurpiramide. Antwoord in het ${lang}.
-Mix aspecten: sfeerbeeld, sleutelakkoord, textuur/gevoel, draagmoment en contrast/twist.
-Kies per kaartje een kleur uit: sun, rose, mint, sky, lilac.
-Antwoord alleen als JSON: {"say":"...","reasoning":"...","cards":[{"text":"...","color":"..."}]}.`;
+    if (data.task === 'questions') {
+      const emptyKeys = QUESTION_KEYS.filter((key) => !data.answers[key]?.trim());
+      const notesWithoutWhy = data.currentTree.filter((item) => !data.why[item.name.trim().toLowerCase()]?.trim());
+      const sys = `Je bent een ervaren parfumeur die een idee helpt aanscherpen. Je vult een korte vragenlijst in en legt per gekozen noot uit waarvoor die dient.
+Regels:
+- Vul alleen de vragen in die nog leeg zijn: ${emptyKeys.join(', ') || '(geen)'}. Laat ingevulde antwoorden weg.
+- Elk antwoord is één korte, concrete zin (max 120 tekens), geen opsomming.
+- Vragen: goal = wat moet de geur doen; moment = wanneer en waar draag je hem; feeling = welk beeld of gevoel; wearer = voor wie; reference = welke geur, plek of herinnering hoort erbij; avoid = wat absoluut niet.
+- "why": geef voor elke noot zonder uitleg één korte reden (max 80 tekens) die afmaakt: "<noot> voor …". Begin de reden niet met de naam of met "voor".
+- Baseer je op de brief, de bestaande antwoorden en de piramide. Verzin geen nieuwe noten.
+Antwoord alleen als JSON: {"say":"...","reasoning":"...","answers":{...},"why":[{"name":"...","reason":"..."}]}.`;
 
       const prompt = `Naam idee: ${data.formulaName || '(nieuw idee)'}
-Geschreven idee / brief: ${data.brief.trim() || '(nog leeg)'}
+Brief: ${data.brief.trim() || '(nog leeg)'}
+Bestaande antwoorden: ${JSON.stringify(data.answers)}
 Geurpiramide: ${data.currentTree.length ? JSON.stringify(data.currentTree) : '(leeg)'}
-Bestaande kaartjes (niet letterlijk herhalen): ${JSON.stringify(data.moodboardNotes)}
+Noten die nog een reden nodig hebben: ${JSON.stringify(notesWithoutWhy.map((item) => item.name))}
 ${data.instruction?.trim() ? `Focus: ${data.instruction.trim()}` : ''}`;
 
       const { data: out, model } = await geminiStructured<{
         say?: unknown;
         reasoning?: unknown;
-        cards?: { text?: unknown; color?: unknown }[];
+        answers?: Record<string, unknown>;
+        why?: { name?: unknown; reason?: unknown }[];
       }>({
-        systemInstruction: sys,
+        systemInstruction: `${sys}\n${langRule}`,
         prompt,
-        responseSchema: MOODBOARD_SCHEMA,
-        temperature: 0.65,
+        responseSchema: QUESTIONS_SCHEMA,
+        temperature: 0.55,
         preferredModel,
       });
 
-      const cards = (Array.isArray(out?.cards) ? out.cards : [])
-        .map((c, idx) => {
-          const text = String(c?.text ?? '').trim().slice(0, 220);
-          const colRaw = String(c?.color ?? '').toLowerCase();
-          const palette = ['sun', 'rose', 'mint', 'sky', 'lilac'] as const;
-          const color = VALID_COLORS.has(colRaw)
-            ? (colRaw as (typeof palette)[number])
-            : palette[idx % palette.length];
-          return { text, color };
-        })
-        .filter((c) => c.text.length > 0)
-        .slice(0, 6);
+      const answers: Record<string, string> = {};
+      for (const key of emptyKeys) {
+        const text = String(out?.answers?.[key] ?? '').trim().slice(0, 300);
+        if (text) answers[key] = text;
+      }
+      const allowed = new Map(notesWithoutWhy.map((item) => [item.name.trim().toLowerCase(), item.name]));
+      const why: { name: string; reason: string }[] = [];
+      for (const entry of Array.isArray(out?.why) ? out.why : []) {
+        const name = allowed.get(String(entry?.name ?? '').trim().toLowerCase());
+        const reason = String(entry?.reason ?? '').trim().replace(/^voor\s+/i, '').slice(0, 160);
+        if (name && reason) why.push({ name, reason });
+      }
 
       const contextUsed: string[] = [];
-      if (data.brief.trim()) contextUsed.push(nl ? 'Idee-brief' : 'Idea brief');
-      if (data.currentTree.length) contextUsed.push(nl ? `Geurpiramide (${data.currentTree.length})` : `Scent tree (${data.currentTree.length})`);
-      if (data.moodboardNotes.length) contextUsed.push(nl ? `Bestaande kaartjes (${data.moodboardNotes.length})` : `Existing cards (${data.moodboardNotes.length})`);
+      if (data.brief.trim()) contextUsed.push(nl ? 'Idee' : 'Idea');
+      if (Object.keys(data.answers).length) contextUsed.push(nl ? 'Je antwoorden' : 'Your answers');
+      if (data.currentTree.length) contextUsed.push(nl ? `Geurpiramide (${data.currentTree.length})` : `Scent pyramid (${data.currentTree.length})`);
 
       return NextResponse.json({
-        say: String(out?.say ?? '').trim().slice(0, 300) || (nl ? 'Kaartjes toegevoegd.' : 'Cards added.'),
+        say: String(out?.say ?? '').trim().slice(0, 300) || (nl ? 'Aangevuld.' : 'Filled in.'),
         reasoning: String(out?.reasoning ?? '').trim().slice(0, 700),
         contextUsed,
-        cards,
+        answers,
+        why,
         model,
       });
     }

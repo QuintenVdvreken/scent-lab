@@ -315,3 +315,5 @@ export const legend = 'px-2 font-semibold';
 export const muted = 'text-muted';
 
 export { Dialog, type DialogProps } from './Dialog';
+export { Panel, SaveIndicator, type SaveState } from './Panel';
+export { AutoTextarea } from './AutoTextarea';

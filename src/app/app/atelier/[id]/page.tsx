@@ -145,14 +145,16 @@ export default async function IdeaPage({ params, searchParams }: { params: Promi
 
   const inspirationPanel = (
     <InspirationProvider
+      formulaId={formula.id as string}
       formulaName={String(formula.name)}
       initialBrief={version.notes ?? ''}
       initialTree={initialTree.items ?? []}
-      initialNotes={initialBoard.notes ?? []}
+      initialBoard={initialBoard}
       aiEnabled={aiEnabled}
+      locale={l}
     >
-      {/* Inspiratie en de geurpiramide naast elkaar: idee links (5fr), boom rechts (7fr). */}
-      <div className="grid items-stretch gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
+      {/* Idee links, geurpiramide rechts; daaronder het idee uitgewerkt in vragen. */}
+      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
         <IdeaBrief
           key={version.id}
           versionId={version.id}
@@ -183,7 +185,7 @@ export default async function IdeaPage({ params, searchParams }: { params: Promi
         />
       </div>
 
-      <div className="mt-6">
+      <div className="mt-5">
         <IdeaBoard
           formulaId={formula.id as string}
           initial={initialBoard}

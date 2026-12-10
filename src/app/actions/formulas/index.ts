@@ -1,5 +1,6 @@
 'use server';
 import { redirect } from 'next/navigation';
+import { QUESTION_KEYS } from '@/lib/formulas/ideaBoard';
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { createClient } from '@/lib/db/server';
@@ -505,7 +506,7 @@ export async function loadStarterMaterials(): Promise<{ n: number; s: number; ok
   for (let i = 0; i < rows.length; i += 50) { const { error } = await s.from('materials').insert(rows.slice(i, i + 50)); if (error) return { n: i, s: STARTER.length - rows.length, ok: false }; }
   refresh(); return { n: rows.length, s: STARTER.length - rows.length, ok: true };
 }
-/** Brainstormbord per formule: vrije kaartjes met een positie, kleur en tekst. */
+/** Vragenbord per formule: antwoorden op vaste vragen, een reden per noot en losse notities. */
 const Note = z.object({
   id: z.string().min(1).max(64),
   text: z.string().max(600),
@@ -513,7 +514,14 @@ const Note = z.object({
   y: z.number().min(0).max(100),
   color: z.enum(['sun', 'rose', 'mint', 'sky', 'lilac']),
 });
-const Board = z.object({ notes: z.array(Note).max(50) });
+const Board = z.object({
+  notes: z.array(Note).max(50).default([]),
+  answers: z.record(z.enum(QUESTION_KEYS), z.string().max(600)).optional(),
+  why: z
+    .record(z.string().max(100), z.string().max(240))
+    .refine((value) => Object.keys(value).length <= 60)
+    .optional(),
+});
 export async function saveBoard(formulaId: string, board: z.input<typeof Board>): Promise<{ ok: boolean }> {
   const s = await auth();
   if (!z.string().uuid().safeParse(formulaId).success) return { ok: false };

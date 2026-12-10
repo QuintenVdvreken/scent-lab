@@ -5,7 +5,6 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
   ArrowRight,
-  Check,
   Library,
   Loader2,
   Plus,
@@ -18,10 +17,11 @@ import {
 import { saveScentIdeas } from '@/app/actions/formulas';
 import { useInspirationContext } from '@/components/atelier/InspirationContext';
 import { formatAiErrorMessage } from '@/components/ai/AiModelPicker';
-import { formatAiModelBadge } from '@/lib/ai/providers';
+import { AiNote, type AiNoteData } from '@/components/ai/AiNote';
+import { usePresence } from '@/lib/utils/presence';
 import { scentLabel } from '@/lib/materials/families';
 import type { Locale } from '@/lib/utils/i18n/dict';
-import { Button, cx } from '@/components/ui';
+import { Button, SaveIndicator, cx, type SaveState } from '@/components/ui';
 import ScentIdeasDialog from './ScentIdeasDialog';
 import {
   MAX_IDEAS,
@@ -51,7 +51,6 @@ interface AiTreeSuggestion {
   reason: string;
 }
 
-type SaveStatus = 'idle' | 'pending' | 'saving' | 'saved' | 'error';
 const CHIP_DRAG = 'application/x-scent-chip';
 
 /**
@@ -86,7 +85,7 @@ export default function ScentIdeas({
 
   const [items, setItems] = useState<ScentIdea[]>(() => (Array.isArray(initial?.items) ? initial.items : []));
   const [custom, setCustom] = useState<LibraryEntry[]>([]);
-  const [status, setStatus] = useState<SaveStatus>('idle');
+  const [status, setStatus] = useState<SaveState>('idle');
   const [undo, setUndo] = useState<{ items: ScentIdea[]; label: string } | null>(null);
   const [dialog, setDialog] = useState<{ open: boolean; query: string }>({ open: false, query: '' });
 
@@ -276,8 +275,7 @@ export default function ScentIdeas({
   const [aiInstruction, setAiInstruction] = useState('');
   const [aiBusy, setAiBusy] = useState<'build' | 'suggest' | null>(null);
   const [aiError, setAiError] = useState<string | null>(null);
-  const [aiNote, setAiNote] = useState<{ say: string; reasoning?: string; contextUsed?: string[]; model: string | null } | null>(null);
-  const [whyOpen, setWhyOpen] = useState(false);
+  const [aiNote, setAiNote] = useState<AiNoteData | null>(null);
   const [suggestions, setSuggestions] = useState<AiTreeSuggestion[]>([]);
 
   const runAi = async (mode: 'build' | 'suggest') => {
@@ -294,7 +292,7 @@ export default function ScentIdeas({
           formulaId,
           formulaName: ctx?.formulaName ?? formulaName,
           brief: ctx?.brief ?? '',
-          moodboardNotes: (ctx?.notes ?? []).map((note) => note.text.trim()).filter(Boolean),
+          moodboardNotes: ctx?.boardContext ?? [],
           currentTree: latest.current.map((item) => ({ name: item.name, position: item.position, family: item.family ?? null })),
           instruction: aiInstruction.trim() || undefined,
         }),
@@ -323,7 +321,6 @@ export default function ScentIdeas({
         return;
       }
       setAiNote({ say: body.say ?? '', reasoning: body.reasoning, contextUsed: body.contextUsed, model: body.model ?? null });
-      setWhyOpen(false);
       if (mode === 'build') {
         setSuggestions([]);
         commit(
@@ -356,21 +353,10 @@ export default function ScentIdeas({
   };
 
   /* ---------- Weergave ---------- */
-  const statusText =
-    status === 'saving' || status === 'pending'
-      ? nl
-        ? 'Bewaren…'
-        : 'Saving…'
-      : status === 'saved'
-        ? nl
-          ? 'Bewaard'
-          : 'Saved'
-        : status === 'error'
-          ? L.scentIdeasError
-          : '';
+  const present = usePresence(items, (item) => item.id);
 
   return (
-    <section className="flex h-full flex-col rounded-card border border-line bg-solid shadow-soft" aria-labelledby="scent-ideas">
+    <section className="flex flex-col rounded-card border border-line bg-solid shadow-soft" aria-labelledby="scent-ideas">
       {/* Kop */}
       <header className="flex flex-wrap items-start justify-between gap-3 px-5 pt-5 pb-4">
         <div className="min-w-0">
@@ -382,24 +368,7 @@ export default function ScentIdeas({
               {items.length} {items.length === 1 ? (nl ? 'noot' : 'note') : nl ? 'noten' : 'notes'}
               {items.length > 0 && ` · ${readyCount} ${nl ? 'in collectie' : 'in collection'}`}
             </span>
-            {statusText && (
-              <span
-                role="status"
-                className={cx(
-                  'inline-flex items-center gap-1 text-[11.5px]',
-                  status === 'error' ? 'text-danger' : status === 'saved' ? 'text-success' : 'text-muted',
-                )}
-              >
-                {status === 'saved' && <Check className="size-3" aria-hidden="true" />}
-                {(status === 'saving' || status === 'pending') && <Loader2 className="size-3 animate-spin" aria-hidden="true" />}
-                {statusText}
-                {status === 'error' && (
-                  <button type="button" onClick={() => void flush()} className="font-medium underline">
-                    {nl ? 'Opnieuw' : 'Retry'}
-                  </button>
-                )}
-              </span>
-            )}
+            <SaveIndicator state={status} nl={nl} onRetry={() => void flush()} />
           </p>
         </div>
         <Button size="sm" variant="tinted" onClick={() => openDialog()}>
@@ -552,7 +521,7 @@ export default function ScentIdeas({
       <div className="mt-4 flex-1 px-5">
         <div className="overflow-visible rounded-card border border-line">
           {TIERS.map((tier) => {
-            const group = items.filter((item) => item.position === tier);
+            const group = present.filter((entry) => entry.item.position === tier);
             const { label, short } = tierCopy(tier, L, nl);
             return (
               <div
@@ -585,7 +554,7 @@ export default function ScentIdeas({
 
                 {group.length ? (
                   <ul className="m-0 flex min-w-0 list-none flex-wrap content-start gap-1.5 p-0">
-                    {group.map((item) => {
+                    {group.map(({ item, leaving }) => {
                       const material = ownedByName.get(norm(item.name));
                       const isOwned = Boolean(material);
                       const empty = material?.stock != null && material.stock <= 0;
@@ -594,7 +563,7 @@ export default function ScentIdeas({
                         <li
                           key={item.id}
                           data-note-id={item.id}
-                          className={cx('relative max-w-full animate-[chip-in_0.32s_cubic-bezier(0.32,0.72,0,1)_both]', menuOpen && 'z-30')}
+                          className={cx('relative max-w-full', leaving ? 'pointer-events-none animate-leave' : 'animate-enter', menuOpen && 'z-30')}
                         >
                           <div
                             draggable
@@ -776,30 +745,7 @@ export default function ScentIdeas({
               </p>
             )}
 
-            {aiNote && !aiError && (
-              <div className="mt-2 px-1 text-[12.5px]">
-                <p className="m-0 text-ink">{aiNote.say}</p>
-                <div className="mt-1 flex flex-wrap items-center gap-x-3 text-[11px] text-muted">
-                  {aiNote.model && <span className="font-mono">{formatAiModelBadge(aiNote.model)}</span>}
-                  {(aiNote.reasoning || aiNote.contextUsed?.length) && (
-                    <button type="button" onClick={() => setWhyOpen((value) => !value)} aria-expanded={whyOpen} className="font-medium text-accent-ink hover:underline">
-                      {whyOpen ? (nl ? 'Verberg uitleg' : 'Hide reasoning') : nl ? 'Waarom?' : 'Why?'}
-                    </button>
-                  )}
-                </div>
-                {whyOpen && (
-                  <div className="mt-1.5 space-y-1 text-[12px] leading-relaxed text-muted">
-                    {aiNote.reasoning && <p className="m-0 text-ink/85">{aiNote.reasoning}</p>}
-                    {aiNote.contextUsed && aiNote.contextUsed.length > 0 && (
-                      <p className="m-0 text-[11px]">
-                        {nl ? 'Gebruikt: ' : 'Used: '}
-                        {aiNote.contextUsed.join(' · ')}
-                      </p>
-                    )}
-                  </div>
-                )}
-              </div>
-            )}
+            {aiNote && !aiError && <AiNote note={aiNote} nl={nl} onDismiss={() => setAiNote(null)} className="mt-2" />}
 
             {suggestions.length > 0 && (
               <div className="mt-2.5 border-t border-line pt-2">

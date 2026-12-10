@@ -101,6 +101,11 @@ html[data-theme="dark"] {
   --animate-shimmer: shimmer 1.4s infinite;
   --animate-float: float 6s ease-in-out infinite;
   --animate-fade-up: fade-up 0.7s cubic-bezier(0.22, 0.61, 0.36, 1) both;
+  /* Vaste beweging voor alles wat verschijnt of verdwijnt: kort, zacht, zonder stuiter. */
+  --animate-enter: enter 0.28s cubic-bezier(0.32, 0.72, 0, 1) both;
+  --animate-leave: leave 0.18s cubic-bezier(0.4, 0, 1, 1) both;
+  --animate-pop-in: pop-in 0.22s cubic-bezier(0.32, 0.72, 0, 1) both;
+  --animate-fade-in: fade-in 0.2s ease-out both;
 }
 
 @theme inline {
@@ -279,6 +284,39 @@ html[data-theme="dark"] {
   from {
     opacity: 0.72;
     transform: translateY(6px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes enter {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes leave {
+  from {
+    opacity: 1;
+    transform: none;
+  }
+  to {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+}
+
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
   }
   to {
     opacity: 1;
