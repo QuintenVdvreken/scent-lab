@@ -19,6 +19,7 @@ import { describeLabAction, type LabJarvisAction } from '@/lib/ai/labJarvis';
 import { formatAiModelBadge } from '@/lib/ai/providers';
 import AiModelPicker, { formatAiErrorMessage } from '@/components/ai/AiModelPicker';
 import { cx } from '@/components/ui';
+import LabJarvisView from './LabJarvisView';
 
 export interface JarvisUndoToken {
   label?: string;
@@ -174,7 +175,6 @@ export default function LabJarvisDrawer({
     [currentItems],
   );
 
-  // Escape sluit alleen de uitgebreide chat terug naar de compacte balk
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
@@ -194,7 +194,6 @@ export default function LabJarvisDrawer({
     if (el) el.scrollTop = el.scrollHeight;
   }, [messages, busy, open]);
 
-  // Auto-size textarea subtiel binnen 1–3 regels
   useEffect(() => {
     const el = inputRef.current;
     if (!el) return;
@@ -257,6 +256,179 @@ export default function LabJarvisDrawer({
     ];
   }, [hasFormulaRows, hasIfraIssues, nl]);
 
-  // TEMP RESTORE MARKER - full component continues in next commit if truncated
-  return null;
+  const send = useCallback(
+    async (textOverride?: string) => {
+      const text = (textOverride ?? draft).trim();
+      if (!text || busy) return;
+      if (!open) onOpenChange(true);
+      if (!aiEnabled) return;
+      if (textOverride === undefined) setDraft('');
+
+      const userMsg: ChatMessage = { id: `m${++msgSeq}`, role: 'user', content: text };
+      const nextHistory = [...messages, userMsg]
+        .filter((m) => !m.error)
+        .slice(-10)
+        .map((m) => ({ role: m.role, content: m.content }));
+      updateMessages((cur) => [...cur, userMsg]);
+      setBusy(true);
+
+      try {
+        const res = await fetch('/api/jarvis/lab', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            formulaId,
+            versionId,
+            message: text,
+            category,
+            model: selectedModel,
+            targetGrams,
+            items: currentItems,
+            history: nextHistory.slice(0, -1),
+          }),
+        });
+
+        const payload = (await res.json().catch(() => ({}))) as {
+          say?: string;
+          reasoning?: string;
+          contextUsed?: string[];
+          actions?: LabJarvisAction[];
+          warnings?: string[];
+          model?: string;
+          error?: string;
+          tried?: string[];
+          retryAfterSec?: number;
+        };
+
+        if (!res.ok) {
+          const msg = formatAiErrorMessage(res.status, payload, nl);
+          updateMessages((cur) => [
+            ...cur,
+            { id: `m${++msgSeq}`, role: 'assistant', content: msg, error: true },
+          ]);
+          setBusy(false);
+          return;
+        }
+
+        const actions = Array.isArray(payload.actions) ? payload.actions : [];
+        const actionsList: ActionEntry[] = actions.map((a) => ({
+          kind: a.t,
+          text: describeLabAction(a, nameOf, fmt, decimals, nl),
+        }));
+        const undo = actions.length > 0 ? await onApplyActions(actions) : undefined;
+        const msgId = `m${++msgSeq}`;
+
+        updateMessages((cur) => [
+          ...cur,
+          {
+            id: msgId,
+            role: 'assistant',
+            content: payload.say || (nl ? 'Aangepast.' : 'Updated.'),
+            reasoning: payload.reasoning?.trim() || undefined,
+            contextUsed:
+              Array.isArray(payload.contextUsed) && payload.contextUsed.length ? payload.contextUsed : undefined,
+            model: payload.model,
+            actionsList: actionsList.length ? actionsList : undefined,
+            warnings: Array.isArray(payload.warnings) && payload.warnings.length ? payload.warnings : undefined,
+            undo,
+          },
+        ]);
+        if (payload.reasoning?.trim()) {
+          setExpandedWhy((cur) => ({ ...cur, [msgId]: true }));
+        }
+      } catch {
+        updateMessages((cur) => [
+          ...cur,
+          {
+            id: `m${++msgSeq}`,
+            role: 'assistant',
+            content: nl
+              ? 'Verbinding mislukt. Controleer je internet en probeer opnieuw.'
+              : 'Connection failed. Check your connection and try again.',
+            error: true,
+          },
+        ]);
+      } finally {
+        setBusy(false);
+      }
+    },
+    [
+      aiEnabled,
+      busy,
+      category,
+      currentItems,
+      decimals,
+      draft,
+      fmt,
+      formulaId,
+      messages,
+      nameOf,
+      nl,
+      onApplyActions,
+      onOpenChange,
+      open,
+      selectedModel,
+      targetGrams,
+      updateMessages,
+      versionId,
+    ],
+  );
+
+  useEffect(() => {
+    if (!queuedPrompt || !queuedPrompt.text.trim()) return;
+    if (handledPromptId.current === queuedPrompt.id) return;
+    handledPromptId.current = queuedPrompt.id;
+    const text = queuedPrompt.text;
+    onConsumeQueuedPrompt?.();
+    if (!open) onOpenChange(true);
+    void send(text);
+  }, [open, onOpenChange, queuedPrompt, onConsumeQueuedPrompt, send]);
+
+  const handleUndo = async (msg: ChatMessage) => {
+    if (!msg.undo || msg.undone || undoBusyId) return;
+    setUndoBusyId(msg.id);
+    try {
+      await msg.undo.restore();
+      updateMessages((cur) => cur.map((m) => (m.id === msg.id ? { ...m, undone: true } : m)));
+    } finally {
+      setUndoBusyId(null);
+    }
+  };
+
+  if (hidden) return null;
+
+  return (
+    <LabJarvisView
+      open={open}
+      onOpenChange={onOpenChange}
+      docked={docked}
+      onDockedChange={onDockedChange}
+      dockContainer={dockContainer}
+      aiEnabled={aiEnabled}
+      busy={busy}
+      messages={messages}
+      draft={draft}
+      setDraft={setDraft}
+      selectedModel={selectedModel}
+      setSelectedModel={setSelectedModel}
+      undoBusyId={undoBusyId}
+      expandedWhy={expandedWhy}
+      setExpandedWhy={setExpandedWhy}
+      listRef={listRef}
+      inputRef={inputRef}
+      currentItemsCount={currentItems.length}
+      liveTotalG={liveTotalG}
+      targetGrams={targetGrams}
+      category={category}
+      decimals={decimals}
+      fmt={fmt}
+      nl={nl}
+      hasBriefOrIdeas={hasBriefOrIdeas}
+      quickChips={quickChips}
+      suggestions={suggestions}
+      send={(t) => void send(t)}
+      clearMessages={() => updateMessages(() => [])}
+      handleUndo={(msg) => void handleUndo(msg)}
+    />
+  );
 }
