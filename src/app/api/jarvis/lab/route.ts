@@ -2,7 +2,12 @@ import { NextResponse } from 'next/server';
 import { Type, type Schema } from '@google/genai';
 import { z } from 'zod';
 import { createClient } from '@/lib/db/server';
-import { geminiStructured } from '@/lib/ai/gemini';
+import { AiServiceError, geminiStructured } from '@/lib/ai/gemini';
+import {
+  getProviderStatuses,
+  readPreferredAiModel,
+  VALID_AI_MODEL_IDS,
+} from '@/lib/ai/providers';
 import { applyLabActions, sanitizeLabActions } from '@/lib/ai/labJarvis';
 import { resolveMaterials } from '@/lib/formulas/atelier';
 import { pureGrams, round, totals } from '@/lib/formulas/calc';
@@ -26,6 +31,7 @@ const BodySchema = z.object({
   versionId: z.string().uuid(),
   message: z.string().trim().min(1).max(1000),
   category: z.string().refine((v) => VALID_CATS.has(v), 'invalid-category'),
+  model: z.string().refine((v) => VALID_AI_MODEL_IDS.has(v)).optional(),
   targetGrams: z.number().positive().max(100_000).nullable().optional(),
   items: z
     .array(
@@ -109,7 +115,8 @@ const RESPONSE_SCHEMA: Schema = {
   required: ['say', 'actions'],
 };
 
-const err = (status: number, error: string) => NextResponse.json({ error }, { status });
+const err = (status: number, error: string, extra?: Record<string, unknown>) =>
+  NextResponse.json({ error, ...extra }, { status });
 
 function sameOriginOk(req: Request): boolean {
   const origin = req.headers.get('origin');
@@ -137,7 +144,7 @@ export async function POST(req: Request) {
 
   const { data: prof } = await supabase
     .from('profiles')
-    .select('locale,ai_enabled,weigh_mode')
+    .select('locale,ai_enabled,weigh_mode,layout')
     .eq('id', user.id)
     .single();
   if (prof && prof.ai_enabled === false) return err(403, 'ai-off');
@@ -148,11 +155,12 @@ export async function POST(req: Request) {
     .select('id', { count: 'exact', head: true })
     .eq('role', 'user')
     .gte('created_at', since);
-  if ((count ?? 0) >= 12) return err(429, 'rate-limit');
+  if ((count ?? 0) >= 24) return err(429, 'local-rate-limit', { retryAfterSec: 20 });
 
-  if (!process.env.GEMINI_API_KEY) return err(503, 'no-key');
+  if (!getProviderStatuses().some((p) => p.configured)) return err(503, 'no-key');
 
-  const { formulaId, versionId, message, category, targetGrams, items, history } = parsed.data;
+  const { formulaId, versionId, message, category, model: bodyModel, targetGrams, items, history } = parsed.data;
+  const preferredModel = bodyModel ?? readPreferredAiModel(prof?.layout);
   const nl = prof?.locale !== 'en';
   const decimals = prof?.weigh_mode === 'g2' ? 2 : 3;
 
@@ -323,19 +331,13 @@ Grondstoffen-kast van gebruiker (${cabinet.length} items): ${JSON.stringify(cabi
 
 ${historyText ? `Eerder gesprek:\n${historyText}\n` : ''}Gebruiker: ${message}`;
 
-  // Sla gebruikersvraag + before-snapshot op (tevens rate-limit & toekomstig eigen dataset-geheugen)
-  await supabase.from('chat_messages').insert({
-    role: 'user',
-    content: `[lab:${formula.code}] ${message}`.slice(0, 1200),
-    before_snapshot: { formulaId, versionId, category, targetGrams: targetGrams ?? null, items: currentLines },
-  });
-
   try {
     const { data: raw, model } = await geminiStructured<{ say?: unknown; actions?: unknown }>({
       systemInstruction,
       prompt,
       responseSchema: RESPONSE_SCHEMA,
       temperature: 0.45,
+      preferredModel,
     });
 
     const say = String(raw?.say ?? '').trim().slice(0, 1200) || (nl ? 'Aangepast.' : 'Updated.');
@@ -425,17 +427,27 @@ ${historyText ? `Eerder gesprek:\n${historyText}\n` : ''}Gebruiker: ${message}`;
       }
     }
 
-    await supabase.from('chat_messages').insert({
-      role: 'assistant',
-      content: say,
-      actions,
-    });
+    await supabase.from('chat_messages').insert([
+      {
+        role: 'user',
+        content: `[lab:${formula.code}] ${message}`.slice(0, 1200),
+        before_snapshot: { formulaId, versionId, category, targetGrams: targetGrams ?? null, items: currentLines },
+      },
+      {
+        role: 'assistant',
+        content: say,
+        actions,
+      },
+    ]);
 
     return NextResponse.json({ say, actions, warnings, model });
   } catch (e) {
-    const msg = e instanceof Error ? e.message : '';
-    if (msg === 'no-key') return err(503, 'no-key');
-    if (/\b429\b|RESOURCE_EXHAUSTED|quota|rate/i.test(msg)) return err(429, 'rate-limit');
+    if (e instanceof AiServiceError) {
+      if (e.kind === 'no-provider') return err(503, 'no-key');
+      if (e.kind === 'quota') return err(503, 'provider-quota', { tried: e.tried });
+      if (e.kind === 'auth') return err(502, 'provider-auth', { tried: e.tried });
+      return err(502, 'unavailable', { tried: e.tried });
+    }
     return err(502, 'unavailable');
   }
 }

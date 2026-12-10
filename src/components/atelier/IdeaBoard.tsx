@@ -1,7 +1,10 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { RotateCcw, Sparkles } from 'lucide-react';
 import { saveBoard } from '@/app/actions/formulas';
+import { useInspirationContext } from '@/components/atelier/InspirationContext';
+import { formatAiErrorMessage } from '@/components/ai/AiModelPicker';
 import { Button, cx } from '@/components/ui';
 
 export interface IdeaNote {
@@ -24,23 +27,68 @@ const COLORS = [
   { key: 'lilac', bg: '#EBE3FA', edge: '#C9B7EA' },
 ] as const;
 
-
 const tone = (key: string) => COLORS.find((color) => color.key === key) ?? COLORS[0];
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 const uid = () => (globalThis.crypto?.randomUUID?.() ?? `n${Date.now()}${Math.random().toString(16).slice(2)}`).slice(0, 40);
 const MAX_NOTES = 40;
 
+function pickFreeSpot(existing: { x: number; y: number }[]): { x: number; y: number } {
+  const candidates: { x: number; y: number }[] = [];
+  for (const y of [22, 46, 72]) {
+    for (const x of [18, 39, 61, 82]) {
+      candidates.push({ x, y });
+    }
+  }
+  let best = candidates[0];
+  let bestDist = -1;
+  for (const c of candidates) {
+    const minDist = existing.length
+      ? Math.min(...existing.map((e) => Math.hypot(e.x - c.x, e.y - c.y)))
+      : 100;
+    if (minDist > bestDist) {
+      bestDist = minDist;
+      best = c;
+    }
+  }
+  return best;
+}
+
 /**
  * Het ideeënbord: kaartjes die je vrij over een raster sleept, zoals een prikbord met post-its.
  * Posities zijn procenten, zodat het bord op elk scherm klopt. Bewaren gaat vanzelf.
  */
-export default function IdeaBoard({ formulaId, initial, L }: { formulaId: string; initial: IdeaBoardData; L: Record<string, string> }) {
+export default function IdeaBoard({
+  formulaId,
+  initial,
+  L,
+  formulaName = '',
+  aiEnabled = true,
+  locale = 'nl',
+}: {
+  formulaId: string;
+  initial: IdeaBoardData;
+  L: Record<string, string>;
+  formulaName?: string;
+  aiEnabled?: boolean;
+  locale?: string;
+}) {
+  const ctx = useInspirationContext();
   const [notes, setNotes] = useState<IdeaNote[]>(() => (Array.isArray(initial?.notes) ? initial.notes : []));
   const [status, setStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const [focusId, setFocusId] = useState<string | null>(null);
+  const [aiBusy, setAiBusy] = useState(false);
+  const [aiError, setAiError] = useState<string | null>(null);
+  const [undoNotes, setUndoNotes] = useState<IdeaNote[] | null>(null);
   const canvas = useRef<HTMLDivElement>(null);
   const drag = useRef<{ id: string; sx: number; sy: number; ox: number; oy: number; w: number; h: number } | null>(null);
   const mounted = useRef(false);
+
+  const nl = locale === 'nl';
+  const effectiveAi = ctx?.aiEnabled ?? aiEnabled;
+
+  useEffect(() => {
+    ctx?.setNotes(notes);
+  }, [notes]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /* Elke wijziging wordt even later bewaard; tijdens slepen dus één keer, aan het einde. */
   useEffect(() => {
@@ -73,6 +121,59 @@ export default function IdeaBoard({ formulaId, initial, L }: { formulaId: string
     };
     setNotes((current) => [...current, note]);
     setFocusId(note.id);
+  };
+
+  const runAiMoodboard = async () => {
+    if (aiBusy || notes.length >= MAX_NOTES) return;
+    setAiBusy(true);
+    setAiError(null);
+    try {
+      const res = await fetch('/api/ai/atelier', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          task: 'moodboard',
+          formulaName: ctx?.formulaName ?? formulaName,
+          brief: ctx?.brief ?? '',
+          moodboardNotes: notes.map((n) => n.text.trim()).filter(Boolean),
+          currentTree: (ctx?.tree ?? []).map((i) => ({
+            name: i.name,
+            position: i.position,
+            family: i.family ?? null,
+          })),
+        }),
+      });
+      const body = (await res.json().catch(() => ({}))) as {
+        cards?: { text: string; color: IdeaNote['color'] }[];
+        error?: string;
+        tried?: string[];
+        retryAfterSec?: number;
+      };
+      if (!res.ok || !Array.isArray(body.cards) || !body.cards.length) {
+        setAiError(formatAiErrorMessage(res.status, body, nl));
+        return;
+      }
+      setUndoNotes(notes);
+      setNotes((current) => {
+        const placed = [...current];
+        for (const c of body.cards ?? []) {
+          if (placed.length >= MAX_NOTES) break;
+          const pos = pickFreeSpot(placed);
+          placed.push({
+            id: uid(),
+            text: c.text,
+            color: c.color,
+            x: pos.x,
+            y: pos.y,
+          });
+        }
+        return placed;
+      });
+    } catch {
+      setAiError(nl ? 'Netwerkfout bij het maken van kaartjes.' : 'Network error generating cards.');
+    } finally {
+      setAiBusy(false);
+    }
   };
 
   const update = (id: string, patch: Partial<IdeaNote>) => setNotes((current) => current.map((note) => (note.id === id ? { ...note, ...patch } : note)));
@@ -114,17 +215,48 @@ export default function IdeaBoard({ formulaId, initial, L }: { formulaId: string
           <h2 id="idea-board">{L.ideaBoardTitle}</h2>
           <p className="mt-1 text-[12px] text-muted">{L.ideaBoardHelp}</p>
         </div>
-        <div className="flex items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2">
           {status === 'error' && (
             <span aria-live="polite" className="text-[12px] text-danger">
               {L.ideaBoardError}
             </span>
+          )}
+          {undoNotes !== null && (
+            <Button
+              size="sm"
+              variant="quiet"
+              onClick={() => {
+                setNotes(undoNotes);
+                setUndoNotes(null);
+              }}
+            >
+              <RotateCcw className="size-3.5" aria-hidden="true" />
+              {nl ? 'Terugdraaien' : 'Undo'}
+            </Button>
+          )}
+          {effectiveAi && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => void runAiMoodboard()}
+              disabled={aiBusy || notes.length >= MAX_NOTES}
+              aria-busy={aiBusy}
+            >
+              <Sparkles className="size-3.5 text-accent-ink" aria-hidden="true" />
+              {aiBusy ? (nl ? 'Kaartjes maken…' : 'Creating…') : nl ? 'AI kaartjes' : 'AI cards'}
+            </Button>
           )}
           <Button variant="primary" size="sm" onClick={() => add()} disabled={notes.length >= MAX_NOTES}>
             + {L.ideaBoardAdd}
           </Button>
         </div>
       </div>
+
+      {aiError && (
+        <p role="alert" className="mt-0 mb-3 rounded-control border border-danger/30 bg-danger/10 px-3 py-2 text-[12px] text-danger">
+          {aiError}
+        </p>
+      )}
 
       {/* Op smalle schermen schuift het bord mee in plaats van de kaartjes op elkaar te stapelen. */}
       <div className="relative min-w-0">

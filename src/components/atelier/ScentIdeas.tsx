@@ -4,8 +4,11 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { createPortal } from 'react-dom';
-import { ArrowRight, Check, Plus, Search, Sparkles, X } from 'lucide-react';
+import { ArrowRight, Check, Plus, RotateCcw, Search, Sparkles, Wand2, X } from 'lucide-react';
 import { saveScentIdeas } from '@/app/actions/formulas';
+import { useInspirationContext } from '@/components/atelier/InspirationContext';
+import { formatAiErrorMessage } from '@/components/ai/AiModelPicker';
+import { formatAiModelBadge } from '@/lib/ai/providers';
 import { scentKey, scentLabel } from '@/lib/materials/families';
 import { STARTER } from '@/lib/materials/starter';
 import type { Locale } from '@/lib/utils/i18n/dict';
@@ -83,32 +86,43 @@ interface LibraryEntry {
   owned: boolean;
 }
 
+interface AiTreeSuggestion {
+  name: string;
+  position: ScentTier;
+  family: string | null;
+  reason: string;
+}
+
 type Drag = { kind: 'library'; name: string; family: string } | { kind: 'item'; id: string };
 type Level = 'all' | ScentTier;
 
 /**
  * De richting van een idee: een piramide met de geuren die je voor ogen hebt.
- * Bewerken gebeurt in een dialoog: links je geuren (op laag en familie), rechts de piramide
- * waar je kaartjes naartoe sleept. De lijst bewaren we per formule.
+ * Bewerken gebeurt in een dialoog of meteen via AI op basis van het geschreven idee en moodboard.
  */
 export default function ScentIdeas({
   formulaId,
+  formulaName = '',
   initial,
   materials,
   L,
   locale,
   families,
   openLabHref,
+  aiEnabled = true,
 }: {
   formulaId: string;
+  formulaName?: string;
   initial: ScentIdeaData;
   materials: ScentMaterial[];
   L: Record<string, string>;
   locale: Locale;
   families: { key: string; label: string }[];
   openLabHref?: string;
+  aiEnabled?: boolean;
 }) {
   const router = useRouter();
+  const ctx = useInspirationContext();
   const [items, setItems] = useState<ScentIdea[]>(() => (Array.isArray(initial?.items) ? initial.items : []));
   const [custom, setCustom] = useState<LibraryEntry[]>([]);
   const [open, setOpen] = useState(false);
@@ -123,6 +137,21 @@ export default function ScentIdeas({
   const [over, setOver] = useState<ScentTier | null>(null);
   const [mounted, setMounted] = useState(false);
   const drag = useRef<Drag | null>(null);
+
+  /* AI-boom assistent */
+  const [aiInstruction, setAiInstruction] = useState('');
+  const [aiBusyMode, setAiBusyMode] = useState<'build' | 'suggest' | null>(null);
+  const [aiError, setAiError] = useState<string | null>(null);
+  const [aiNote, setAiNote] = useState<{ say: string; model: string | null } | null>(null);
+  const [aiSuggestions, setAiSuggestions] = useState<AiTreeSuggestion[]>([]);
+  const [undoItems, setUndoItems] = useState<ScentIdea[] | null>(null);
+
+  const nl = locale === 'nl';
+  const effectiveAi = ctx?.aiEnabled ?? aiEnabled;
+
+  useEffect(() => {
+    ctx?.setTree(items);
+  }, [items]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const commit = async (next: ScentIdea[]) => {
     setItems(next);
@@ -178,12 +207,13 @@ export default function ScentIdeas({
   /** Sleep of klik: een gekozen laag wint, anders de laag die de geur normaal heeft. */
   const target = (entry: LibraryEntry): ScentTier => (level === 'all' ? (entry.position ?? 'heart') : level);
 
-  const place = (name: string, entryFamily: string, position: ScentTier) => {
+  const place = (name: string, entryFamily: string | null | undefined, position: ScentTier) => {
     if (!name.trim() || items.some((item) => norm(item.name) === norm(name))) return;
     void commit([...items, { id: uid(), name: name.trim().slice(0, 80), position, family: entryFamily || null }]);
   };
 
   const applyPreset = (presetItems: { name: string; position: ScentTier; family: string }[]) => {
+    setUndoItems(items);
     const next = presetItems.map((p) => ({
       id: uid(),
       name: p.name,
@@ -217,6 +247,86 @@ export default function ScentIdeas({
     setCreating(false);
   };
 
+  const runAiTree = async (mode: 'build' | 'suggest') => {
+    if (aiBusyMode) return;
+    setAiBusyMode(mode);
+    setAiError(null);
+    try {
+      const res = await fetch('/api/ai/atelier', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          task: 'scent_tree',
+          mode,
+          formulaId,
+          formulaName: ctx?.formulaName ?? formulaName,
+          brief: ctx?.brief ?? '',
+          moodboardNotes: (ctx?.notes ?? []).map((n) => n.text.trim()).filter(Boolean),
+          currentTree: items.map((i) => ({ name: i.name, position: i.position, family: i.family ?? null })),
+          instruction: aiInstruction.trim() || undefined,
+        }),
+      });
+      const body = (await res.json().catch(() => ({}))) as {
+        say?: string;
+        notes?: AiTreeSuggestion[];
+        model?: string;
+        error?: string;
+        tried?: string[];
+        retryAfterSec?: number;
+      };
+      if (!res.ok) {
+        setAiError(formatAiErrorMessage(res.status, body, nl));
+        return;
+      }
+      const returned = Array.isArray(body.notes) ? body.notes : [];
+      if (!returned.length) {
+        setAiError(nl ? 'AI gaf geen bruikbare noten terug. Probeer het met wat extra uitleg in je idee.' : 'AI did not return notes. Try adding a bit more detail to your idea.');
+        return;
+      }
+      setAiNote({ say: body.say ?? '', model: body.model ?? null });
+
+      if (mode === 'build') {
+        setUndoItems(items);
+        setAiSuggestions([]);
+        const next: ScentIdea[] = returned.map((n) => ({
+          id: uid(),
+          name: n.name,
+          position: n.position,
+          family: n.family,
+        }));
+        await commit(next);
+      } else {
+        const existing = new Set(items.map((i) => norm(i.name)));
+        setAiSuggestions(returned.filter((n) => !existing.has(norm(n.name))));
+      }
+    } catch {
+      setAiError(nl ? 'Netwerkfout bij het opvragen van AI-suggesties.' : 'Network error requesting AI suggestions.');
+    } finally {
+      setAiBusyMode(null);
+    }
+  };
+
+  const addAllSuggestions = () => {
+    if (!aiSuggestions.length) return;
+    setUndoItems(items);
+    const seen = new Set(items.map((i) => norm(i.name)));
+    const additions: ScentIdea[] = [];
+    for (const s of aiSuggestions) {
+      if (seen.has(norm(s.name))) continue;
+      seen.add(norm(s.name));
+      additions.push({ id: uid(), name: s.name, position: s.position, family: s.family });
+    }
+    setAiSuggestions([]);
+    if (additions.length) void commit([...items, ...additions]);
+  };
+
+  const handleUndo = () => {
+    if (!undoItems) return;
+    const prev = undoItems;
+    setUndoItems(null);
+    void commit(prev);
+  };
+
   /* De kaart heeft een backdrop-filter; die maakt fixed kinderen aan zichzelf vast. Daarom een portal. */
   useEffect(() => setMounted(true), []);
 
@@ -228,6 +338,133 @@ export default function ScentIdeas({
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [open]);
+
+  const aiControls = effectiveAi && (
+    <div className="mb-3 rounded-control border border-line bg-fill/45 p-2.5">
+      <div className="flex flex-wrap items-center gap-1.5">
+        <Input
+          value={aiInstruction}
+          onChange={(e) => setAiInstruction(e.target.value)}
+          placeholder={nl ? 'Richting (optioneel), bv. iets rokeriger of frisser…' : 'Direction (optional), e.g. smokier or fresher…'}
+          aria-label={nl ? 'Extra richting voor de AI-geurpiramide' : 'Direction for AI scent tree'}
+          maxLength={350}
+          className="!h-8 min-w-[160px] flex-1 bg-solid px-2.5 text-[12px]"
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              void runAiTree('build');
+            }
+          }}
+        />
+        <Button
+          size="sm"
+          variant="primary"
+          disabled={aiBusyMode !== null}
+          aria-busy={aiBusyMode === 'build'}
+          onClick={() => void runAiTree('build')}
+          title={nl ? 'Laat AI automatisch een gebalanceerde boom maken op basis van je idee' : 'Let AI compose a balanced tree from your idea'}
+        >
+          <Wand2 className="size-3.5" aria-hidden="true" />
+          {aiBusyMode === 'build'
+            ? nl ? 'Bouwen…' : 'Building…'
+            : nl ? 'AI bouwt boom' : 'AI builds tree'}
+        </Button>
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={aiBusyMode !== null}
+          aria-busy={aiBusyMode === 'suggest'}
+          onClick={() => void runAiTree('suggest')}
+          title={nl ? 'Laat AI losse geuren voorstellen die je zelf toevoegt' : 'Let AI propose individual notes'}
+        >
+          <Sparkles className="size-3.5 text-accent-ink" aria-hidden="true" />
+          {aiBusyMode === 'suggest'
+            ? nl ? 'Zoeken…' : 'Thinking…'
+            : nl ? 'AI stelt voor' : 'AI suggests'}
+        </Button>
+        {undoItems !== null && (
+          <Button size="sm" variant="quiet" onClick={handleUndo}>
+            <RotateCcw className="size-3.5" aria-hidden="true" />
+            {nl ? 'Terugdraaien' : 'Undo'}
+          </Button>
+        )}
+      </div>
+
+      {aiError && (
+        <p role="alert" className="mt-2 mb-0 rounded-control border border-danger/30 bg-danger/10 px-2.5 py-1.5 text-[12px] text-danger">
+          {aiError}
+        </p>
+      )}
+
+      {aiNote && !aiError && (
+        <p className="mt-2 mb-0 text-[11.5px] leading-snug text-muted">
+          <span className="font-medium text-ink">{aiNote.say}</span>
+          {aiNote.model && <span> · {formatAiModelBadge(aiNote.model)}</span>}
+        </p>
+      )}
+
+      {aiSuggestions.length > 0 && (
+        <div className="mt-2.5 border-t border-line/70 pt-2">
+          <div className="mb-1.5 flex items-center justify-between gap-2">
+            <span className="text-[11px] font-semibold uppercase tracking-[.1em] text-muted">
+              {nl ? 'AI-voorstellen (klik om toe te voegen)' : 'AI proposals (click to add)'}
+            </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={addAllSuggestions}
+                className="text-[11.5px] font-semibold text-accent-ink hover:underline"
+              >
+                {nl ? 'Alles toevoegen' : 'Add all'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setAiSuggestions([])}
+                className="text-[11.5px] text-muted hover:text-ink"
+              >
+                {nl ? 'Sluit' : 'Dismiss'}
+              </button>
+            </div>
+          </div>
+          <ul className="m-0 flex list-none flex-col gap-1 p-0">
+            {aiSuggestions.map((s) => {
+              const owned = ownedNames.has(norm(s.name));
+              return (
+                <li
+                  key={`${s.position}-${s.name}`}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-line bg-solid px-2.5 py-1.5 text-[12px]"
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-1.5">
+                      <span
+                        className={cx('size-1.5 shrink-0 rounded-full', owned ? 'bg-success' : 'bg-muted/40')}
+                        title={owned ? L.scentIdeasOwned : L.scentIdeasNotOwned}
+                        aria-hidden="true"
+                      />
+                      <span className="font-medium text-ink">{s.name}</span>
+                      <span className="text-[10.5px] uppercase tracking-wider text-muted">{tierLabel(s.position)}</span>
+                    </div>
+                    {s.reason && <p className="m-0 mt-0.5 text-[11px] text-muted">{s.reason}</p>}
+                  </div>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      place(s.name, s.family, s.position);
+                      setAiSuggestions((cur) => cur.filter((x) => norm(x.name) !== norm(s.name)));
+                    }}
+                  >
+                    <Plus className="size-3" aria-hidden="true" />
+                    {nl ? 'Toevoegen' : 'Add'}
+                  </Button>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
+    </div>
+  );
 
   return (
     <section
@@ -253,7 +490,9 @@ export default function ScentIdeas({
           </Button>
         </div>
       </div>
-      <p className="mt-0 mb-4 text-[12px] leading-snug text-muted">{L.scentIdeasHelp}</p>
+      <p className="mt-0 mb-3 text-[12px] leading-snug text-muted">{L.scentIdeasHelp}</p>
+
+      {aiControls}
 
       {items.length ? (
         <div className="flex-1 divide-y divide-line">
@@ -392,6 +631,17 @@ export default function ScentIdeas({
                   <span aria-live="polite" className="hidden text-[12px] text-danger sm:inline">
                     {L.scentIdeasError}
                   </span>
+                )}
+                {effectiveAi && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={aiBusyMode !== null}
+                    onClick={() => void runAiTree('build')}
+                  >
+                    <Wand2 className="size-3.5 text-accent-ink" aria-hidden="true" />
+                    {aiBusyMode === 'build' ? (nl ? 'Bouwen…' : 'Building…') : nl ? 'AI bouwt boom' : 'AI builds tree'}
+                  </Button>
                 )}
                 <Button variant="primary" size="sm" onClick={() => setOpen(false)}>
                   {L.scentIdeasDone}

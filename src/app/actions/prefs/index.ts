@@ -8,6 +8,7 @@ import { createClient } from '@/lib/db/server';
 import { getT } from '@/lib/i18n';
 import { BATCH_MODULES, STAGES, parseBoard, parseStageModules } from '@/lib/batches/calc';
 import { isLevel } from '@/lib/experience';
+import { VALID_AI_MODEL_IDS } from '@/lib/ai/providers';
 import type { FormState } from '@/app/actions/auth';
 
 const CATS = ['1', '2', '3', '4', '5A', '5B', '5C', '5D', '6', '7A', '7B', '8', '9', '10A', '10B', '11A', '11B', '12'] as const;
@@ -40,9 +41,12 @@ export async function saveSettings(_: FormState, fd: FormData): Promise<FormStat
     if (typeof key !== 'string') continue;
     board.push({ key, label: String(fd.get(`board_${i}_label`) ?? ''), hidden: fd.get(`board_${i}_show`) !== 'on' });
   }
+  const rawAiModel = String(fd.get('ai_model') ?? '').trim();
+  const aiModel = VALID_AI_MODEL_IDS.has(rawAiModel) ? rawAiModel : undefined;
   const layout = {
     ...((cur?.layout as Record<string, unknown> | null) ?? {}),
     mixlab: fd.get('mixlab') === 'on',
+    ...(aiModel ? { ai_model: aiModel } : {}),
     ...(board.length ? { board: parseBoard({ board }) } : {}),
   };
   const { error } = await s.from('profiles').update({ ...p.data, currency: p.data.currency.toUpperCase(), ai_enabled: fd.get('ai_enabled') === 'on', ai_voice: fd.get('ai_voice') === 'on', layout }).eq('id', user.id);

@@ -260,10 +260,26 @@ export default function MixLab({
           history: messages.slice(-8).map((message) => ({ role: message.r === 'u' ? 'user' : 'assistant', content: message.t })),
         }),
       });
-      if (response.status === 429) throw new Error(L.jarvisLimit);
-      if (response.status === 403) throw new Error(L.jarvisOff);
-      if (!response.ok) throw new Error(L.jarvisError);
-      const data = (await response.json()) as { say: string; actions: JarvisAction[] };
+      const payload = (await response.json().catch(() => ({}))) as {
+        say?: string;
+        actions?: JarvisAction[];
+        error?: string;
+        tried?: string[];
+        retryAfterSec?: number;
+      };
+      if (!response.ok) {
+        const isNl = L.jarvisLimit?.includes('vragen');
+        const msg =
+          response.status === 403
+            ? L.jarvisOff
+            : payload.error === 'local-rate-limit'
+              ? L.jarvisLimit
+              : payload.error === 'provider-quota'
+                ? `${isNl ? 'AI-provider limiet bereikt' : 'AI provider quota reached'}${Array.isArray(payload.tried) && payload.tried.length ? ` (${payload.tried.join(', ')})` : ''}.`
+                : L.jarvisError;
+        throw new Error(msg);
+      }
+      const data = payload as { say: string; actions: JarvisAction[] };
       const acts: string[] = [];
       const undos: (() => Promise<unknown> | void)[] = [];
       let next = mix;

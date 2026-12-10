@@ -1,22 +1,17 @@
-import { GoogleGenAI, Type } from '@google/genai';
+import { Type } from '@google/genai';
+import { geminiStructured, getGeminiClient } from '@/lib/ai/gemini';
 import { IFRA_CATS } from '@/lib/materials';
 import { findEuAllergenByCas } from '@/lib/materials/catalog';
 import { isValidCas } from '@/lib/materials/starter';
 import type { MaterialKind, ParsedConstituent, ParsedMaterialDocument } from '@/lib/materials/pdfParse';
 
-const MODEL = 'gemini-4-hydrogen';
+const GEMINI_PDF_MODELS = [
+  process.env.GEMINI_MODEL?.trim() || 'gemini-4-hydrogen',
+  'gemini-4-hydrogen',
+  'gemini-3.5-flash-lite',
+  'gemini-2.5-flash',
+].filter((m, idx, arr) => Boolean(m) && arr.indexOf(m) === idx);
 const MAX_INLINE_PDF_BYTES = 14 * 1024 * 1024;
-
-function getClient() {
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey) return null;
-  return new GoogleGenAI({
-    apiKey,
-    httpOptions: {
-      headers: { 'User-Agent': 'aistudio-build' },
-    },
-  });
-}
 
 const PDF_EXTRACT_SCHEMA = {
   type: Type.OBJECT,
@@ -145,11 +140,9 @@ export async function aiExtractMaterialFromPdfs(
   files: { name: string; bytes: Uint8Array }[],
   textFallback: string,
 ): Promise<Partial<ParsedMaterialDocument> | null> {
-  const ai = getClient();
-  if (!ai) return null;
-
+  const ai = getGeminiClient();
   const totalBytes = files.reduce((s, f) => s + f.bytes.byteLength, 0);
-  const useMultimodal = files.length > 0 && totalBytes > 0 && totalBytes <= MAX_INLINE_PDF_BYTES;
+  const useMultimodal = Boolean(ai) && files.length > 0 && totalBytes > 0 && totalBytes <= MAX_INLINE_PDF_BYTES;
   if (!useMultimodal && !textFallback.trim()) return null;
 
   const instruction =
@@ -162,11 +155,10 @@ export async function aiExtractMaterialFromPdfs(
     '(3) Extract ALL Section 3 composition rows into constituents with exact CAS numbers and upper-bound numeric percentages (e.g. ">= 80" -> 80, "<= 20" -> 20, "1 - < 5%" -> 5). ' +
     '(4) Extract the supplier company name from Section 1.3 or the page-1 address block, and density from Section 9.';
 
-  const parts: Array<{ text: string } | { inlineData: { mimeType: string; data: string } }> = [
-    { text: instruction },
-  ];
-
-  if (useMultimodal) {
+  if (ai && useMultimodal) {
+    const parts: Array<{ text: string } | { inlineData: { mimeType: string; data: string } }> = [
+      { text: instruction },
+    ];
     for (const file of files) {
       parts.push({
         inlineData: {
@@ -175,31 +167,49 @@ export async function aiExtractMaterialFromPdfs(
         },
       });
     }
+    if (textFallback.trim()) {
+      parts.push({ text: `Extracted plain text reference:\n${textFallback.slice(0, 24000)}` });
+    }
+
+    for (const model of GEMINI_PDF_MODELS) {
+      try {
+        const response = await ai.models.generateContent({
+          model,
+          contents: parts,
+          config: {
+            systemInstruction:
+              'You extract exact regulatory perfumery data from IFRA certificates and REACH Safety Data Sheets. Never invent CAS numbers, suppliers, or IFRA limits that are not present in the document.',
+            responseMimeType: 'application/json',
+            responseSchema: PDF_EXTRACT_SCHEMA,
+          },
+        });
+        const parsed = JSON.parse((response.text ?? '{}').trim()) as RawAiPdfPayload;
+        return normalizeAiPdfPayload(parsed);
+      } catch {
+        /* volgende Gemini-model proberen */
+      }
+    }
   }
+
+  // Fallback via multi-provider tekstextractie als Gemini-quota op is maar geëxtraheerde PDF-tekst bestaat
   if (textFallback.trim()) {
-    parts.push({ text: `Extracted plain text reference:\n${textFallback.slice(0, 24000)}` });
-  }
-
-  try {
-    const response = await ai.models.generateContent({
-      model: MODEL,
-      contents: parts,
-      config: {
+    try {
+      const { data } = await geminiStructured<RawAiPdfPayload>({
         systemInstruction:
-          'You extract exact regulatory perfumery data from IFRA certificates and REACH Safety Data Sheets. Never invent CAS numbers, suppliers, or IFRA limits that are not present in the document.',
-        responseMimeType: 'application/json',
+          'You extract exact regulatory perfumery data from IFRA certificates and REACH Safety Data Sheets as JSON matching schema: {docType, productForm, kind, name, primaryCas, supplier, inci, ufi, density, iupac, formula, ifraLimits:[{category,limitPct}], constituents:[{name,cas,pct,isEuAllergen}]}. Never invent numbers or CAS numbers.',
+        prompt: `${instruction}\n\nDocument text:\n${textFallback.slice(0, 24000)}`,
         responseSchema: PDF_EXTRACT_SCHEMA,
-      },
-    });
-
-    const parsed = JSON.parse((response.text ?? '{}').trim()) as RawAiPdfPayload;
-    return normalizeAiPdfPayload(parsed);
-  } catch {
-    return null;
+        temperature: 0.1,
+      });
+      return normalizeAiPdfPayload(data);
+    } catch {
+      return null;
+    }
   }
+  return null;
 }
 
-/** Gebruikt Gemini (server-side @google/genai) als extra parser voor lastig opgemaakte IFRA/SDS-tekst. */
+/** Gebruikt Gemini/multi-provider AI als extra parser voor lastig opgemaakte IFRA/SDS-tekst. */
 export async function aiExtractMaterialFromPdfText(text: string): Promise<Partial<ParsedMaterialDocument> | null> {
   return aiExtractMaterialFromPdfs([], text);
 }
@@ -213,36 +223,28 @@ export interface ScentEnrichment {
 
 /** Vult alleen zachte geureigenschappen aan als een stof niet in de eigen databank staat. Raakt nooit IFRA/allergenen aan. */
 export async function aiSuggestScentProfile(query: string, iupac: string | null, locale: 'nl' | 'en'): Promise<ScentEnrichment | null> {
-  const ai = getClient();
-  if (!ai) return null;
-
   try {
     const langHint = locale === 'nl' ? 'Dutch' : 'English';
-    const response = await ai.models.generateContent({
-      model: MODEL,
-      contents: `Perfumery material lookup: "${query}"${iupac ? ` (IUPAC: ${iupac})` : ''}. Provide olfactory pyramid position, scent family, strength (1-4), and concise odor description in ${langHint}.`,
-      config: {
-        systemInstruction:
-          'You are a senior perfumer database assistant. If the material is unknown or odorless solvent, keep odorDesc concise and accurate. Family should be a standard fragrance family word (citrus, bloemig/floral, houtig/woody, amber, muskus/musky, kruidig/spicy, fruitig/fruity, groen/green, poederig/powdery, zoet/sweet, aromatisch/aromatic, balsamico, marien/marine).',
-        responseMimeType: 'application/json',
-        responseSchema: {
-          type: Type.OBJECT,
-          properties: {
-            family: { type: Type.STRING },
-            notePosition: { type: Type.STRING, description: 'top, heart, or base' },
-            strength: { type: Type.INTEGER, description: '1 to 4' },
-            odorDesc: { type: Type.STRING },
-          },
-        },
-      },
-    });
-
-    const p = JSON.parse((response.text ?? '{}').trim()) as {
+    const { data: p } = await geminiStructured<{
       family?: string;
       notePosition?: string;
       strength?: number;
       odorDesc?: string;
-    };
+    }>({
+      systemInstruction:
+        'You are a senior perfumer database assistant. Return JSON {family, notePosition: "top"|"heart"|"base", strength: 1..4, odorDesc}. If unknown/odorless solvent keep concise. Family should be standard (citrus, bloemig/floral, houtig/woody, amber, muskus/musky, kruidig/spicy, fruitig/fruity, groen/green, poederig/powdery, zoet/sweet, aromatisch/aromatic, balsamico, marien/marine).',
+      prompt: `Perfumery material lookup: "${query}"${iupac ? ` (IUPAC: ${iupac})` : ''}. Provide olfactory pyramid position, scent family, strength (1-4), and concise odor description in ${langHint}.`,
+      responseSchema: {
+        type: Type.OBJECT,
+        properties: {
+          family: { type: Type.STRING },
+          notePosition: { type: Type.STRING, description: 'top, heart, or base' },
+          strength: { type: Type.INTEGER, description: '1 to 4' },
+          odorDesc: { type: Type.STRING },
+        },
+      },
+      temperature: 0.25,
+    });
 
     const pos = p.notePosition === 'top' || p.notePosition === 'heart' || p.notePosition === 'base' ? p.notePosition : null;
     const str = typeof p.strength === 'number' && p.strength >= 1 && p.strength <= 4 ? Math.round(p.strength) : null;
@@ -278,51 +280,11 @@ export async function aiExtractFromDescription(
   contextName: string | null,
   locale: 'nl' | 'en',
 ): Promise<AiDescriptionExtraction | null> {
-  const ai = getClient();
-  if (!ai || !description.trim()) return null;
+  if (!description.trim()) return null;
 
   try {
     const langHint = locale === 'nl' ? 'Dutch' : 'English';
-    const response = await ai.models.generateContent({
-      model: MODEL,
-      contents:
-        `Extract perfumery material properties from this user/supplier product description` +
-        `${contextName ? ` (for "${contextName}")` : ''}. Respond with odorDesc and family in ${langHint}. ` +
-        `Only include IFRA limits or CAS numbers explicitly mentioned in the text.\n\n` +
-        description.slice(0, 6000),
-      config: {
-        systemInstruction:
-          'Extract perfumery attributes accurately from free-form text. Never fabricate CAS numbers or IFRA limits.',
-        responseMimeType: 'application/json',
-        responseSchema: {
-          type: Type.OBJECT,
-          properties: {
-            kind: { type: Type.STRING, description: 'aroma, essential, fragrance_oil, or solvent' },
-            name: { type: Type.STRING },
-            supplier: { type: Type.STRING },
-            family: { type: Type.STRING },
-            notePosition: { type: Type.STRING, description: 'top, heart, or base' },
-            strength: { type: Type.INTEGER, description: '1 to 4' },
-            tenacityHours: { type: Type.NUMBER },
-            odorDesc: { type: Type.STRING },
-            density: { type: Type.NUMBER },
-            cas: { type: Type.STRING },
-            ifraLimits: {
-              type: Type.ARRAY,
-              items: {
-                type: Type.OBJECT,
-                properties: {
-                  category: { type: Type.STRING },
-                  limitPct: { type: Type.NUMBER },
-                },
-              },
-            },
-          },
-        },
-      },
-    });
-
-    const p = JSON.parse((response.text ?? '{}').trim()) as {
+    const { data: p } = await geminiStructured<{
       kind?: string;
       name?: string;
       supplier?: string;
@@ -334,7 +296,41 @@ export async function aiExtractFromDescription(
       density?: number;
       cas?: string;
       ifraLimits?: { category?: string; limitPct?: number }[];
-    };
+    }>({
+      systemInstruction:
+        'Extract perfumery attributes accurately from free-form text as JSON {kind, name, supplier, family, notePosition, strength, tenacityHours, odorDesc, density, cas, ifraLimits:[{category,limitPct}]}. Never fabricate CAS numbers or IFRA limits.',
+      prompt:
+        `Extract perfumery material properties from this user/supplier product description` +
+        `${contextName ? ` (for "${contextName}")` : ''}. Respond with odorDesc and family in ${langHint}. ` +
+        `Only include IFRA limits or CAS numbers explicitly mentioned in the text.\n\n` +
+        description.slice(0, 6000),
+      responseSchema: {
+        type: Type.OBJECT,
+        properties: {
+          kind: { type: Type.STRING, description: 'aroma, essential, fragrance_oil, or solvent' },
+          name: { type: Type.STRING },
+          supplier: { type: Type.STRING },
+          family: { type: Type.STRING },
+          notePosition: { type: Type.STRING, description: 'top, heart, or base' },
+          strength: { type: Type.INTEGER, description: '1 to 4' },
+          tenacityHours: { type: Type.NUMBER },
+          odorDesc: { type: Type.STRING },
+          density: { type: Type.NUMBER },
+          cas: { type: Type.STRING },
+          ifraLimits: {
+            type: Type.ARRAY,
+            items: {
+              type: Type.OBJECT,
+              properties: {
+                category: { type: Type.STRING },
+                limitPct: { type: Type.NUMBER },
+              },
+            },
+          },
+        },
+      },
+      temperature: 0.2,
+    });
 
     const ifra: Record<string, number> = {};
     for (const row of p.ifraLimits ?? []) {

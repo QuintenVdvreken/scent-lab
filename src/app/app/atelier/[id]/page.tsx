@@ -10,6 +10,7 @@ import { MATERIAL_COLS } from '@/lib/types/materials';
 import type { MaterialRow } from '@/lib/types/materials';
 import IdeaBrief from '@/components/atelier/IdeaBrief';
 import IdeaBoard, { type IdeaBoardData } from '@/components/atelier/IdeaBoard';
+import { InspirationProvider } from '@/components/atelier/InspirationContext';
 import ScentIdeas, { type ScentIdeaData } from '@/components/atelier/ScentIdeas';
 import BatchBoard, { type BoardItem } from '@/components/batches/BatchBoard';
 import LabEditor from '@/components/formulas/LabEditor';
@@ -138,14 +139,33 @@ export default async function IdeaPage({ params, searchParams }: { params: Promi
 
   const { constituents, annexByMaterial } = buildFormulaIfraMaps((materials ?? []) as unknown as MaterialRow[]);
 
+  const initialTree = (formula.scent_ideas as ScentIdeaData | null) ?? { items: [] };
+  const initialBoard = (formula.board as IdeaBoardData | null) ?? { notes: [] };
+  const aiEnabled = profile?.ai_enabled ?? true;
+
   const inspirationPanel = (
-    <>
+    <InspirationProvider
+      formulaName={String(formula.name)}
+      initialBrief={version.notes ?? ''}
+      initialTree={initialTree.items ?? []}
+      initialNotes={initialBoard.notes ?? []}
+      aiEnabled={aiEnabled}
+    >
       {/* Inspiratie en de geuren die je voor ogen hebt, naast elkaar: tekst links, noten rechts. */}
       <div className="grid items-stretch gap-4 md:grid-cols-2">
-        <IdeaBrief key={version.id} versionId={version.id} initial={version.notes ?? ''} L={dict[l]} />
+        <IdeaBrief
+          key={version.id}
+          versionId={version.id}
+          initial={version.notes ?? ''}
+          L={dict[l]}
+          formulaName={String(formula.name)}
+          aiEnabled={aiEnabled}
+          locale={l}
+        />
         <ScentIdeas
           formulaId={formula.id as string}
-          initial={(formula.scent_ideas as ScentIdeaData | null) ?? { items: [] }}
+          formulaName={String(formula.name)}
+          initial={initialTree}
           materials={(materials ?? []).map((material) => ({
             name: String(material.name),
             position: (material.note_position as string | null) ?? null,
@@ -155,13 +175,21 @@ export default async function IdeaPage({ params, searchParams }: { params: Promi
           locale={l}
           families={scentChoices(l)}
           openLabHref={`/app/atelier/${formula.id}?tab=lab&v=${version.version}`}
+          aiEnabled={aiEnabled}
         />
       </div>
 
       <div className="mt-4">
-        <IdeaBoard formulaId={formula.id as string} initial={(formula.board as IdeaBoardData | null) ?? { notes: [] }} L={dict[l]} />
+        <IdeaBoard
+          formulaId={formula.id as string}
+          initial={initialBoard}
+          L={dict[l]}
+          formulaName={String(formula.name)}
+          aiEnabled={aiEnabled}
+          locale={l}
+        />
       </div>
-    </>
+    </InspirationProvider>
   );
 
   const labPanel = (

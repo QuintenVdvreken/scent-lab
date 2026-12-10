@@ -89,7 +89,7 @@ export default async function BatchPage({ params }: { params: Promise<{ id: stri
   const [{ data: itemRows }, { data: refs }, { data: profile }, { data: evals }] = await Promise.all([
     schema.position ? itemQuery.order('position') : itemQuery,
     supabase.from('allergen_refs').select('inci,cas,threshold_leave_on,threshold_rinse_off'),
-    supabase.from('profiles').select('weigh_mode,layout').single(),
+    supabase.from('profiles').select('weigh_mode,layout,ai_enabled').single(),
     supabase.from('evaluations').select('id,timepoint_min,intensity,notes,created_at').eq('batch_id', id).order('timepoint_min'),
   ]);
 
@@ -326,6 +326,8 @@ export default async function BatchPage({ params }: { params: Promise<{ id: stri
               locked={Boolean(batch.locked)}
               formulaVersion={formulaVersion?.version ?? snapshot.version ?? null}
               hasFormula={Boolean(batch.formula_version_id)}
+              aiEnabled={profile?.ai_enabled ?? true}
+              evalCount={(evals ?? []).length}
               locale={l}
               L={dict[l]}
             />

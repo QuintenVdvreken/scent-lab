@@ -241,12 +241,27 @@ export async function saveBatchReview(
   return { ok: !error };
 }
 
-/** Maakt vanuit de batch-review meteen een nieuwe formuleversie aan met "Te sterk" / "Te zwak" markeringen in The Lab. */
+const AiReviewPlanSchema = z.object({
+  items: z
+    .array(
+      z.object({
+        material_id: z.string().uuid(),
+        grams: z.number().min(0).max(100_000),
+      }),
+    )
+    .max(80),
+  note: z.string().max(1200).optional(),
+});
+
+/** Maakt vanuit de batch-review meteen een nieuwe formuleversie aan met markeringen of AI-voorstel in The Lab. */
 export async function createVersionFromBatchReview(
   batchId: string,
+  aiPlan?: z.input<typeof AiReviewPlanSchema>,
 ): Promise<{ ok: boolean; formulaId?: string; version?: number }> {
   const s = await auth();
   if (!uuid.safeParse(batchId).success) return { ok: false };
+  const parsedPlan = aiPlan ? AiReviewPlanSchema.safeParse(aiPlan) : null;
+  if (parsedPlan && !parsedPlan.success) return { ok: false };
 
   const { data: b } = await s
     .from('batches')
@@ -294,11 +309,58 @@ export async function createVersionFromBatchReview(
       .eq('material_id', mid);
   }
 
+  if (parsedPlan?.success && parsedPlan.data.items.length) {
+    const requestedIds = [...new Set(parsedPlan.data.items.map((x) => x.material_id))];
+    const { data: ownedMats } = await s.from('materials').select('id').in('id', requestedIds);
+    const allowedIds = new Set((ownedMats ?? []).map((m) => String(m.id)));
+
+    const { data: clonedLines } = await s
+      .from('formula_items')
+      .select('id,material_id,position')
+      .eq('version_id', newVer.id)
+      .order('position');
+
+    const byMat = new Map<string, { id: string; position: number }>();
+    let nextPos = 0;
+    for (const ln of clonedLines ?? []) {
+      const pos = Number(ln.position ?? 0);
+      if (pos >= nextPos) nextPos = pos + 1;
+      byMat.set(String(ln.material_id), { id: String(ln.id), position: pos });
+    }
+
+    for (const change of parsedPlan.data.items) {
+      if (!allowedIds.has(change.material_id)) continue;
+      const g = Math.round(change.grams * 1000) / 1000;
+      const existing = byMat.get(change.material_id);
+      if (g <= 0) {
+        if (existing) {
+          await s.from('formula_items').delete().eq('id', existing.id);
+          byMat.delete(change.material_id);
+        }
+      } else if (existing) {
+        await s.from('formula_items').update({ grams: g }).eq('id', existing.id);
+      } else {
+        const pos = nextPos++;
+        await s.from('formula_items').insert({
+          version_id: newVer.id,
+          material_id: change.material_id,
+          grams: g,
+          position: pos,
+          flag: null,
+        });
+        byMat.set(change.material_id, { id: '', position: pos });
+      }
+    }
+  }
+
+  const noteParts: string[] = [];
+  if (newVer.notes) noteParts.push(String(newVer.notes).trim());
   const summary = labelObj.review?.summary?.trim();
-  if (summary) {
-    const prefix = newVer.notes ? `${String(newVer.notes).trim()}\n\n` : '';
-    const nextNotes = `${prefix}[Review ${b.number}]: ${summary}`.slice(0, 2000);
-    await s.from('formula_versions').update({ notes: nextNotes }).eq('id', newVer.id);
+  if (summary) noteParts.push(`[Review ${b.number}]: ${summary}`);
+  const aiNote = parsedPlan?.success ? parsedPlan.data.note?.trim() : '';
+  if (aiNote) noteParts.push(`[AI ${b.number}]: ${aiNote}`);
+  if (noteParts.length && (summary || aiNote)) {
+    await s.from('formula_versions').update({ notes: noteParts.join('\n\n').slice(0, 2000) }).eq('id', newVer.id);
   }
 
   refresh();

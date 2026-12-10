@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { AlertTriangle, Bot, Loader2, RotateCcw, Send, Trash2, X } from 'lucide-react';
 import { describeLabAction, type LabJarvisAction } from '@/lib/ai/labJarvis';
+import { formatAiModelBadge } from '@/lib/ai/providers';
+import AiModelPicker, { formatAiErrorMessage } from '@/components/ai/AiModelPicker';
 import { Button, cx } from '@/components/ui';
 
 export interface JarvisUndoToken {
@@ -15,6 +17,7 @@ interface ChatMessage {
   id: string;
   role: 'user' | 'assistant';
   content: string;
+  model?: string;
   actionSummaries?: string[];
   warnings?: string[];
   undo?: JarvisUndoToken;
@@ -64,6 +67,7 @@ export default function LabJarvisDrawer({
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [draft, setDraft] = useState('');
   const [busy, setBusy] = useState(false);
+  const [selectedModel, setSelectedModel] = useState<string>('auto');
   const [undoBusyId, setUndoBusyId] = useState<string | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -150,6 +154,7 @@ export default function LabJarvisDrawer({
           versionId,
           message: text,
           category,
+          model: selectedModel,
           targetGrams,
           items: currentItems,
           history: nextHistory.slice(0, -1),
@@ -160,26 +165,14 @@ export default function LabJarvisDrawer({
         say?: string;
         actions?: LabJarvisAction[];
         warnings?: string[];
+        model?: string;
         error?: string;
+        tried?: string[];
+        retryAfterSec?: number;
       };
 
       if (!res.ok) {
-        const msg =
-          res.status === 429
-            ? nl
-              ? 'Even te veel vragen na elkaar of API-limiet bereikt. Probeer zo opnieuw.'
-              : 'Too many requests or API rate limit reached. Try again shortly.'
-            : res.status === 403
-              ? nl
-                ? 'JARVIS staat uit in je instellingen.'
-                : 'JARVIS is disabled in your settings.'
-              : res.status === 503
-                ? nl
-                  ? 'Er is nog geen Gemini API-sleutel ingesteld op de server.'
-                  : 'No Gemini API key is configured on the server yet.'
-                : nl
-                  ? 'JARVIS kon nu even niet antwoorden. Probeer opnieuw.'
-                  : 'JARVIS could not reply right now. Please try again.';
+        const msg = formatAiErrorMessage(res.status, payload, nl);
         setMessages((cur) => [
           ...cur,
           { id: `m${++msgSeq}`, role: 'assistant', content: msg, error: true },
@@ -198,6 +191,7 @@ export default function LabJarvisDrawer({
           id: `m${++msgSeq}`,
           role: 'assistant',
           content: payload.say || (nl ? 'Aangepast.' : 'Updated.'),
+          model: payload.model,
           actionSummaries: summaries.length ? summaries : undefined,
           warnings: Array.isArray(payload.warnings) && payload.warnings.length ? payload.warnings : undefined,
           undo,
@@ -277,6 +271,13 @@ export default function LabJarvisDrawer({
           </div>
         </div>
 
+        {/* Modelkiezer */}
+        {aiEnabled && (
+          <div className="border-b border-line bg-fill/25 px-4 py-2">
+            <AiModelPicker nl={nl} compact onChange={setSelectedModel} />
+          </div>
+        )}
+
         {/* Body */}
         {!aiEnabled ? (
           <div className="flex flex-1 flex-col items-start justify-center gap-3 p-6 text-[13px] text-muted">
@@ -350,6 +351,12 @@ export default function LabJarvisDrawer({
                             <span>{w}</span>
                           </div>
                         ))}
+                      </div>
+                    )}
+
+                    {msg.model && !msg.error && (
+                      <div className="mt-1.5 text-[10px] text-muted">
+                        {formatAiModelBadge(msg.model)}
                       </div>
                     )}
                   </div>

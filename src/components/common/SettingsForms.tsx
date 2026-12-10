@@ -6,6 +6,8 @@ import type { FormState } from '@/app/actions/auth';
 import { DEFAULT_BOARD, parseBoard, type BoardStage, type Stage } from '@/lib/batches/calc';
 import { LEVELS, LEVEL_LABEL } from '@/lib/experience';
 import { useUnsavedChanges } from '@/lib/utils/hooks';
+import { readPreferredAiModel } from '@/lib/ai/providers';
+import AiModelPicker from '@/components/ai/AiModelPicker';
 import { Notice, cx, describedBy, ButtonLink, Input, Button, Card, Field, Select, Textarea } from '@/components/ui';
 import { pushToast } from '@/components/ui/ToastProvider';
 
@@ -217,6 +219,25 @@ export function SettingsForm({
           <input id="ai_voice" name="ai_voice" type="checkbox" defaultChecked={p.ai_voice} className="size-[18px] accent-[var(--blue)]" />
           <span>{L.sAiVoice}</span>
         </label>
+        <div className="mt-3 max-w-md border-t border-line pt-3">
+          <Field
+            label={p.locale === 'nl' ? 'Voorkeursmodel voor AI' : 'Preferred AI model'}
+            htmlFor="ai_model"
+            help={
+              p.locale === 'nl'
+                ? 'Bij Auto kiest JARVIS het beste beschikbare model en schakelt automatisch door bij limieten (Gemini, Groq, OpenRouter, OpenAI, Anthropic).'
+                : 'Auto uses the best configured model and automatically fails over on limits (Gemini, Groq, OpenRouter, OpenAI, Anthropic).'
+            }
+            className="mb-0"
+          >
+            <AiModelPicker
+              id="ai_model"
+              name="ai_model"
+              nl={p.locale === 'nl'}
+              value={readPreferredAiModel(p.layout)}
+            />
+          </Field>
+        </div>
       </Card>
 
       <Card title={L.sBoard}>

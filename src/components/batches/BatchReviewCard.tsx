@@ -11,12 +11,15 @@ import {
   MessageSquarePlus,
   RotateCcw,
   SlidersHorizontal,
+  Sparkles,
   TrendingDown,
   TrendingUp,
   XCircle,
 } from 'lucide-react';
 import { createVersionFromBatchReview, saveBatchReview } from '@/app/actions/batches';
 import type { BatchReviewItemNote, BatchReviewPayload, BatchVerdict, ScentBalance } from '@/lib/batches/label';
+import { formatAiErrorMessage } from '@/components/ai/AiModelPicker';
+import { formatAiModelBadge } from '@/lib/ai/providers';
 import { useToast } from '@/components/common/useToast';
 import { Button, Input, Textarea, cx } from '@/components/ui';
 
@@ -28,6 +31,21 @@ export interface ReviewIngredient {
   isSolvent: boolean;
   notePosition: 'top' | 'heart' | 'base' | null;
   grams: number;
+}
+
+interface AiBatchChange {
+  material_id: string;
+  name: string;
+  action: 'increase' | 'decrease' | 'keep' | 'remove' | 'add';
+  suggested_grams: number;
+  reason: string;
+}
+
+interface AiBatchAdvice {
+  say: string;
+  analysis: string;
+  changes: AiBatchChange[];
+  model: string | null;
 }
 
 const POSITION_LABEL: Record<'top' | 'heart' | 'base', string> = {
@@ -43,6 +61,8 @@ export default function BatchReviewCard({
   locked,
   formulaVersion = null,
   hasFormula = false,
+  aiEnabled = true,
+  evalCount = 0,
   locale = 'nl',
   L,
 }: {
@@ -52,12 +72,15 @@ export default function BatchReviewCard({
   locked: boolean;
   formulaVersion?: number | null;
   hasFormula?: boolean;
+  aiEnabled?: boolean;
+  evalCount?: number;
   locale?: string;
   L: Record<string, string>;
 }) {
   const router = useRouter();
   const { flash, node } = useToast();
-  const loc = locale === 'nl' ? 'nl-BE' : 'en-GB';
+  const nl = locale === 'nl';
+  const loc = nl ? 'nl-BE' : 'en-GB';
 
   const [verdict, setVerdict] = useState<BatchVerdict | null>(initialReview?.verdict ?? null);
   const [summary, setSummary] = useState(initialReview?.summary ?? '');
@@ -74,6 +97,13 @@ export default function BatchReviewCard({
   const [showSolvents, setShowSolvents] = useState(false);
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const [cloning, setCloning] = useState(false);
+
+  /* AI Batch-adviseur */
+  const [aiInstruction, setAiInstruction] = useState('');
+  const [aiBusy, setAiBusy] = useState(false);
+  const [aiError, setAiError] = useState<string | null>(null);
+  const [aiAdvice, setAiAdvice] = useState<AiBatchAdvice | null>(null);
+  const [applyingAi, setApplyingAi] = useState(false);
 
   const latestRef = useRef<BatchReviewPayload>({
     verdict: initialReview?.verdict ?? null,
@@ -132,6 +162,14 @@ export default function BatchReviewCard({
     [items],
   );
 
+  const currentGramsByMat = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const it of items) {
+      m.set(it.materialId, (m.get(it.materialId) ?? 0) + it.grams);
+    }
+    return m;
+  }, [items]);
+
   const sortedItems = useMemo(() => {
     const filtered = showSolvents ? items : items.filter((item) => !item.isSolvent);
     return [...filtered].sort((a, b) => b.grams - a.grams);
@@ -186,9 +224,11 @@ export default function BatchReviewCard({
     void flush();
   };
 
-  const handleCreateVersion = async () => {
-    if (cloning) return;
-    setCloning(true);
+  const handleCreateVersion = async (withAi = false) => {
+    if (cloning || applyingAi) return;
+    if (withAi) setApplyingAi(true);
+    else setCloning(true);
+
     if (timerRef.current) {
       clearTimeout(timerRef.current);
       timerRef.current = null;
@@ -196,8 +236,21 @@ export default function BatchReviewCard({
     if (dirtyRef.current) {
       await flush();
     }
-    const res = await createVersionFromBatchReview(batchId);
+
+    const res =
+      withAi && aiAdvice
+        ? await createVersionFromBatchReview(batchId, {
+            items: aiAdvice.changes.map((c) => ({
+              material_id: c.material_id,
+              grams: c.action === 'remove' ? 0 : c.suggested_grams,
+            })),
+            note: aiAdvice.analysis,
+          })
+        : await createVersionFromBatchReview(batchId);
+
     setCloning(false);
+    setApplyingAi(false);
+
     if (!res.ok || !res.formulaId) {
       flash(L.errSave);
       return;
@@ -205,8 +258,64 @@ export default function BatchReviewCard({
     router.push(`/app/atelier/${res.formulaId}?tab=lab&v=${res.version ?? ''}`);
   };
 
-  const showApplyCta =
-    hasFormula && (verdict === 'adjust' || flaggedCount > 0);
+  const runAiAnalyze = async () => {
+    if (aiBusy) return;
+    setAiBusy(true);
+    setAiError(null);
+    if (timerRef.current) {
+      clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+    if (dirtyRef.current) {
+      await flush();
+    }
+    try {
+      const res = await fetch('/api/ai/atelier', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          task: 'batch_review',
+          batchId,
+          instruction: aiInstruction.trim() || undefined,
+        }),
+      });
+      const body = (await res.json().catch(() => ({}))) as {
+        say?: string;
+        analysis?: string;
+        changes?: AiBatchChange[];
+        model?: string;
+        error?: string;
+        tried?: string[];
+        retryAfterSec?: number;
+      };
+      if (!res.ok) {
+        setAiError(formatAiErrorMessage(res.status, body, nl));
+        return;
+      }
+      setAiAdvice({
+        say: body.say ?? '',
+        analysis: body.analysis ?? '',
+        changes: Array.isArray(body.changes) ? body.changes : [],
+        model: body.model ?? null,
+      });
+    } catch {
+      setAiError(nl ? 'Netwerkfout tijdens batch-analyse.' : 'Network error analyzing batch.');
+    } finally {
+      setAiBusy(false);
+    }
+  };
+
+  const showApplyCta = hasFormula && (verdict === 'adjust' || flaggedCount > 0);
+  const actionLabel = (action: AiBatchChange['action']) => {
+    if (nl) {
+      if (action === 'increase') return 'Verhoog';
+      if (action === 'decrease') return 'Verlaag';
+      if (action === 'add') return 'Voeg toe';
+      if (action === 'remove') return 'Verwijder';
+      return 'Behoud';
+    }
+    return action;
+  };
 
   return (
     <section
@@ -477,6 +586,108 @@ export default function BatchReviewCard({
         </div>
       )}
 
+      {/* 4. AI Batch-adviseur */}
+      {hasFormula && aiEnabled && !locked && (
+        <div className="mt-4 rounded-control border border-line bg-fill/35 p-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5 text-[13px] font-semibold text-ink">
+                <Sparkles className="size-4 text-accent-ink" aria-hidden="true" />
+                <span>{nl ? 'AI Batch-adviseur' : 'AI Batch Advisor'}</span>
+                {evalCount > 0 && (
+                  <span className="font-mono text-[11px] font-normal text-muted">
+                    · {evalCount} {nl ? 'evaluaties' : 'evaluations'}
+                  </span>
+                )}
+              </div>
+              <p className="m-0 mt-0.5 text-[11.5px] text-muted">
+                {nl
+                  ? 'Leest je tijdpuntevaluaties, oordeel en oorspronkelijk idee en berekent een voorstel voor de volgende versie.'
+                  : 'Reads your timepoint evaluations, review flags, and original brief to propose next-version weights.'}
+              </p>
+            </div>
+          </div>
+
+          <div className="mt-2.5 flex flex-wrap items-center gap-2">
+            <Input
+              value={aiInstruction}
+              onChange={(e) => setAiInstruction(e.target.value)}
+              placeholder={nl ? 'Focus (optioneel), bv. langere houdbaarheid of zachtere opening…' : 'Focus (optional), e.g. longer longevity or softer opening…'}
+              maxLength={350}
+              className="!h-8 min-w-[200px] flex-1 bg-solid text-[12px]"
+            />
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => void runAiAnalyze()}
+              disabled={aiBusy}
+              aria-busy={aiBusy}
+            >
+              <Sparkles className="size-3.5 text-accent-ink" aria-hidden="true" />
+              {aiBusy ? (nl ? 'Analyseren…' : 'Analyzing…') : nl ? 'Analyseer batch met AI' : 'Analyze batch with AI'}
+            </Button>
+          </div>
+
+          {aiError && (
+            <p role="alert" className="mt-2.5 mb-0 rounded-control border border-danger/30 bg-danger/10 px-2.5 py-1.5 text-[12px] text-danger">
+              {aiError}
+            </p>
+          )}
+
+          {aiAdvice && (
+            <div className="mt-3 rounded-control border border-line bg-solid p-3">
+              <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
+                <strong className="text-[12.5px] text-ink">{aiAdvice.say}</strong>
+                {aiAdvice.model && (
+                  <span className="text-[11px] text-muted">{formatAiModelBadge(aiAdvice.model)}</span>
+                )}
+              </div>
+              {aiAdvice.analysis && (
+                <p className="m-0 mb-2.5 text-[12px] leading-relaxed text-muted">{aiAdvice.analysis}</p>
+              )}
+
+              {aiAdvice.changes.length > 0 && (
+                <ul className="m-0 mb-3 list-none divide-y divide-line/70 rounded-control border border-line p-0">
+                  {aiAdvice.changes.map((c) => {
+                    const prevG = currentGramsByMat.get(c.material_id) ?? 0;
+                    return (
+                      <li key={c.material_id} className="flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5 text-[12px]">
+                        <div className="min-w-0 flex-1">
+                          <span className="font-medium text-ink">{c.name}</span>
+                          {c.reason && <span className="block text-[11px] text-muted">{c.reason}</span>}
+                        </div>
+                        <div className="flex shrink-0 items-center gap-2 font-mono text-[11.5px] tabular-nums">
+                          <span className="text-muted">{actionLabel(c.action)}</span>
+                          <span className="text-ink">
+                            {prevG.toFixed(2)}g → <strong>{c.suggested_grams.toFixed(2)}g</strong>
+                          </span>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+
+              <Button
+                variant="primary"
+                size="sm"
+                onClick={() => void handleCreateVersion(true)}
+                disabled={applyingAi || cloning}
+                aria-busy={applyingAi}
+              >
+                <FlaskConical className="size-3.5" aria-hidden="true" />
+                {applyingAi
+                  ? L.revApplyVersionBusy
+                  : nl
+                    ? `Maak v${(formulaVersion ?? 1) + 1} met AI-voorstel`
+                    : `Create v${(formulaVersion ?? 1) + 1} with AI proposal`}
+                <ArrowUpRight className="size-3.5" aria-hidden="true" />
+              </Button>
+            </div>
+          )}
+        </div>
+      )}
+
       {/* Direct vervolg: nieuwe formuleversie in The Lab met de gemarkeerde geuren */}
       {showApplyCta && (
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-control border border-line bg-fill/35 px-3.5 py-3">
@@ -496,9 +707,9 @@ export default function BatchReviewCard({
           <Button
             variant="primary"
             size="sm"
-            onClick={() => void handleCreateVersion()}
+            onClick={() => void handleCreateVersion(false)}
             aria-busy={cloning}
-            disabled={cloning}
+            disabled={cloning || applyingAi}
           >
             {cloning ? L.revApplyVersionBusy : L.revApplyVersion}
             <ArrowUpRight className="size-3.5" aria-hidden="true" />
