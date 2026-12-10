@@ -12,14 +12,14 @@ import IdeaBrief from '@/components/atelier/IdeaBrief';
 import IdeaBoard, { type IdeaBoardData } from '@/components/atelier/IdeaBoard';
 import { InspirationProvider } from '@/components/atelier/InspirationContext';
 import ScentIdeas, { type ScentIdeaData } from '@/components/atelier/ScentIdeas';
-import BatchBoard, { type BoardItem } from '@/components/batches/BatchBoard';
+import type { BoardItem } from '@/components/batches/BatchBoard';
+import IterationList from '@/components/atelier/IterationList';
 import LabEditor from '@/components/formulas/LabEditor';
 import IdeaSettingsPanel from '@/components/atelier/IdeaSettingsPanel';
-import IdeaWorkspace, { AtelierTabButton } from '@/components/atelier/IdeaWorkspace';
+import IdeaWorkspace from '@/components/atelier/IdeaWorkspace';
 import { IdeaCloseButton } from '@/components/atelier/IdeaCloseControl';
 import { parseBoard, parseIdeaConfig, parseStageModules, type BatchStageLabelHint } from '@/lib/batches/calc';
 import { parseSavedAccords } from '@/lib/formulas/accords';
-import { ButtonLink, listCard } from '@/components/ui';
 import SavedToast from '@/components/ui/SavedToast';
 
 interface Version {
@@ -70,7 +70,7 @@ export default async function IdeaPage({ params, searchParams }: { params: Promi
       .in('formula_version_id', versionIds)
       .order('created_at', { ascending: false })
       .limit(40),
-    supabase.from('evaluations').select('timepoint_min,intensity,notes,created_at').in('formula_version_id', versionIds).order('created_at', { ascending: false }).limit(3),
+    supabase.from('evaluations').select('timepoint_min,intensity,notes,created_at').in('formula_version_id', versionIds).order('created_at', { ascending: false }).limit(6),
     supabase.from('profiles').select('currency,layout,weigh_mode,ai_enabled,drops_per_ml').single(),
     supabase.from('material_lots').select('material_id,qty_g'),
     supabase.from('formula_items').select('version_id,material_id,grams').in('version_id', versionIds),
@@ -85,15 +85,6 @@ export default async function IdeaPage({ params, searchParams }: { params: Promi
   }));
 
   const loc = l === 'nl' ? 'nl-BE' : 'en-GB';
-  const when = (minutes: number) => {
-    const hours = minutes / 60;
-    if (hours >= 24) {
-      const days = Math.round((hours / 24) * 10) / 10;
-      return `${days} ${days === 1 ? t('day') : t('days')}`;
-    }
-    return `${Math.round(hours * 10) / 10} ${t('hours')}`;
-  };
-
   const statusLabel: Record<string, string> = { draft: t('stDraft'), testing: t('stTesting'), approved: t('stApproved'), archived: t('stArchived') };
 
   const batches = (batchRows ?? []) as { id: string; number: string; status: string; target_g: number | null; created_at: string; snapshot: { version?: number } | null; label: BatchStageLabelHint | null }[];
@@ -110,7 +101,7 @@ export default async function IdeaPage({ params, searchParams }: { params: Promi
     progress.set(item.batch_id, entry);
   }
 
-  const boardItems: BoardItem[] = batches
+  const boardItems: (BoardItem & { createdAt: string })[] = batches
     .filter((batch) => batch.status !== 'rejected')
     .map((batch) => {
       const entry = progress.get(batch.id);
@@ -124,6 +115,7 @@ export default async function IdeaPage({ params, searchParams }: { params: Promi
         target: batch.target_g == null ? null : Number(batch.target_g),
         done: entry?.done ?? 0,
         total: entry?.total ?? 0,
+        createdAt: batch.created_at,
       };
     });
 
@@ -229,42 +221,7 @@ export default async function IdeaPage({ params, searchParams }: { params: Promi
   );
 
   const iterationsPanel = (
-    <>
-      <section className="rounded-card border border-line bg-surface p-5 backdrop-blur-xl" aria-labelledby="bf">
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <h2 id="bf">{t('iterations')}</h2>
-          <div className="flex items-center gap-2">
-            <AtelierTabButton targetTab="settings" size="sm" variant="outline">
-              {t('settings')}
-            </AtelierTabButton>
-            <ButtonLink href="/app/batches" size="sm">
-              {t('batchesTitle')}
-            </ButtonLink>
-          </div>
-        </div>
-        <BatchBoard items={boardItems} L={dict[l]} loc={loc} variant="idea" board={ideaBoard} />
-        {!boardItems.length && <p className="mt-2 text-[12px] text-muted">{t('noBatchesFormula')}</p>}
-      </section>
-
-      <section className="mt-4 rounded-card border border-line bg-surface p-5 backdrop-blur-xl" aria-labelledby="ev">
-        <h2 id="ev" className="mb-3">{t('evalTitle')}</h2>
-        {evaluations.length ? (
-          <ul className={`m-0 list-none p-0 ${listCard}`}>
-            {evaluations.map((evaluation, index) => (
-              <li key={index} className="flex items-center justify-between gap-3 border-b border-line px-3 py-2 text-[13px] last:border-0">
-                <div className="min-w-0 flex-1">
-                  <span>{when(evaluation.timepoint_min)}</span>
-                  {evaluation.notes && <small className="block text-muted">{evaluation.notes}</small>}
-                </div>
-                {evaluation.intensity != null && <strong>{evaluation.intensity}/5</strong>}
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="text-muted">{t('evalEmpty')}</p>
-        )}
-      </section>
-    </>
+    <IterationList items={boardItems} evaluations={evaluations} board={ideaBoard} L={dict[l]} loc={loc} nl={l === 'nl'} />
   );
 
   const settingsPanel = (
