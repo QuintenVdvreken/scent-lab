@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { FlaskConical } from 'lucide-react';
-import { Button, PageHeader, Pill, tabBar, tabItem } from '@/components/ui';
+import { Button, PageHeader, tabBar, tabItem } from '@/components/ui';
 
 export type AtelierTab = 'inspiration' | 'lab' | 'iterations' | 'settings';
 
@@ -127,13 +127,16 @@ export default function IdeaWorkspace({
     <>
       <PageHeader
         title={
-          <>
-            {formulaName} <Pill>{formulaCode}</Pill>
-          </>
+          <span className="flex flex-wrap items-baseline gap-2.5">
+            <span>{formulaName}</span>
+            <span className="font-mono text-[13px] font-medium text-muted">{formulaCode}</span>
+          </span>
         }
         children={
-          <p className="text-[13px] text-muted">
-            <Link href="/app/atelier">{backLabel}</Link>
+          <p className="mb-1 text-[12.5px] text-muted">
+            <Link href="/app/atelier" className="hover:underline">
+              ← {backLabel}
+            </Link>
           </p>
         }
         sub={sub}

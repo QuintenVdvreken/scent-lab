@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { ChevronDown, ChevronUp, Info, RotateCcw, Sparkles } from 'lucide-react';
+import { ChevronDown, ChevronUp, RotateCcw, Sparkles } from 'lucide-react';
 import { saveVersionNotes } from '@/app/actions/formulas';
 import { useInspirationContext } from '@/components/atelier/InspirationContext';
 import { formatAiErrorMessage } from '@/components/ai/AiModelPicker';
@@ -34,7 +34,7 @@ export default function IdeaBrief({
     contextUsed?: string[];
     model?: string | null;
   } | null>(null);
-  const [whyOpen, setWhyOpen] = useState(true);
+  const [whyOpen, setWhyOpen] = useState(false);
   const [undoText, setUndoText] = useState<string | null>(null);
   const lastSaved = useRef(initial);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -144,35 +144,38 @@ export default function IdeaBrief({
 
   return (
     <section
-      className="flex h-full flex-col rounded-card border border-line bg-surface p-5 shadow-soft backdrop-blur-xl"
+      className="flex h-full flex-col rounded-card border border-line bg-solid p-6 shadow-soft"
       aria-labelledby="ib"
     >
-      <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-baseline gap-2">
-          <span className="font-mono text-[11px] font-semibold text-accent-ink tabular-nums">01</span>
-          <h2 id="ib">{L.ideaTitle}</h2>
-          {status === 'saving' && (
-            <span className="text-[11px] text-muted">{nl ? 'Opslaan…' : 'Saving…'}</span>
-          )}
-          {status === 'saved' && (
-            <span className="text-[11px] text-muted">{nl ? 'Opgeslagen' : 'Saved'}</span>
-          )}
-          {status === 'error' && (
-            <span aria-live="polite" className="text-[11px] text-danger">
-              {L.scentIdeasError}
-            </span>
-          )}
+      <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-line">
+        <div className="min-w-0">
+          <div className="flex items-baseline gap-2.5">
+            <h2 id="ib" className="text-[16px] font-semibold text-ink">{L.ideaTitle}</h2>
+            {status === 'saving' && (
+              <span className="text-[11.5px] text-muted">{nl ? 'Opslaan…' : 'Saving…'}</span>
+            )}
+            {status === 'saved' && (
+              <span className="text-[11.5px] text-muted">{nl ? 'Opgeslagen' : 'Saved'}</span>
+            )}
+            {status === 'error' && (
+              <span aria-live="polite" className="text-[11.5px] text-danger">
+                {L.scentIdeasError}
+              </span>
+            )}
+          </div>
+          <p className="mt-0.5 mb-0 text-[12.5px] text-muted">{L.ideaHelp}</p>
         </div>
-        <div className="flex items-center gap-1.5">
+
+        <div className="flex shrink-0 items-center gap-1.5">
           {undoText !== null && (
             <Button size="sm" variant="quiet" onClick={handleUndo}>
               <RotateCcw className="size-3.5" aria-hidden="true" />
-              {nl ? 'Terugdraaien' : 'Undo'}
+              {nl ? 'Terug' : 'Undo'}
             </Button>
           )}
           {effectiveAi && (
-            <Button size="sm" variant="outline" onClick={() => void runAiBrief()} disabled={aiBusy} aria-busy={aiBusy}>
-              <Sparkles className="size-3.5 text-accent-ink" aria-hidden="true" />
+            <Button size="sm" variant="tinted" onClick={() => void runAiBrief()} disabled={aiBusy} aria-busy={aiBusy}>
+              <Sparkles className="size-3.5" aria-hidden="true" />
               {aiBusy
                 ? nl
                   ? 'Uitwerken…'
@@ -188,31 +191,29 @@ export default function IdeaBrief({
           )}
         </div>
       </div>
-      <p className="mt-0 mb-3 text-[12px] leading-snug text-muted">{L.ideaHelp}</p>
 
       {aiError && (
-        <p role="alert" className="mt-0 mb-2.5 rounded-control border border-danger/30 bg-danger/10 px-2.5 py-1.5 text-[12px] text-danger">
+        <p role="alert" className="mt-3 mb-0 rounded-control bg-danger/10 px-3 py-2 text-[12px] text-danger">
           {aiError}
         </p>
       )}
 
       {aiMeta && !aiError && (
-        <div className="mb-3 rounded-control border border-line bg-fill/50 px-3 py-2 text-[12px]">
+        <div className="mt-3 border-b border-line pb-3 text-[12px]">
           <div className="flex items-center justify-between gap-2">
-            <span className="min-w-0 truncate font-medium text-ink">
-              {aiMeta.say || (nl ? 'Brief bijgewerkt op basis van je idee en collectie.' : 'Brief updated from your idea and collection.')}
+            <span className="min-w-0 truncate text-ink">
+              {aiMeta.say || (nl ? 'Brief bijgewerkt.' : 'Brief updated.')}
             </span>
             <div className="flex shrink-0 items-center gap-2">
               {aiMeta.model && (
-                <span className="font-mono text-[10.5px] text-muted">{formatAiModelBadge(aiMeta.model)}</span>
+                <span className="text-[11px] text-muted">{formatAiModelBadge(aiMeta.model)}</span>
               )}
               {(aiMeta.reasoning || aiMeta.contextUsed?.length) && (
                 <button
                   type="button"
                   onClick={() => setWhyOpen((v) => !v)}
-                  className="inline-flex items-center gap-1 text-[11px] font-medium text-accent-ink hover:underline"
+                  className="inline-flex items-center gap-0.5 text-[11.5px] font-medium text-accent-ink hover:underline"
                 >
-                  <Info className="size-3" aria-hidden="true" />
                   {nl ? 'Waarom?' : 'Why?'}
                   {whyOpen ? <ChevronUp className="size-3" /> : <ChevronDown className="size-3" />}
                 </button>
@@ -220,11 +221,11 @@ export default function IdeaBrief({
             </div>
           </div>
           {whyOpen && (aiMeta.reasoning || aiMeta.contextUsed?.length) && (
-            <div className="mt-1.5 border-t border-line/70 pt-1.5 text-[11.5px] leading-relaxed text-muted">
-              {aiMeta.reasoning && <p className="m-0 text-ink/90">{aiMeta.reasoning}</p>}
+            <div className="mt-1.5 text-[12px] leading-relaxed text-muted">
+              {aiMeta.reasoning && <p className="m-0 text-ink/85">{aiMeta.reasoning}</p>}
               {aiMeta.contextUsed && aiMeta.contextUsed.length > 0 && (
-                <p className="m-0 mt-1 text-[10.5px] text-muted">
-                  <span className="font-semibold text-ink/80">{nl ? 'Gebruikte context: ' : 'Context used: '}</span>
+                <p className="m-0 mt-1 text-[11px] text-muted">
+                  {nl ? 'Context: ' : 'Context: '}
                   {aiMeta.contextUsed.join(' · ')}
                 </p>
               )}
@@ -239,10 +240,10 @@ export default function IdeaBrief({
       <Textarea
         id="ib-text"
         value={text}
-        rows={8}
+        rows={9}
         placeholder={L.ideaPlaceholder}
         onBlur={flushOnBlur}
-        className="min-h-[220px] flex-1 resize-y rounded-control border border-line/60 bg-fill/60 p-3.5 font-sans text-sm leading-relaxed focus:bg-solid"
+        className="mt-3 min-h-[250px] flex-1 resize-y rounded-control border border-transparent bg-fill/40 p-3.5 font-sans text-[14px] leading-relaxed transition-colors focus:border-line focus:bg-solid"
         onChange={(event) => {
           setText(event.target.value);
         }}

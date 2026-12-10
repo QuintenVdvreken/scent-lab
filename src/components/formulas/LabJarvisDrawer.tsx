@@ -1,14 +1,12 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
   AlertTriangle,
-  Bot,
+  ArrowUpRight,
   ChevronDown,
   ChevronUp,
-  CornerDownLeft,
-  Info,
   Loader2,
   RotateCcw,
   Send,
@@ -47,6 +45,29 @@ interface ChatMessage {
 
 let msgSeq = 0;
 
+function JarvisEmblem({ active }: { active: boolean }) {
+  return (
+    <span
+      className={cx(
+        'relative grid size-9 shrink-0 place-items-center rounded-[10px] border border-white/15 bg-[linear-gradient(135deg,#1d2433_0%,#0f131b_100%)] text-[#7dd3fc] shadow-inner',
+        active && 'ring-2 ring-[#38bdf8]/45',
+      )}
+      aria-hidden="true"
+    >
+      <svg viewBox="0 0 24 24" className="size-4.5" fill="none">
+        <path
+          d="M4 13h2.5l2-5.5L11.5 18l3-12 2.5 7H20"
+          stroke="currentColor"
+          strokeWidth="1.9"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          className={active ? 'animate-pulse' : undefined}
+        />
+      </svg>
+    </span>
+  );
+}
+
 function actionSymbol(kind: LabJarvisAction['t']): string {
   switch (kind) {
     case 'remove_line':
@@ -71,6 +92,8 @@ function actionSymbol(kind: LabJarvisAction['t']): string {
 export default function LabJarvisDrawer({
   open,
   onClose,
+  queuedPrompt,
+  onConsumeQueuedPrompt,
   aiEnabled,
   formulaId,
   versionId,
@@ -89,6 +112,8 @@ export default function LabJarvisDrawer({
 }: {
   open: boolean;
   onClose: () => void;
+  queuedPrompt?: { id: number; text: string } | null;
+  onConsumeQueuedPrompt?: () => void;
   aiEnabled: boolean;
   formulaId: string;
   versionId: string;
@@ -113,6 +138,7 @@ export default function LabJarvisDrawer({
   const [expandedWhy, setExpandedWhy] = useState<Record<string, boolean>>({});
   const listRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const handledPromptId = useRef<number | null>(null);
 
   const liveTotalG = useMemo(
     () => currentItems.filter((i) => !i.muted).reduce((s, i) => s + Math.max(0, i.grams), 0),
@@ -179,98 +205,110 @@ export default function LabJarvisDrawer({
     return list.slice(0, 4);
   })();
 
-  const send = async (textOverride?: string) => {
-    const text = (textOverride ?? draft).trim();
-    if (!text || busy || !aiEnabled) return;
-    setDraft('');
-    const userMsg: ChatMessage = { id: `m${++msgSeq}`, role: 'user', content: text };
-    const nextHistory = [...messages, userMsg]
-      .filter((m) => !m.error)
-      .slice(-10)
-      .map((m) => ({ role: m.role, content: m.content }));
-    setMessages((cur) => [...cur, userMsg]);
-    setBusy(true);
+  const send = useCallback(
+    async (textOverride?: string) => {
+      const text = (textOverride ?? draft).trim();
+      if (!text || busy || !aiEnabled) return;
+      if (textOverride === undefined) setDraft('');
+      const userMsg: ChatMessage = { id: `m${++msgSeq}`, role: 'user', content: text };
+      const nextHistory = [...messages, userMsg]
+        .filter((m) => !m.error)
+        .slice(-10)
+        .map((m) => ({ role: m.role, content: m.content }));
+      setMessages((cur) => [...cur, userMsg]);
+      setBusy(true);
 
-    try {
-      const res = await fetch('/api/jarvis/lab', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          formulaId,
-          versionId,
-          message: text,
-          category,
-          model: selectedModel,
-          targetGrams,
-          items: currentItems,
-          history: nextHistory.slice(0, -1),
-        }),
-      });
+      try {
+        const res = await fetch('/api/jarvis/lab', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            formulaId,
+            versionId,
+            message: text,
+            category,
+            model: selectedModel,
+            targetGrams,
+            items: currentItems,
+            history: nextHistory.slice(0, -1),
+          }),
+        });
 
-      const payload = (await res.json().catch(() => ({}))) as {
-        say?: string;
-        reasoning?: string;
-        contextUsed?: string[];
-        actions?: LabJarvisAction[];
-        warnings?: string[];
-        model?: string;
-        error?: string;
-        tried?: string[];
-        retryAfterSec?: number;
-      };
+        const payload = (await res.json().catch(() => ({}))) as {
+          say?: string;
+          reasoning?: string;
+          contextUsed?: string[];
+          actions?: LabJarvisAction[];
+          warnings?: string[];
+          model?: string;
+          error?: string;
+          tried?: string[];
+          retryAfterSec?: number;
+        };
 
-      if (!res.ok) {
-        const msg = formatAiErrorMessage(res.status, payload, nl);
+        if (!res.ok) {
+          const msg = formatAiErrorMessage(res.status, payload, nl);
+          setMessages((cur) => [
+            ...cur,
+            { id: `m${++msgSeq}`, role: 'assistant', content: msg, error: true },
+          ]);
+          setBusy(false);
+          return;
+        }
+
+        const actions = Array.isArray(payload.actions) ? payload.actions : [];
+        const actionsList: ActionEntry[] = actions.map((a) => ({
+          kind: a.t,
+          text: describeLabAction(a, nameOf, fmt, decimals, nl),
+        }));
+        const undo = actions.length > 0 ? await onApplyActions(actions) : undefined;
+        const msgId = `m${++msgSeq}`;
+
         setMessages((cur) => [
           ...cur,
-          { id: `m${++msgSeq}`, role: 'assistant', content: msg, error: true },
+          {
+            id: msgId,
+            role: 'assistant',
+            content: payload.say || (nl ? 'Aangepast.' : 'Updated.'),
+            reasoning: payload.reasoning?.trim() || undefined,
+            contextUsed: Array.isArray(payload.contextUsed) && payload.contextUsed.length ? payload.contextUsed : undefined,
+            model: payload.model,
+            actionsList: actionsList.length ? actionsList : undefined,
+            warnings: Array.isArray(payload.warnings) && payload.warnings.length ? payload.warnings : undefined,
+            undo,
+          },
         ]);
+        if (payload.reasoning?.trim()) {
+          setExpandedWhy((cur) => ({ ...cur, [msgId]: true }));
+        }
+      } catch {
+        setMessages((cur) => [
+          ...cur,
+          {
+            id: `m${++msgSeq}`,
+            role: 'assistant',
+            content: nl
+              ? 'Verbinding mislukt. Controleer je internet en probeer opnieuw.'
+              : 'Connection failed. Check your connection and try again.',
+            error: true,
+          },
+        ]);
+      } finally {
         setBusy(false);
-        return;
       }
+    },
+    [aiEnabled, busy, category, currentItems, decimals, draft, fmt, formulaId, messages, nameOf, nl, onApplyActions, selectedModel, targetGrams, versionId],
+  );
 
-      const actions = Array.isArray(payload.actions) ? payload.actions : [];
-      const actionsList: ActionEntry[] = actions.map((a) => ({
-        kind: a.t,
-        text: describeLabAction(a, nameOf, fmt, decimals, nl),
-      }));
-      const undo = actions.length > 0 ? await onApplyActions(actions) : undefined;
-      const msgId = `m${++msgSeq}`;
-
-      setMessages((cur) => [
-        ...cur,
-        {
-          id: msgId,
-          role: 'assistant',
-          content: payload.say || (nl ? 'Aangepast.' : 'Updated.'),
-          reasoning: payload.reasoning?.trim() || undefined,
-          contextUsed: Array.isArray(payload.contextUsed) && payload.contextUsed.length ? payload.contextUsed : undefined,
-          model: payload.model,
-          actionsList: actionsList.length ? actionsList : undefined,
-          warnings: Array.isArray(payload.warnings) && payload.warnings.length ? payload.warnings : undefined,
-          undo,
-        },
-      ]);
-      // Open redenering standaard op het nieuwste bericht zodat keuzes direct transparant zijn
-      if (payload.reasoning?.trim()) {
-        setExpandedWhy((cur) => ({ ...cur, [msgId]: true }));
-      }
-    } catch {
-      setMessages((cur) => [
-        ...cur,
-        {
-          id: `m${++msgSeq}`,
-          role: 'assistant',
-          content: nl
-            ? 'Verbinding mislukt. Controleer je internet en probeer opnieuw.'
-            : 'Connection failed. Check your connection and try again.',
-          error: true,
-        },
-      ]);
-    } finally {
-      setBusy(false);
-    }
-  };
+  // Start direct als gebruiker vanuit de inline Lab-commandobalk een vraag instuurt
+  useEffect(() => {
+    if (!open || !queuedPrompt || !queuedPrompt.text.trim()) return;
+    if (handledPromptId.current === queuedPrompt.id) return;
+    handledPromptId.current = queuedPrompt.id;
+    const text = queuedPrompt.text;
+    onConsumeQueuedPrompt?.();
+    void send(text);
+  }, [open, queuedPrompt, onConsumeQueuedPrompt, send]);
 
   const handleUndo = async (msg: ChatMessage) => {
     if (!msg.undo || msg.undone || undoBusyId) return;
@@ -288,62 +326,65 @@ export default function LabJarvisDrawer({
   return (
     <div className="fixed inset-0 z-50 flex justify-end" role="dialog" aria-modal="true" aria-label="JARVIS">
       <div
-        className="fixed inset-0 bg-black/30 backdrop-blur-[2px] transition-opacity"
+        className="fixed inset-0 bg-black/35 backdrop-blur-[2px] transition-opacity"
         onClick={onClose}
         aria-hidden="true"
       />
-      <aside className="relative z-10 flex h-dvh w-full max-w-[470px] flex-col border-l border-line bg-solid shadow-lift">
-        {/* Header */}
-        <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-3.5">
-          <div className="flex min-w-0 items-center gap-2.5">
-            <span className="grid size-8 shrink-0 place-items-center rounded-control border border-line bg-tint text-accent-ink">
-              <Bot className="size-4" aria-hidden="true" />
-            </span>
-            <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <h2 className="m-0 truncate text-[14.5px] leading-tight font-semibold text-ink">JARVIS</h2>
-                <span className="text-[11px] font-medium text-muted">· {nl ? 'Alleen eigen collectie' : 'Collection only'}</span>
+      <aside className="relative z-10 flex h-dvh w-full max-w-[490px] flex-col border-l border-line bg-solid shadow-lift">
+        {/* Sleek Studio Copilot Header */}
+        <div className="bg-[#121620] px-5 py-4 text-white">
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex min-w-0 items-center gap-3">
+              <JarvisEmblem active={busy} />
+              <div className="min-w-0">
+                <div className="flex items-baseline gap-2">
+                  <h2 className="m-0 text-[16px] font-semibold tracking-tight text-white">JARVIS</h2>
+                  <span className="text-[11px] text-[#94a3b8]">
+                    {nl ? 'Parfumeur-copiloot · eigen collectie' : 'Perfumer copilot · collection only'}
+                  </span>
+                </div>
+                <p className="m-0 mt-0.5 truncate font-mono text-[11px] text-[#cbd5e1] tabular-nums">
+                  {currentItems.length} {nl ? 'stoffen' : 'materials'} · {fmt(liveTotalG, decimals)}g
+                  {targetGrams ? ` / ${fmt(targetGrams, 1)}g` : ''} · IFRA {category}
+                </p>
               </div>
-              <p className="m-0 mt-0.5 truncate font-mono text-[11px] text-muted tabular-nums">
-                {currentItems.length} {nl ? 'stoffen' : 'materials'} · {fmt(liveTotalG, decimals)}g
-                {targetGrams ? ` / ${fmt(targetGrams, 1)}g` : ''} · IFRA {category}
-              </p>
             </div>
-          </div>
-          <div className="flex shrink-0 items-center gap-1">
-            {messages.length > 0 && (
+            <div className="flex shrink-0 items-center gap-1">
+              {messages.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setMessages([])}
+                  title={nl ? 'Gesprek wissen' : 'Clear chat'}
+                  aria-label={nl ? 'Gesprek wissen' : 'Clear chat'}
+                  className="grid size-8 place-items-center rounded-control text-white/65 transition-colors hover:bg-white/10 hover:text-white"
+                >
+                  <Trash2 className="size-3.5" aria-hidden="true" />
+                </button>
+              )}
               <button
                 type="button"
-                onClick={() => setMessages([])}
-                title={nl ? 'Gesprek wissen' : 'Clear chat'}
-                aria-label={nl ? 'Gesprek wissen' : 'Clear chat'}
-                className="grid size-8 place-items-center rounded-control text-muted transition-colors hover:bg-fill hover:text-ink"
+                onClick={onClose}
+                aria-label={nl ? 'Sluiten' : 'Close'}
+                className="grid size-8 place-items-center rounded-control text-white/65 transition-colors hover:bg-white/10 hover:text-white"
               >
-                <Trash2 className="size-3.5" aria-hidden="true" />
+                <X className="size-4" aria-hidden="true" />
               </button>
-            )}
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label={nl ? 'Sluiten' : 'Close'}
-              className="grid size-8 place-items-center rounded-control text-muted transition-colors hover:bg-fill hover:text-ink"
-            >
-              <X className="size-4" aria-hidden="true" />
-            </button>
+            </div>
           </div>
-        </div>
 
-        {/* Modelkiezer + actieve context strip */}
-        {aiEnabled && (
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-fill/25 px-4 py-2">
-            <AiModelPicker nl={nl} compact onChange={setSelectedModel} className="min-w-0 flex-1" />
-            <span className="text-[11px] text-muted whitespace-nowrap">
-              {hasBriefOrIdeas
-                ? nl ? 'Brief + voorraad actief' : 'Brief + stock linked'
-                : nl ? 'Voorraad + IFRA actief' : 'Stock + IFRA linked'}
-            </span>
-          </div>
-        )}
+          {aiEnabled && (
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-2.5 text-[11px] text-[#cbd5e1]">
+              <div className="[&_select]:!border-white/15 [&_select]:!bg-white/10 [&_select]:!text-white [&_span]:text-[#94a3b8]">
+                <AiModelPicker nl={nl} compact onChange={setSelectedModel} />
+              </div>
+              <span className="text-[#94a3b8]">
+                {hasBriefOrIdeas
+                  ? nl ? 'Idee + voorraad gekoppeld' : 'Idea + stock linked'
+                  : nl ? 'Voorraad + IFRA 51 actief' : 'Stock + IFRA 51 active'}
+              </span>
+            </div>
+          )}
+        </div>
 
         {/* Body */}
         {!aiEnabled ? (
@@ -359,34 +400,31 @@ export default function LabJarvisDrawer({
           </div>
         ) : (
           <>
-            <div ref={listRef} className="flex-1 space-y-4 overflow-y-auto px-4 py-4">
+            <div ref={listRef} className="flex-1 space-y-4 overflow-y-auto px-5 py-4">
               {messages.length === 0 && (
-                <div className="space-y-4">
-                  <div className="rounded-card border border-line bg-fill/30 p-3.5">
-                    <div className="mb-1.5 flex items-center gap-1.5 text-[12px] font-semibold text-ink">
+                <div className="space-y-4 pt-1">
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-1.5 text-[13px] font-semibold text-ink">
                       <Sparkles className="size-3.5 text-accent-ink" aria-hidden="true" />
-                      <span>{nl ? 'Wat ik voor je kan aanpassen' : 'How I can help in the lab'}</span>
+                      <span>{nl ? 'Direct bijsturen in het lab' : 'Direct formula copilot'}</span>
                     </div>
                     <p className="m-0 text-[12.5px] leading-relaxed text-muted">
                       {nl
-                        ? 'Ik werk uitsluitend met jouw eigen collectie, ken je voorraad, typische doseringen en IFRA 51-limieten, en leg bij elke aanpassing uit waarom ik die keuze maak.'
-                        : 'I work strictly with your own collection, know your stock, typical usage ranges, and IFRA 51 limits, and explain why each choice is made.'}
+                        ? 'Vraag om stoffen toe te voegen, te verwijderen, verhoudingen te verfijnen of IFRA te checken. Ik gebruik uitsluitend je eigen collectie en leg elke keuze uit.'
+                        : 'Ask to add, remove, rebalance, or check IFRA. I strictly use your own collection and explain every decision.'}
                     </p>
                   </div>
 
-                  <div className="space-y-1.5">
-                    <p className="m-0 text-[11px] font-medium text-muted">
-                      {nl ? 'Probeer bijvoorbeeld:' : 'Try asking:'}
-                    </p>
+                  <div className="divide-y divide-line border-y border-line">
                     {suggestions.map((promptText) => (
                       <button
                         key={promptText}
                         type="button"
                         onClick={() => void send(promptText)}
-                        className="flex w-full items-center justify-between gap-2 rounded-control border border-line bg-solid px-3 py-2 text-left text-[12.5px] text-ink transition-colors hover:border-accent/50 hover:bg-tint/35"
+                        className="group flex w-full items-center justify-between gap-3 py-3 text-left text-[13px] text-ink transition-colors hover:text-accent-ink"
                       >
                         <span>{promptText}</span>
-                        <CornerDownLeft className="size-3 shrink-0 text-muted" aria-hidden="true" />
+                        <ArrowUpRight className="size-3.5 shrink-0 text-muted transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-accent-ink" aria-hidden="true" />
                       </button>
                     ))}
                   </div>
@@ -404,13 +442,13 @@ export default function LabJarvisDrawer({
                     )}
                   >
                     {msg.role === 'user' ? (
-                      <div className="max-w-[88%] rounded-card bg-accent px-3.5 py-2.5 text-[13px] leading-relaxed whitespace-pre-wrap text-on-accent">
+                      <div className="max-w-[85%] rounded-[14px] rounded-br-[4px] bg-accent px-3.5 py-2.5 text-[13px] leading-relaxed whitespace-pre-wrap text-on-accent">
                         {msg.content}
                       </div>
                     ) : (
                       <div
                         className={cx(
-                          'w-full rounded-card border p-3.5 text-[13px] leading-relaxed',
+                          'w-full rounded-[14px] rounded-bl-[4px] border p-3.5 text-[13px] leading-relaxed',
                           msg.error
                             ? 'border-danger/35 bg-danger/10 text-danger'
                             : 'border-line bg-fill/25 text-ink',
@@ -418,13 +456,12 @@ export default function LabJarvisDrawer({
                       >
                         <div className="whitespace-pre-wrap">{msg.content}</div>
 
-                        {/* Toegepaste formule-wijzigingen als strakke ledger */}
                         {msg.actionsList && msg.actionsList.length > 0 && (
-                          <ul className="m-0 mt-2.5 list-none divide-y divide-line/60 rounded-control border border-line bg-solid p-0">
+                          <ul className="m-0 mt-3 list-none divide-y divide-line/60 border-y border-line p-0">
                             {msg.actionsList.map((act, idx) => (
                               <li
                                 key={idx}
-                                className="flex items-baseline gap-2 px-2.5 py-1.5 font-mono text-[11.5px] tabular-nums"
+                                className="flex items-baseline gap-2 py-1.5 font-mono text-[11.5px] tabular-nums"
                               >
                                 <span
                                   className={cx(
@@ -447,18 +484,14 @@ export default function LabJarvisDrawer({
                           </ul>
                         )}
 
-                        {/* Redenering en gebruikte context */}
                         {(msg.reasoning || (msg.contextUsed && msg.contextUsed.length > 0)) && !msg.error && (
-                          <div className="mt-2.5 border-t border-line/60 pt-2">
+                          <div className="mt-2.5 pt-1">
                             <button
                               type="button"
                               onClick={() => setExpandedWhy((cur) => ({ ...cur, [msg.id]: !cur[msg.id] }))}
-                              className="flex w-full items-center justify-between gap-2 text-left text-[11.5px] font-medium text-muted transition-colors hover:text-ink"
+                              className="flex w-full items-center justify-between gap-2 text-left text-[11.5px] font-medium text-accent-ink hover:underline"
                             >
-                              <span className="inline-flex items-center gap-1.5">
-                                <Info className="size-3.5 text-accent-ink" aria-hidden="true" />
-                                {nl ? 'Waarom deze keuze?' : 'Why this choice?'}
-                              </span>
+                              <span>{nl ? 'Waarom deze keuze?' : 'Why this choice?'}</span>
                               {showWhy ? (
                                 <ChevronUp className="size-3.5" aria-hidden="true" />
                               ) : (
@@ -466,11 +499,11 @@ export default function LabJarvisDrawer({
                               )}
                             </button>
                             {showWhy && (
-                              <div className="mt-1.5 space-y-1.5 text-[12px] leading-relaxed text-muted">
+                              <div className="mt-1.5 space-y-1 text-[12px] leading-relaxed text-muted">
                                 {msg.reasoning && <p className="m-0 text-ink/85">{msg.reasoning}</p>}
                                 {msg.contextUsed && msg.contextUsed.length > 0 && (
                                   <p className="m-0 text-[11px] text-muted">
-                                    {nl ? 'Gebruikte context: ' : 'Context used: '}
+                                    {nl ? 'Context: ' : 'Context: '}
                                     {msg.contextUsed.join(' · ')}
                                   </p>
                                 )}
@@ -479,7 +512,6 @@ export default function LabJarvisDrawer({
                           </div>
                         )}
 
-                        {/* Waarschuwingen (IFRA / voorraad / geweigerde actie) */}
                         {msg.warnings && msg.warnings.length > 0 && (
                           <div className="mt-2.5 space-y-1 border-t border-danger/25 pt-2 text-[11.5px] text-danger">
                             {msg.warnings.map((w, idx) => (
@@ -491,9 +523,8 @@ export default function LabJarvisDrawer({
                           </div>
                         )}
 
-                        {/* Voetregel: model + 1-klik undo */}
                         {(!msg.error || msg.undo) && (
-                          <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-line/50 pt-1.5 text-[11px] text-muted">
+                          <div className="mt-2.5 flex items-center justify-between gap-2 pt-1 text-[11px] text-muted">
                             <span>{msg.model ? formatAiModelBadge(msg.model) : ''}</span>
                             {msg.undo && (
                               <button
@@ -524,16 +555,16 @@ export default function LabJarvisDrawer({
               })}
 
               {busy && (
-                <div className="inline-flex items-center gap-2 rounded-card border border-line bg-fill/35 px-3.5 py-2 text-[12px] text-muted" role="status">
+                <div className="inline-flex items-center gap-2 rounded-[14px] border border-line bg-fill/35 px-3.5 py-2 text-[12px] text-muted" role="status">
                   <Loader2 className="size-3.5 animate-spin text-accent-ink" aria-hidden="true" />
-                  <span>{nl ? 'JARVIS vergelijkt formules & IFRA…' : 'JARVIS is analyzing formulas & IFRA…'}</span>
+                  <span>{nl ? 'JARVIS analyseert collectie & IFRA…' : 'JARVIS is analyzing collection & IFRA…'}</span>
                 </div>
               )}
             </div>
 
-            {/* Snelle context-acties boven composer */}
+            {/* Snelle vervolgacties */}
             {messages.length > 0 && !busy && (hasIfraIssues || hasFormulaRows) && (
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-line/70 px-4 py-1.5 text-[11.5px]">
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-line px-5 py-2 text-[11.5px]">
                 {hasIfraIssues && (
                   <button
                     type="button"
@@ -574,13 +605,13 @@ export default function LabJarvisDrawer({
               </div>
             )}
 
-            {/* Input bar */}
+            {/* Composer */}
             <form
               onSubmit={(e) => {
                 e.preventDefault();
                 void send();
               }}
-              className="border-t border-line bg-fill/20 p-3"
+              className="border-t border-line bg-fill/15 p-4"
             >
               <div className="flex items-end gap-2">
                 <textarea
@@ -597,8 +628,8 @@ export default function LabJarvisDrawer({
                   }}
                   placeholder={
                     nl
-                      ? 'Vraag of pas aan… (bv. “verwijder vanilline” of “maak frisser”)'
-                      : 'Ask or adjust… (e.g. “remove vanillin” or “make fresher”)'
+                      ? 'Zeg wat je wilt aanpassen… (bv. “verwijder vanilline” of “maak frisser”)'
+                      : 'Tell JARVIS what to adjust…'
                   }
                   aria-label={nl ? 'Bericht aan JARVIS' : 'Message JARVIS'}
                   className="max-h-28 min-h-[44px] flex-1 resize-none rounded-control border border-line bg-solid px-3 py-2 text-[13px] text-ink placeholder:text-muted focus:border-accent focus:ring-3 focus:ring-accent/25 focus:outline-none"
@@ -616,8 +647,8 @@ export default function LabJarvisDrawer({
               </div>
               <p className="mt-1.5 mb-0 text-[10.5px] text-muted">
                 {nl
-                  ? 'Alleen eigen grondstoffen · Richtlijn, controleer altijd IFRA-certificaten.'
-                  : 'Your collection only · Guidance only, verify IFRA certificates.'}
+                  ? 'Alleen eigen collectie · Richtlijn, controleer altijd IFRA-certificaten.'
+                  : 'Collection only · Guidance only, verify IFRA certificates.'}
               </p>
             </form>
           </>

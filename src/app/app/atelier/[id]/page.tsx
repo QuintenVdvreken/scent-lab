@@ -151,8 +151,8 @@ export default async function IdeaPage({ params, searchParams }: { params: Promi
       initialNotes={initialBoard.notes ?? []}
       aiEnabled={aiEnabled}
     >
-      {/* Inspiratie en de geurpiramide naast elkaar: idee links (5fr), boom rechts (7fr) voor vlot bewerken. */}
-      <div className="grid items-stretch gap-5 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
+      {/* Inspiratie en de geurpiramide naast elkaar: idee links (5fr), boom rechts (7fr). */}
+      <div className="grid items-stretch gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
         <IdeaBrief
           key={version.id}
           versionId={version.id}
@@ -183,7 +183,7 @@ export default async function IdeaPage({ params, searchParams }: { params: Promi
         />
       </div>
 
-      <div className="mt-4">
+      <div className="mt-6">
         <IdeaBoard
           formulaId={formula.id as string}
           initial={initialBoard}

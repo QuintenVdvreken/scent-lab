@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { ChevronDown, ChevronUp, Info, RotateCcw, Sparkles, X } from 'lucide-react';
+import { ChevronDown, ChevronUp, RotateCcw, Sparkles, X } from 'lucide-react';
 import { saveBoard } from '@/app/actions/formulas';
 import { useInspirationContext } from '@/components/atelier/InspirationContext';
 import { formatAiErrorMessage } from '@/components/ai/AiModelPicker';
@@ -228,23 +228,22 @@ export default function IdeaBoard({
   ];
 
   return (
-    <section className="mb-4 min-w-0 rounded-card border border-line bg-surface p-5 shadow-soft backdrop-blur-xl" aria-labelledby="idea-board">
-      <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+    <section className="mb-4 min-w-0 rounded-card border border-line bg-solid p-6 shadow-soft" aria-labelledby="idea-board">
+      <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
         <div>
-          <div className="flex items-baseline gap-2">
-            <span className="font-mono text-[11px] font-semibold text-accent-ink tabular-nums">03</span>
-            <h2 id="idea-board">{L.ideaBoardTitle}</h2>
+          <div className="flex items-baseline gap-2.5">
+            <h2 id="idea-board" className="text-[16px] font-semibold text-ink">{L.ideaBoardTitle}</h2>
             {notes.length > 0 && (
-              <span className="font-mono text-[11px] text-muted tabular-nums">{notes.length}</span>
+              <span className="font-mono text-[12px] text-muted tabular-nums">{notes.length}</span>
             )}
             {status === 'saving' && (
-              <span className="text-[11px] text-muted">{nl ? 'Opslaan…' : 'Saving…'}</span>
+              <span className="text-[11.5px] text-muted">{nl ? 'Opslaan…' : 'Saving…'}</span>
             )}
             {status === 'saved' && (
-              <span className="text-[11px] text-muted">{nl ? 'Opgeslagen' : 'Saved'}</span>
+              <span className="text-[11.5px] text-muted">{nl ? 'Opgeslagen' : 'Saved'}</span>
             )}
           </div>
-          <p className="mt-1 mb-0 text-[12px] text-muted">{L.ideaBoardHelp}</p>
+          <p className="mt-0.5 mb-0 text-[12.5px] text-muted">{L.ideaBoardHelp}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {status === 'error' && (
@@ -263,18 +262,18 @@ export default function IdeaBoard({
               }}
             >
               <RotateCcw className="size-3.5" aria-hidden="true" />
-              {nl ? 'Terugdraaien' : 'Undo'}
+              {nl ? 'Terug' : 'Undo'}
             </Button>
           )}
           {effectiveAi && (
             <Button
-              variant="outline"
+              variant="tinted"
               size="sm"
               onClick={() => void runAiMoodboard()}
               disabled={aiBusy || notes.length >= MAX_NOTES}
               aria-busy={aiBusy}
             >
-              <Sparkles className="size-3.5 text-accent-ink" aria-hidden="true" />
+              <Sparkles className="size-3.5" aria-hidden="true" />
               {aiBusy ? (nl ? 'Kaartjes maken…' : 'Creating…') : nl ? 'AI kaartjes' : 'AI cards'}
             </Button>
           )}
@@ -285,28 +284,27 @@ export default function IdeaBoard({
       </div>
 
       {aiError && (
-        <p role="alert" className="mt-0 mb-3 rounded-control border border-danger/30 bg-danger/10 px-3 py-2 text-[12px] text-danger">
+        <p role="alert" className="mt-0 mb-3 rounded-control bg-danger/10 px-3 py-2 text-[12px] text-danger">
           {aiError}
         </p>
       )}
 
       {aiMeta && !aiError && (
-        <div className="mb-3 rounded-control border border-line bg-fill/50 px-3 py-2 text-[12px]">
+        <div className="mb-3 border-y border-line py-2 text-[12px]">
           <div className="flex items-center justify-between gap-2">
-            <span className="min-w-0 truncate font-medium text-ink">
+            <span className="min-w-0 truncate text-ink">
               {aiMeta.say || (nl ? 'Moodboard-kaartjes toegevoegd.' : 'Moodboard cards added.')}
             </span>
             <div className="flex shrink-0 items-center gap-2">
               {aiMeta.model && (
-                <span className="font-mono text-[10.5px] text-muted">{formatAiModelBadge(aiMeta.model)}</span>
+                <span className="text-[11px] text-muted">{formatAiModelBadge(aiMeta.model)}</span>
               )}
               {(aiMeta.reasoning || aiMeta.contextUsed?.length) && (
                 <button
                   type="button"
                   onClick={() => setWhyOpen((v) => !v)}
-                  className="inline-flex items-center gap-1 text-[11px] font-medium text-accent-ink hover:underline"
+                  className="inline-flex items-center gap-0.5 text-[11.5px] font-medium text-accent-ink hover:underline"
                 >
-                  <Info className="size-3" aria-hidden="true" />
                   {nl ? 'Waarom?' : 'Why?'}
                   {whyOpen ? <ChevronUp className="size-3" /> : <ChevronDown className="size-3" />}
                 </button>
@@ -315,18 +313,18 @@ export default function IdeaBoard({
                 type="button"
                 aria-label={nl ? 'Sluit' : 'Dismiss'}
                 onClick={() => setAiMeta(null)}
-                className="grid size-5 place-items-center rounded-control text-muted hover:bg-fill hover:text-ink"
+                className="grid size-5 place-items-center rounded text-muted hover:text-ink"
               >
                 <X className="size-3" aria-hidden="true" />
               </button>
             </div>
           </div>
           {whyOpen && (aiMeta.reasoning || aiMeta.contextUsed?.length) && (
-            <div className="mt-1.5 border-t border-line/70 pt-1.5 text-[11.5px] leading-relaxed text-muted">
-              {aiMeta.reasoning && <p className="m-0 text-ink/90">{aiMeta.reasoning}</p>}
+            <div className="mt-1.5 text-[12px] leading-relaxed text-muted">
+              {aiMeta.reasoning && <p className="m-0 text-ink/85">{aiMeta.reasoning}</p>}
               {aiMeta.contextUsed && aiMeta.contextUsed.length > 0 && (
-                <p className="m-0 mt-1 text-[10.5px] text-muted">
-                  <span className="font-semibold text-ink/80">{nl ? 'Gebruikte context: ' : 'Context used: '}</span>
+                <p className="m-0 mt-1 text-[11px] text-muted">
+                  {nl ? 'Context: ' : 'Context: '}
                   {aiMeta.contextUsed.join(' · ')}
                 </p>
               )}
@@ -337,10 +335,10 @@ export default function IdeaBoard({
 
       {/* Op smalle schermen schuift het bord mee in plaats van de kaartjes op elkaar te stapelen. */}
       <div className="relative min-w-0">
-      <div className="overflow-x-auto rounded-card border border-line">
+      <div className="overflow-x-auto rounded-card border border-line bg-fill/15">
       <div
         ref={canvas}
-        className="relative h-[440px] min-w-[560px] touch-pan-y overflow-hidden bg-[radial-gradient(circle_at_1px_1px,var(--line)_1px,transparent_0)] [background-size:22px_22px] sm:h-[520px] sm:min-w-0"
+        className="relative h-[340px] min-w-[560px] touch-pan-y overflow-hidden bg-[radial-gradient(circle_at_1px_1px,var(--line)_1px,transparent_0)] [background-size:24px_24px] sm:h-[380px] sm:min-w-0"
       >
         {!notes.length && (
           <div className="absolute inset-0 grid place-items-center p-6">
