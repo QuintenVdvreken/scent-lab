@@ -123,18 +123,20 @@ export default function AiModelPicker({
         disabled={saving}
         aria-label={nl ? 'AI-model kiezen' : 'Choose AI model'}
         onChange={(e) => void handleSelect(e.target.value)}
-        className={compact ? '!h-7 px-2 text-[11.5px]' : undefined}
+        className={compact ? '!h-7 max-w-[9.5rem] truncate px-2 text-[11.5px]' : undefined}
       >
         <option value="auto">
-          {nl
-            ? `Auto (slimme failover${configuredModels.length ? ` · ${configuredModels.length} modellen` : ''})`
-            : `Auto (smart failover${configuredModels.length ? ` · ${configuredModels.length} models` : ''})`}
+          {compact
+            ? nl ? 'Automatisch' : 'Automatic'
+            : nl
+              ? `Auto (slimme failover${configuredModels.length ? ` · ${configuredModels.length} modellen` : ''})`
+              : `Auto (smart failover${configuredModels.length ? ` · ${configuredModels.length} models` : ''})`}
         </option>
         {configuredModels.length > 0 && (
           <optgroup label={nl ? 'Klaar voor gebruik' : 'Ready to use'}>
             {configuredModels.map((m) => (
               <option key={m.id} value={m.id}>
-                {m.label} · {nl ? m.tierNoteNl : m.tierNoteEn}
+                {compact ? m.label : `${m.label} · ${nl ? m.tierNoteNl : m.tierNoteEn}`}
               </option>
             ))}
           </optgroup>

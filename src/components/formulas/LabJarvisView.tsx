@@ -159,19 +159,12 @@ export default function LabJarvisView({
       )}
     >
       {open ? (
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line/70 px-4 py-2.5">
-          <div className="flex min-w-0 items-center gap-2.5">
+        <div className="flex items-center justify-between gap-2 border-b border-line/70 px-4 py-2.5">
+          <div className="flex min-w-0 flex-1 items-center gap-2.5">
             <LumenEmblem active={busy} size="md" />
             <div className="min-w-0">
-              <div className="flex items-baseline gap-2">
-                <h2 className="m-0 text-[14px] font-semibold tracking-tight text-ink">Lumen</h2>
-                <span className="hidden text-[11px] text-muted sm:inline">
-                  {hasBriefOrIdeas
-                    ? nl ? 'Idee & collectie actief' : 'Idea & stock linked'
-                    : nl ? 'Eigen collectie · IFRA 51' : 'Own collection · IFRA 51'}
-                </span>
-              </div>
-              <p className="m-0 truncate font-mono text-[11px] text-muted tabular-nums">
+              <h2 className="m-0 text-[14px] font-semibold tracking-tight text-ink">Lumen</h2>
+              <p className="m-0 truncate text-[11.5px] text-muted tabular-nums">
                 {currentItemsCount} {nl ? 'stoffen' : 'materials'} · {fmt(liveTotalG, decimals)}g
                 {targetGrams ? ` / ${fmt(targetGrams, 1)}g` : ''} · IFRA {category}
               </p>
@@ -180,7 +173,7 @@ export default function LabJarvisView({
 
           <div className="flex shrink-0 items-center gap-1.5">
             {aiEnabled && (
-              <div className="hidden sm:block [&_select]:!h-7 [&_select]:!border-line/75 [&_select]:!bg-fill/45 [&_select]:!text-[11.5px]">
+              <div className="hidden min-w-0 sm:block [&_select]:!h-7 [&_select]:!border-line/75 [&_select]:!bg-fill/45 [&_select]:!text-[11.5px]">
                 <AiModelPicker nl={nl} compact onChange={setSelectedModel} />
               </div>
             )}
@@ -188,24 +181,11 @@ export default function LabJarvisView({
             <button
               type="button"
               onClick={() => onDockedChange(!docked)}
-              title={
-                docked
-                  ? nl ? 'Zwevend in de hoek' : 'Float in the corner'
-                  : nl ? 'Vastzetten onder de formule' : 'Dock below formula'
-              }
-              className="inline-flex h-7 items-center gap-1 rounded-[9px] border border-line/75 bg-fill/40 px-2.5 text-[11px] font-medium text-ink whitespace-nowrap transition-colors hover:bg-fill/75"
+              title={docked ? (nl ? 'Zwevend in de hoek' : 'Float in the corner') : nl ? 'Vastzetten onder de formule' : 'Dock below formula'}
+              aria-label={docked ? (nl ? 'Zwevend in de hoek' : 'Float in the corner') : nl ? 'Vastzetten onder de formule' : 'Dock below formula'}
+              className="grid size-7 place-items-center rounded-[9px] text-muted transition-colors hover:bg-fill/75 hover:text-ink"
             >
-              {docked ? (
-                <>
-                  <ArrowUpRight className="size-3 text-muted" aria-hidden="true" />
-                  <span>{nl ? 'Zwevend' : 'Float'}</span>
-                </>
-              ) : (
-                <>
-                  <PanelBottom className="size-3 text-muted" aria-hidden="true" />
-                  <span>{nl ? 'Vastzetten' : 'Dock'}</span>
-                </>
-              )}
+              {docked ? <ArrowUpRight className="size-3.5" aria-hidden="true" /> : <PanelBottom className="size-3.5" aria-hidden="true" />}
             </button>
 
             {messages.length > 0 && (
