@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { parseAccountPrefs } from '@/lib/prefs';
 import { parseDashboard } from '@/lib/dashboard';
 import DashboardGrid from '@/components/dashboard/DashboardGrid';
+import { NewIdeaLink } from '@/components/formulas/NewIdeaDialog';
 import { Award, Beaker, CheckCircle2, Clock, FlaskConical, Lock, PackageCheck, ShieldAlert } from 'lucide-react';
 import { getT } from '@/lib/i18n';
 import { type Key } from '@/lib/i18n/dict';
@@ -9,7 +10,7 @@ import { createClient } from '@/lib/db/server';
 import { stageOf } from '@/lib/batches/calc';
 import { milestones, nextMilestone } from '@/lib/milestones';
 import { lowStock } from '@/lib/formulas/stock';
-import { ButtonLink, Card, Empty, PageHeader, cx, flatList, flatRow, listCard, listRow } from '@/components/ui';
+import { ButtonLink, buttonClass, Card, Empty, PageHeader, cx, flatList, flatRow, listCard, listRow } from '@/components/ui';
 
 interface Batch {
   id: string;
@@ -261,9 +262,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
             <ButtonLink href="/app/materials" variant="outline">
               {t('matNew')}
             </ButtonLink>
-            <ButtonLink href="/app/atelier/new" variant="primary">
-              {t('newFormula')}
-            </ButtonLink>
+            <NewIdeaLink className={buttonClass('primary')}>{t('ideaNew')}</NewIdeaLink>
           </>
         }
       />

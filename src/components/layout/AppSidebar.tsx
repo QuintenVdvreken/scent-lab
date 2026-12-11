@@ -7,6 +7,7 @@ import { ICONS } from '@/components/ui/Tile';
 import { NavLink } from '@/components/ui/NavLink';
 import UserMenu from '@/components/layout/UserMenu';
 import NotificationBell from '@/components/layout/NotificationBell';
+import { NewIdeaLink } from '@/components/formulas/NewIdeaDialog';
 import type { NotifyItem } from '@/lib/notifications';
 import { cx } from '@/components/ui';
 
@@ -17,6 +18,8 @@ export interface NavItem {
   exact?: boolean;
   disabled?: boolean;
   hint?: string;
+  /** Kleur van het icoontje, zodat elk deel van de app zijn eigen kleur heeft. */
+  tone?: string;
 }
 
 interface AppSidebarProps {
@@ -28,15 +31,25 @@ interface AppSidebarProps {
   notifications?: NotifyItem[];
 }
 
-function Icon({ name }: { name: string }) {
-  return (
+function Icon({ name, tone }: { name: string; tone?: string }) {
+  const svg = (
     <svg
       viewBox="0 0 24 24"
-      className="size-[18px] shrink-0 fill-none stroke-current stroke-[1.7] [stroke-linecap:round] [stroke-linejoin:round]"
+      className={cx('shrink-0 fill-none stroke-current [stroke-linecap:round] [stroke-linejoin:round]', tone ? 'size-[15px] stroke-[2]' : 'size-[18px] stroke-[1.7]')}
       aria-hidden="true"
     >
       <path d={ICONS[name]} />
     </svg>
+  );
+  if (!tone) return svg;
+  return (
+    <span
+      className="grid size-[24px] shrink-0 place-items-center rounded-[7px] text-white shadow-[inset_0_-1px_0_rgba(0,0,0,.15),0_1px_2px_rgba(0,0,0,.12)]"
+      style={{ background: `linear-gradient(180deg, color-mix(in srgb, ${tone} 82%, white), ${tone})` }}
+      aria-hidden="true"
+    >
+      {svg}
+    </span>
   );
 }
 
@@ -57,7 +70,7 @@ function Navigation({ groups, onNavigate }: {
                   className="flex h-9 items-center gap-2.5 rounded-control px-2.5 text-[13px] whitespace-nowrap text-muted/55"
                   aria-disabled="true"
                 >
-                  <Icon name={entry.icon} />
+                  <Icon name={entry.icon} tone={entry.tone} />
                   {entry.label}
                   {entry.hint ? (
                     <span className="ml-auto rounded-full bg-fill px-1.5 py-0.5 text-[10px] font-medium text-muted">{entry.hint}</span>
@@ -69,7 +82,7 @@ function Navigation({ groups, onNavigate }: {
                   href={entry.href}
                   label={entry.label}
                   exact={entry.exact}
-                  icon={<Icon name={entry.icon} />}
+                  icon={<Icon name={entry.icon} tone={entry.tone} />}
                   onNavigate={onNavigate}
                 />
               ),
@@ -150,16 +163,15 @@ export default function AppSidebar({ brand, groups, account, newLabel, searchLab
                 </svg>
               </button>
             </div>
-            <Link
-              href="/app/atelier/new"
-              onClick={() => setOpen(false)}
+            <NewIdeaLink
+              onOpen={() => setOpen(false)}
               className="mb-4 flex h-9 items-center justify-center gap-1.5 rounded-control bg-accent text-[13px] font-medium text-white shadow-soft transition-all hover:brightness-110 active:scale-[.98] hover:no-underline"
             >
               <svg viewBox="0 0 20 20" className="size-4 fill-none stroke-current stroke-[1.8] [stroke-linecap:round]" aria-hidden="true">
                 <path d="M10 4v12M4 10h12" />
               </svg>
               {newLabel}
-            </Link>
+            </NewIdeaLink>
             <div className="flex-1 overflow-y-auto">
               <Navigation groups={groups} onNavigate={() => setOpen(false)} />
             </div>
@@ -180,15 +192,14 @@ export default function AppSidebar({ brand, groups, account, newLabel, searchLab
             </Link>
             <NotificationBell items={notifications} nl={account.locale === 'nl'} />
           </div>
-          <Link
-            href="/app/atelier/new"
+          <NewIdeaLink
             className="mt-3 flex h-9 items-center justify-center gap-1.5 rounded-control bg-accent text-[13px] font-medium text-white shadow-soft transition-all hover:brightness-110 active:scale-[.98] hover:no-underline"
           >
             <svg viewBox="0 0 20 20" className="size-4 fill-none stroke-current stroke-[1.8] [stroke-linecap:round]" aria-hidden="true">
               <path d="M10 4v12M4 10h12" />
             </svg>
             {newLabel}
-          </Link>
+          </NewIdeaLink>
           <button
             type="button"
             onClick={openSearch}

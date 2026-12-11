@@ -26,6 +26,12 @@ const QUESTION_COLOR: Record<QuestionKey, IdeaNote['color']> = {
 
 export const MAX_NOTES = 40;
 const tone = (key: string) => NOTE_COLORS.find((color) => color.key === key) ?? NOTE_COLORS[0];
+
+/* Elk kaartje hangt een tikje scheef aan zijn eigen punaise; vast per kaartje, zodat het niet verspringt. */
+const PIN_COLORS = ['#e5484d', '#3e7bfa', '#30a46c', '#f5b400', '#8e4ec6'];
+const hash = (id: string) => [...id].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
+const pinOf = (id: string) => PIN_COLORS[hash(id) % PIN_COLORS.length];
+const tiltOf = (id: string) => `${((hash(id) >> 3) % 5) - 2}deg`;
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 export const noteId = () => (globalThis.crypto?.randomUUID?.() ?? `n${Date.now()}${Math.random().toString(16).slice(2)}`).slice(0, 40);
 
@@ -33,7 +39,7 @@ export const noteId = () => (globalThis.crypto?.randomUUID?.() ?? `n${Date.now()
 export function freeSpot(existing: { x: number; y: number }[]): { x: number; y: number } {
   let best = { x: 50, y: 50 };
   let bestDistance = -1;
-  for (const y of [18, 42, 66, 86]) {
+  for (const y of [20, 46, 72]) {
     for (const x of [14, 33, 52, 71, 88]) {
       const distance = existing.length ? Math.min(...existing.map((e) => Math.hypot((e.x - x) * 1.4, e.y - y))) : 100;
       if (distance > bestDistance) {
@@ -196,7 +202,7 @@ export default function IdeaCanvas({
     if (!current) return;
     patch(current.id, {
       x: clamp(current.ox + ((event.clientX - current.sx) / current.w) * 100, 9, 91),
-      y: clamp(current.oy + ((event.clientY - current.sy) / current.h) * 100, 10, 90),
+      y: clamp(current.oy + ((event.clientY - current.sy) / current.h) * 100, 14, 80),
     });
   };
   const endDrag = (event: React.PointerEvent<HTMLElement>) => {
@@ -285,16 +291,16 @@ export default function IdeaCanvas({
       <div
         ref={canvas}
         className={cx(
-          'relative flex flex-col gap-3 rounded-card border border-line p-3',
-          'bg-[radial-gradient(circle_at_1px_1px,var(--line)_1px,transparent_0)] [background-size:22px_22px]',
-          'sm:block sm:h-[460px] sm:overflow-hidden sm:p-0',
+          'corkboard relative flex flex-col gap-5 rounded-[14px] p-4 pt-6',
+          'sm:block sm:h-[480px] sm:overflow-hidden sm:p-0',
         )}
       >
         {!notes.length && !playing && (
-          <div className="grid place-items-center px-4 py-8 text-center sm:absolute sm:inset-0">
-            <div className="w-full max-w-[460px]">
-              <p className="m-0 text-[15px] font-semibold text-ink">{nl ? 'Nog geen idee? Begin met spelen.' : 'No idea yet? Start by playing.'}</p>
-              <p className="mt-1 mb-0 text-[12.5px] leading-relaxed text-muted">
+          <div className="grid place-items-center px-1 py-4 text-center sm:absolute sm:inset-0 sm:px-4">
+            <div className="relative w-full max-w-[480px] rotate-[-0.6deg] rounded-[6px] bg-[#fffdf7] px-5 pt-7 pb-5 text-[#2b2620] shadow-[0_12px_26px_rgba(40,22,8,.32)]">
+              <span className="pushpin" style={{ '--pin': '#e5484d' } as CSSProperties} aria-hidden="true" />
+              <p className="m-0 text-[15px] font-semibold">{nl ? 'Nog geen idee? Begin met spelen.' : 'No idea yet? Start by playing.'}</p>
+              <p className="mt-1 mb-0 text-[12.5px] leading-relaxed text-[#2b2620]/65">
                 {nl ? 'Jij bedenkt, het bord vangt het op. Lumen denkt pas mee als er iets van jou staat.' : 'You come up with it, the board catches it. Lumen joins in once something of yours is here.'}
               </p>
               <div className="mt-5 grid gap-3 text-left sm:grid-cols-2">
@@ -321,7 +327,7 @@ export default function IdeaCanvas({
                   </span>
                 </button>
               </div>
-              <button type="button" onClick={() => addQuestion('goal')} className="mt-4 text-[12.5px] font-medium text-accent-ink hover:underline">
+              <button type="button" onClick={() => addQuestion('goal')} className="mt-4 text-[12.5px] font-medium text-[#1d5fbf] hover:underline">
                 {nl ? 'Of begin meteen met het doel' : 'Or start right away with the purpose'}
               </button>
             </div>
@@ -339,18 +345,19 @@ export default function IdeaCanvas({
             <article
               key={note.id}
               onPointerDown={() => setFront(note.id)}
-              style={{ '--x': `${note.x}%`, '--y': `${note.y}%`, background: color.bg, borderColor: color.edge } as CSSProperties}
+              style={{ '--x': `${note.x}%`, '--y': `${clamp(note.y, 14, 80)}%`, '--tilt': tiltOf(note.id), background: color.bg, borderColor: color.edge } as CSSProperties}
               className={cx(
-                'group w-full animate-pop-in rounded-[12px] border text-[#2b2620]',
+                'group relative w-full animate-pop-in rounded-[12px] border text-[#2b2620]',
                 'sm:absolute sm:top-[var(--y)] sm:left-[var(--x)] sm:w-[208px] sm:-translate-x-1/2 sm:-translate-y-1/2',
                 dragging === note.id
-                  ? 'z-30 rotate-[-1.5deg] shadow-[0_18px_36px_rgba(20,18,15,.24)]'
-                  : 'shadow-[0_8px_20px_rgba(20,18,15,.12)] transition-[box-shadow,rotate] duration-200',
+                  ? 'z-30 rotate-[-1.5deg] shadow-[0_22px_40px_rgba(40,22,8,.40)]'
+                  : 'rotate-[var(--tilt)] shadow-[0_10px_18px_rgba(40,22,8,.28)] transition-[box-shadow,rotate] duration-200 focus-within:rotate-0',
                 front === note.id && dragging !== note.id && 'z-20',
                 note.src === 'lumen' && 'border-dashed',
                 fresh && 'ring-2 ring-accent/50',
               )}
             >
+              <span className="pushpin" style={{ '--pin': pinOf(note.id) } as CSSProperties} aria-hidden="true" />
               <header
                 onPointerDown={(event) => startDrag(event, note)}
                 onPointerMove={moveDrag}

@@ -71,9 +71,6 @@
       "@/components/LabEditor": [
         "./src/components/formulas/LabEditor"
       ],
-      "@/components/IdeaBrief": [
-        "./src/components/atelier/IdeaBrief"
-      ],
       "@/components/IdeaBoard": [
         "./src/components/atelier/IdeaBoard"
       ],
@@ -130,9 +127,6 @@
       ],
       "@/components/Reveal": [
         "./src/components/ui/Reveal"
-      ],
-      "@/components/Notifications": [
-        "./src/components/layout/Notifications"
       ]
     },
     "baseUrl": "."

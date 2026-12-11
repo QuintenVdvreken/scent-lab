@@ -4,6 +4,7 @@ import { dict } from '@/lib/i18n/dict';
 import { getUser, createClient } from '@/lib/db/server';
 import AppSidebar, { type NavItem } from '@/components/AppSidebar';
 import CommandPalette from '@/components/CommandPalette';
+import NewIdeaDialog from '@/components/formulas/NewIdeaDialog';
 import { loadNotifications } from '@/lib/notifications';
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
@@ -31,15 +32,15 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const mixlabOn = layout?.mixlab === true;
 
   const lab: NavItem[] = [
-    { href: '/app', label: t('dashboard'), icon: 'grid', exact: true },
-    { href: '/app/atelier', label: t('atelier'), icon: 'beaker' },
-    { href: '/app/materials', label: t('materials'), icon: 'flask' },
-    { href: '/app/batches', label: t('batches'), icon: 'scale' },
+    { href: '/app', label: t('dashboard'), icon: 'grid', exact: true, tone: '#0a7cff' },
+    { href: '/app/atelier', label: t('atelier'), icon: 'beaker', tone: '#9b4de6' },
+    { href: '/app/materials', label: t('materials'), icon: 'flask', tone: '#2f9a55' },
+    { href: '/app/batches', label: t('batches'), icon: 'scale', tone: '#d9822b' },
   ];
   const collection: NavItem[] = [
-    { href: '/app/collection', label: t('collection'), icon: 'bottle' },
-    ...(mixlabOn ? [{ href: '/app/mixlab', label: t('mixlab'), icon: 'spark' }] : []),
-    { href: '/app/log', label: t('logTitle'), icon: 'list' },
+    { href: '/app/collection', label: t('collection'), icon: 'bottle', tone: '#e0416c' },
+    ...(mixlabOn ? [{ href: '/app/mixlab', label: t('mixlab'), icon: 'spark', tone: '#1fa3a3' }] : []),
+    { href: '/app/log', label: t('logTitle'), icon: 'list', tone: '#6e6e78' },
   ];
   const groups = [
     { label: 'Lab', items: lab },
@@ -53,11 +54,12 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         brand={t('brand')}
         groups={groups}
         account={{ name: displayName, email: user.email ?? '', locale: l, L: dict[l] }}
-        newLabel={t('newFormula')}
+        newLabel={t('ideaNew')}
         searchLabel={t('searchOpen')}
         notifications={notifications}
       />
       <CommandPalette L={dict[l]} />
+      <NewIdeaDialog L={dict[l]} locale={l} />
       <div className="min-w-0 max-w-[1560px] px-[clamp(16px,3.5vw,32px)] pt-5 pb-16 lg:pt-7">{children}</div>
     </div>
   );

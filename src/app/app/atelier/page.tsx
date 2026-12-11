@@ -2,7 +2,8 @@ import Link from 'next/link';
 import { getT } from '@/lib/i18n';
 import { createClient } from '@/lib/db/server';
 import { AccordStrip, accordShare } from '@/components/atelier/AccordStrip';
-import { ButtonLink, Empty, PageHeader, cx } from '@/components/ui';
+import { buttonClass, Empty, PageHeader, cx } from '@/components/ui';
+import { NewIdeaLink } from '@/components/formulas/NewIdeaDialog';
 
 interface Formula {
   id: string;
@@ -72,9 +73,7 @@ export default async function Atelier({ searchParams }: { searchParams: Promise<
         sub={nl ? 'Elk idee met zijn versies, batches en notenbalans.' : 'Every idea with its versions, batches and note balance.'}
         actions={
           rows.length > 0 ? (
-            <ButtonLink href="/app/atelier/new" variant="primary">
-              {t('ideaNew')}
-            </ButtonLink>
+            <NewIdeaLink className={buttonClass('primary')}>{t('ideaNew')}</NewIdeaLink>
           ) : undefined
         }
       />
@@ -148,9 +147,7 @@ export default async function Atelier({ searchParams }: { searchParams: Promise<
         <Empty className="max-w-[560px]">
           <h2 className="text-ink">{t('fEmptyTitle')}</h2>
           <p className="mt-1.5 text-muted">{t('fEmpty')}</p>
-          <ButtonLink href="/app/atelier/new" variant="primary" className="mt-4">
-            {t('startFormula')}
-          </ButtonLink>
+          <NewIdeaLink className={buttonClass('primary', 'md', 'mt-4')}>{t('startFormula')}</NewIdeaLink>
         </Empty>
       )}
     </>
