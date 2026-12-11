@@ -111,8 +111,7 @@ const nextKey = () => `l${++seq}`;
 
 import NotesPyramid from '@/components/formulas/lab/NotesPyramid';
 import TelemetryBar, { IFRA_STATUS_CLS, IFRA_STATUS_ICON } from '@/components/formulas/lab/TelemetryBar';
-import ProductPanel from '@/components/formulas/lab/ProductPanel';
-import { MicButton, VoiceStrip, useVoice, type VoiceFeedback } from '@/components/formulas/lab/VoiceBar';
+import BatchDialog from '@/components/formulas/lab/BatchDialog';
 import { parseVoice, type VoiceUnit } from '@/lib/lab/voice';
 
 export default function LabEditor({
@@ -191,7 +190,6 @@ export default function LabEditor({
   );
   const [product, setProductState] = useState<ProductSpec>(split.product);
   const [convertNote, setConvertNote] = useState(split.converted);
-  const [addingAlcohol, setAddingAlcohol] = useState(false);
   const [rows, setRows] = useState<Row[]>(() =>
     split.concentrate.map((item, index) => ({ key: `i${index}`, material_id: item.material_id, grams: String(item.grams), flag: item.flag })),
   );
@@ -217,9 +215,6 @@ export default function LabEditor({
   const [organOpen, setOrganOpen] = useState(false);
   const [ideaStripOpen, setIdeaStripOpen] = useState(false);
   const [jarvisOpen, setJarvisOpen] = useState(false);
-  /* Spraak: het laatste ingesproken resultaat, en wat Lumen nog moet oppakken. */
-  const [voiceFeedback, setVoiceFeedback] = useState<VoiceFeedback | null>(null);
-  const [queuedPrompt, setQueuedPrompt] = useState<{ id: number; text: string } | null>(null);
   const [aiBarDocked, setAiBarDocked] = useState(false);
   const [lumenDockEl, setLumenDockEl] = useState<HTMLDivElement | null>(null);
   const [accordsOpen, setAccordsOpen] = useState(false);
@@ -241,16 +236,6 @@ export default function LabEditor({
   const [diffOpen, setDiffOpen] = useState(false);
 
   // Batch creation dialog
-  const [batchMode, setBatchMode] = useState<'g' | 'bottles'>('g');
-  const [batchTarget, setBatchTarget] = useState(() =>
-    defaults?.defaultTargetG != null ? String(defaults.defaultTargetG) : '',
-  );
-  const [bottles, setBottles] = useState('');
-  const [bottleMl, setBottleMl] = useState(() =>
-    defaults?.defaultBottleMl != null ? String(defaults.defaultBottleMl) : '',
-  );
-  const [batchError, setBatchError] = useState('');
-  const [batchBusy, setBatchBusy] = useState(false);
   const [batchDialogOpen, setBatchDialogOpen] = useState(false);
   const [navPending, startNav] = useTransition();
 
@@ -273,7 +258,6 @@ export default function LabEditor({
   }, [captureSnapshot]);
 
   const undo = useCallback(() => {
-    setVoiceFeedback(null);
     setUndoStack((cur) => {
       if (!cur.length) return cur;
       const prev = cur[cur.length - 1];
@@ -559,17 +543,17 @@ export default function LabEditor({
     touch();
   };
 
-  const addAlcohol = async () => {
-    setAddingAlcohol(true);
+  /** Zet parfumalcohol bij je grondstoffen als je die nog niet had; geeft het id terug. */
+  const addAlcohol = async (): Promise<string | null> => {
     const res = await ensureAlcohol();
-    setAddingAlcohol(false);
     if (!res.ok || !res.id) {
       flash(nl ? 'Parfumalcohol toevoegen lukte niet. Probeer opnieuw.' : 'Couldn’t add perfumer’s alcohol. Try again.', undefined, 'bad');
-      return;
+      return null;
     }
     setProductState((current) => ({ ...current, carrierId: res.id ?? null }));
     touch();
     router.refresh();
+    return res.id;
   };
 
   const clampRowToIfra = (rowKey: string, safeMax: number) => {
@@ -859,7 +843,8 @@ export default function LabEditor({
 
   /* Spraak: wat de herkenner zeker begrijpt komt meteen op de weegschaal, de rest gaat naar Lumen. */
 
-  const handleVoice = async (text: string) => {
+  /** Een ingesproken zin: wat zeker is, komt meteen op de weegschaal; de rest geeft Lumen een antwoord. */
+  const handleVoice = async (text: string): Promise<{ applied: string[]; unknown: string[]; undo?: JarvisUndoToken }> => {
     const voiceMats = materialsById.filter((m) => !m.isSolvent).map((m) => ({ id: m.id, name: m.name }));
     const inFormula = new Set(rows.map((r) => r.material_id).filter(Boolean));
     const parsed = parseVoice(text, voiceMats, inFormula);
@@ -911,23 +896,9 @@ export default function LabEditor({
       actions.push({ t: 'set_concentrate', concentrate_pct: nextProduct.pct });
     }
 
-    const token = actions.length ? await applyJarvisActions(actions, 'voice') : undefined;
-    const sendToLumen = aiEnabled && parsed.unknown.length > 0;
-    if (sendToLumen) setQueuedPrompt({ id: Date.now(), text: parsed.commands.length ? parsed.unknown.join(', ') : text });
-    setVoiceFeedback({
-      heard: text,
-      applied,
-      unknown: parsed.unknown,
-      sentToLumen: sendToLumen,
-      undo: token
-        ? () => {
-            void token.restore();
-            setVoiceFeedback(null);
-          }
-        : undefined,
-    });
+    const undo = actions.length ? await applyJarvisActions(actions, 'voice') : undefined;
+    return { applied, unknown: parsed.unknown, undo };
   };
-  const voice = useVoice(nl, (text) => void handleVoice(text));
 
   const shareOf = (row: Row) => {
     if (mutedKeys.has(row.key)) return 0;
@@ -975,12 +946,6 @@ export default function LabEditor({
     touch();
   };
 
-  useEffect(() => {
-    if (batchDialogOpen && !batchTarget.trim() && concTotal > 0) {
-      setBatchTarget('30');
-    }
-  }, [batchDialogOpen]); // eslint-disable-line react-hooks/exhaustive-deps
-
   async function save(silent = false): Promise<boolean> {
     const next: Record<string, string> = {};
     rows.forEach((row) => {
@@ -1011,13 +976,13 @@ export default function LabEditor({
   }
 
   useEffect(() => {
-    if (!dirty || saving || batchBusy) return;
+    if (!dirty || saving || batchDialogOpen) return;
     if (rows.some((row) => Boolean(rowError(row)))) return;
     const timer = setTimeout(() => {
       void save(true);
     }, 900);
     return () => clearTimeout(timer);
-  }, [dirty, rows, category, product, saving, batchBusy]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [dirty, rows, category, product, saving, batchDialogOpen]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function more() {
     if (dirty && !(await save(false))) return;
@@ -1032,55 +997,6 @@ export default function LabEditor({
     });
   }
 
-  const batchTargetGrams = (): number | null => {
-    if (batchMode === 'g') {
-      const grams = num(batchTarget);
-      return grams != null && grams > 0 ? grams : null;
-    }
-    const count = num(bottles);
-    const ml = num(bottleMl);
-    return count != null && count > 0 && Number.isInteger(count) && ml != null && ml > 0
-      ? count * ml * FINISHED_DENSITY
-      : null;
-  };
-
-  const makeBatch = async () => {
-    const grams = batchTargetGrams();
-    if (grams == null) {
-      setBatchError(L.errBatchTarget);
-      return;
-    }
-    setBatchError('');
-    setBatchBusy(true);
-    // Een omgezette oudere versie bewaar je eerst, zodat de batch de nieuwe drager gebruikt.
-    if ((dirty || convertNote) && !(await save())) {
-      setBatchBusy(false);
-      return;
-    }
-    const count = num(bottles);
-    const ml = num(bottleMl);
-    const pack =
-      batchMode === 'bottles' && count != null && Number.isInteger(count) && count >= 1 && ml != null && ml > 0
-        ? { bottles: count, bottle_ml: ml }
-        : undefined;
-    const result = await createBatch(version.id, grams, pack);
-    setBatchBusy(false);
-    if (!result.ok) {
-      setBatchError(
-        result.reason === 'carrier'
-          ? nl
-            ? 'Kies eerst een drager bij "Wat wordt het?".'
-            : 'Pick a carrier under "What will it be?" first.'
-          : result.reason === 'empty'
-          ? L.batchCreateFail
-          : result.reason === 'schema'
-            ? L.batchCreateSchema
-            : L.batchCreateDb.replace('{detail}', result.detail ?? ''),
-      );
-      return;
-    }
-    router.push(`/app/batches/${result.id}`);
-  };
 
   const organItems: OrganItem[] = useMemo(
     () =>
@@ -1279,6 +1195,27 @@ export default function LabEditor({
     };
     return maxSafePct(isSafe);
   }, [productLines, constituentLines, constituents, category, concTotal]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /* Waarop IFRA toetst: je eigen sterktes, plus wat bij deze versie bewaard staat. */
+  const strengthOptions = useMemo(() => {
+    const list = concentrations.map((c) => ({ pct: c.pct, label: `${c.label} ${fmt(c.pct, c.pct % 1 ? 1 : 0)}%` }));
+    if (!list.some((o) => Math.abs(o.pct - product.pct) < 0.05)) list.push({ pct: product.pct, label: `${fmt(product.pct, product.pct % 1 ? 1 : 0)}%` });
+    return list.sort((a, b) => a.pct - b.pct);
+  }, [concentrations, product.pct]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /* Wat er in een batch komt: alle regels zoals ze bewaard worden, per grondstof samengeteld. */
+  const batchLines = useMemo(() => {
+    const byMat = new Map<string, { id: string; name: string; grams: number; pricePerG: number | null; stock: number | null }>();
+    for (const row of rows) {
+      const grams = num(row.grams) ?? 0;
+      const material = by.get(row.material_id);
+      if (!material || grams <= 0) continue;
+      const cur = byMat.get(material.id);
+      if (cur) cur.grams += grams;
+      else byMat.set(material.id, { id: material.id, name: material.name, grams, pricePerG: material.pricePerG, stock: stock[material.id] ?? null });
+    }
+    return [...byMat.values()];
+  }, [rows, by, stock]);
 
   const cumulativeIssues = [
     ...cumulative.rows
@@ -1878,6 +1815,28 @@ export default function LabEditor({
                 ))}
               </Select>
             </label>
+            <label
+              className="flex items-center gap-1.5 text-[12px] text-muted"
+              title={
+                nl
+                  ? 'IFRA hangt af van hoe sterk je parfum wordt. Bij Batch maken kies je opnieuw.'
+                  : 'IFRA depends on how strong your perfume will be. You choose again when you make a batch.'
+              }
+            >
+              <span className="whitespace-nowrap">{nl ? 'getoetst op' : 'checked at'}</span>
+              <Select
+                value={String(product.pct)}
+                aria-label={nl ? 'IFRA getoetst op sterkte' : 'IFRA checked at strength'}
+                className="!h-8 !w-auto !px-2 text-[12px] font-medium text-ink"
+                onChange={(event) => setProduct({ ...product, pct: Number(event.target.value) })}
+              >
+                {strengthOptions.map((option) => (
+                  <option key={option.pct} value={String(option.pct)}>
+                    {option.label}
+                  </option>
+                ))}
+              </Select>
+            </label>
 
             {ifraOvers.length > 0 && (
               <div
@@ -1985,19 +1944,6 @@ export default function LabEditor({
               </div>
 
               <div className="flex flex-wrap items-center gap-1.5">
-                {voice.supported && (
-                  <MicButton
-                    nl={nl}
-                    listening={voice.listening}
-                    onClick={() => {
-                      if (voice.listening) voice.stop();
-                      else {
-                        setVoiceFeedback(null);
-                        voice.start();
-                      }
-                    }}
-                  />
-                )}
                 <div className="inline-flex items-center gap-0.5">
                   <button
                     type="button"
@@ -2061,35 +2007,22 @@ export default function LabEditor({
               </div>
             </div>
 
-            <VoiceStrip
-              nl={nl}
-              listening={voice.listening}
-              interim={voice.interim}
-              error={voice.error}
-              feedback={voiceFeedback}
-              aiEnabled={aiEnabled}
-              onStop={voice.stop}
-              onClose={() => {
-                setVoiceFeedback(null);
-                voice.clearError();
-              }}
-            />
-
             {/* Het concentraat: wat je componeert. Schalen houdt je verhoudingen gelijk. */}
             <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 border-b border-line bg-fill/20 px-3.5 py-2 sm:px-4">
               <p className="m-0 text-[12px] text-muted">
                 {concTotal > 0 ? (
                   <>
-                    {nl ? 'Concentraat' : 'Concentrate'}{' '}
+                    {nl ? 'Je grondstoffen' : 'Your materials'}{' '}
                     <span className="font-mono font-semibold text-ink tabular-nums">{fmtT(concTotal)} g</span>
                     {purePct > 0 && purePct < 99.5 && (
-                      <span>{nl ? `, ${fmtT(pureConcTotal)} g zuivere geurstof` : `, ${fmtT(pureConcTotal)} g pure aroma`}</span>
+                      <span>{nl ? `, waarvan ${fmtT(pureConcTotal)} g zuivere geurstof` : `, ${fmtT(pureConcTotal)} g of it pure aroma`}</span>
                     )}
+                    <span className="hidden sm:inline">{nl ? '. Alcohol komt erbij bij Batch maken.' : '. Alcohol is added when you make a batch.'}</span>
                   </>
                 ) : nl ? (
-                  'Alleen geurstoffen. De drager kies je rechts bij "Wat wordt het?".'
+                  'Je grondstoffen zoals je ze afweegt, ook DPG of verdunningen. Alcohol komt erbij bij Batch maken.'
                 ) : (
-                  'Aroma materials only. Pick the carrier on the right under "What will it be?".'
+                  'Your materials as you weigh them, DPG or dilutions included. Alcohol is added when you make a batch.'
                 )}
               </p>
               {concTotal > 0 && (
@@ -2143,13 +2076,9 @@ export default function LabEditor({
               <div className="flex items-start gap-2 border-b border-line bg-tint/40 px-3.5 py-2.5 text-[12.5px] text-ink sm:px-4" role="status">
                 <Info className="mt-0.5 size-3.5 shrink-0 text-accent-ink" aria-hidden="true" />
                 <p className="m-0 flex-1">
-                  {convertNote.swapped
-                    ? nl
-                      ? `Je vulde deze versie aan met ${convertNote.name}. Voor een parfum is parfumalcohol de drager, dus ${convertNote.name} staat niet meer tussen je geurstoffen. De concentratie bleef ${fmt(product.pct, 1)}%.`
-                      : `This version was topped up with ${convertNote.name}. For a perfume the carrier is perfumer’s alcohol, so ${convertNote.name} is no longer among your materials. The concentration stayed at ${fmt(product.pct, 1)}%.`
-                    : nl
-                      ? `${convertNote.name} staat niet meer tussen je geurstoffen: het is nu de drager bij "Wat wordt het?", op ${fmt(product.pct, 1)}%.`
-                      : `${convertNote.name} is no longer among your materials: it is now the carrier under "What will it be?", at ${fmt(product.pct, 1)}%.`}{' '}
+                  {nl
+                    ? `${convertNote.name} stond in je formule om aan te vullen tot parfum. Dat doe je nu bij Batch maken, dus hier staan alleen je grondstoffen. Je volgende batch gebruikt dezelfde ${fmt(product.pct, 1)}%.`
+                    : `${convertNote.name} was in your formula to top it up to perfume. You now do that under Make a batch, so only your materials are here. Your next batch uses the same ${fmt(product.pct, 1)}%.`}{' '}
                   <span className="text-muted">{nl ? 'Dit wordt bewaard bij je volgende aanpassing.' : 'This is saved with your next change.'}</span>
                 </p>
                 <button
@@ -2413,33 +2342,9 @@ export default function LabEditor({
               aiBarDocked ? 'lg:max-h-[calc(100dvh-2.5rem)]' : 'lg:max-h-[calc(100dvh-7.5rem)]',
             )}
           >
-            <ProductPanel
-              product={product}
-              onChange={setProduct}
-              solvents={solventMats.map((m) => ({ id: m.id, name: m.name }))}
-              presets={concentrations}
-              concentrateG={concTotal}
-              purePct={purePct}
-              layers={activeRows.flatMap((row) => {
-                const material = by.get(row.material_id);
-                const grams = num(row.grams) ?? 0;
-                return material && grams > 0 ? [{ key: row.key, name: material.name, color: color(row.key), grams }] : [];
-              })}
-              bottleMl={defaults?.defaultBottleMl ?? 30}
-              density={FINISHED_DENSITY}
-              overs={ifraOvers.length + cumulative.rows.filter((r) => r.status === 'over').length + cumulative.groups.filter((g) => g.status === 'over').length}
-              maxPct={safeMaxPct}
-              costPerMl={analysis.cost.perMl}
-              category={category}
-              onAddAlcohol={addAlcohol}
-              addingAlcohol={addingAlcohol}
-              fmt={fmt}
-              money={money}
-              nl={nl}
-            />
 
             {/* 3-Tab Switcher */}
-            <div className="border-y border-line bg-fill/25 px-3 py-2">
+            <div className="border-b border-line bg-fill/25 px-3 py-2">
               <div
                 className="grid grid-cols-3 gap-1 rounded-control bg-fill p-0.5"
                 role="tablist"
@@ -2585,6 +2490,9 @@ export default function LabEditor({
                     <div className="mb-2 flex items-center justify-between gap-2">
                       <h3 className="text-[13px] font-semibold text-ink">
                         {L.ifraTitle} {category}
+                        <span className="ml-1.5 font-normal text-muted">
+                          {nl ? `op ${fmt(product.pct, product.pct % 1 ? 1 : 0)}%` : `at ${fmt(product.pct, product.pct % 1 ? 1 : 0)}%`}
+                        </span>
                       </h3>
                       {ifraOvers.length > 0 && (
                         <Button size="sm" variant="danger" className="!h-6 !px-2 text-[11px]" onClick={clampAllIfra}>
@@ -2593,6 +2501,21 @@ export default function LabEditor({
                       )}
                     </div>
 
+                    {safeMaxPct != null && concTotal > 0 && (
+                      <p className="m-0 mb-2 text-[12px] text-muted">
+                        {safeMaxPct >= 40
+                          ? nl
+                            ? 'Je formule mag in elke gangbare sterkte.'
+                            : 'Your formula is fine at any usual strength.'
+                          : safeMaxPct < PCT_RANGE[0]
+                            ? nl
+                              ? `Zelfs op ${fmt(PCT_RANGE[0], 1)}% zit je formule boven IFRA cat. ${category}.`
+                              : `Even at ${fmt(PCT_RANGE[0], 1)}% your formula is over IFRA cat. ${category}.`
+                          : nl
+                            ? <>Je formule mag tot <span className="font-mono font-semibold text-ink tabular-nums">{fmt(safeMaxPct, 1)}%</span> in je parfum.</>
+                            : <>Your formula may go up to <span className="font-mono font-semibold text-ink tabular-nums">{fmt(safeMaxPct, 1)}%</span> in your perfume.</>}
+                      </p>
+                    )}
                     {totalIfraIssues > 0 ? (
                       <ul className="m-0 list-none space-y-1.5 p-0 text-[12px]">
                         {ifraIssues.map((res) => {
@@ -2879,8 +2802,7 @@ export default function LabEditor({
         category={category}
         targetGrams={null}
         productPct={product.pct}
-        queuedPrompt={queuedPrompt}
-        onConsumeQueuedPrompt={() => setQueuedPrompt(null)}
+        onVoice={handleVoice}
         currentItems={rows
           .filter((r) => Boolean(r.material_id))
           .map((r) => ({
@@ -2915,138 +2837,26 @@ export default function LabEditor({
         nl={nl}
       />
 
-      {/* Make Batch Modal Dialog */}
-      <Dialog open={batchDialogOpen} onClose={() => setBatchDialogOpen(false)} title={L.batchNew}>
-        <div className="space-y-4">
-          <Segmented
-            value={batchMode}
-            onChange={setBatchMode}
-            label={L.batchNew}
-            options={[
-              { value: 'g', label: L.modeG },
-              { value: 'bottles', label: L.modeBottles },
-            ]}
-          />
-          {batchMode === 'g' ? (
-            <div className="space-y-3">
-              <Field label={L.batchTarget} htmlFor="lab-bt" className="mb-0">
-                <Input
-                  id="lab-bt"
-                  type="text"
-                  inputMode="decimal"
-                  placeholder="30"
-                  value={batchTarget}
-                  aria-invalid={Boolean(batchError)}
-                  className="!max-w-[160px] font-mono tabular-nums"
-                  onChange={(event) => {
-                    setBatchTarget(event.target.value);
-                    setBatchError('');
-                  }}
-                />
-              </Field>
-              <div className="flex flex-wrap gap-1.5">
-                {[10, 30, 50, 100].map((grams) => (
-                  <button
-                    key={grams}
-                    type="button"
-                    className={chipClass(num(batchTarget) === grams)}
-                    aria-pressed={num(batchTarget) === grams}
-                    onClick={() => {
-                      setBatchTarget(String(grams));
-                      setBatchError('');
-                    }}
-                  >
-                    {grams} g
-                  </button>
-                ))}
-              </div>
-            </div>
-          ) : (
-            <div className="space-y-3">
-              <div className="grid grid-cols-2 gap-3">
-                <Field label={L.bottles} htmlFor="lab-rb" className="mb-0">
-                  <Input
-                    id="lab-rb"
-                    type="text"
-                    inputMode="numeric"
-                    placeholder="30"
-                    value={bottles}
-                    className="font-mono tabular-nums"
-                    onChange={(event) => {
-                      setBottles(event.target.value);
-                      setBatchError('');
-                    }}
-                  />
-                </Field>
-                <Field label={L.bottleMl} htmlFor="lab-rm" className="mb-0">
-                  <Input
-                    id="lab-rm"
-                    type="text"
-                    inputMode="decimal"
-                    placeholder="50"
-                    value={bottleMl}
-                    className="font-mono tabular-nums"
-                    onChange={(event) => {
-                      setBottleMl(event.target.value);
-                      setBatchError('');
-                    }}
-                  />
-                </Field>
-              </div>
-              <div className="flex flex-wrap gap-1.5">
-                {([
-                  ['6', '50'],
-                  ['12', '30'],
-                  ['4', '100'],
-                  ['24', '30'],
-                ] as const).map(([count, ml]) => (
-                  <button
-                    key={`${count}x${ml}`}
-                    type="button"
-                    className={chipClass(bottles === count && bottleMl === ml)}
-                    aria-pressed={bottles === count && bottleMl === ml}
-                    onClick={() => {
-                      setBottles(count);
-                      setBottleMl(ml);
-                      setBatchError('');
-                    }}
-                  >
-                    {count} × {ml} ml
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-          {batchTargetGrams() != null && concTotal > 0 && (
-            <p className="m-0 rounded-control bg-fill/60 px-3 py-2 text-[12.5px] text-ink">
-              {nl ? 'Je weegt ' : 'You weigh '}
-              <span className="font-mono tabular-nums">{fmt(((batchTargetGrams() ?? 0) * product.pct) / 100, 1)} g</span>
-              {nl ? ' concentraat en ' : ' of concentrate and '}
-              <span className="font-mono tabular-nums">{fmt(((batchTargetGrams() ?? 0) * (100 - product.pct)) / 100, 1)} g</span>{' '}
-              {carrierMat.id === CARRIER_KEY ? (nl ? 'drager' : 'carrier') : carrierMat.name}
-              {nl ? ` (${fmt(product.pct, 1)}%).` : ` (${fmt(product.pct, 1)}%).`}
-            </p>
-          )}
-          {!rows.some((row) => (num(row.grams) ?? 0) > 0) && (
-            <p className="m-0 text-[12px] text-muted">{L.labEmptyBatchHint}</p>
-          )}
-          <div className="flex items-center justify-between gap-3 border-t border-line pt-3">
-            <Button
-              variant="primary"
-              onClick={makeBatch}
-              aria-busy={batchBusy}
-              disabled={batchBusy || !rows.some((row) => (num(row.grams) ?? 0) > 0)}
-            >
-              {batchBusy ? L.loading : L.batchCreate}
-            </Button>
-            {batchError && (
-              <span className="text-[12px] text-danger" role="alert">
-                {batchError}
-              </span>
-            )}
-          </div>
-        </div>
-      </Dialog>
+      <BatchDialog
+        open={batchDialogOpen}
+        onClose={() => setBatchDialogOpen(false)}
+        versionId={version.id}
+        formulaName={formula.name}
+        versionNumber={version.version}
+        initial={product}
+        solvents={solventMats.map((m) => ({ id: m.id, name: m.name, pricePerG: m.pricePerG, stock: stock[m.id] ?? null }))}
+        presets={concentrations}
+        lines={batchLines}
+        maxPct={safeMaxPct != null && safeMaxPct < 40 ? safeMaxPct : null}
+        category={category}
+        defaultBottleMl={defaults?.defaultBottleMl ?? 30}
+        density={FINISHED_DENSITY}
+        beforeCreate={async () => (dirty || convertNote ? save(true) : true)}
+        onAddAlcohol={addAlcohol}
+        fmt={fmt}
+        money={money}
+        nl={nl}
+      />
 
       {node}
     </>

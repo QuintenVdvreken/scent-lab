@@ -10,6 +10,7 @@ import {
   ChevronUp,
   Loader2,
   MessageSquare,
+  Mic,
   PanelBottom,
   RotateCcw,
   Trash2,
@@ -18,6 +19,7 @@ import { formatAiModelBadge } from '@/lib/ai/providers';
 import AiModelPicker from '@/components/ai/AiModelPicker';
 import { cx } from '@/components/ui';
 import type { LabJarvisAction } from '@/lib/ai/labJarvis';
+import type { Voice } from '@/components/formulas/lab/useVoice';
 
 type ActionEntry = { kind: LabJarvisAction['t']; text: string };
 
@@ -111,6 +113,7 @@ export default function LabJarvisView({
   send,
   clearMessages,
   handleUndo,
+  voice,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -142,7 +145,44 @@ export default function LabJarvisView({
   send: (text?: string) => void;
   clearMessages: () => void;
   handleUndo: (msg: ChatMessage) => void;
+  voice?: Voice;
 }) {
+  const canSpeak = Boolean(voice?.supported && aiEnabled);
+  const listening = Boolean(voice?.listening);
+  const toggleVoice = () => {
+    if (!voice) return;
+    if (voice.listening) voice.stop();
+    else {
+      if (!open) onOpenChange(true);
+      voice.start();
+    }
+  };
+  const micButton = (size: 'sm' | 'md') =>
+    canSpeak ? (
+      <button
+        type="button"
+        onClick={toggleVoice}
+        aria-pressed={listening}
+        title={
+          listening
+            ? nl
+              ? 'Klaar met praten'
+              : 'Done speaking'
+            : nl
+              ? 'Inspreken, bv. “voeg 2 gram Hedione toe”'
+              : 'Speak, e.g. “add 2 grams Hedione”'
+        }
+        aria-label={listening ? (nl ? 'Klaar met praten' : 'Done speaking') : nl ? 'Inspreken' : 'Speak'}
+        className={cx(
+          'relative grid shrink-0 place-items-center rounded-full transition-colors',
+          size === 'md' ? 'size-8' : 'mb-0.5 size-7',
+          listening ? 'bg-danger text-white' : 'text-muted hover:bg-fill hover:text-ink',
+        )}
+      >
+        {listening && <span className="absolute inset-0 animate-ping rounded-full bg-danger/40 motion-reduce:animate-none" aria-hidden="true" />}
+        <Mic className="relative size-3.5" aria-hidden="true" />
+      </button>
+    ) : null;
   const glassSurface = (
     <section
       aria-label="Lumen"
@@ -226,6 +266,7 @@ export default function LabJarvisView({
               </span>
             )}
           </button>
+          {micButton('md')}
           <button
             type="button"
             onClick={() => onDockedChange(!docked)}
@@ -406,7 +447,8 @@ export default function LabJarvisView({
             <textarea
               ref={inputRef}
               rows={1}
-              value={draft}
+              value={listening ? voice?.interim ?? '' : draft}
+              readOnly={listening}
               onChange={(e) => setDraft(e.target.value)}
               onKeyDown={(e) => {
                 if (e.key === 'Enter' && !e.shiftKey) {
@@ -414,11 +456,24 @@ export default function LabJarvisView({
                   send();
                 }
               }}
-              placeholder={nl ? 'Vraag Lumen…' : 'Ask Lumen…'}
+              placeholder={
+                listening
+                  ? nl
+                    ? 'Ik luister… bv. “voeg 2 gram Hedione en 3 druppels linalool toe”'
+                    : 'Listening… e.g. “add 2 grams Hedione and 3 drops linalool”'
+                  : canSpeak
+                    ? nl
+                      ? 'Vraag of zeg het Lumen…'
+                      : 'Ask or tell Lumen…'
+                    : nl
+                      ? 'Vraag Lumen…'
+                      : 'Ask Lumen…'
+              }
               disabled={!aiEnabled || busy}
               aria-label={nl ? 'Bericht aan Lumen' : 'Message Lumen'}
               className="max-h-28 min-h-[30px] flex-1 resize-none bg-transparent py-1 text-[13px] leading-snug text-ink placeholder:text-muted/80 focus:outline-none"
             />
+            {micButton('sm')}
             {!open && (
               <button
                 type="button"
@@ -451,6 +506,11 @@ export default function LabJarvisView({
             </button>
           </div>
 
+          {voice?.error && (
+            <p className="mt-1.5 mb-0 px-1 text-[11.5px] text-danger" role="alert">
+              {voice.error}
+            </p>
+          )}
           {open && (
             <p className="mt-1.5 mb-0 px-1 text-[10.5px] text-muted">
               {nl
@@ -474,7 +534,7 @@ export default function LabJarvisView({
         'pointer-events-none fixed z-50 right-3 bottom-3.5 sm:right-4 transition-[width,max-width,transform,opacity] duration-[380ms] ease-[cubic-bezier(0.32,0.72,0,1)]',
         open
           ? 'w-[min(420px,calc(100vw-1.5rem))]'
-          : 'w-[min(220px,calc(100vw-1.5rem))]',
+          : canSpeak ? 'w-[min(252px,calc(100vw-1.5rem))]' : 'w-[min(220px,calc(100vw-1.5rem))]',
       )}
     >
       {glassSurface}

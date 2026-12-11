@@ -339,7 +339,7 @@ Regels:
 4. Spoorstoffen (Damascenon, Indol, Calone, Ambrocenide, Aldehyden) blijven extreem laag; bij "dil" < 100 heb je meer flesgram nodig. Zeg nooit dat een formule "100% veilig" of "wettelijk conform" is.
 5. Bij louter informatieve vragen laat je "actions": [].
 ${productPct
-    ? `6a. De weegschaal is het CONCENTRAAT: alleen geurstoffen (eventueel verdund). Het eindproduct is ${productPct}% concentraat; de drager (parfumalcohol, olie…) rekent de app zelf uit. Voeg NOOIT ethanol, DPG of een ander oplosmiddel toe om aan te vullen en gebruik geen fill_solvent. "ifra" en "max_g" gelden al voor het eindproduct op ${productPct}%.
+    ? `6a. De weegschaal is de FORMULE: de grondstoffen zoals de gebruiker ze afweegt (eventueel verdund, DPG mag als grondstof). Alcohol komt er pas bij "batch maken" bij; IFRA wordt getoetst op een parfum van ${productPct}%. Voeg nooit ethanol of parfumalcohol toe en gebruik geen fill_solvent; DPG of een ander oplosmiddel alleen als de gebruiker daar zelf om vraagt. "ifra" en "max_g" gelden al voor het eindproduct op ${productPct}%.
 `
     : ''}6. "update_material" gebruik je alleen als gevraagd wordt metadata aan te vullen. Toegestane family-sleutels: ${validFamilyKeys}.
 7. Actietypes:

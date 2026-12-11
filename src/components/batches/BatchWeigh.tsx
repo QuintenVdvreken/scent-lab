@@ -192,6 +192,17 @@ export default function BatchWeigh({
   const plannedTotal = items.reduce((total, item) => total + item.planned, 0);
   const actualTotal = rows.reduce((total, row) => total + (num(row.actual) ?? 0), 0);
 
+  /* Net gemaakt vanuit "Batch maken": meteen naar de eerste stof die nog gewogen moet worden. */
+  useEffect(() => {
+    if (window.location.hash !== '#weigh' || weightsLocked) return;
+    const first = rows.find((row) => row.actual.trim() === '') ?? rows[0];
+    const el = first ? (document.getElementById(`a-${first.id}`) as HTMLInputElement | null) : null;
+    if (!el) return;
+    el.scrollIntoView({ block: 'center' });
+    el.focus({ preventScroll: true });
+    window.history.replaceState(null, '', window.location.pathname + window.location.search);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
   const nextRow = (index: number) => (event: React.KeyboardEvent) => {
     if (event.key === 'Enter') {
       event.preventDefault();

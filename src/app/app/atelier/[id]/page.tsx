@@ -141,6 +141,15 @@ export default async function IdeaPage({ params, searchParams }: { params: Promi
   const initialTree = (formula.scent_ideas as ScentIdeaData | null) ?? { items: [] };
   const initialBoard = (formula.board as IdeaBoardData | null) ?? { notes: [] };
   const aiEnabled = profile?.ai_enabled ?? true;
+  const scentMaterials = (materials ?? []).map((material) => ({
+    id: String(material.id),
+    name: String(material.name),
+    position: (material.note_position as string | null) ?? null,
+    family: (material.family as string | null) ?? null,
+    isSolvent: Boolean(material.is_solvent),
+    stock: stock[String(material.id)] ?? null,
+    odorDesc: (material.odor_desc as string | null) ?? null,
+  }));
 
   const inspirationPanel = (
     <InspirationProvider
@@ -170,22 +179,14 @@ export default async function IdeaPage({ params, searchParams }: { params: Promi
           formulaId={formula.id as string}
           formulaName={String(formula.name)}
           initial={initialTree}
-          materials={(materials ?? []).map((material) => ({
-            id: String(material.id),
-            name: String(material.name),
-            position: (material.note_position as string | null) ?? null,
-            family: (material.family as string | null) ?? null,
-            isSolvent: Boolean(material.is_solvent),
-            stock: stock[String(material.id)] ?? null,
-            odorDesc: (material.odor_desc as string | null) ?? null,
-          }))}
+          materials={scentMaterials}
           L={dict[l]}
           locale={l}
           families={scentChoices(l)}
           openLabHref={`/app/atelier/${formula.id}?tab=lab&v=${version.version}`}
           aiEnabled={aiEnabled}
         />
-        <NoteReasons L={dict[l]} locale={l} />
+        <NoteReasons L={dict[l]} locale={l} materials={scentMaterials} />
       </div>
     </InspirationProvider>
   );

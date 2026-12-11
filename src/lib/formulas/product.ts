@@ -69,13 +69,13 @@ export interface SplitResult<T extends SplitItem> {
   concentrate: T[];
   product: ProductSpec;
   /** Ingevuld als een oude formule een drager tussen de geurstoffen had: die is eruit gehaald. */
-  converted: { name: string; grams: number; swapped: boolean } | null;
+  converted: { name: string; grams: number } | null;
 }
 
 /**
  * Leest een versie als concentraat plus product.
- * Oudere versies hadden de drager (alcohol, soms DPG) als gewone regel in de formule: die regel
- * wordt de keuze "wat wordt het", met dezelfde concentratie. Er gaat niets verloren.
+ * Oudere versies hadden de alcohol als gewone regel in de formule: die regel wordt de standaard
+ * voor je volgende batch, met dezelfde concentratie. Er gaat niets verloren.
  */
 export function splitFormula<T extends SplitItem>(
   items: T[],
@@ -95,8 +95,11 @@ export function splitFormula<T extends SplitItem>(
     };
   }
 
-  const solventItems = items.filter((item) => materials.get(item.material_id)?.isSolvent && item.grams > 0);
-  if (!solventItems.length) {
+  /* Alleen alcohol was een aanvulling tot parfum. DPG en andere oplosmiddelen zijn gewone grondstoffen en blijven staan. */
+  const alcoholItems = items.filter(
+    (item) => item.grams > 0 && materials.get(item.material_id)?.isSolvent && carrierKind(materials.get(item.material_id)?.name ?? '') === 'spray',
+  );
+  if (!alcoholItems.length) {
     return {
       concentrate: items,
       product: { kind: 'spray', pct: clampPct(fallbackPct), carrierId: pickCarrier('spray', solvents) },
@@ -104,22 +107,16 @@ export function splitFormula<T extends SplitItem>(
     };
   }
 
-  // De drager is de grootste oplosmiddelregel; alcohol gaat voor bij gelijke stand.
-  const score = (item: T) => item.grams * (carrierKind(materials.get(item.material_id)?.name ?? '') === 'spray' ? 1.0001 : 1);
-  const carrierItem = [...solventItems].sort((a, b) => score(b) - score(a))[0];
+  const carrierItem = [...alcoholItems].sort((a, b) => b.grams - a.grams)[0];
   const concentrate = items.filter((item) => item !== carrierItem);
   const concentrateG = concentrate.reduce((sum, item) => sum + Math.max(0, item.grams), 0);
   const total = concentrateG + carrierItem.grams;
   const name = materials.get(carrierItem.material_id)?.name ?? '';
-  const ownKind = carrierKind(name);
-  // Aangevuld met DPG of een ander oplosmiddel: voor een parfum hoort daar alcohol.
-  const kind: ProductKind = ownKind ?? 'spray';
-  const carrierId = ownKind ? carrierItem.material_id : pickCarrier('spray', solvents);
   const pct = total > 0 && concentrateG > 0 ? clampPct(round1((concentrateG / total) * 100)) : clampPct(fallbackPct);
   return {
     concentrate,
-    product: { kind, pct, carrierId },
-    converted: { name, grams: carrierItem.grams, swapped: !ownKind },
+    product: { kind: 'spray', pct, carrierId: carrierItem.material_id },
+    converted: { name, grams: carrierItem.grams },
   };
 }
 

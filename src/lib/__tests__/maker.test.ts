@@ -211,14 +211,14 @@ test('product: oude formule met alcohol wordt concentraat plus keuze', () => {
   const r = splitFormula(items, mats, { pct: null, kind: null, carrier: 'ethanol' }, 18);
   assert.deepEqual(r.concentrate.map((i) => i.material_id), ['lin', 'hed']);
   assert.deepEqual(r.product, { kind: 'spray', pct: 20, carrierId: 'eth' });
-  assert.deepEqual(r.converted, { name: 'Ethanol (parfumalcohol)', grams: 16, swapped: false });
+  assert.deepEqual(r.converted, { name: 'Ethanol (parfumalcohol)', grams: 16 });
 });
 
-test('product: aangevuld met DPG wordt een spray met alcohol', () => {
+test('product: DPG is een grondstof en blijft in de formule', () => {
   const r = splitFormula([{ material_id: 'lin', grams: 2 }, { material_id: 'dpg', grams: 8 }], mats, { pct: null, kind: null, carrier: null }, 18);
-  assert.equal(r.product.carrierId, 'eth');
-  assert.equal(r.product.pct, 20);
-  assert.equal(r.converted?.swapped, true);
+  assert.equal(r.concentrate.length, 2);
+  assert.equal(r.converted, null);
+  assert.deepEqual(r.product, { kind: 'spray', pct: 18, carrierId: 'eth' });
 });
 
 test('product: nieuwe versie leest de bewaarde keuze', () => {

@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useVoice } from '@/components/formulas/lab/useVoice';
 import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import {
@@ -121,6 +122,7 @@ export default function LabJarvisDrawer({
   decimals,
   nl,
   initiative = 'normal',
+  onVoice,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -149,6 +151,8 @@ export default function LabJarvisDrawer({
   nl: boolean;
   /** Uit de instellingen: stil toont geen voorstellen, actief toont er meer. */
   initiative?: 'quiet' | 'normal' | 'active';
+  /** Een ingesproken zin: wat de app zeker begrijpt, zet hij zelf op de weegschaal; de rest gaat naar Lumen. */
+  onVoice?: (text: string) => Promise<{ applied: string[]; unknown: string[]; undo?: JarvisUndoToken }>;
 }) {
   const storeKey = `${formulaId}:${versionId}`;
   const [messages, setMessages] = useState<ChatMessage[]>(() => sessionHistoryStore.get(storeKey) ?? []);
@@ -264,7 +268,7 @@ export default function LabJarvisDrawer({
   }, [hasFormulaRows, hasIfraIssues, nl, initiative]);
 
   const send = useCallback(
-    async (textOverride?: string) => {
+    async (textOverride?: string, opts?: { echo?: boolean; history?: ChatMessage[] }) => {
       const text = (textOverride ?? draft).trim();
       if (!text || busy) return;
       if (!open) onOpenChange(true);
@@ -272,11 +276,11 @@ export default function LabJarvisDrawer({
       if (textOverride === undefined) setDraft('');
 
       const userMsg: ChatMessage = { id: `m${++msgSeq}`, role: 'user', content: text };
-      const nextHistory = [...messages, userMsg]
+      const nextHistory = [...(opts?.history ?? messages), userMsg]
         .filter((m) => !m.error)
         .slice(-10)
         .map((m) => ({ role: m.role, content: m.content }));
-      updateMessages((cur) => [...cur, userMsg]);
+      if (opts?.echo !== false) updateMessages((cur) => [...cur, userMsg]);
       setBusy(true);
 
       try {
@@ -383,6 +387,41 @@ export default function LabJarvisDrawer({
     ],
   );
 
+  /* Spraak: eerst wat de app zelf zeker begrijpt, dan pas Lumen voor de rest. */
+  const handleSpoken = async (text: string) => {
+    if (!open) onOpenChange(true);
+    setDraft('');
+    const result = onVoice ? await onVoice(text) : { applied: [], unknown: [text], undo: undefined };
+    if (!result.applied.length) {
+      if (aiEnabled) void send(text);
+      return;
+    }
+    const heard: ChatMessage = { id: `m${++msgSeq}`, role: 'user', content: text };
+    const done: ChatMessage = {
+      id: `m${++msgSeq}`,
+      role: 'assistant',
+      content: nl ? 'Op de weegschaal gezet.' : 'Put on the scale.',
+      actionsList: result.applied.map((line) => ({ kind: 'upsert_line' as const, text: line })),
+      undo: result.undo,
+    };
+    const history = [...messages, heard, done];
+    updateMessages(() => history);
+    if (result.unknown.length && aiEnabled) {
+      void send(result.unknown.join(', '), { echo: false, history });
+    } else if (result.unknown.length) {
+      updateMessages((cur) => [
+        ...cur,
+        {
+          id: `m${++msgSeq}`,
+          role: 'assistant',
+          content: nl ? `Niet herkend: “${result.unknown.join(', ')}”.` : `Not recognised: “${result.unknown.join(', ')}”.`,
+          error: true,
+        },
+      ]);
+    }
+  };
+  const voice = useVoice(nl, (text) => void handleSpoken(text));
+
   useEffect(() => {
     if (!queuedPrompt || !queuedPrompt.text.trim()) return;
     if (handledPromptId.current === queuedPrompt.id) return;
@@ -438,6 +477,7 @@ export default function LabJarvisDrawer({
       send={(t) => void send(t)}
       clearMessages={() => updateMessages(() => [])}
       handleUndo={(msg) => void handleUndo(msg)}
+      voice={voice}
     />
   );
 }

@@ -13,6 +13,13 @@ async function auth() { const s = await createClient(); const { data: { user } }
 const refresh = () => revalidatePath('/app', 'layout');
 const uuid = z.string().uuid();
 
+/** Wat je in de batchdialoog koos: een proefje van alleen de formule, of een product op een sterkte met een drager. */
+export type BatchChoice = { kind: 'trial' } | { kind: ProductKind; pct: number; carrierId: string };
+const Choice = z.union([
+  z.object({ kind: z.literal('trial') }),
+  z.object({ kind: z.enum(['spray', 'oil', 'home']), pct: z.number().min(0.5).max(60), carrierId: z.string().uuid() }),
+]);
+
 export type CreateBatchResult = { ok: true; id: string } | { ok: false; reason: 'empty' | 'schema' | 'db' | 'carrier'; detail?: string };
 const round3 = (n: number) => Math.round(n * 1000) / 1000;
 
@@ -20,10 +27,13 @@ const round3 = (n: number) => Math.round(n * 1000) / 1000;
  * Maakt een batch met automatisch batchnummer, met een onveranderlijke kopie van de formule.
  * Bewust zonder databasefunctie: die ontbrak op omgevingen waar migratie 0003 niet was toegepast.
  */
-export async function createBatch(versionId: string, targetG: number, pack?: { bottles?: number; bottle_ml?: number }): Promise<CreateBatchResult> {
+export async function createBatch(versionId: string, targetG: number, pack?: { bottles?: number; bottle_ml?: number }, choiceInput?: BatchChoice): Promise<CreateBatchResult> {
   try {
   const s = await auth();
   if (!uuid.safeParse(versionId).success || !(targetG > 0 && targetG <= 1_000_000)) return { ok: false, reason: 'db', detail: 'ongeldige invoer' };
+  const parsedChoice = choiceInput === undefined ? null : Choice.safeParse(choiceInput);
+  if (parsedChoice && !parsedChoice.success) return { ok: false, reason: 'db', detail: 'ongeldige keuze' };
+  const choice = parsedChoice?.data ?? null;
   /* De verpakking die je bij "batch maken" koos, gaat meteen mee: op de batchpagina word je niet opnieuw gevraagd. */
   const packCols = pack && Number.isInteger(pack.bottles) && (pack.bottles ?? 0) >= 1 && (pack.bottle_ml ?? 0) > 0
     ? { bottles: pack.bottles as number, bottle_ml: Math.round((pack.bottle_ml as number) * 100) / 100 }
@@ -35,19 +45,33 @@ export async function createBatch(versionId: string, targetG: number, pack?: { b
   const { data: formulaItems } = await s.from('formula_items').select('material_id,grams,position').eq('version_id', versionId).order('position');
   const total = (formulaItems ?? []).reduce((a, i) => a + Number(i.grams), 0);
   if (!formulaItems?.length || total <= 0) return { ok: false, reason: 'empty' };
-  /* Een versie met een productkeuze is een concentraat: de drager komt er hier bij, op de gekozen concentratie.
-     Oudere versies hadden de drager al in de formule en worden gewoon geschaald. */
-  const pct = v.target_concentrate_pct == null ? null : Number(v.target_concentrate_pct);
+  /* De formule zijn de grondstoffen. Bij een product komt de drager erbij op de gekozen sterkte; een proefje is alleen de formule.
+     Zonder keuze geldt wat bij de versie bewaard is; oudere versies hadden de alcohol nog in de formule en worden gewoon geschaald. */
   let carrier: { id: string; grams: number } | null = null;
+  let product: { kind: ProductKind; pct: number } | null = null;
   let fac = targetG / total;
-  if (isProductKind(v.product_kind) && pct != null && pct > 0 && pct < 100) {
-    const kind: ProductKind = v.product_kind;
-    const { data: solvents } = await s.from('materials').select('id,name').eq('is_solvent', true);
-    const carrierId = pickCarrier(kind, (solvents ?? []).map((m) => ({ id: String(m.id), name: String(m.name) })), v.solvent);
-    if (!carrierId) return { ok: false, reason: 'carrier' };
-    const concentrateG = concentrateFor(targetG, pct);
+  if (choice && choice.kind !== 'trial') {
+    const { data: own } = await s.from('materials').select('id').eq('id', choice.carrierId).eq('is_solvent', true).maybeSingle();
+    if (!own) return { ok: false, reason: 'carrier' };
+    product = { kind: choice.kind, pct: choice.pct };
+    carrier = { id: choice.carrierId, grams: 0 };
+    /* Je keuze wordt de standaard voor de volgende batch van deze versie. */
+    await s.from('formula_versions').update({ product_kind: choice.kind, target_concentrate_pct: choice.pct, solvent: choice.carrierId }).eq('id', versionId);
+  } else if (!choice) {
+    const pct = v.target_concentrate_pct == null ? null : Number(v.target_concentrate_pct);
+    if (isProductKind(v.product_kind) && pct != null && pct > 0 && pct < 100) {
+      const kind: ProductKind = v.product_kind;
+      const { data: solvents } = await s.from('materials').select('id,name').eq('is_solvent', true);
+      const carrierId = pickCarrier(kind, (solvents ?? []).map((m) => ({ id: String(m.id), name: String(m.name) })), v.solvent);
+      if (!carrierId) return { ok: false, reason: 'carrier' };
+      product = { kind, pct };
+      carrier = { id: carrierId, grams: 0 };
+    }
+  }
+  if (carrier && product) {
+    const concentrateG = concentrateFor(targetG, product.pct);
     fac = concentrateG / total;
-    carrier = { id: carrierId, grams: targetG - concentrateG };
+    carrier.grams = targetG - concentrateG;
   }
   const items = [
     ...formulaItems.map((i) => ({ material_id: String(i.material_id), grams: Number(i.grams), position: i.position as number | null, carrier: false })),
@@ -58,7 +82,8 @@ export async function createBatch(versionId: string, targetG: number, pack?: { b
   const byId = new Map((mats ?? []).map((m) => [m.id, m]));
   const snapshot = {
     formula_code: f.code, formula_name: f.name, version: v.version, ifra_category: v.ifra_category, notes: v.notes, factor: fac,
-    ...(carrier && pct != null ? { product: { kind: isProductKind(v.product_kind) ? v.product_kind : 'spray', pct, carrier_id: carrier.id } } : {}),
+    ...(carrier && product ? { product: { kind: product.kind, pct: product.pct, carrier_id: carrier.id } } : {}),
+    ...(choice?.kind === 'trial' ? { trial: true } : {}),
     items: items.map((i) => { const m = byId.get(i.material_id); return { material_id: i.material_id, name: m?.name ?? '', inci: m?.inci ?? null, cas: m?.cas ?? null, dilution_pct: m?.dilution_pct ?? 100, is_solvent: m?.is_solvent ?? false, grams: i.grams, planned_g: plannedOf(i) }; }),
   };
   const schema = await batchSchema(s);

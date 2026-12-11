@@ -4,7 +4,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { MessageCircleQuestion, RotateCcw, Sparkles } from 'lucide-react';
 import { useInspirationContext } from '@/components/atelier/InspirationContext';
 import IdeaCanvas, { freeSpot, noteId, pinAnswered, MAX_NOTES } from '@/components/atelier/IdeaCanvas';
-import { TIERS, TIER_BG, TIER_TEXT, tierCopy } from '@/components/atelier/scentIdeasModel';
+import { TIERS, TIER_BG, TIER_TEXT, buildLibrary, tierCopy, type ScentMaterial } from '@/components/atelier/scentIdeasModel';
+import { matchMaterial } from '@/lib/lab/voice';
 import { formatAiErrorMessage } from '@/components/ai/AiModelPicker';
 import { AiNote, type AiNoteData } from '@/components/ai/AiNote';
 import { AutoTextarea, Button, Panel, SaveIndicator, cx, type SaveState } from '@/components/ui';
@@ -343,11 +344,33 @@ function IdeaSentence({ versionId, initial, nl, aiEnabled }: { versionId: string
 
 const NO_FILLED = new Set<string>();
 
+/* Woorden die parfumeurs gebruiken voor de rol van een noot: om aan te tikken, de zin blijft van jou. */
+const ROLE_WORDS: Record<(typeof TIERS)[number], { nl: string[]; en: string[] }> = {
+  top: { nl: ['de opening', 'frisheid', 'sprankel', 'lichtheid'], en: ['the opening', 'freshness', 'sparkle', 'lightness'] },
+  heart: { nl: ['het karakter', 'een brug', 'volume', 'zachtheid'], en: ['the character', 'a bridge', 'volume', 'softness'] },
+  base: { nl: ['fixatie', 'warmte', 'uitstraling', 'diepte'], en: ['fixation', 'warmth', 'diffusion', 'depth'] },
+};
+
 /** Waarom deze noten? Per geur uit je piramide schrijf je waarvoor hij dient. */
-export function NoteReasons({ L, locale = 'nl' }: { L: Record<string, string>; locale?: string }) {
+export function NoteReasons({ L, locale = 'nl', materials = [] }: { L: Record<string, string>; locale?: string; materials?: ScentMaterial[] }) {
   const ctx = useInspirationContext();
   const nl = locale === 'nl';
   const tree = ctx?.tree ?? [];
+  /* Waar ruikt elke noot naar? Eerst je eigen beschrijving, anders die uit de catalogus. */
+  const smellOf = useMemo(() => {
+    const withSmell = buildLibrary(materials, [])
+      .filter((entry) => entry.odorDesc?.trim())
+      .map((entry) => ({ id: entry.key, name: entry.name, odor: entry.odorDesc!.trim() }));
+    const byId = new Map(withSmell.map((entry) => [entry.id, entry.odor]));
+    const cache = new Map<string, string | null>();
+    return (name: string) => {
+      if (!cache.has(name)) {
+        const hit = matchMaterial(name, withSmell);
+        cache.set(name, hit ? (byId.get(hit.id) ?? null) : null);
+      }
+      return cache.get(name) ?? null;
+    };
+  }, [materials]);
   const board: IdeaBoardData = ctx?.board ?? { notes: [] };
   const treeByTier = useMemo(() => TIERS.map((tier) => ({ tier, items: tree.filter((item) => item.position === tier) })), [tree]);
   const whyDone = tree.filter((item) => board.why?.[whyKey(item.name)]?.trim()).length;
@@ -373,7 +396,7 @@ export function NoteReasons({ L, locale = 'nl' }: { L: Record<string, string>; l
             .map(({ tier, items }) => (
               <div key={tier} className="px-4 pt-2.5 pb-1.5">
                 <span className={cx('text-[12px] font-semibold', TIER_TEXT[tier])}>{tierCopy(tier, L, nl).label}</span>
-                <WhyRows items={items} tier={tier} board={board} filled={NO_FILLED} nl={nl} onChange={setWhy} />
+                <WhyRows items={items} tier={tier} board={board} filled={NO_FILLED} nl={nl} onChange={setWhy} smellOf={smellOf} />
               </div>
             ))}
         </div>
@@ -393,6 +416,7 @@ function WhyRows({
   filled,
   nl,
   onChange,
+  smellOf,
 }: {
   items: { id: string; name: string }[];
   tier: (typeof TIERS)[number];
@@ -400,6 +424,7 @@ function WhyRows({
   filled: Set<string>;
   nl: boolean;
   onChange: (name: string, value: string) => void;
+  smellOf?: (name: string) => string | null;
 }) {
   const rows = usePresence(items, (item) => item.id);
   return (
@@ -411,8 +436,9 @@ function WhyRows({
         return (
           <li
             key={item.id}
-            className={cx('flex flex-wrap items-baseline gap-x-2 py-1.5 text-[13px]', leaving ? 'pointer-events-none animate-leave' : 'animate-enter')}
+            className={cx('group py-1.5 text-[13px]', leaving ? 'pointer-events-none animate-leave' : 'animate-enter')}
           >
+            <div className="flex flex-wrap items-baseline gap-x-2">
             <span className={cx('size-1.5 shrink-0 translate-y-[-2px] rounded-full', TIER_BG[tier])} aria-hidden="true" />
             <span className="shrink-0 font-medium text-ink">{item.name}</span>
             <span className="shrink-0 text-muted">{nl ? 'voor' : 'for'}</span>
@@ -428,6 +454,29 @@ function WhyRows({
                 ai && 'animate-pop-in',
               )}
             />
+            </div>
+            {(() => {
+              const smell = smellOf?.(item.name);
+              return smell ? (
+                <p className="m-0 mt-0.5 pl-3.5 text-[12px] text-muted">
+                  {nl ? 'Ruikt naar ' : 'Smells of '}
+                  {smell}
+                </p>
+              ) : null;
+            })()}
+            <div className="mt-1 hidden flex-wrap gap-1 pl-3.5 group-focus-within:flex" role="group" aria-label={nl ? 'Woorden om te gebruiken' : 'Words to use'}>
+              {ROLE_WORDS[tier][nl ? 'nl' : 'en'].map((word) => (
+                <button
+                  key={word}
+                  type="button"
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => onChange(item.name, value.trim() ? `${value.trim().replace(/[,.]$/, '')}, ${word}` : word)}
+                  className="h-6 rounded-pill border border-line bg-solid px-2 text-[11.5px] text-muted transition-colors hover:border-accent hover:text-accent-ink"
+                >
+                  {word}
+                </button>
+              ))}
+            </div>
           </li>
         );
       })}
