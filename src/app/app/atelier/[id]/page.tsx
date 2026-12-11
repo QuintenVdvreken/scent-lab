@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { parseAccountPrefs, withAccountDefaults } from '@/lib/prefs';
 import { notFound } from 'next/navigation';
 import { getT } from '@/lib/i18n';
 import { dict } from '@/lib/i18n/dict';
@@ -125,6 +126,7 @@ export default async function IdeaPage({ params, searchParams }: { params: Promi
   const accountBoard = parseBoard(layout);
   const accountModules = parseStageModules(layout);
   const ideaConfig = parseIdeaConfig(formula.board_stages);
+  const accountPrefs = parseAccountPrefs(layout);
   const ideaBoard = !ideaConfig.inheritWorkflow && ideaConfig.stages ? ideaConfig.stages : accountBoard;
 
   const stock: Record<string, number> = {};
@@ -210,7 +212,7 @@ export default async function IdeaPage({ params, searchParams }: { params: Promi
       stock={stock}
       constituents={constituents}
       annexByMaterial={annexByMaterial}
-      defaults={ideaConfig.prefs}
+      defaults={withAccountDefaults(ideaConfig.prefs, accountPrefs)}
       decimals={profile?.weigh_mode === 'g2' ? 2 : 3}
       dropsPerMl={profile?.drops_per_ml != null && Number(profile.drops_per_ml) > 0 ? Number(profile.drops_per_ml) : 20}
       aiEnabled={profile?.ai_enabled ?? true}
@@ -266,7 +268,7 @@ export default async function IdeaPage({ params, searchParams }: { params: Promi
         return { text: nl ? 'Deze geur is af. Mooi werk.' : 'This scent is finished. Nice work.', action: { kind: 'none' } };
     }
   })();
-  const journey = <IdeaJourney formulaId={formula.id as string} steps={journeySteps} next={journeyNext} nl={nl} />;
+  const journey = <IdeaJourney formulaId={formula.id as string} steps={journeySteps} next={journeyNext} nl={nl} celebrate={accountPrefs.playful} />;
 
   const iterationsPanel = (
     <IterationList items={boardItems} evaluations={evaluations} board={ideaBoard} L={dict[l]} loc={loc} nl={nl} />

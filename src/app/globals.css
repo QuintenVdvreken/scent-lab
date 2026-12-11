@@ -14,9 +14,9 @@
   --fill: rgba(120, 120, 128, 0.12);
   --ink: #1d1d1f;
   --slate: #6e6e73;
-  --blue: #0071e3;
-  --blue-ink: #0066cc;
-  --tint: rgba(0, 113, 227, 0.1);
+  --blue: var(--acc, #0071e3);
+  --blue-ink: var(--acc-ink, #0066cc);
+  --tint: color-mix(in srgb, var(--blue) 10%, transparent);
   --red: #d70015;
   --green: #248a3d;
   --warn: #ff9f0a;
@@ -24,7 +24,7 @@
   --tier-top: #9a5b00;
   --tier-heart: #8e3563;
   --tier-base: #5f432b;
-  --on-blue: #fff;
+  --on-blue: var(--acc-on, #fff);
   --shadow-s: 0 1px 2px rgba(0, 0, 0, 0.04), 0 2px 10px rgba(0, 0, 0, 0.04);
   --shadow-m: 0 8px 30px rgba(0, 0, 0, 0.09), 0 1px 3px rgba(0, 0, 0, 0.05);
   --ease: cubic-bezier(0.32, 0.72, 0, 1);
@@ -43,9 +43,10 @@ html[data-theme="dark"] {
   --fill: rgba(120, 120, 128, 0.24);
   --ink: #f5f5f7;
   --slate: #a1a1a6;
-  --blue: #0a84ff;
-  --blue-ink: #4da3ff;
-  --tint: rgba(10, 132, 255, 0.18);
+  --blue: var(--acc-d, #0a84ff);
+  --blue-ink: var(--acc-d-ink, #4da3ff);
+  --tint: color-mix(in srgb, var(--blue) 18%, transparent);
+  --on-blue: var(--acc-d-on, #fff);
   --red: #ff6961;
   --green: #30d158;
   --warn: #ffb340;
@@ -71,9 +72,10 @@ html[data-theme="dark"] {
     --fill: rgba(120, 120, 128, 0.24);
     --ink: #f5f5f7;
     --slate: #a1a1a6;
-    --blue: #0a84ff;
-    --blue-ink: #4da3ff;
-    --tint: rgba(10, 132, 255, 0.18);
+    --blue: var(--acc-d, #0a84ff);
+    --blue-ink: var(--acc-d-ink, #4da3ff);
+    --tint: color-mix(in srgb, var(--blue) 18%, transparent);
+    --on-blue: var(--acc-d-on, #fff);
     --red: #ff6961;
     --green: #30d158;
     --warn: #ffb340;
@@ -86,6 +88,16 @@ html[data-theme="dark"] {
     color-scheme: dark;
   }
 }
+
+/* Accentkleur (instellingen): elk accent heeft een licht en een donker paar, met de tekstkleur erop. */
+html[data-accent="violet"] { --acc: #7a3bd6; --acc-ink: #6a2cc4; --acc-d: #bf5af2; --acc-d-ink: #d394f7; }
+html[data-accent="rose"] { --acc: #c92d5a; --acc-ink: #b0204c; --acc-d: #ff5c80; --acc-d-ink: #ff8fa6; }
+html[data-accent="amber"] { --acc: #a3570f; --acc-ink: #8f4a09; --acc-d: #f2a33a; --acc-d-ink: #ffc06e; --acc-d-on: #1d1d1f; }
+html[data-accent="green"] { --acc: #2b7a45; --acc-ink: #22693a; --acc-d: #30d158; --acc-d-ink: #63e083; --acc-d-on: #0a0a0c; }
+html[data-accent="graphite"] { --acc: #3a3a3c; --acc-ink: #2c2c2e; --acc-d: #e5e5ea; --acc-d-ink: #f5f5f7; --acc-d-on: #1d1d1f; }
+
+/* Compacte dichtheid: alle Tailwind-afstanden schalen mee via de spatiëringseenheid. */
+html[data-density="compact"] { --spacing: 3.4px; }
 
 /* Tokens als Tailwind-thema, zodat elke utility het actieve thema volgt. */
 @theme {

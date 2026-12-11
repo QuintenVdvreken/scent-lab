@@ -6,6 +6,7 @@ import { createClient } from '@/lib/db/server';
 import { resolveOrigin } from '@/lib/db/origin';
 import { getT } from '@/lib/i18n';
 import { isIntent, isLevel } from '@/lib/experience';
+import { START_PAGES, parseAccountPrefs } from '@/lib/prefs';
 export type FormState = { error?: string; info?: string };
 export type SocialProvider = 'google';
 const creds = z.object({ email: z.string().email(), password: z.string().min(8) });
@@ -18,9 +19,12 @@ export async function login(_: FormState, fd: FormData): Promise<FormState> {
   const p = creds.safeParse({ email: fd.get('email'), password: fd.get('password') });
   if (!p.success) return { error: t('errValid') };
   if (!hasSupabase()) return { error: t('oauthNoConfig') };
-  const { error } = await (await createClient()).auth.signInWithPassword(p.data);
+  const supabase = await createClient();
+  const { data, error } = await supabase.auth.signInWithPassword(p.data);
   if (error) return { error: t('errCreds') };
-  redirect('/app');
+  /* De startpagina uit je instellingen: wie vooral in het atelier werkt, landt daar meteen. */
+  const { data: profile } = await supabase.from('profiles').select('layout').eq('id', data.user.id).single();
+  redirect(START_PAGES[parseAccountPrefs(profile?.layout).startPage]);
 }
 
 export async function signup(_: FormState, fd: FormData): Promise<FormState> {

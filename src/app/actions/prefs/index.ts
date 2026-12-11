@@ -10,6 +10,7 @@ import { BATCH_MODULES, STAGES, parseBoard, parseStageModules } from '@/lib/batc
 import { isLevel } from '@/lib/experience';
 import { VALID_AI_MODEL_IDS } from '@/lib/ai/providers';
 import type { FormState } from '@/app/actions/auth';
+import { prefsFromForm } from '@/lib/prefs';
 
 const CATS = ['1', '2', '3', '4', '5A', '5B', '5C', '5D', '6', '7A', '7B', '8', '9', '10A', '10B', '11A', '11B', '12'] as const;
 const year = 60 * 60 * 24 * 365;
@@ -48,6 +49,7 @@ export async function saveSettings(_: FormState, fd: FormData): Promise<FormStat
     mixlab: fd.get('mixlab') === 'on',
     ...(aiModel ? { ai_model: aiModel } : {}),
     ...(board.length ? { board: parseBoard({ board }) } : {}),
+    prefs: prefsFromForm(fd),
   };
   const { error } = await s.from('profiles').update({ ...p.data, currency: p.data.currency.toUpperCase(), ai_enabled: fd.get('ai_enabled') === 'on', ai_voice: fd.get('ai_voice') === 'on', layout }).eq('id', user.id);
   if (error) return { error: t('errSettings') };
@@ -55,6 +57,8 @@ export async function saveSettings(_: FormState, fd: FormData): Promise<FormStat
   if (isLevel(experience)) await s.auth.updateUser({ data: { experience } });
   const c = await cookies();
   c.set('locale', p.data.locale, { path: '/', maxAge: year }); c.set('theme', p.data.theme, { path: '/', maxAge: year });
+  /* Accent en dichtheid staan ook in een cookie: de root-layout zet ze zonder databasevraag op <html>. */
+  c.set('accent', layout.prefs.accent, { path: '/', maxAge: year }); c.set('density', layout.prefs.density, { path: '/', maxAge: year });
   revalidatePath('/', 'layout');
   return { info: t('saved') };
 }

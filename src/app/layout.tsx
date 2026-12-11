@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { cookies } from 'next/headers';
 import { getT } from '@/lib/i18n';
 import { ToastProvider } from '@/components/ui/ToastProvider';
+import { isAccent, isDensity } from '@/lib/prefs';
 import './globals.css';
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -11,9 +12,17 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const { l } = await getT();
-  const theme = (await cookies()).get('theme')?.value;
+  const jar = await cookies();
+  const theme = jar.get('theme')?.value;
+  const accent = jar.get('accent')?.value;
+  const density = jar.get('density')?.value;
   return (
-    <html lang={l} data-theme={theme === 'light' || theme === 'dark' ? theme : 'system'}>
+    <html
+      lang={l}
+      data-theme={theme === 'light' || theme === 'dark' ? theme : 'system'}
+      data-accent={isAccent(accent) ? accent : 'blue'}
+      data-density={isDensity(density) ? density : 'comfortable'}
+    >
       <head>
         <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
         <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" />

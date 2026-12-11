@@ -22,8 +22,11 @@ export default function IdeaJourney({
   steps,
   next,
   nl,
+  celebrate = true,
 }: {
   formulaId: string;
+  /** Uit te zetten in de instellingen (speelse elementen). */
+  celebrate?: boolean;
   steps: JourneyStep[];
   next: { text: string; cta?: string; action: JourneyAction };
   nl: boolean;
@@ -36,14 +39,14 @@ export default function IdeaJourney({
   useEffect(() => {
     const key = `scentlab:journey:${formulaId}`;
     const seen = Number(window.localStorage.getItem(key) ?? '-1');
-    if (seen >= 0 && doneCount > seen) {
+    if (celebrate && seen >= 0 && doneCount > seen) {
       setFresh(doneCount - 1);
       const timer = setTimeout(() => setFresh(null), 4200);
       window.localStorage.setItem(key, String(doneCount));
       return () => clearTimeout(timer);
     }
     window.localStorage.setItem(key, String(doneCount));
-  }, [formulaId, doneCount]);
+  }, [formulaId, doneCount, celebrate]);
 
   const run = () => {
     const action = next.action;

@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { parseAccountPrefs } from '@/lib/prefs';
 import { Award, Beaker, CheckCircle2, Clock, FlaskConical, Lock, PackageCheck, ShieldAlert } from 'lucide-react';
 import { getT } from '@/lib/i18n';
 import { dict, type Key } from '@/lib/i18n/dict';
@@ -77,7 +78,7 @@ export default async function DashboardPage() {
     { count: evalCount },
     { count: perfumeCount },
   ] = await Promise.all([
-    supabase.from('profiles').select('display_name').single(),
+    supabase.from('profiles').select('display_name,layout').single(),
     supabase
       .from('formulas')
       .select('id,code,name,status,created_at,formula_versions(id,version,created_at)')
@@ -128,6 +129,7 @@ export default async function DashboardPage() {
     (plannedItems ?? []).map((item) => ({ material_id: String(item.material_id), grams: Number(item.planned_g) })),
   );
 
+  const playful = parseAccountPrefs(profile?.layout).playful;
   const earned = milestones(
     {
       ideas: formulaRows.length,
@@ -490,6 +492,7 @@ export default async function DashboardPage() {
                 </Card>
               )}
 
+              {playful && (
               <Card
                 title={nl ? 'Mijlpalen' : 'Milestones'}
                 actions={
@@ -534,6 +537,7 @@ export default async function DashboardPage() {
                   <p className="m-0 mt-3 text-[13px] text-muted">{nl ? 'Alles behaald. Indrukwekkend.' : 'All earned. Impressive.'}</p>
                 )}
               </Card>
+              )}
 
               {/* Voorraad & Compliance */}
               <Card

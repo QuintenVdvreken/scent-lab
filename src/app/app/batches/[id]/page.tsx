@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { parseAccountPrefs, withAccountDefaults } from '@/lib/prefs';
 import { notFound } from 'next/navigation';
 import { headers } from 'next/headers';
 import QRCode from 'qrcode';
@@ -130,7 +131,8 @@ export default async function BatchPage({ params }: { params: Promise<{ id: stri
   });
   const board = workflow.stages;
   const stageModules = workflow.modules;
-  const ideaConfig = parseIdeaConfig(formulaRow?.board_stages);
+  const ideaRaw = parseIdeaConfig(formulaRow?.board_stages);
+  const ideaConfig = { ...ideaRaw, prefs: withAccountDefaults(ideaRaw.prefs, parseAccountPrefs(profile?.layout)) };
   const activeModules = stage ? stageModules[stage] : stageModules.review;
   const hasQr = stageNum >= 2 || Boolean(batch.label?.ingredients?.length);
 
