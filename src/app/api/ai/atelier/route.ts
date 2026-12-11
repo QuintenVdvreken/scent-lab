@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { lumenStyleRule, parseAccountPrefs } from '@/lib/prefs';
 import { Type, type Schema } from '@google/genai';
 import { z } from 'zod';
 import { createClient } from '@/lib/db/server';
@@ -49,6 +50,13 @@ const BodySchema = z.discriminatedUnion('task', [
     currentTree: z.array(TreeItemInput).max(60).default([]),
     answers: z.record(z.enum(QUESTION_KEYS), z.string().max(600)).default({}),
     why: z.record(z.string().max(100), z.string().max(240)).default({}),
+    /** Ingebouwde vragen die je verborg: die vult Lumen niet in. */
+    skip: z.array(z.enum(QUESTION_KEYS)).max(QUESTION_KEYS.length).default([]),
+    /** Eigen vragen op het bord, met het antwoord dat er al staat. */
+    custom: z
+      .array(z.object({ id: z.string().min(1).max(64), question: z.string().min(1).max(160), answer: z.string().max(600) }))
+      .max(40)
+      .default([]),
     instruction: z.string().max(400).optional(),
     model: z.string().refine((v) => VALID_AI_MODEL_IDS.has(v)).optional(),
   }),
@@ -130,6 +138,14 @@ const QUESTIONS_SCHEMA: Schema = {
         required: ['name', 'reason'],
       },
     },
+    custom: {
+      type: Type.ARRAY,
+      items: {
+        type: Type.OBJECT,
+        properties: { id: { type: Type.STRING }, answer: { type: Type.STRING } },
+        required: ['id', 'answer'],
+      },
+    },
   },
   required: ['say', 'answers', 'why'],
 };
@@ -181,7 +197,9 @@ export async function POST(req: Request) {
   const preferredModel = data.model ?? readPreferredAiModel(prof?.layout);
   const nl = prof?.locale !== 'en';
   const lang = nl ? 'Nederlands' : 'English';
-  const langRule = `Belangrijk: schrijf ALLE tekst (say, reasoning en inhoud) in het ${lang}, ook als de invoer of grondstofnamen in een andere taal staan. Grondstofnamen zelf laat je ongewijzigd.`;
+  /* Taalregel plus je Lumen-stijl uit de instellingen; de JSON-vorm van elke taak blijft gelden. */
+  const langRule = `Belangrijk: schrijf ALLE tekst (say, reasoning en inhoud) in het ${lang}, ook als de invoer of grondstofnamen in een andere taal staan. Grondstofnamen zelf laat je ongewijzigd.
+${lumenStyleRule(parseAccountPrefs(prof?.layout).lumen)}`;
 
   try {
     if (data.task === 'scent_tree') {
@@ -377,7 +395,8 @@ ${data.task === 'brief' && data.instruction?.trim() ? `Extra richting: ${data.in
     }
 
     if (data.task === 'questions') {
-      const emptyKeys = QUESTION_KEYS.filter((key) => !data.answers[key]?.trim());
+      const emptyKeys = QUESTION_KEYS.filter((key) => !data.answers[key]?.trim() && !data.skip.includes(key));
+      const openCustom = data.custom.filter((entry) => !entry.answer.trim());
       const notesWithoutWhy = data.currentTree.filter((item) => !data.why[item.name.trim().toLowerCase()]?.trim());
       const sys = `Je bent een ervaren parfumeur die een idee helpt aanscherpen. Je vult een korte vragenlijst in en legt per gekozen noot uit waarvoor die dient.
 Regels:
@@ -385,12 +404,15 @@ Regels:
 - Elk antwoord is één korte, concrete zin (max 120 tekens), geen opsomming.
 - Vragen: goal = wat moet de geur doen; moment = wanneer en waar draag je hem; feeling = welk beeld of gevoel; wearer = voor wie; reference = welke geur, plek of herinnering hoort erbij; avoid = wat absoluut niet.
 - "why": geef voor elke noot zonder uitleg één korte reden (max 80 tekens) die afmaakt: "<noot> voor …". Begin de reden niet met de naam of met "voor".
+- "custom": de gebruiker stelde ook eigen vragen. Beantwoord elke open eigen vraag met één korte, concrete zin (max 140 tekens) en geef de "id" ongewijzigd terug.
 - Baseer je op de brief, de bestaande antwoorden en de piramide. Verzin geen nieuwe noten.
 Antwoord alleen als JSON: {"say":"...","reasoning":"...","answers":{...},"why":[{"name":"...","reason":"..."}]}.`;
 
       const prompt = `Naam idee: ${data.formulaName || '(nieuw idee)'}
 Brief: ${data.brief.trim() || '(nog leeg)'}
 Bestaande antwoorden: ${JSON.stringify(data.answers)}
+Eigen vragen met antwoord: ${JSON.stringify(data.custom.filter((entry) => entry.answer.trim()).map((entry) => ({ q: entry.question, a: entry.answer })))}
+Open eigen vragen: ${openCustom.length ? JSON.stringify(openCustom.map((entry) => ({ id: entry.id, q: entry.question }))) : '(geen)'}
 Geurpiramide: ${data.currentTree.length ? JSON.stringify(data.currentTree) : '(leeg)'}
 Noten die nog een reden nodig hebben: ${JSON.stringify(notesWithoutWhy.map((item) => item.name))}
 ${data.instruction?.trim() ? `Focus: ${data.instruction.trim()}` : ''}`;
@@ -400,6 +422,7 @@ ${data.instruction?.trim() ? `Focus: ${data.instruction.trim()}` : ''}`;
         reasoning?: unknown;
         answers?: Record<string, unknown>;
         why?: { name?: unknown; reason?: unknown }[];
+        custom?: { id?: unknown; answer?: unknown }[];
       }>({
         systemInstruction: `${sys}\n${langRule}`,
         prompt,
@@ -421,8 +444,17 @@ ${data.instruction?.trim() ? `Focus: ${data.instruction.trim()}` : ''}`;
         if (name && reason) why.push({ name, reason });
       }
 
+      const openIds = new Set(openCustom.map((entry) => entry.id));
+      const custom: { id: string; answer: string }[] = [];
+      for (const entry of Array.isArray(out?.custom) ? out.custom : []) {
+        const id = String(entry?.id ?? '');
+        const answer = String(entry?.answer ?? '').trim().slice(0, 300);
+        if (openIds.has(id) && answer && !custom.some((c) => c.id === id)) custom.push({ id, answer });
+      }
+
       const contextUsed: string[] = [];
       if (data.brief.trim()) contextUsed.push(nl ? 'Idee' : 'Idea');
+      if (data.custom.length) contextUsed.push(nl ? `Eigen vragen (${data.custom.length})` : `Own questions (${data.custom.length})`);
       if (Object.keys(data.answers).length) contextUsed.push(nl ? 'Je antwoorden' : 'Your answers');
       if (data.currentTree.length) contextUsed.push(nl ? `Geurpiramide (${data.currentTree.length})` : `Scent pyramid (${data.currentTree.length})`);
 
@@ -432,6 +464,7 @@ ${data.instruction?.trim() ? `Focus: ${data.instruction.trim()}` : ''}`;
         contextUsed,
         answers,
         why,
+        custom,
         model,
       });
     }
@@ -520,7 +553,7 @@ Extra vraag/focus: ${data.instruction?.trim() || '(geen)'}`;
       analysis?: unknown;
       changes?: { material_id?: unknown; action?: unknown; suggested_grams?: unknown; reason?: unknown }[];
     }>({
-      systemInstruction: sys,
+      systemInstruction: `${sys}\n${langRule}`,
       prompt,
       responseSchema: BATCH_REVIEW_SCHEMA,
       temperature: 0.35,

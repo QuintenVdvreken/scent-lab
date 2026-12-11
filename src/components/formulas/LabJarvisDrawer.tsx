@@ -119,6 +119,7 @@ export default function LabJarvisDrawer({
   fmt,
   decimals,
   nl,
+  initiative = 'normal',
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -143,6 +144,8 @@ export default function LabJarvisDrawer({
   fmt: (v: number, d?: number) => string;
   decimals: number;
   nl: boolean;
+  /** Uit de instellingen: stil toont geen voorstellen, actief toont er meer. */
+  initiative?: 'quiet' | 'normal' | 'active';
 }) {
   const storeKey = `${formulaId}:${versionId}`;
   const [messages, setMessages] = useState<ChatMessage[]>(() => sessionHistoryStore.get(storeKey) ?? []);
@@ -238,10 +241,11 @@ export default function LabJarvisDrawer({
           : 'Fill in missing odor descriptions and positions',
       );
     }
-    return list.slice(0, 4);
-  }, [hasBriefOrIdeas, hasFormulaRows, hasIfraIssues, hasMissingMeta, nl]);
+    return initiative === 'quiet' ? [] : list.slice(0, initiative === 'active' ? 6 : 4);
+  }, [hasBriefOrIdeas, hasFormulaRows, hasIfraIssues, hasMissingMeta, nl, initiative]);
 
   const quickChips = useMemo(() => {
+    if (initiative === 'quiet') return [];
     if (!hasFormulaRows) {
       return [
         nl ? 'Bouw 10g EDP uit mijn idee' : 'Build 10g EDP from my idea',
@@ -254,7 +258,7 @@ export default function LabJarvisDrawer({
         : [nl ? 'Maak frisser' : 'Make fresher', nl ? 'Balanceer' : 'Balance']),
       nl ? 'Kritische check' : 'Critical check',
     ];
-  }, [hasFormulaRows, hasIfraIssues, nl]);
+  }, [hasFormulaRows, hasIfraIssues, nl, initiative]);
 
   const send = useCallback(
     async (textOverride?: string) => {

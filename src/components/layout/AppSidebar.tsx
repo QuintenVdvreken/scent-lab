@@ -6,6 +6,8 @@ import { LogoMark } from '@/components/ui/Logo';
 import { ICONS } from '@/components/ui/Tile';
 import { NavLink } from '@/components/ui/NavLink';
 import UserMenu from '@/components/layout/UserMenu';
+import NotificationBell from '@/components/layout/NotificationBell';
+import type { NotifyItem } from '@/lib/notifications';
 import { cx } from '@/components/ui';
 
 export interface NavItem {
@@ -23,6 +25,7 @@ interface AppSidebarProps {
   account: { name: string; email: string; locale: 'nl' | 'en'; L: Record<string, string> };
   newLabel: string;
   searchLabel: string;
+  notifications?: NotifyItem[];
 }
 
 function Icon({ name }: { name: string }) {
@@ -78,7 +81,7 @@ function Navigation({ groups, onNavigate }: {
   );
 }
 
-export default function AppSidebar({ brand, groups, account, newLabel, searchLabel }: AppSidebarProps) {
+export default function AppSidebar({ brand, groups, account, newLabel, searchLabel, notifications = [] }: AppSidebarProps) {
   const [open, setOpen] = useState(false);
   const openSearch = () => window.dispatchEvent(new Event('scentlab:search'));
 
@@ -100,6 +103,7 @@ export default function AppSidebar({ brand, groups, account, newLabel, searchLab
           {brand}
         </Link>
         <span className="flex-1" />
+        <NotificationBell items={notifications} nl={account.locale === 'nl'} align="right" />
         <button
           type="button"
           onClick={openSearch}
@@ -169,10 +173,13 @@ export default function AppSidebar({ brand, groups, account, newLabel, searchLab
       {/* Desktop sidebar */}
       <aside className="sticky top-0 hidden h-dvh flex-col border-r border-line bg-solid lg:flex">
         <div className="px-3 pt-4 pb-3">
-          <Link href="/app" className="flex items-center gap-2.5 rounded-control px-2 py-1.5 text-[15px] font-semibold tracking-[-.02em] text-ink transition-colors hover:bg-fill hover:no-underline">
-            <LogoMark size={24} />
-            {brand}
-          </Link>
+          <div className="flex items-center gap-1">
+            <Link href="/app" className="flex min-w-0 flex-1 items-center gap-2.5 rounded-control px-2 py-1.5 text-[15px] font-semibold tracking-[-.02em] text-ink transition-colors hover:bg-fill hover:no-underline">
+              <LogoMark size={24} />
+              {brand}
+            </Link>
+            <NotificationBell items={notifications} nl={account.locale === 'nl'} />
+          </div>
           <Link
             href="/app/atelier/new"
             className="mt-3 flex h-9 items-center justify-center gap-1.5 rounded-control bg-accent text-[13px] font-medium text-white shadow-soft transition-all hover:brightness-110 active:scale-[.98] hover:no-underline"

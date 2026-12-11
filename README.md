@@ -35,7 +35,7 @@ Zonder Supabase-sleutels werkt de startpagina met demo al; inloggen vraagt de sl
 ## 3. Publiceren op Vercel
 
 1. Zet de map op GitHub en kies in Vercel **Add New > Project** en importeer de repo.
-2. Voeg onder *Environment Variables* toe: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` (alleen server, nodig voor "account verwijderen") en een zelfgekozen `CRON_SECRET`. Je kunt ook de Supabase-integratie uit de Vercel Marketplace gebruiken; die zet de variabelen voor je.
+2. Voeg onder *Environment Variables* toe: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` (alleen server, nodig voor "account verwijderen") en een zelfgekozen `CRON_SECRET`. Je kunt ook de Supabase-integratie uit de Vercel Marketplace gebruiken; die zet de variabelen voor je. Voor meldingen per e-mail voeg je ook `RESEND_API_KEY` (van resend.com) en `NOTIFY_FROM_EMAIL` toe, bv. `Scent Lab <lab@jouwdomein.be>` op een domein dat je in Resend hebt geverifieerd. Elke ochtend om 7 uur (UTC) mailt `/api/cron/notify` dan wie meldingen per e-mail aanzette, alleen met wat nieuw is.
 3. Deploy. Je krijgt een `.vercel.app` adres.
 
 **Let op:**

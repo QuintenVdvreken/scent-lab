@@ -2,12 +2,11 @@ import Link from 'next/link';
 import { parseAccountPrefs } from '@/lib/prefs';
 import { Award, Beaker, CheckCircle2, Clock, FlaskConical, Lock, PackageCheck, ShieldAlert } from 'lucide-react';
 import { getT } from '@/lib/i18n';
-import { dict, type Key } from '@/lib/i18n/dict';
+import { type Key } from '@/lib/i18n/dict';
 import { createClient } from '@/lib/db/server';
 import { stageOf } from '@/lib/batches/calc';
 import { milestones, nextMilestone } from '@/lib/milestones';
 import { lowStock } from '@/lib/formulas/stock';
-import Notifications, { type AppNotification } from '@/components/layout/Notifications';
 import { ButtonLink, Card, Empty, PageHeader, cx, flatList, flatRow, listCard, listRow } from '@/components/ui';
 
 interface Batch {
@@ -78,7 +77,7 @@ export default async function DashboardPage() {
     { count: evalCount },
     { count: perfumeCount },
   ] = await Promise.all([
-    supabase.from('profiles').select('display_name,layout').single(),
+    supabase.from('profiles').select('display_name,layout,low_stock_g').single(),
     supabase
       .from('formulas')
       .select('id,code,name,status,created_at,formula_versions(id,version,created_at)')
@@ -127,6 +126,7 @@ export default async function DashboardPage() {
     materials.map((m) => ({ id: m.id, name: m.name, pricePerG: null, limit: m.low_stock_g == null ? null : Number(m.low_stock_g) })),
     stockByMaterial,
     (plannedItems ?? []).map((item) => ({ material_id: String(item.material_id), grams: Number(item.planned_g) })),
+    profile?.low_stock_g != null ? Number(profile.low_stock_g) : undefined,
   );
 
   const playful = parseAccountPrefs(profile?.layout).playful;
@@ -186,26 +186,6 @@ export default async function DashboardPage() {
   const lowOrShortCount = alerts.length - outCount;
 
   const grams = (v: number) => (Math.round(v * 100) / 100).toLocaleString(locale, { maximumFractionDigits: 2 });
-
-  const notifications: AppNotification[] = alerts.slice(0, 8).map((alert) => ({
-    id: `stock-${alert.id}-${alert.reason}`,
-    title: alert.name,
-    body: `${t('notifStockLeft').replace('{n}', grams(alert.stock))} · ${alert.reason === 'out' ? t('stockAlertOut') : alert.reason === 'short' ? t('stockAlertShort') : t('stockAlertLow')}`,
-    href: `/app/materials/edit/${alert.id}`,
-    tone: alert.reason === 'low' ? 'warn' : 'bad',
-  }));
-  for (const { batch, stage } of staged) {
-    if (stage !== 'macerating' || !batch.maturation_until) continue;
-    const left = daysLeft(batch.maturation_until);
-    if (left > 3) continue;
-    notifications.push({
-      id: `mature-${batch.id}-${batch.maturation_until}`,
-      title: t('notifMatureTitle'),
-      body: [batch.number, batch.product_name, left <= 0 ? t('notifMatureReady') : t('notifMatureDays').replace('{n}', String(left))].filter(Boolean).join(' · '),
-      href: `/app/batches/${batch.id}`,
-      tone: 'info',
-    });
-  }
 
   const greeting = profile?.display_name ? `${t('welcome')}, ${profile.display_name}` : t('dashboard');
 
@@ -617,7 +597,6 @@ export default async function DashboardPage() {
         </div>
       )}
 
-      <Notifications items={notifications} L={dict[l]} footHref="/app/stock" footLabel={t('stockAlertsOpen')} />
     </>
   );
 }

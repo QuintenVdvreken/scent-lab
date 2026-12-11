@@ -4,6 +4,7 @@ import { dict } from '@/lib/i18n/dict';
 import { getUser, createClient } from '@/lib/db/server';
 import AppSidebar, { type NavItem } from '@/components/AppSidebar';
 import CommandPalette from '@/components/CommandPalette';
+import { loadNotifications } from '@/lib/notifications';
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const user = await getUser();
@@ -25,6 +26,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     displayName = trimmed;
   }
 
+  const notifications = await loadNotifications(supabase, { nl: l === 'nl' }).catch(() => []);
   const layout = profile?.layout as Record<string, unknown> | null;
   const mixlabOn = layout?.mixlab === true;
 
@@ -53,6 +55,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         account={{ name: displayName, email: user.email ?? '', locale: l, L: dict[l] }}
         newLabel={t('newFormula')}
         searchLabel={t('searchOpen')}
+        notifications={notifications}
       />
       <CommandPalette L={dict[l]} />
       <div className="min-w-0 max-w-[1560px] px-[clamp(16px,3.5vw,32px)] pt-5 pb-16 lg:pt-7">{children}</div>

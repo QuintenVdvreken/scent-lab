@@ -1,9 +1,9 @@
 'use client';
 
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import { Check, GripHorizontal, HelpCircle, Plus, X } from 'lucide-react';
+import { Bookmark, BookmarkCheck, Check, GripHorizontal, HelpCircle, MessageCircleQuestion, Plus, X } from 'lucide-react';
 import { AutoTextarea, cx } from '@/components/ui';
-import { QUESTIONS, QUESTION_KEYS, type IdeaBoardData, type IdeaNote, type QuestionKey } from '@/lib/formulas/ideaBoard';
+import { QUESTIONS, QUESTION_KEYS, type BoardQuestionPrefs, type CustomQuestion, type IdeaBoardData, type IdeaNote, type QuestionKey } from '@/lib/formulas/ideaBoard';
 
 /* Pastelkaartjes met donkere tekst: leesbaar in licht en donker thema. */
 export const NOTE_COLORS = [
@@ -64,12 +64,18 @@ export default function IdeaCanvas({
   update,
   nl,
   freshKeys,
+  questions = { hidden: [], custom: [] },
+  onRemember,
 }: {
   board: IdeaBoardData;
   update: (recipe: (current: IdeaBoardData) => IdeaBoardData) => void;
   nl: boolean;
   /** Kaartjes die Lumen net invulde: krijgen een korte oplichting. */
   freshKeys: Set<string>;
+  /** Je vraagvoorkeuren uit de instellingen: verborgen vragen en eigen vragen. */
+  questions?: BoardQuestionPrefs;
+  /** Bewaart een eigen vraag voor al je ideeën; geeft de nieuwe sleutel terug. */
+  onRemember?: (note: IdeaNote) => Promise<string | null>;
 }) {
   const lang = nl ? 'nl' : 'en';
   const canvas = useRef<HTMLDivElement>(null);
@@ -80,8 +86,18 @@ export default function IdeaCanvas({
 
   const notes = board.notes;
   const pinned = new Set(notes.map((note) => note.q).filter(Boolean) as QuestionKey[]);
-  const open = QUESTION_KEYS.filter((key) => !pinned.has(key));
+  const hidden = new Set(questions.hidden);
+  const open = QUESTION_KEYS.filter((key) => !pinned.has(key) && !hidden.has(key));
+  const openCustom = questions.custom.filter((custom) => !notes.some((note) => note.cq === custom.id));
+  const [askFocus, setAskFocus] = useState<string | null>(null);
+  const [remembering, setRemembering] = useState<string | null>(null);
   const full = notes.length >= MAX_NOTES;
+
+  useEffect(() => {
+    if (!askFocus) return;
+    canvas.current?.querySelector<HTMLTextAreaElement>(`[data-ask="${askFocus}"]`)?.focus();
+    setAskFocus(null);
+  }, [askFocus]);
 
   useEffect(() => {
     if (!focusId) return;
@@ -108,6 +124,28 @@ export default function IdeaCanvas({
     const note = { id };
     setFront(note.id);
     setFocusId(note.id);
+  };
+
+  /** Een eigen vraag: leeg om zelf te typen, of uit je vaste lijst. */
+  const addAsk = (custom?: CustomQuestion) => {
+    if (full) return;
+    const id = noteId();
+    setNotes((current) =>
+      custom && current.some((entry) => entry.cq === custom.id)
+        ? current
+        : [...current, { id, text: '', ask: custom?.question ?? '', ...(custom ? { cq: custom.id } : {}), color: 'lilac', ...freeSpot(current) }],
+    );
+    setFront(id);
+    if (custom) setFocusId(id);
+    else setAskFocus(id);
+  };
+
+  const remember = async (note: IdeaNote) => {
+    if (!onRemember || remembering) return;
+    setRemembering(note.id);
+    const cq = await onRemember(note);
+    setRemembering(null);
+    if (cq) patch(note.id, { cq });
   };
 
   const remove = (note: IdeaNote) =>
@@ -154,7 +192,16 @@ export default function IdeaCanvas({
           <Plus className="size-3.5" aria-hidden="true" />
           {nl ? 'Kaartje' : 'Card'}
         </button>
-        {open.length > 0 && (
+        <button
+          type="button"
+          onClick={() => addAsk()}
+          disabled={full}
+          className="inline-flex h-8 items-center gap-1.5 rounded-full border border-line bg-solid px-3.5 text-[13px] font-medium text-ink transition-[transform,background] hover:bg-fill active:scale-95 disabled:opacity-40"
+        >
+          <MessageCircleQuestion className="size-3.5" aria-hidden="true" />
+          {nl ? 'Eigen vraag' : 'Own question'}
+        </button>
+        {open.length + openCustom.length > 0 && (
           <>
             <span className="mx-1 h-5 w-px bg-line" aria-hidden="true" />
             <span className="text-[12.5px] text-muted">{nl ? 'Vraag erbij:' : 'Add a question:'}</span>
@@ -168,6 +215,19 @@ export default function IdeaCanvas({
               >
                 <span className="size-2 rounded-full" style={{ background: tone(QUESTION_COLOR[key]).edge }} aria-hidden="true" />
                 {QUESTIONS[key][lang].label}
+              </button>
+            ))}
+            {openCustom.map((custom) => (
+              <button
+                key={custom.id}
+                type="button"
+                onClick={() => addAsk(custom)}
+                disabled={full}
+                title={custom.question}
+                className="inline-flex h-8 animate-pop-in items-center gap-1.5 rounded-full border border-dashed border-line bg-solid px-3 text-[12.5px] text-ink transition-[transform,background] hover:bg-fill active:scale-95"
+              >
+                <span className="size-2 rounded-full" style={{ background: tone('lilac').edge }} aria-hidden="true" />
+                {custom.label}
               </button>
             ))}
           </>
@@ -207,8 +267,9 @@ export default function IdeaCanvas({
           const color = tone(note.color);
           const question = note.q ? QUESTIONS[note.q][lang] : null;
           const value = note.q ? (board.answers?.[note.q] ?? '') : note.text;
-          const answered = Boolean(question && value.trim());
-          const fresh = note.q ? freshKeys.has(note.q) : false;
+          const isAsk = note.ask !== undefined && !note.q;
+          const answered = Boolean((question || isAsk) && value.trim());
+          const fresh = note.q ? freshKeys.has(note.q) : freshKeys.has(note.id);
           return (
             <article
               key={note.id}
@@ -247,8 +308,51 @@ export default function IdeaCanvas({
                     </span>
                     <p className="m-0 mt-0.5 text-[13px] leading-snug font-semibold">{question.question}</p>
                   </div>
+                ) : isAsk ? (
+                  <div className="min-w-0 flex-1">
+                    <span className="flex items-center gap-1.5 text-[11.5px] font-medium text-[#2b2620]/60">
+                      {questions.custom.find((custom) => custom.id === note.cq)?.label ?? (nl ? 'Eigen vraag' : 'Own question')}
+                      <span
+                        className={cx(
+                          'grid size-3.5 place-items-center rounded-full bg-[#248a3d] text-white transition-all duration-300',
+                          answered ? 'scale-100 opacity-100' : 'scale-50 opacity-0',
+                        )}
+                        aria-hidden="true"
+                      >
+                        <Check className="size-2.5" strokeWidth={3} />
+                      </span>
+                    </span>
+                    <AutoTextarea
+                      data-ask={note.id}
+                      value={note.ask ?? ''}
+                      maxLength={160}
+                      minRows={1}
+                      aria-label={nl ? 'Je vraag' : 'Your question'}
+                      placeholder={nl ? 'Typ je vraag…' : 'Type your question…'}
+                      onPointerDown={(event) => event.stopPropagation()}
+                      onChange={(event) => patch(note.id, { ask: event.target.value.replace(/\n/g, ' ').slice(0, 160) })}
+                      onFocus={() => setFront(note.id)}
+                      className="m-0 mt-0.5 block w-full bg-transparent p-0 text-[13px] leading-snug font-semibold text-[#2b2620] placeholder:font-normal placeholder:text-[#2b2620]/40 focus:outline-none"
+                    />
+                  </div>
                 ) : (
                   <GripHorizontal className="mt-0.5 size-4 flex-1 text-[#2b2620]/30 max-sm:hidden" aria-hidden="true" />
+                )}
+                {isAsk && onRemember && note.ask?.trim() && (
+                  <button
+                    type="button"
+                    aria-label={note.cq ? (nl ? 'Staat in je vaste vragen' : 'In your saved questions') : nl ? 'Bewaar voor al je ideeën' : 'Save for all your ideas'}
+                    title={note.cq ? (nl ? 'Staat in je vaste vragen' : 'In your saved questions') : nl ? 'Bewaar voor al je ideeën' : 'Save for all your ideas'}
+                    disabled={Boolean(note.cq) || remembering === note.id}
+                    onPointerDown={(event) => event.stopPropagation()}
+                    onClick={() => remember(note)}
+                    className={cx(
+                      '-mt-0.5 grid size-6 shrink-0 place-items-center rounded-full text-[#2b2620]/50 transition hover:bg-black/10 hover:text-[#2b2620] disabled:hover:bg-transparent',
+                      !note.cq && 'sm:opacity-0 sm:group-focus-within:opacity-100 sm:group-hover:opacity-100',
+                    )}
+                  >
+                    {note.cq ? <BookmarkCheck className="size-3.5" aria-hidden="true" /> : <Bookmark className="size-3.5" aria-hidden="true" />}
+                  </button>
                 )}
                 <button
                   type="button"
@@ -266,7 +370,7 @@ export default function IdeaCanvas({
                 value={value}
                 maxLength={600}
                 minRows={2}
-                placeholder={question ? question.hint : nl ? 'Een geur, plek of herinnering…' : 'A scent, place or memory…'}
+                placeholder={question ? question.hint : isAsk ? (nl ? 'Je antwoord…' : 'Your answer…') : nl ? 'Een geur, plek of herinnering…' : 'A scent, place or memory…'}
                 onChange={(event) =>
                   note.q
                     ? update((current) => ({ ...current, answers: { ...current.answers, [note.q as QuestionKey]: event.target.value.slice(0, 600) } }))
@@ -276,7 +380,7 @@ export default function IdeaCanvas({
                 className="block w-full bg-transparent px-3 pt-1 pb-2.5 text-[13px] leading-snug text-[#2b2620] placeholder:text-[#2b2620]/40 focus:outline-none"
               />
 
-              {!note.q && (
+              {!note.q && !isAsk && (
                 <div className="flex items-center gap-1 border-t border-black/5 px-3 py-1.5 sm:hidden sm:group-focus-within:flex sm:group-hover:flex">
                   {NOTE_COLORS.map((option) => (
                     <button

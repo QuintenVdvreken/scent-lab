@@ -11,6 +11,7 @@ import { isLevel } from '@/lib/experience';
 import { VALID_AI_MODEL_IDS } from '@/lib/ai/providers';
 import type { FormState } from '@/app/actions/auth';
 import { prefsFromForm } from '@/lib/prefs';
+import { MAX_CUSTOM_QUESTIONS, QUESTION_KEYS, parseBoardQuestions } from '@/lib/formulas/ideaBoard';
 
 const CATS = ['1', '2', '3', '4', '5A', '5B', '5C', '5D', '6', '7A', '7B', '8', '9', '10A', '10B', '11A', '11B', '12'] as const;
 const year = 60 * 60 * 24 * 365;
@@ -131,4 +132,30 @@ export async function deleteAccount(_: FormState, fd: FormData): Promise<FormSta
   if (error) return { error: t('errGeneric') };
   await s.auth.signOut();
   redirect('/');
+}
+
+/* ---------- Lijsten in profiles.layout: elk met een eigen sleutel, zodat het automatisch bewaren van de instellingen ze niet overschrijft. ---------- */
+
+async function patchLayout(key: string, value: unknown): Promise<boolean> {
+  const { s, user } = await me();
+  const { data: cur } = await s.from('profiles').select('layout').eq('id', user.id).single();
+  const layout = { ...((cur?.layout as Record<string, unknown> | null) ?? {}), [key]: value };
+  const { error } = await s.from('profiles').update({ layout }).eq('id', user.id);
+  return !error;
+}
+
+const QuestionsSchema = z.object({
+  hidden: z.array(z.enum(QUESTION_KEYS)).max(QUESTION_KEYS.length),
+  custom: z
+    .array(z.object({ id: z.string().min(1).max(40), label: z.string().max(30), question: z.string().min(1).max(160) }))
+    .max(MAX_CUSTOM_QUESTIONS),
+});
+
+/** Ingebouwde vragen verbergen en eigen vragen bewaren, voor elk ideeënbord. */
+export async function saveBoardQuestions(payload: z.input<typeof QuestionsSchema>): Promise<{ ok: boolean }> {
+  const parsed = QuestionsSchema.safeParse(payload);
+  if (!parsed.success) return { ok: false };
+  const ok = await patchLayout('questions', parseBoardQuestions({ questions: parsed.data }));
+  revalidatePath('/app', 'layout');
+  return { ok };
 }

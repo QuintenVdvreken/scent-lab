@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { lumenStyleRule, parseAccountPrefs } from '@/lib/prefs';
 import { Type, type Schema } from '@google/genai';
 import { z } from 'zod';
 import { createClient } from '@/lib/db/server';
@@ -345,7 +346,8 @@ Regels:
    - {"t":"set_category","category":"4"}
    - {"t":"set_flag","material_id":"...","flag":"strong"|"weak"|null}
    - {"t":"clear"}
-   - {"t":"update_material","material_id":"...","patch":{"note_position":"top|heart|base","family":"...","odor_desc":"...","strength":2,"tenacity_hours":24}}`;
+   - {"t":"update_material","material_id":"...","patch":{"note_position":"top|heart|base","family":"...","odor_desc":"...","strength":2,"tenacity_hours":24}}
+${lumenStyleRule(parseAccountPrefs(prof?.layout).lumen)}`;
 
   const historyText = history
     .map((m) => `${m.role === 'user' ? 'Gebruiker' : 'Lumen'}: ${m.content}`)

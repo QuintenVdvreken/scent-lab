@@ -11,6 +11,46 @@ export interface IdeaNote {
   color: 'sun' | 'rose' | 'mint' | 'sky' | 'lilac';
   /** Vraagkaartje: het antwoord staat in `answers[q]`, het kaartje bewaart enkel de plek. */
   q?: QuestionKey;
+  /** Eigen vraag: de vraag staat op het kaartje, het antwoord is `text`. */
+  ask?: string;
+  /** Komt de eigen vraag uit je vaste lijst (instellingen), dan staat hier de sleutel. */
+  cq?: string;
+}
+
+/** Een vraag die je zelf toevoegt, voor al je ideeën. */
+export interface CustomQuestion {
+  id: string;
+  label: string;
+  question: string;
+}
+
+/** Welke vragen je op elk bord aangeboden krijgt: ingebouwde die je verbergt en eigen vragen. */
+export interface BoardQuestionPrefs {
+  hidden: QuestionKey[];
+  custom: CustomQuestion[];
+}
+
+export const MAX_CUSTOM_QUESTIONS = 12;
+
+const isQuestionKey = (v: unknown): v is QuestionKey => typeof v === 'string' && (QUESTION_KEYS as readonly string[]).includes(v);
+
+/** Leest de vraagvoorkeuren uit profiles.layout.questions; onbekende of kapotte waarden vallen weg. */
+export function parseBoardQuestions(layout: unknown): BoardQuestionPrefs {
+  const raw = layout && typeof layout === 'object' ? (layout as Record<string, unknown>).questions : null;
+  if (!raw || typeof raw !== 'object') return { hidden: [], custom: [] };
+  const r = raw as Record<string, unknown>;
+  const hidden = Array.isArray(r.hidden) ? [...new Set(r.hidden.filter(isQuestionKey))] : [];
+  const custom: CustomQuestion[] = [];
+  for (const item of Array.isArray(r.custom) ? r.custom : []) {
+    if (!item || typeof item !== 'object') continue;
+    const c = item as Record<string, unknown>;
+    const id = typeof c.id === 'string' ? c.id.slice(0, 40) : '';
+    const question = typeof c.question === 'string' ? c.question.trim().slice(0, 160) : '';
+    const label = typeof c.label === 'string' ? c.label.trim().slice(0, 30) : '';
+    if (id && question && !custom.some((q) => q.id === id)) custom.push({ id, question, label: label || question.slice(0, 30) });
+    if (custom.length >= MAX_CUSTOM_QUESTIONS) break;
+  }
+  return { hidden, custom };
 }
 
 export interface IdeaBoardData {
@@ -60,6 +100,10 @@ export function boardLines(board: IdeaBoardData, nl: boolean): string[] {
   for (const [name, reason] of Object.entries(board.why ?? {})) {
     if (reason.trim()) lines.push(`${name} ${nl ? 'voor' : 'for'} ${reason.trim()}`.slice(0, 300));
   }
-  for (const note of board.notes ?? []) if (note.text.trim()) lines.push(note.text.trim().slice(0, 300));
+  for (const note of board.notes ?? []) {
+    const text = note.text.trim();
+    if (!text) continue;
+    lines.push((note.ask?.trim() ? `${note.ask.trim()} ${text}` : text).slice(0, 300));
+  }
   return lines.slice(0, 30);
 }

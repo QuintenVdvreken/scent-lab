@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { parseAccountPrefs, withAccountDefaults } from '@/lib/prefs';
+import { parseBoardQuestions } from '@/lib/formulas/ideaBoard';
 import { notFound } from 'next/navigation';
 import { getT } from '@/lib/i18n';
 import { dict } from '@/lib/i18n/dict';
@@ -188,6 +189,7 @@ export default async function IdeaPage({ params, searchParams }: { params: Promi
           formulaName={String(formula.name)}
           aiEnabled={aiEnabled}
           locale={l}
+          questions={parseBoardQuestions(layout)}
         />
       </div>
     </InspirationProvider>
@@ -216,6 +218,7 @@ export default async function IdeaPage({ params, searchParams }: { params: Promi
       decimals={profile?.weigh_mode === 'g2' ? 2 : 3}
       dropsPerMl={profile?.drops_per_ml != null && Number(profile.drops_per_ml) > 0 ? Number(profile.drops_per_ml) : 20}
       aiEnabled={profile?.ai_enabled ?? true}
+      lumenInitiative={accountPrefs.lumen.initiative}
       savedAccords={parseSavedAccords(layout)}
       currency={(profile?.currency as string) ?? 'EUR'}
       locale={l}

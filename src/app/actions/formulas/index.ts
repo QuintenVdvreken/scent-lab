@@ -515,6 +515,9 @@ const Note = z.object({
   color: z.enum(['sun', 'rose', 'mint', 'sky', 'lilac']),
   /** Een vraagkaartje: de tekst is dan het antwoord op die vraag. */
   q: z.enum(QUESTION_KEYS).optional(),
+  /** Een eigen vraag op het kaartje; de tekst is het antwoord. */
+  ask: z.string().max(160).optional(),
+  cq: z.string().max(40).optional(),
 });
 const Board = z.object({
   notes: z.array(Note).max(50).default([]),

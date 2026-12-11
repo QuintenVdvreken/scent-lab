@@ -9,7 +9,8 @@ import { formatAiErrorMessage } from '@/components/ai/AiModelPicker';
 import { AiNote, type AiNoteData } from '@/components/ai/AiNote';
 import { AutoTextarea, Button, Panel, SaveIndicator, cx, type SaveState } from '@/components/ui';
 import { usePresence } from '@/lib/utils/presence';
-import { QUESTION_KEYS, whyKey, type IdeaBoardData, type QuestionKey } from '@/lib/formulas/ideaBoard';
+import { QUESTION_KEYS, whyKey, type BoardQuestionPrefs, type IdeaBoardData, type IdeaNote, type QuestionKey } from '@/lib/formulas/ideaBoard';
+import { saveBoardQuestions } from '@/app/actions/prefs';
 
 export type { IdeaBoardData, IdeaNote } from '@/lib/formulas/ideaBoard';
 
@@ -31,8 +32,11 @@ export default function IdeaBoard({
   formulaName = '',
   aiEnabled = true,
   locale = 'nl',
+  questions: initialQuestions = { hidden: [], custom: [] },
 }: {
   formulaId: string;
+  /** Verborgen en eigen vragen uit je instellingen. */
+  questions?: BoardQuestionPrefs;
   initial: IdeaBoardData;
   L: Record<string, string>;
   formulaName?: string;
@@ -52,7 +56,27 @@ export default function IdeaBoard({
   const setWhy = (name: string, value: string) =>
     update((current) => ({ ...current, why: { ...current.why, [whyKey(name)]: value.slice(0, 240) } }));
 
-  const answered = QUESTION_KEYS.filter((key) => board.answers?.[key]?.trim()).length;
+  /* Vragen op dit bord: de ingebouwde die je niet verborg, plus elke eigen vraag. */
+  const [questions, setQuestions] = useState<BoardQuestionPrefs>(initialQuestions);
+  const visibleKeys = QUESTION_KEYS.filter((key) => !questions.hidden.includes(key));
+  const askNotes = board.notes.filter((note) => note.ask !== undefined && !note.q);
+  const totalQuestions = visibleKeys.length + askNotes.length;
+  const answered =
+    visibleKeys.filter((key) => board.answers?.[key]?.trim()).length + askNotes.filter((note) => note.text.trim()).length;
+
+  /** Een eigen vraag van het bord bewaren voor al je ideeën. */
+  const rememberQuestion = async (note: IdeaNote): Promise<string | null> => {
+    const question = note.ask?.trim();
+    if (!question) return null;
+    const existing = questions.custom.find((custom) => custom.question.toLowerCase() === question.toLowerCase());
+    if (existing) return existing.id;
+    const id = `c${Date.now().toString(36)}`;
+    const next = { ...questions, custom: [...questions.custom, { id, question, label: question.replace(/\?$/, '').slice(0, 30) }] };
+    const result = await saveBoardQuestions(next);
+    if (!result.ok) return null;
+    setQuestions(next);
+    return id;
+  };
 
   /* ---------- Lumen ---------- */
   const [aiBusy, setAiBusy] = useState(false);
@@ -80,6 +104,10 @@ export default function IdeaBoard({
           currentTree: tree.map((item) => ({ name: item.name, position: item.position, family: item.family ?? null })),
           answers,
           why,
+          skip: questions.hidden,
+          custom: askNotes
+            .filter((note) => note.ask?.trim())
+            .map((note) => ({ id: note.id, question: note.ask!.trim().slice(0, 160), answer: note.text.trim().slice(0, 600) })),
         }),
       });
       const body = (await res.json().catch(() => ({}))) as {
@@ -88,6 +116,7 @@ export default function IdeaBoard({
         contextUsed?: string[];
         answers?: Partial<Record<QuestionKey, string>>;
         why?: { name: string; reason: string }[];
+        custom?: { id: string; answer: string }[];
         model?: string;
         error?: string;
         tried?: string[];
@@ -99,12 +128,13 @@ export default function IdeaBoard({
       }
       const newAnswers = body.answers ?? {};
       const newWhy = body.why ?? [];
-      if (!Object.keys(newAnswers).length && !newWhy.length) {
+      const newCustom = new Map((body.custom ?? []).map((entry) => [entry.id, entry.answer]));
+      if (!Object.keys(newAnswers).length && !newWhy.length && !newCustom.size) {
         setAiNote({ say: nl ? 'Alles is al ingevuld. Niets aangepast.' : 'Everything is filled in already. Nothing changed.' });
         return;
       }
       setUndo(board);
-      setFilled(new Set([...Object.keys(newAnswers), ...newWhy.map((entry) => `why:${whyKey(entry.name)}`)]));
+      setFilled(new Set([...Object.keys(newAnswers), ...newCustom.keys(), ...newWhy.map((entry) => `why:${whyKey(entry.name)}`)]));
       update((current) => {
         const answersNext = { ...current.answers };
         for (const key of QUESTION_KEYS) {
@@ -116,8 +146,12 @@ export default function IdeaBoard({
           const key = whyKey(entry.name);
           if (!whyNext[key]?.trim()) whyNext[key] = entry.reason;
         }
-        const next = { ...current, answers: answersNext, why: whyNext };
-        return { ...next, notes: pinAnswered(next) };
+        const notesNext = current.notes.map((note) => {
+          const answer = newCustom.get(note.id);
+          return answer && !note.text.trim() ? { ...note, text: answer.slice(0, 600) } : note;
+        });
+        const next = { ...current, answers: answersNext, why: whyNext, notes: notesNext };
+        return { ...next, notes: pinAnswered(next, visibleKeys) };
       });
       setAiNote({ say: body.say ?? '', reasoning: body.reasoning, contextUsed: body.contextUsed, model: body.model ?? null });
     } catch {
@@ -132,8 +166,8 @@ export default function IdeaBoard({
   useEffect(() => {
     if (migrated.current || !ctx) return;
     migrated.current = true;
-    if (QUESTION_KEYS.some((key) => board.answers?.[key]?.trim() && !board.notes.some((note) => note.q === key))) {
-      update((current) => ({ ...current, notes: pinAnswered(current) }));
+    if (visibleKeys.some((key) => board.answers?.[key]?.trim() && !board.notes.some((note) => note.q === key))) {
+      update((current) => ({ ...current, notes: pinAnswered(current, visibleKeys) }));
     }
   }, [ctx]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -147,7 +181,7 @@ export default function IdeaBoard({
       meta={
         <span className="inline-flex items-center gap-2">
           <span className="tabular-nums">
-            {answered}/{QUESTION_KEYS.length} {nl ? 'beantwoord' : 'answered'}
+            {answered}/{totalQuestions} {nl ? 'beantwoord' : 'answered'}
           </span>
           <SaveIndicator state={status} nl={nl} onRetry={() => void flush()} />
         </span>
@@ -190,7 +224,14 @@ export default function IdeaBoard({
       )}
       {aiNote && !aiError && <AiNote note={aiNote} nl={nl} onDismiss={() => setAiNote(null)} className="mb-4" />}
 
-      <IdeaCanvas board={board} update={(recipe) => update(recipe)} nl={nl} freshKeys={filled} />
+      <IdeaCanvas
+        board={board}
+        update={(recipe) => update(recipe)}
+        nl={nl}
+        freshKeys={filled}
+        questions={questions}
+        onRemember={rememberQuestion}
+      />
 
       {/* Waarom deze noten? */}
       <div className="mt-7">

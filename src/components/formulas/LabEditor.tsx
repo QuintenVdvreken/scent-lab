@@ -116,6 +116,7 @@ export default function LabEditor({
   decimals,
   dropsPerMl = 20,
   aiEnabled = true,
+  lumenInitiative = 'normal',
   savedAccords: initialAccords = [],
   currency,
   locale,
@@ -136,6 +137,7 @@ export default function LabEditor({
   decimals: number;
   dropsPerMl?: number;
   aiEnabled?: boolean;
+  lumenInitiative?: 'quiet' | 'normal' | 'active';
   savedAccords?: SavedAccord[];
   currency: string;
   locale: string;
@@ -2800,6 +2802,7 @@ export default function LabEditor({
         dockContainer={lumenDockEl}
         hidden={organOpen}
         aiEnabled={aiEnabled}
+        initiative={lumenInitiative}
         formulaId={formula.id}
         versionId={version.id}
         category={category}
