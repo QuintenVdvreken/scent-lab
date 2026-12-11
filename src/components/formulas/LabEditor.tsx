@@ -28,7 +28,18 @@ import {
 } from 'lucide-react';
 import { analyse, resolveMaterials, FINISHED_DENSITY, type Line } from '@/lib/formulas/atelier';
 import { checkIfra } from '@/lib/ifra/check';
-import { carrierGrams, maxSafeInConcentrate, maxSafePct, splitFormula, type ProductSpec } from '@/lib/formulas/product';
+import {
+  DEFAULT_PCT,
+  PCT_RANGE,
+  carrierGrams,
+  carrierOptions,
+  maxSafeInConcentrate,
+  maxSafePct,
+  round1,
+  splitFormula,
+  type ProductKind,
+  type ProductSpec,
+} from '@/lib/formulas/product';
 import type { Mat } from '@/lib/types/materials';
 import type { MaterialRow, Tier } from '@/lib/types/materials';
 import type { SavedAccord } from '@/lib/formulas/accords';
@@ -101,6 +112,8 @@ const nextKey = () => `l${++seq}`;
 import NotesPyramid from '@/components/formulas/lab/NotesPyramid';
 import TelemetryBar, { IFRA_STATUS_CLS, IFRA_STATUS_ICON } from '@/components/formulas/lab/TelemetryBar';
 import ProductPanel from '@/components/formulas/lab/ProductPanel';
+import { MicButton, VoiceStrip, useVoice, type VoiceFeedback } from '@/components/formulas/lab/VoiceBar';
+import { parseVoice, type VoiceUnit } from '@/lib/lab/voice';
 
 export default function LabEditor({
   formula,
@@ -204,6 +217,9 @@ export default function LabEditor({
   const [organOpen, setOrganOpen] = useState(false);
   const [ideaStripOpen, setIdeaStripOpen] = useState(false);
   const [jarvisOpen, setJarvisOpen] = useState(false);
+  /* Spraak: het laatste ingesproken resultaat, en wat Lumen nog moet oppakken. */
+  const [voiceFeedback, setVoiceFeedback] = useState<VoiceFeedback | null>(null);
+  const [queuedPrompt, setQueuedPrompt] = useState<{ id: number; text: string } | null>(null);
   const [aiBarDocked, setAiBarDocked] = useState(false);
   const [lumenDockEl, setLumenDockEl] = useState<HTMLDivElement | null>(null);
   const [accordsOpen, setAccordsOpen] = useState(false);
@@ -257,6 +273,7 @@ export default function LabEditor({
   }, [captureSnapshot]);
 
   const undo = useCallback(() => {
+    setVoiceFeedback(null);
     setUndoStack((cur) => {
       if (!cur.length) return cur;
       const prev = cur[cur.length - 1];
@@ -740,7 +757,7 @@ export default function LabEditor({
   };
 
   // JARVIS actions handler (volledig deterministisch + 1-klik undo, inclusief grondstofmetadata)
-  const applyJarvisActions = async (actions: LabJarvisAction[]): Promise<JarvisUndoToken | undefined> => {
+  const applyJarvisActions = async (actions: LabJarvisAction[], source: 'lumen' | 'voice' = 'lumen'): Promise<JarvisUndoToken | undefined> => {
     if (!actions.length) return undefined;
     const beforeSnap = captureSnapshot();
     /* De drager rekent de app zelf: "concentratie" zet je productkeuze, aanvullen met oplosmiddel bestaat niet meer. */
@@ -827,10 +844,90 @@ export default function LabEditor({
           await patchMaterialMeta(item.id, item.before);
           setMaterialOverrides((cur) => ({ ...cur, [item.id]: item.before }));
         }
-        flash(nl ? 'Lumen-aanpassing teruggedraaid' : 'Lumen change undone');
+        flash(
+          source === 'voice'
+            ? nl
+              ? 'Ingesproken aanpassing teruggedraaid'
+              : 'Spoken change undone'
+            : nl
+              ? 'Lumen-aanpassing teruggedraaid'
+              : 'Lumen change undone',
+        );
       },
     };
   };
+
+  /* Spraak: wat de herkenner zeker begrijpt komt meteen op de weegschaal, de rest gaat naar Lumen. */
+
+  const handleVoice = async (text: string) => {
+    const voiceMats = materialsById.filter((m) => !m.isSolvent).map((m) => ({ id: m.id, name: m.name }));
+    const inFormula = new Set(rows.map((r) => r.material_id).filter(Boolean));
+    const parsed = parseVoice(text, voiceMats, inFormula);
+
+    const grams = new Map<string, number>();
+    for (const r of rows) if (r.material_id) grams.set(r.material_id, (grams.get(r.material_id) ?? 0) + Math.max(0, num(r.grams) ?? 0));
+    const toGrams = (amount: number, unit: VoiceUnit, id: string) => {
+      if (unit === 'mg') return amount / 1000;
+      if (unit === 'drop') return amount * ((by.get(id)?.density ?? FINISHED_DENSITY) / Math.max(1, dropsPerMl));
+      return amount;
+    };
+    const unitText = (amount: number, unit: VoiceUnit) =>
+      unit === 'drop' ? `${fmt(amount, 0)} ${nl ? (amount === 1 ? 'druppel' : 'druppels') : amount === 1 ? 'drop' : 'drops'}` : unit === 'mg' ? `${fmt(amount, 0)} mg` : `${fmtT(amount)} g`;
+    const shortName = (id: string) => nameOf(id).replace(/\s*\([^)]*\)\s*/g, ' ').trim();
+
+    const actions: LabJarvisAction[] = [];
+    const applied: string[] = [];
+    let nextProduct: ProductSpec | null = null;
+    for (const cmd of parsed.commands) {
+      if (cmd.t === 'add' || cmd.t === 'set') {
+        const delta = toGrams(cmd.amount, cmd.unit, cmd.id);
+        const value = round(cmd.t === 'add' ? (grams.get(cmd.id) ?? 0) + delta : delta, decimals);
+        grams.set(cmd.id, value);
+        actions.push(value > 0 ? { t: 'upsert_line', material_id: cmd.id, grams: value } : { t: 'remove_line', material_id: cmd.id });
+        applied.push(cmd.t === 'add' ? `+${unitText(cmd.amount, cmd.unit)} ${shortName(cmd.id)}` : `${shortName(cmd.id)} ${nl ? 'op' : 'at'} ${unitText(cmd.amount, cmd.unit)}`);
+      } else if (cmd.t === 'remove') {
+        grams.delete(cmd.id);
+        actions.push({ t: 'remove_line', material_id: cmd.id });
+        applied.push(`${shortName(cmd.id)} ${nl ? 'weg' : 'removed'}`);
+      } else if (cmd.t === 'scale') {
+        actions.push({ t: 'scale_target', target_g: cmd.grams });
+        applied.push(nl ? `Geschaald naar ${fmtT(cmd.grams)} g` : `Scaled to ${fmtT(cmd.grams)} g`);
+      } else {
+        const base: ProductSpec = nextProduct ?? product;
+        const kind: ProductKind = cmd.kind ?? base.kind;
+        const preset = cmd.preset ? concentrations.find((c) => c.label.toLowerCase().replace(/[^a-z]/g, '').startsWith(cmd.preset!)) : undefined;
+        const presetPct = cmd.preset ? (preset?.pct ?? { edc: 5, edt: 10, edp: 18, extrait: 25 }[cmd.preset]) : undefined;
+        const pct = cmd.pct ?? presetPct ?? (kind !== base.kind ? DEFAULT_PCT[kind] : base.pct);
+        if (pct == null || pct < PCT_RANGE[0] || pct > PCT_RANGE[1]) continue;
+        const options = carrierOptions(kind, solventMats);
+        const carrierId = options.some((s) => s.id === base.carrierId) ? base.carrierId : (options[0]?.id ?? null);
+        nextProduct = { kind, pct: round1(pct), carrierId };
+        const label = preset?.label ?? (cmd.preset ? cmd.preset.toUpperCase() : kind === 'oil' ? (nl ? 'Olie' : 'Oil') : null);
+        applied.push(label ? `${label} ${fmtT(round1(pct), 1)}%` : `${nl ? 'Concentratie' : 'Concentration'} ${fmtT(round1(pct), 1)}%`);
+      }
+    }
+    if (nextProduct) {
+      setProductState(nextProduct);
+      actions.push({ t: 'set_concentrate', concentrate_pct: nextProduct.pct });
+    }
+
+    const token = actions.length ? await applyJarvisActions(actions, 'voice') : undefined;
+    const sendToLumen = aiEnabled && parsed.unknown.length > 0;
+    if (sendToLumen) setQueuedPrompt({ id: Date.now(), text: parsed.commands.length ? parsed.unknown.join(', ') : text });
+    setVoiceFeedback({
+      heard: text,
+      applied,
+      unknown: parsed.unknown,
+      sentToLumen: sendToLumen,
+      undo: token
+        ? () => {
+            void token.restore();
+            setVoiceFeedback(null);
+          }
+        : undefined,
+    });
+  };
+  const voice = useVoice(nl, (text) => void handleVoice(text));
 
   const shareOf = (row: Row) => {
     if (mutedKeys.has(row.key)) return 0;
@@ -1887,7 +1984,20 @@ export default function LabEditor({
                 )}
               </div>
 
-              <div className="flex items-center gap-1.5">
+              <div className="flex flex-wrap items-center gap-1.5">
+                {voice.supported && (
+                  <MicButton
+                    nl={nl}
+                    listening={voice.listening}
+                    onClick={() => {
+                      if (voice.listening) voice.stop();
+                      else {
+                        setVoiceFeedback(null);
+                        voice.start();
+                      }
+                    }}
+                  />
+                )}
                 <div className="inline-flex items-center gap-0.5">
                   <button
                     type="button"
@@ -1950,6 +2060,20 @@ export default function LabEditor({
                 </div>
               </div>
             </div>
+
+            <VoiceStrip
+              nl={nl}
+              listening={voice.listening}
+              interim={voice.interim}
+              error={voice.error}
+              feedback={voiceFeedback}
+              aiEnabled={aiEnabled}
+              onStop={voice.stop}
+              onClose={() => {
+                setVoiceFeedback(null);
+                voice.clearError();
+              }}
+            />
 
             {/* Het concentraat: wat je componeert. Schalen houdt je verhoudingen gelijk. */}
             <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 border-b border-line bg-fill/20 px-3.5 py-2 sm:px-4">
@@ -2755,6 +2879,8 @@ export default function LabEditor({
         category={category}
         targetGrams={null}
         productPct={product.pct}
+        queuedPrompt={queuedPrompt}
+        onConsumeQueuedPrompt={() => setQueuedPrompt(null)}
         currentItems={rows
           .filter((r) => Boolean(r.material_id))
           .map((r) => ({

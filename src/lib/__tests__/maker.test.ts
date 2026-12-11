@@ -246,3 +246,53 @@ test('product: rekenen en IFRA op het eindproduct', () => {
   assert.equal(maxSafePct(() => true), 40);
   assert.equal(maxSafePct(() => false), 0);
 });
+
+/* ---------- Spraak op de weegschaal ---------- */
+import { matchMaterial, normalizeSpeech, parseVoice } from '../lab/voice';
+
+const lib = [
+  { id: 'iso', name: 'Iso E Super (OTNE)' },
+  { id: 'hed', name: 'Hedione (methyldihydrojasmonaat)' },
+  { id: 'lin', name: 'Linalool' },
+  { id: 'lim', name: 'Limoneen' },
+  { id: 'amb', name: 'Ambroxan' },
+  { id: 'van10', name: 'Vanilline 10%' },
+];
+
+test('spraak: getallen uit gesproken taal', () => {
+  assert.equal(normalizeSpeech('twee komma vijf gram'), '2.5 gram');
+  assert.equal(normalizeSpeech('anderhalve gram'), '1.5 gram');
+  assert.equal(normalizeSpeech('een halve gram'), '0.5 gram');
+  assert.equal(normalizeSpeech('voeg een druppel toe'), 'voeg 1 druppel toe');
+  assert.equal(normalizeSpeech('maak er een EDP van'), 'maak er een edp van');
+  assert.equal(normalizeSpeech('2,5 g'), '2.5 g');
+});
+
+test('spraak: grondstof herkennen, ook als het net anders klinkt', () => {
+  assert.equal(matchMaterial('iso e super', lib)?.id, 'iso');
+  assert.equal(matchMaterial('hedion', lib)?.id, 'hed');
+  assert.equal(matchMaterial('ambrox', lib)?.id, 'amb');
+  assert.equal(matchMaterial('vanilline', lib)?.id, 'van10');
+  assert.equal(matchMaterial('otne', lib)?.id, 'iso');
+  assert.equal(matchMaterial('citroen', lib), null);
+});
+
+test('spraak: opdrachten', () => {
+  const r = parseVoice('Voeg 2 gram Iso E Super en drie druppels hedione toe', lib);
+  assert.deepEqual(r.commands, [
+    { t: 'add', id: 'iso', amount: 2, unit: 'g' },
+    { t: 'add', id: 'hed', amount: 3, unit: 'drop' },
+  ]);
+  assert.deepEqual(r.unknown, []);
+  assert.deepEqual(parseVoice('zet linalool op 1,5 gram', lib).commands, [{ t: 'set', id: 'lin', amount: 1.5, unit: 'g' }]);
+  assert.deepEqual(parseVoice('hedione naar 4 gram', lib).commands, [{ t: 'set', id: 'hed', amount: 4, unit: 'g' }]);
+  assert.deepEqual(parseVoice('haal limoneen weg', lib).commands, [{ t: 'remove', id: 'lim' }]);
+  assert.deepEqual(parseVoice('doe er nog een halve gram ambroxan bij', lib).commands, [{ t: 'add', id: 'amb', amount: 0.5, unit: 'g' }]);
+  assert.deepEqual(parseVoice('200 milligram linalool', lib).commands, [{ t: 'add', id: 'lin', amount: 200, unit: 'mg' }]);
+  assert.deepEqual(parseVoice('maak er een EDT van', lib).commands, [{ t: 'product', kind: 'spray', preset: 'edt' }]);
+  assert.deepEqual(parseVoice('concentratie op 20 procent', lib).commands, [{ t: 'product', pct: 20 }]);
+  assert.deepEqual(parseVoice('schaal naar 10 gram', lib).commands, [{ t: 'scale', grams: 10 }]);
+  const mixed = parseVoice('voeg 1 gram linalool toe en maak het wat frisser', lib);
+  assert.equal(mixed.commands.length, 1);
+  assert.deepEqual(mixed.unknown, ['maak het wat frisser']);
+});
