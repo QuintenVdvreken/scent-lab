@@ -82,7 +82,8 @@ export function buildBatchLabelSummary(
   const { ingredients, allergens, missing } = suggestLabel(items, refs);
 
   const totalGrams = items.reduce((sum, i) => sum + Math.max(0, i.grams), 0);
-  const aromaGrams = items.filter((i) => !i.isSolvent).reduce((sum, i) => sum + Math.max(0, i.grams), 0);
+  /* Zuivere geurstof: een grondstof op 10% telt voor een tiende, net als in The Lab. */
+  const aromaGrams = items.filter((i) => !i.isSolvent).reduce((sum, i) => sum + (Math.max(0, i.grams) * (i.dilutionPct ?? 100)) / 100, 0);
   const concentratePct = totalGrams > 0 ? round1((aromaGrams / totalGrams) * 100) : 0;
 
   const pyramid: { top: string[]; heart: string[]; base: string[] } = { top: [], heart: [], base: [] };

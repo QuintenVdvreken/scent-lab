@@ -363,9 +363,17 @@ html[data-density="compact"] { --spacing: 3.4px; }
   body {
     background: #fff !important;
   }
-  body[data-printing-label="1"] > *:not([data-label-dialog="1"]) {
+  body[data-printing-label="1"] > *:not([data-label-print="1"]) {
     display: none !important;
   }
+  body[data-printing-label="1"] > [data-label-print="1"] {
+    display: block !important;
+  }
+}
+
+/* Etiketten om af te drukken: enkel zichtbaar tijdens het printen vanuit de etiketstudio. */
+[data-label-print="1"] {
+  display: none;
 }
 
 /* ---------- Prikbord: licht, neutraal vilt met een fijne textuur; kaartjes met punaises ---------- */

@@ -213,3 +213,32 @@ test('concentraties: leeg of ongeldig valt terug op EDT, EDP en Extrait', () => 
   assert.deepEqual(parseAccountPrefs({ prefs: { concentrations: [{ label: 'Mist', pct: 4 }] } }).concentrations, [{ label: 'Mist', pct: 4 }]);
   assert.equal(parseConcentrations(Array.from({ length: 9 }, (_, i) => ({ label: '', pct: i + 1 }))).length, 6);
 });
+
+/* ---------- Etiketten op ware grootte ---------- */
+
+import { LABEL_SIZES, clampMm, layoutLabel, perA4, sizeForBottle } from '../batches/labelLayout';
+
+test('etiket: maat volgt het flesje, alles blijft binnen het etiket', () => {
+  assert.equal(sizeForBottle(5).id, 'vial');
+  assert.equal(sizeForBottle(10).id, 'ml10');
+  assert.equal(sizeForBottle(30).id, 'ml30');
+  assert.equal(sizeForBottle(100).id, 'ml100');
+  assert.equal(clampMm(3), 10);
+  assert.equal(clampMm(42.3), 42.5);
+  const content = { name: 'Zomeravond aan zee', conc: 'EAU DE PARFUM · 18%', ml: '10 ml', batch: 'v2 · GL-261201-ZOM-02', qr: true };
+  for (const s of [...LABEL_SIZES, { id: 'tall', nl: '', en: '', w: 25, h: 60 }]) {
+    const lay = layoutLabel(s.w, s.h, content);
+    for (const t of [lay.conc, lay.name, lay.ml, lay.batch]) {
+      if (!t) continue;
+      assert.ok(t.y > 0 && t.y <= s.h, `${s.id}: ${t.text} valt buiten de hoogte (${t.y})`);
+      const width = t.text.length * t.size * 0.6;
+      const left = t.anchor === 'middle' ? t.x - width / 2 : t.x;
+      assert.ok(left >= 0 && left + width <= s.w + 0.5, `${s.id}: ${t.text} valt buiten de breedte`);
+    }
+    if (lay.qr) assert.ok(lay.qr.x >= 0 && lay.qr.y >= 0 && lay.qr.x + lay.qr.size <= s.w && lay.qr.y + lay.qr.size <= s.h, `${s.id}: QR valt buiten het etiket`);
+  }
+  assert.equal(layoutLabel(40, 14, content).qrTooSmall, false);
+  assert.equal(layoutLabel(30, 10, content).qrTooSmall, true);
+  assert.equal(layoutLabel(50, 30, { ...content, qr: false }).qr, null);
+  assert.deepEqual(perA4(50, 30), { cols: 3, rows: 8, total: 24 });
+});

@@ -182,6 +182,8 @@ export default async function BatchPage({ params }: { params: Promise<{ id: stri
           productName: string;
           version: number | null;
           bottleMl: number;
+          bottles: number | null;
+          locale: string;
           concentratePct: number | null;
           concentrationLabel: string | null;
           publicUrl: string;
@@ -222,6 +224,8 @@ export default async function BatchPage({ params }: { params: Promise<{ id: stri
         productName: batch.product_name ?? snapshot.formula_name ?? batch.number,
         version: batch.label?.version ?? snapshot.version ?? null,
         bottleMl,
+        bottles: batch.bottles == null ? null : Number(batch.bottles),
+        locale: l,
         concentratePct,
         concentrationLabel,
         publicUrl: publicPath,

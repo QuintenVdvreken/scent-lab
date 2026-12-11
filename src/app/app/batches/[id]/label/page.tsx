@@ -120,6 +120,8 @@ export default async function LabelPage({ params }: { params: Promise<{ id: stri
         productName={batch.product_name ?? snapshot.formula_name ?? batch.number}
         version={labelData?.version ?? snapshot.version ?? null}
         bottleMl={bottleMl ?? 10}
+        bottles={batch.bottles == null ? null : Number(batch.bottles)}
+        locale={l}
         concentratePct={concentratePct}
         concentrationLabel={concLabel}
         publicUrl={publicPath}
