@@ -279,6 +279,30 @@ function ThemeTile({ value, label, current, onPick }: { value: string; label: st
   );
 }
 
+/**
+ * Zoekt het eerste veld dat echt niet kan en zegt welk en waarom. Een "stap" telt niet mee:
+ * 4,9 g in een veld met stappen van 0,5 is een prima waarde en mag het bewaren niet blokkeren.
+ */
+function firstInvalid(form: HTMLFormElement, nl: boolean): string | null {
+  for (const el of Array.from(form.elements)) {
+    if (!(el instanceof HTMLInputElement || el instanceof HTMLSelectElement || el instanceof HTMLTextAreaElement) || !el.willValidate) continue;
+    const v = el.validity;
+    if (v.valid || (v.stepMismatch && !v.rangeOverflow && !v.rangeUnderflow && !v.valueMissing && !v.badInput && !v.tooLong && !v.tooShort)) continue;
+    const label = (el.id && form.querySelector(`label[for="${el.id}"]`)?.textContent?.trim()) || el.name;
+    const min = 'min' in el ? el.min : '';
+    const max = 'max' in el ? el.max : '';
+    const why = v.valueMissing
+      ? nl ? 'mag niet leeg zijn' : 'can’t be empty'
+      : v.rangeUnderflow
+        ? nl ? `moet minstens ${min} zijn` : `must be at least ${min}`
+        : v.rangeOverflow
+          ? nl ? `mag hoogstens ${max} zijn` : `can be at most ${max}`
+          : nl ? 'is geen geldige waarde' : 'isn’t a valid value';
+    return nl ? `„${label}” ${why}.` : `“${label}” ${why}.`;
+  }
+  return null;
+}
+
 /* ---------- Instellingen met automatisch bewaren ---------- */
 
 export function SettingsForm({
@@ -319,8 +343,9 @@ export function SettingsForm({
       setStatus('error');
       return;
     }
-    if (!form.checkValidity()) {
-      setProblem(nl ? 'Een waarde valt buiten het toegelaten bereik.' : 'A value is outside the allowed range.');
+    const issue = firstInvalid(form, nl);
+    if (issue) {
+      setProblem(issue);
       setStatus('error');
       return;
     }
@@ -526,7 +551,7 @@ export function SettingsForm({
             <Input id="currency" name="currency" type="text" required minLength={3} maxLength={3} defaultValue={p.currency} className="uppercase" />
           </Row>
           <Row label={L.sLowStock} htmlFor="low_stock_g" help={L.sLowStockHelp}>
-            <UnitInput unit="g" id="low_stock_g" name="low_stock_g" type="number" min={0} step="0.5" defaultValue={p.low_stock_g ?? 5} />
+            <UnitInput unit="g" id="low_stock_g" name="low_stock_g" type="number" min={0} step="any" defaultValue={p.low_stock_g ?? 5} />
           </Row>
         </Section>
 
@@ -550,10 +575,10 @@ export function SettingsForm({
             </p>
           </Row>
           <Row label={nl ? 'Standaard batchgrootte' : 'Default batch size'} htmlFor="default_target_g" help={nl ? 'Staat al ingevuld als je een batch start.' : 'Prefilled when you start a batch.'}>
-            <UnitInput unit="g" id="default_target_g" name="default_target_g" type="number" min={0.5} step="0.5" placeholder={nl ? 'Geen' : 'None'} defaultValue={num(prefs.defaultTargetG)} />
+            <UnitInput unit="g" id="default_target_g" name="default_target_g" type="number" min={0.5} step="any" placeholder={nl ? 'Geen' : 'None'} defaultValue={num(prefs.defaultTargetG)} />
           </Row>
           <Row label={nl ? 'Standaard flesje' : 'Default bottle'} htmlFor="default_bottle_ml" help={nl ? 'Voor batches in flesjes.' : 'For batches made in bottles.'}>
-            <UnitInput unit="ml" id="default_bottle_ml" name="default_bottle_ml" type="number" min={0.5} step="0.5" placeholder={nl ? 'Geen' : 'None'} defaultValue={num(prefs.defaultBottleMl)} />
+            <UnitInput unit="ml" id="default_bottle_ml" name="default_bottle_ml" type="number" min={0.5} step="any" placeholder={nl ? 'Geen' : 'None'} defaultValue={num(prefs.defaultBottleMl)} />
           </Row>
           <Row label={nl ? 'Rijpingstijd' : 'Maturation time'} htmlFor="default_maturation_days" help={nl ? 'Hoelang een batch rijpt voor je filtert.' : 'How long a batch matures before you filter.'}>
             <UnitInput unit={nl ? 'dagen' : 'days'} id="default_maturation_days" name="default_maturation_days" type="number" min={1} max={365} step="1" placeholder="28" defaultValue={num(prefs.defaultMaturationDays)} />
