@@ -1,21 +1,27 @@
 'use client';
 
-import { useMemo, useState } from 'react';
-import { Check, Plus, RotateCcw, Sparkles, X } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { RotateCcw, Sparkles } from 'lucide-react';
 import { useInspirationContext } from '@/components/atelier/InspirationContext';
+import IdeaCanvas, { pinAnswered } from '@/components/atelier/IdeaCanvas';
 import { TIERS, TIER_BG, TIER_TEXT, tierCopy } from '@/components/atelier/scentIdeasModel';
 import { formatAiErrorMessage } from '@/components/ai/AiModelPicker';
 import { AiNote, type AiNoteData } from '@/components/ai/AiNote';
 import { AutoTextarea, Button, Panel, SaveIndicator, cx, type SaveState } from '@/components/ui';
 import { usePresence } from '@/lib/utils/presence';
-import { QUESTIONS, QUESTION_KEYS, whyKey, type IdeaBoardData, type IdeaNote, type QuestionKey } from '@/lib/formulas/ideaBoard';
+import { QUESTION_KEYS, whyKey, type IdeaBoardData, type QuestionKey } from '@/lib/formulas/ideaBoard';
 
 export type { IdeaBoardData, IdeaNote } from '@/lib/formulas/ideaBoard';
 
-const uid = () => (globalThis.crypto?.randomUUID?.() ?? `n${Date.now()}${Math.random().toString(16).slice(2)}`).slice(0, 40);
+/** Voorbeeld per laag: wat een noot op die plek meestal doet. */
+const WHY_HINT = {
+  top: { nl: 'bv. een frisse, sprankelende opening', en: 'e.g. a fresh, sparkling opening' },
+  heart: { nl: 'bv. het bloemige karakter van de geur', en: 'e.g. the floral character of the scent' },
+  base: { nl: 'bv. warmte die uren blijft hangen', en: 'e.g. warmth that lingers for hours' },
+} as const;
 
 /**
- * Het idee uitgewerkt in vragen: doel, moment, gevoel… plus per noot waarvoor hij dient.
+ * Het ideeënbord: vrije kaartjes en vraagkaartjes (doel, moment…), plus per noot waarvoor hij dient.
  * Alles bewaart vanzelf; Lumen vult alleen aan wat nog leeg is.
  */
 export default function IdeaBoard({
@@ -35,7 +41,6 @@ export default function IdeaBoard({
 }) {
   const ctx = useInspirationContext();
   const nl = locale === 'nl';
-  const lang = nl ? 'nl' : 'en';
   const effectiveAi = ctx?.aiEnabled ?? aiEnabled;
   const tree = ctx?.tree ?? [];
 
@@ -44,8 +49,6 @@ export default function IdeaBoard({
   const update = (recipe: (current: IdeaBoardData) => IdeaBoardData) => ctx?.updateBoard(recipe);
   const flush = () => ctx?.flushBoard();
 
-  const setAnswer = (key: QuestionKey, value: string) =>
-    update((current) => ({ ...current, answers: { ...current.answers, [key]: value.slice(0, 600) } }));
   const setWhy = (name: string, value: string) =>
     update((current) => ({ ...current, why: { ...current.why, [whyKey(name)]: value.slice(0, 240) } }));
 
@@ -113,7 +116,8 @@ export default function IdeaBoard({
           const key = whyKey(entry.name);
           if (!whyNext[key]?.trim()) whyNext[key] = entry.reason;
         }
-        return { ...current, answers: answersNext, why: whyNext };
+        const next = { ...current, answers: answersNext, why: whyNext };
+        return { ...next, notes: pinAnswered(next) };
       });
       setAiNote({ say: body.say ?? '', reasoning: body.reasoning, contextUsed: body.contextUsed, model: body.model ?? null });
     } catch {
@@ -123,14 +127,15 @@ export default function IdeaBoard({
     }
   };
 
-  /* ---------- Notities ---------- */
-  const notes = usePresence(board.notes, (note) => note.id);
-  const addNote = () =>
-    update((current) =>
-      current.notes.length >= 40
-        ? current
-        : { ...current, notes: [...current.notes, { id: uid(), text: '', x: 50, y: 50, color: 'sun' } satisfies IdeaNote] },
-    );
+  /* Antwoorden van vroeger (zonder kaartje) komen één keer als vraagkaartje op het bord. */
+  const migrated = useRef(false);
+  useEffect(() => {
+    if (migrated.current || !ctx) return;
+    migrated.current = true;
+    if (QUESTION_KEYS.some((key) => board.answers?.[key]?.trim() && !board.notes.some((note) => note.q === key))) {
+      update((current) => ({ ...current, notes: pinAnswered(current) }));
+    }
+  }, [ctx]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /* ---------- Noten met reden ---------- */
   const treeByTier = useMemo(() => TIERS.map((tier) => ({ tier, items: tree.filter((item) => item.position === tier) })), [tree]);
@@ -138,7 +143,7 @@ export default function IdeaBoard({
 
   return (
     <Panel
-      title={nl ? 'Je idee in vragen' : 'Your idea in questions'}
+      title={nl ? 'Ideeënbord' : 'Idea board'}
       meta={
         <span className="inline-flex items-center gap-2">
           <span className="tabular-nums">
@@ -149,8 +154,8 @@ export default function IdeaBoard({
       }
       description={
         nl
-          ? 'Korte antwoorden maken je idee scherp. Ze sturen ook wat Lumen voorstelt.'
-          : 'Short answers sharpen your idea. They also guide what Lumen suggests.'
+          ? 'Losse gedachten en vragen die je idee scherp maken. Lumen leest mee.'
+          : 'Loose thoughts and questions that sharpen your idea. Lumen reads along.'
       }
       actions={
         <>
@@ -185,49 +190,7 @@ export default function IdeaBoard({
       )}
       {aiNote && !aiError && <AiNote note={aiNote} nl={nl} onDismiss={() => setAiNote(null)} className="mb-4" />}
 
-      {/* Vragen */}
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-        {QUESTION_KEYS.map((key) => {
-          const copy = QUESTIONS[key][lang];
-          const value = board.answers?.[key] ?? '';
-          const done = Boolean(value.trim());
-          return (
-            <label
-              key={key}
-              className={cx(
-                'group flex cursor-text flex-col rounded-card border p-3.5 transition-[background,border-color,box-shadow] duration-200',
-                'focus-within:border-accent focus-within:bg-solid focus-within:shadow-[0_0_0_3px_color-mix(in_srgb,var(--blue)_16%,transparent)]',
-                done ? 'border-line bg-solid' : 'border-dashed border-line bg-fill/25 hover:bg-fill/40',
-              )}
-            >
-              <span className="flex items-center justify-between gap-2">
-                <span className="text-xs font-medium text-muted">{copy.label}</span>
-                <span
-                  className={cx(
-                    'grid size-4 place-items-center rounded-full transition-all duration-300',
-                    done ? 'scale-100 bg-success text-white opacity-100' : 'scale-50 opacity-0',
-                  )}
-                  aria-hidden="true"
-                >
-                  <Check className="size-2.5" strokeWidth={3} />
-                </span>
-              </span>
-              <span className="mt-1 text-[13.5px] font-medium text-ink">{copy.question}</span>
-              <AutoTextarea
-                key={filled.has(key) ? `${key}-ai` : key}
-                value={value}
-                onChange={(event) => setAnswer(key, event.target.value)}
-                placeholder={copy.hint}
-                maxLength={600}
-                className={cx(
-                  'mt-1.5 bg-transparent p-0 text-[13.5px] leading-relaxed text-ink placeholder:text-muted/70 focus:outline-none',
-                  filled.has(key) && 'animate-pop-in',
-                )}
-              />
-            </label>
-          );
-        })}
-      </div>
+      <IdeaCanvas board={board} update={(recipe) => update(recipe)} nl={nl} freshKeys={filled} />
 
       {/* Waarom deze noten? */}
       <div className="mt-7">
@@ -257,52 +220,6 @@ export default function IdeaBoard({
         )}
       </div>
 
-      {/* Losse notities */}
-      <div className="mt-7">
-        <div className="mb-3 flex items-baseline justify-between gap-2">
-          <h3 className="m-0 text-[14px] font-semibold text-ink">{nl ? 'Losse notities' : 'Loose notes'}</h3>
-          <button type="button" onClick={addNote} className="inline-flex items-center gap-1 text-[12.5px] font-medium text-accent-ink hover:underline">
-            <Plus className="size-3.5" aria-hidden="true" />
-            {nl ? 'Notitie' : 'Note'}
-          </button>
-        </div>
-        {notes.length ? (
-          <ul className="m-0 grid list-none gap-2 p-0 sm:grid-cols-2">
-            {notes.map(({ item: note, leaving }) => (
-              <li
-                key={note.id}
-                className={cx(
-                  'group relative rounded-card border border-line bg-fill/25 py-2.5 pr-9 pl-3.5 focus-within:border-accent focus-within:bg-solid',
-                  leaving ? 'pointer-events-none animate-leave' : 'animate-enter',
-                )}
-              >
-                <AutoTextarea
-                  value={note.text}
-                  autoFocus={!note.text && !leaving}
-                  onChange={(event) =>
-                    update((current) => ({
-                      ...current,
-                      notes: current.notes.map((entry) => (entry.id === note.id ? { ...entry, text: event.target.value.slice(0, 600) } : entry)),
-                    }))
-                  }
-                  placeholder={nl ? 'Een gedachte, beeld of woord…' : 'A thought, image or word…'}
-                  className="bg-transparent p-0 text-[13px] leading-relaxed text-ink placeholder:text-muted/70 focus:outline-none"
-                />
-                <button
-                  type="button"
-                  onClick={() => update((current) => ({ ...current, notes: current.notes.filter((entry) => entry.id !== note.id) }))}
-                  aria-label={nl ? 'Notitie verwijderen' : 'Remove note'}
-                  className="absolute top-2 right-2 grid size-6 place-items-center rounded-full text-muted opacity-60 transition hover:bg-danger/10 hover:text-danger group-hover:opacity-100"
-                >
-                  <X className="size-3.5" aria-hidden="true" />
-                </button>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="m-0 text-[12.5px] text-muted">{nl ? 'Voor alles wat niet in een vraag past.' : 'For anything that doesn’t fit a question.'}</p>
-        )}
-      </div>
     </Panel>
   );
 }
@@ -341,7 +258,7 @@ function WhyRows({
               key={ai ? `${key}-ai` : key}
               value={value}
               onChange={(event) => onChange(item.name, event.target.value)}
-              placeholder={nl ? 'bv. een frisse, zonnige opening' : 'e.g. a fresh, sunny opening'}
+              placeholder={WHY_HINT[tier][nl ? 'nl' : 'en']}
               aria-label={`${nl ? 'Waarom' : 'Why'} ${item.name}`}
               maxLength={240}
               className={cx(

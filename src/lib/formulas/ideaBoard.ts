@@ -1,4 +1,4 @@
-/** Het vragenbord van een idee: vaste vragen, een reden per noot en (oudere) losse notities. */
+/** Het ideeënbord: vrije kaartjes, vraagkaartjes (doel, moment…) en een reden per noot. */
 
 export const QUESTION_KEYS = ['goal', 'moment', 'feeling', 'wearer', 'reference', 'avoid'] as const;
 export type QuestionKey = (typeof QUESTION_KEYS)[number];
@@ -9,10 +9,12 @@ export interface IdeaNote {
   x: number;
   y: number;
   color: 'sun' | 'rose' | 'mint' | 'sky' | 'lilac';
+  /** Vraagkaartje: het antwoord staat in `answers[q]`, het kaartje bewaart enkel de plek. */
+  q?: QuestionKey;
 }
 
 export interface IdeaBoardData {
-  /** Vrije notities uit het vroegere prikbord. Blijven bewaard en zichtbaar. */
+  /** Kaartjes op het bord, vrij of als vraag. */
   notes: IdeaNote[];
   answers?: Partial<Record<QuestionKey, string>>;
   /** Waarom een noot in de piramide zit, per genormaliseerde naam. */

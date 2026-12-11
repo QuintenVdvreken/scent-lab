@@ -46,6 +46,7 @@ export default function IdeaWorkspace({
   tabs,
   closeButton,
   closedBanner,
+  journey,
   inspirationPanel,
   labPanel,
   iterationsPanel,
@@ -63,6 +64,8 @@ export default function IdeaWorkspace({
   tabs: { key: AtelierTab; label: string }[];
   closeButton: ReactNode;
   closedBanner?: ReactNode;
+  /** Voortgang van idee tot afgeronde geur, met de volgende stap. */
+  journey?: ReactNode;
   inspirationPanel: ReactNode;
   labPanel: ReactNode;
   iterationsPanel: ReactNode;
@@ -152,6 +155,7 @@ export default function IdeaWorkspace({
       />
 
       {closedBanner}
+      {journey ? <div>{journey}</div> : null}
 
       <nav className={tabBar} role="tablist" aria-label={navLabel}>
         {tabs.map((item) => {

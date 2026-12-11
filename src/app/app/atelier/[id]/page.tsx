@@ -14,6 +14,7 @@ import { InspirationProvider } from '@/components/atelier/InspirationContext';
 import ScentIdeas, { type ScentIdeaData } from '@/components/atelier/ScentIdeas';
 import type { BoardItem } from '@/components/batches/BatchBoard';
 import IterationList from '@/components/atelier/IterationList';
+import IdeaJourney from '@/components/atelier/IdeaJourney';
 import LabEditor from '@/components/formulas/LabEditor';
 import IdeaSettingsPanel from '@/components/atelier/IdeaSettingsPanel';
 import IdeaWorkspace from '@/components/atelier/IdeaWorkspace';
@@ -220,8 +221,55 @@ export default async function IdeaPage({ params, searchParams }: { params: Promi
     />
   );
 
+  /* De reis van een parfum: idee, noten, formule, proefbatch, rijpen, beoordelen, klaar. */
+  const nl = l === 'nl';
+  const latestVersion = versions[versions.length - 1];
+  const latestLines = ((allItems ?? []) as { version_id: string; grams: number }[]).filter(
+    (line) => line.version_id === latestVersion.id && Number(line.grams) > 0,
+  );
+  const liveBatches = batches.filter((batch) => batch.status !== 'rejected');
+  const weighedBatch = liveBatches.find((batch) => ['weighed', 'bottled', 'maturing', 'released'].includes(batch.status));
+  const maturingBatch = liveBatches.find((batch) => ['maturing', 'released'].includes(batch.status));
+  const boardHasContent =
+    (initialBoard.notes ?? []).some((note) => note.text?.trim() || note.q) ||
+    Object.values(initialBoard.answers ?? {}).some((value) => value?.trim());
+  const journeySteps = [
+    { id: 'idea', label: nl ? 'Idee' : 'Idea', done: Boolean(version.notes?.trim()) || boardHasContent },
+    { id: 'notes', label: nl ? 'Noten' : 'Notes', done: (initialTree.items ?? []).length >= 3 },
+    { id: 'formula', label: nl ? 'Formule' : 'Formula', done: latestLines.length >= 2 },
+    { id: 'batch', label: nl ? 'Proefbatch' : 'Test batch', done: Boolean(weighedBatch) },
+    { id: 'mature', label: nl ? 'Rijpen' : 'Mature', done: Boolean(maturingBatch) },
+    { id: 'evaluate', label: nl ? 'Beoordelen' : 'Evaluate', done: evaluations.length > 0 },
+    { id: 'done', label: nl ? 'Afgerond' : 'Finished', done: formula.status === 'approved' },
+  ];
+  const nextKey = journeySteps.find((step) => !step.done)?.id ?? 'all';
+  const firstBatch = liveBatches[0];
+  const journeyNext: Parameters<typeof IdeaJourney>[0]['next'] = (() => {
+    switch (nextKey) {
+      case 'idea':
+        return { text: nl ? 'beschrijf in een zin wat je wilt maken, of zet het doel op je bord.' : 'describe what you want to make in one sentence, or pin the purpose on your board.', cta: nl ? 'Naar inspiratie' : 'To inspiration', action: { kind: 'tab', tab: 'inspiration' } };
+      case 'notes':
+        return { text: nl ? 'kies minstens drie geuren voor top, hart en basis.' : 'pick at least three scents for top, heart and base.', cta: nl ? 'Geuren kiezen' : 'Pick scents', action: { kind: 'tab', tab: 'inspiration' } };
+      case 'formula':
+        return { text: nl ? 'zet je noten in grammen op de weegschaal in The Lab.' : 'put your notes on the scale in grams in The Lab.', cta: nl ? 'Open The Lab' : 'Open The Lab', action: { kind: 'tab', tab: 'lab' } };
+      case 'batch':
+        return firstBatch
+          ? { text: nl ? 'weeg je proefbatch af.' : 'weigh your test batch.', cta: nl ? 'Afwegen' : 'Weigh', action: { kind: 'href', href: `/app/batches/${firstBatch.id}` } }
+          : { text: nl ? 'maak een kleine proefbatch van 10 g.' : 'make a small 10 g test batch.', cta: t('batchNew'), action: { kind: 'batch' } };
+      case 'mature':
+        return { text: nl ? 'laat je batch twee tot vier weken rijpen in het donker.' : 'let your batch mature for two to four weeks in the dark.', cta: nl ? 'Open batch' : 'Open batch', action: { kind: 'href', href: `/app/batches/${(weighedBatch ?? firstBatch)?.id}` } };
+      case 'evaluate':
+        return { text: nl ? 'ruik op een strip of op de huid en noteer wat je ruikt.' : 'smell on a blotter or on skin and note what you smell.', cta: nl ? 'Beoordelen' : 'Evaluate', action: { kind: 'href', href: `/app/batches/${(maturingBatch ?? firstBatch)?.id}` } };
+      case 'done':
+        return { text: nl ? 'tevreden? Rond het idee af. Nog niet? Maak een nieuwe versie in The Lab.' : 'happy with it? Finish the idea. Not yet? Make a new version in The Lab.', cta: nl ? 'Nieuwe versie' : 'New version', action: { kind: 'tab', tab: 'lab' } };
+      default:
+        return { text: nl ? 'Deze geur is af. Mooi werk.' : 'This scent is finished. Nice work.', action: { kind: 'none' } };
+    }
+  })();
+  const journey = <IdeaJourney formulaId={formula.id as string} steps={journeySteps} next={journeyNext} nl={nl} />;
+
   const iterationsPanel = (
-    <IterationList items={boardItems} evaluations={evaluations} board={ideaBoard} L={dict[l]} loc={loc} nl={l === 'nl'} />
+    <IterationList items={boardItems} evaluations={evaluations} board={ideaBoard} L={dict[l]} loc={loc} nl={nl} />
   );
 
   const settingsPanel = (
@@ -262,6 +310,7 @@ export default async function IdeaPage({ params, searchParams }: { params: Promi
         inspirationPanel={inspirationPanel}
         labPanel={labPanel}
         iterationsPanel={iterationsPanel}
+        journey={journey}
         settingsPanel={settingsPanel}
       />
     </>

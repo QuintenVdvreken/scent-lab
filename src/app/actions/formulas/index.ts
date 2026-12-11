@@ -506,13 +506,15 @@ export async function loadStarterMaterials(): Promise<{ n: number; s: number; ok
   for (let i = 0; i < rows.length; i += 50) { const { error } = await s.from('materials').insert(rows.slice(i, i + 50)); if (error) return { n: i, s: STARTER.length - rows.length, ok: false }; }
   refresh(); return { n: rows.length, s: STARTER.length - rows.length, ok: true };
 }
-/** Vragenbord per formule: antwoorden op vaste vragen, een reden per noot en losse notities. */
+/** Ideeënbord per formule: vrije kaartjes en vraagkaartjes, plus een reden per noot. */
 const Note = z.object({
   id: z.string().min(1).max(64),
   text: z.string().max(600),
   x: z.number().min(0).max(100),
   y: z.number().min(0).max(100),
   color: z.enum(['sun', 'rose', 'mint', 'sky', 'lilac']),
+  /** Een vraagkaartje: de tekst is dan het antwoord op die vraag. */
+  q: z.enum(QUESTION_KEYS).optional(),
 });
 const Board = z.object({
   notes: z.array(Note).max(50).default([]),
