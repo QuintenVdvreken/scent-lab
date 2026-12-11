@@ -1,5 +1,7 @@
 import Link from 'next/link';
 import { parseAccountPrefs } from '@/lib/prefs';
+import { parseDashboard } from '@/lib/dashboard';
+import DashboardGrid from '@/components/dashboard/DashboardGrid';
 import { Award, Beaker, CheckCircle2, Clock, FlaskConical, Lock, PackageCheck, ShieldAlert } from 'lucide-react';
 import { getT } from '@/lib/i18n';
 import { type Key } from '@/lib/i18n/dict';
@@ -61,7 +63,8 @@ const STATUS_KEY: Record<string, Key> = {
   rejected: 'bsRejected',
 };
 
-export default async function DashboardPage() {
+export default async function DashboardPage({ searchParams }: { searchParams: Promise<{ edit?: string }> }) {
+  const sp = await searchParams;
   const { t, l } = await getT();
   const nl = l === 'nl';
   const supabase = await createClient();
@@ -280,8 +283,12 @@ export default async function DashboardPage() {
           </ul>
         </Empty>
       ) : (
-        <div className="space-y-5">
-          {/* 4 Actionable KPI Cards */}
+        <DashboardGrid
+          nl={nl}
+          startEditing={sp.edit === '1'}
+          initial={parseDashboard(profile?.layout)}
+          blocks={[
+            { key: 'kpis', label: nl ? 'Kerncijfers' : 'Key figures', node: (
           <div className="grid grid-cols-2 gap-3.5 lg:grid-cols-4">
             {kpis.map((kpi) => {
               const Icon = kpi.icon;
@@ -303,11 +310,8 @@ export default async function DashboardPage() {
               );
             })}
           </div>
-
-          {/* 2-Column Asymmetric Command Center */}
-          <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.45fr)_minmax(310px,1fr)]">
-            {/* Linkerkolom: Vandaag in het lab, Rijpingsvoortgang & Evaluaties */}
-            <div className="space-y-5">
+            ) },
+            { key: 'today', label: nl ? 'Vandaag in het lab' : 'Today in the lab', node: (
               <Card
                 title={nl ? 'Vandaag in het lab' : 'Today in the lab'}
                 actions={
@@ -352,8 +356,8 @@ export default async function DashboardPage() {
                   </div>
                 )}
               </Card>
-
-              {/* Maceratie-tijdlijn */}
+            ) },
+            { key: 'maturation', label: nl ? 'Rijping & maceratie' : 'Maceration progress', node: (
               <Card title={nl ? 'Rijping & maceratie' : 'Maceration progress'}>
                 {maturingBatches.length ? (
                   <ul className={flatList}>
@@ -409,8 +413,8 @@ export default async function DashboardPage() {
                   </p>
                 )}
               </Card>
-
-              {/* Laatste beoordelingen */}
+            ) },
+            { key: 'evals', label: t('dashRecentEvals'), node: (
               <Card title={t('dashRecentEvals')}>
                 {(evals ?? []).length ? (
                   <ul className={flatList}>
@@ -442,11 +446,8 @@ export default async function DashboardPage() {
                   <p className="m-0 text-[13px] text-muted">{t('dashEvalsNone')}</p>
                 )}
               </Card>
-            </div>
-
-            {/* Rechterkolom: Verder werken, Voorraad & IFRA-gezondheid, Recente formules */}
-            <div className="space-y-5">
-              {latestFormula && (
+            ) },
+            { key: 'continue', label: nl ? 'Verder werken' : 'Pick up where you left off', node: latestFormula ? (
                 <Card title={nl ? 'Verder werken' : 'Pick up where you left off'}>
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
@@ -470,9 +471,8 @@ export default async function DashboardPage() {
                     </ButtonLink>
                   </div>
                 </Card>
-              )}
-
-              {playful && (
+            ) : null },
+            ...(playful ? [{ key: 'milestones' as const, label: nl ? 'Mijlpalen' : 'Milestones', node: (
               <Card
                 title={nl ? 'Mijlpalen' : 'Milestones'}
                 actions={
@@ -517,9 +517,8 @@ export default async function DashboardPage() {
                   <p className="m-0 mt-3 text-[13px] text-muted">{nl ? 'Alles behaald. Indrukwekkend.' : 'All earned. Impressive.'}</p>
                 )}
               </Card>
-              )}
-
-              {/* Voorraad & Compliance */}
+            ) }] : []),
+            { key: 'stock', label: nl ? 'Voorraad & IFRA' : 'Stock & IFRA', node: (
               <Card
                 title={nl ? 'Voorraad & IFRA-gezondheid' : 'Stock & IFRA health'}
                 actions={
@@ -567,9 +566,8 @@ export default async function DashboardPage() {
                   </p>
                 )}
               </Card>
-
-              {/* Recente formules (zonder het actieve bovenste idee dubbel te tonen) */}
-              {recentFormulas.length > 0 && (
+            ) },
+            { key: 'recent', label: t('dashRecentFormulas'), node: recentFormulas.length > 0 ? (
                 <Card
                   title={t('dashRecentFormulas')}
                   actions={
@@ -591,10 +589,9 @@ export default async function DashboardPage() {
                     ))}
                   </ul>
                 </Card>
-              )}
-            </div>
-          </div>
-        </div>
+            ) : null },
+          ]}
+        />
       )}
 
     </>

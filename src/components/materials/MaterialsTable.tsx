@@ -7,6 +7,7 @@ import { useRouter } from 'next/navigation';
 import { MoreHorizontal, Search, X } from 'lucide-react';
 import { useToast } from '@/components/common/useToast';
 import { deleteMaterial, makeDilution, mergeMaterials, restoreMaterial } from '@/app/actions/formulas';
+import { tagCounts, type OwnFamily } from '@/lib/materials/tags';
 import { SCENT_FAMILIES, scentKey, scentLabel } from '@/lib/materials/families';
 import { hasIfraLimits } from '@/lib/materials/duplicates';
 import type { Locale } from '@/lib/utils/i18n/dict';
@@ -20,6 +21,7 @@ interface Initial {
   q: string;
   pos: string;
   fam: string;
+  tag?: string;
   sort: SortKey;
   dir: 'asc' | 'desc';
   filter?: StatusFilter;
@@ -52,7 +54,12 @@ export default function MaterialsTable({
   initial,
   loadError,
   locale,
+  tags = {},
+  ownFamilies = [],
 }: {
+  /** Tags per grondstof-id (leeg als de database nog geen tags kent). */
+  tags?: Record<string, string[]>;
+  ownFamilies?: OwnFamily[];
   rows: MaterialRow[];
   L: Record<string, string>;
   category: string;
@@ -69,6 +76,10 @@ export default function MaterialsTable({
   const [q, setQ] = useState(initial.q);
   const [pos, setPos] = useState(initial.pos);
   const [fam, setFam] = useState(initial.fam);
+  const [tag, setTag] = useState(initial.tag ?? '');
+  const tagsOf = (row: MaterialRow) => tags[row.id] ?? [];
+  const allTags = useMemo(() => tagCounts(Object.values(tags).map((list) => ({ tags: list }))).map((entry) => entry.tag), [tags]);
+  const familyColor = useMemo(() => new Map(ownFamilies.map((family) => [family.key, family.color])), [ownFamilies]);
   const [statusFilter, setStatusFilter] = useState<StatusFilter>(initial.filter ?? 'all');
   const [sort, setSort] = useState<SortKey>(initial.sort);
   const [dir, setDir] = useState(initial.dir);
@@ -126,9 +137,11 @@ export default function MaterialsTable({
       const key = familyOf(row);
       if (key && !SCENT_FAMILIES.some((family) => family.key === key)) extra.add(key);
     }
+    for (const family of ownFamilies) extra.add(family.key);
+    const ownLabel = new Map(ownFamilies.map((family) => [family.key, family.label]));
     return [
       ...SCENT_FAMILIES.map((family) => ({ key: family.key, label: nl ? family.nl : family.en })),
-      ...[...extra].sort().map((key) => ({ key, label: scentLabel(key, locale) })),
+      ...[...extra].sort().map((key) => ({ key, label: ownLabel.get(key) ?? scentLabel(key, locale) })),
     ];
   }, [rows, locale, nl, byId]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -150,7 +163,7 @@ export default function MaterialsTable({
       `${row.name} ${row.cas ?? ''} ${row.inci ?? ''} ${row.odor_desc ?? ''} ${row.supplier_name ?? ''} ${scentLabel(
         row.family ?? (row.parent_id ? byId.get(row.parent_id)?.family : ''),
         locale,
-      )}`
+      )} ${tagsOf(row).join(' ')}`
         .toLowerCase()
         .includes(term);
 
@@ -158,6 +171,7 @@ export default function MaterialsTable({
       const rowPos = row.note_position ?? (row.parent_id ? byId.get(row.parent_id)?.note_position : null) ?? '';
       if (pos && rowPos !== pos) return false;
       if (fam && familyOf(row) !== fam) return false;
+      if (tag && !tagsOf(row).some((t) => t.toLowerCase() === tag.toLowerCase())) return false;
       if (statusFilter === 'missing_ifra' && !ifraMeta(row).isUnknown) return false;
       if (statusFilter === 'low_stock' && !isLowStock(row)) return false;
       if (term && !matches(row)) return false;
@@ -184,21 +198,23 @@ export default function MaterialsTable({
       if (va === vb) return a.name.localeCompare(b.name);
       return (va < vb ? -1 : 1) * (dir === 'asc' ? 1 : -1);
     });
-  }, [visible, q, pos, fam, statusFilter, sort, dir, locale, byId, stock, category]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [visible, q, pos, fam, tag, tags, statusFilter, sort, dir, locale, byId, stock, category]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const syncUrl = (next: {
     q?: string;
     pos?: string;
     fam?: string;
+    tag?: string;
     filter?: StatusFilter;
     sort?: SortKey;
     dir?: 'asc' | 'desc';
   }) => {
     const params = new URLSearchParams();
-    const value = { q, pos, fam, filter: statusFilter, sort, dir, ...next };
+    const value = { q, pos, fam, tag, filter: statusFilter, sort, dir, ...next };
     if (value.q) params.set('q', value.q);
     if (value.pos) params.set('pos', value.pos);
     if (value.fam) params.set('fam', value.fam);
+    if (value.tag) params.set('tag', value.tag);
     if (value.filter !== 'all') params.set('filter', value.filter);
     if (value.sort !== 'name') params.set('sort', value.sort);
     if (value.dir !== 'asc') params.set('dir', value.dir);
@@ -474,6 +490,29 @@ export default function MaterialsTable({
               ))}
             </Select>
           </div>
+          {allTags.length > 0 && (
+            <div className="min-w-[130px]">
+              <label className="sr-only" htmlFor="mt">
+                Tags
+              </label>
+              <Select
+                id="mt"
+                value={tag}
+                onChange={(event) => {
+                  setTag(event.target.value);
+                  syncUrl({ tag: event.target.value });
+                }}
+                className="text-[13px]"
+              >
+                <option value="">{nl ? 'Alle tags' : 'All tags'}</option>
+                {allTags.map((entry) => (
+                  <option key={entry} value={entry}>
+                    {entry}
+                  </option>
+                ))}
+              </Select>
+            </div>
+          )}
         </div>
 
         {(counts.missingIfra > 0 || counts.lowStock > 0) && (
@@ -621,6 +660,27 @@ export default function MaterialsTable({
                             .reduce<React.ReactNode[]>((acc, part, idx) => (idx ? [...acc, ' · ', part] : [part]), [])}
                         </small>
                       )}
+                      {tagsOf(row).length > 0 && (
+                        <span className="mt-1 flex flex-wrap gap-1">
+                          {tagsOf(row).map((t) => (
+                            <button
+                              key={t}
+                              type="button"
+                              onClick={() => {
+                                const next = tag.toLowerCase() === t.toLowerCase() ? '' : t;
+                                setTag(next);
+                                syncUrl({ tag: next });
+                              }}
+                              className={cx(
+                                'rounded-full px-1.5 py-px text-[11px] transition-colors',
+                                tag.toLowerCase() === t.toLowerCase() ? 'bg-ink text-solid' : 'bg-fill text-muted hover:text-ink',
+                              )}
+                            >
+                              {t}
+                            </button>
+                          ))}
+                        </span>
+                      )}
                     </td>
 
                     <td className={cx(cell, HIDE_MD, 'whitespace-nowrap text-ink/90')}>
@@ -638,7 +698,14 @@ export default function MaterialsTable({
                     </td>
 
                     <td className={cx(cell, HIDE_MD, 'whitespace-nowrap text-muted')}>
-                      {family ? familyLabel(family) : <span className="text-muted/60">–</span>}
+                      {family ? (
+                        <span className="inline-flex items-center gap-1.5">
+                          {familyColor.get(family) && <span className="size-2 rounded-full" style={{ background: familyColor.get(family) }} aria-hidden="true" />}
+                          {familyLabel(family)}
+                        </span>
+                      ) : (
+                        <span className="text-muted/60">–</span>
+                      )}
                     </td>
 
                     <td className={cx(cell, HIDE_SM, 'whitespace-nowrap')}>

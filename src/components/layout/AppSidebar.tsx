@@ -171,7 +171,7 @@ export default function AppSidebar({ brand, groups, account, newLabel, searchLab
       )}
 
       {/* Desktop sidebar */}
-      <aside className="sticky top-0 hidden h-dvh flex-col border-r border-line bg-solid lg:flex">
+      <aside className="sticky top-0 z-30 hidden h-dvh flex-col border-r border-line bg-solid lg:flex">
         <div className="px-3 pt-4 pb-3">
           <div className="flex items-center gap-1">
             <Link href="/app" className="flex min-w-0 flex-1 items-center gap-2.5 rounded-control px-2 py-1.5 text-[15px] font-semibold tracking-[-.02em] text-ink transition-colors hover:bg-fill hover:no-underline">

@@ -1,7 +1,7 @@
 'use client';
 
 import { useActionState, useCallback, useEffect, useRef, useState, useTransition, type ReactNode } from 'react';
-import { ArrowDown, ArrowUp, Check, Copy, Download, Loader2, RotateCcw } from 'lucide-react';
+import { ArrowDown, ArrowUp, Check, Copy, Download, LayoutGrid, Loader2, RotateCcw } from 'lucide-react';
 import { saveSettings, updatePassword, importLegacy, deleteAccount } from '@/app/actions/prefs';
 import type { FormState } from '@/app/actions/auth';
 import { DEFAULT_BOARD, parseBoard, type BoardStage, type Stage } from '@/lib/batches/calc';
@@ -53,8 +53,11 @@ export function settingsSections(nl: boolean) {
     { id: 'wegen', label: nl ? 'Wegen' : 'Weighing' },
     { id: 'grondstoffen', label: nl ? 'Grondstoffen' : 'Materials' },
     { id: 'batches', label: 'Batches' },
+    { id: 'meldingen', label: nl ? 'Meldingen' : 'Notifications' },
     { id: 'lumen', label: 'Lumen' },
     { id: 'extra', label: nl ? 'Modules & agenda' : 'Modules & calendar' },
+    { id: 'ideeenbord', label: nl ? 'Ideeënbord' : 'Idea board' },
+    { id: 'families', label: nl ? 'Families & tags' : 'Families & tags' },
     { id: 'account', label: 'Account' },
   ];
 }
@@ -112,7 +115,7 @@ export function SettingsNav({ nl }: { nl: boolean }) {
   );
 }
 
-function Section({ id, title, description, children, tone }: { id: string; title: string; description?: string; children: ReactNode; tone?: 'danger' }) {
+export function Section({ id, title, description, children, tone }: { id: string; title: string; description?: string; children: ReactNode; tone?: 'danger' }) {
   return (
     <section id={id} aria-labelledby={`${id}-title`} className="scroll-mt-28 lg:scroll-mt-7">
       <div className="mb-2.5 px-1">
@@ -127,7 +130,7 @@ function Section({ id, title, description, children, tone }: { id: string; title
 }
 
 /** Eén instelling: uitleg links, bediening rechts; op smalle schermen onder elkaar. */
-function Row({
+export function Row({
   label,
   help,
   htmlFor,
@@ -283,11 +286,14 @@ export function SettingsForm({
   p,
   level,
   calendarUrl,
+  emailReady,
 }: {
   L: L;
   p: ProfileData;
   level: string;
   calendarUrl: string;
+  /** Kan de server e-mails versturen (Resend en een afzender ingesteld)? */
+  emailReady: boolean;
 }) {
   const nl = p.locale === 'nl';
   const prefs = parseAccountPrefs(p.layout);
@@ -472,6 +478,16 @@ export function SettingsForm({
           >
             <Switch id="playful" name="playful" defaultChecked={prefs.playful} />
           </Row>
+          <Row
+            label={nl ? 'Dashboard' : 'Dashboard'}
+            help={nl ? 'Kies welke blokken je ziet en in welke volgorde.' : 'Choose which blocks you see and in what order.'}
+            end
+          >
+            <ButtonLink href="/app?edit=1" size="sm" variant="tinted">
+              <LayoutGrid className="size-3.5" aria-hidden="true" />
+              {nl ? 'Dashboard aanpassen' : 'Customize dashboard'}
+            </ButtonLink>
+          </Row>
         </Section>
 
         <Section id="wegen" title={nl ? 'Wegen' : 'Weighing'} description={nl ? 'Hoe precies je weegschaal is en hoe je doseert.' : 'How precise your scale is and how you dose.'}>
@@ -604,6 +620,44 @@ export function SettingsForm({
           </Row>
         </Section>
 
+        <Section
+          id="meldingen"
+          title={nl ? 'Meldingen' : 'Notifications'}
+          description={nl ? 'Het belletje bovenaan houdt je op de hoogte; e-mail is optioneel.' : 'The bell at the top keeps you posted; email is optional.'}
+        >
+          <Row label={nl ? 'Batch klaar om te filteren' : 'Batch ready to filter'} htmlFor="notify_mature" help={nl ? 'Als de maceratie van een batch erop zit of bijna.' : 'When a batch has finished macerating, or nearly.'} end>
+            <Switch id="notify_mature" name="notify_mature" defaultChecked={prefs.notify.mature} />
+          </Row>
+          <Row label={nl ? 'Bijna op' : 'Running low'} htmlFor="notify_stock" help={nl ? 'Als een grondstof onder je voorraadgrens zakt of niet genoeg is voor een geplande batch.' : 'When a material drops below your stock limit or is short for a planned batch.'} end>
+            <Switch id="notify_stock" name="notify_stock" defaultChecked={prefs.notify.stock} />
+          </Row>
+          <Row label={nl ? 'Vooraf laten weten' : 'Heads-up'} htmlFor="notify_soon_days" help={nl ? 'Hoeveel dagen voor het einde van de maceratie je al een seintje krijgt.' : 'How many days before maceration ends you get a heads-up.'}>
+            <Select id="notify_soon_days" name="notify_soon_days" defaultValue={String(prefs.notify.soonDays)}>
+              {[0, 1, 2, 3, 5, 7, 14].map((d) => (
+                <option key={d} value={d}>
+                  {d === 0 ? (nl ? 'Pas als hij klaar is' : 'Only when ready') : nl ? `${d} ${d === 1 ? 'dag' : 'dagen'} vooraf` : `${d} ${d === 1 ? 'day' : 'days'} before`}
+                </option>
+              ))}
+            </Select>
+          </Row>
+          <Row
+            label={nl ? 'Dagelijkse e-mail' : 'Daily email'}
+            htmlFor="notify_email"
+            help={
+              emailReady
+                ? nl
+                  ? 'Elke ochtend een mailtje, enkel als er iets nieuws is.'
+                  : 'A short email each morning, only when something is new.'
+                : nl
+                  ? 'Je voorkeur wordt bewaard. Mails vertrekken pas zodra de beheerder e-mail heeft ingesteld.'
+                  : 'Your choice is saved. Emails start once the administrator sets up email.'
+            }
+            end
+          >
+            <Switch id="notify_email" name="notify_email" defaultChecked={prefs.notify.email} />
+          </Row>
+        </Section>
+
         <Section id="lumen" title="Lumen" description={nl ? 'Je AI-assistent in het atelier en het lab.' : 'Your AI assistant in the atelier and lab.'}>
           <Row label={L.sAiOn} htmlFor="ai_enabled" help={nl ? 'Suggesties, uitleg en het invullen van je ideeënbord.' : 'Suggestions, explanations and filling in your idea board.'} end>
             <Switch id="ai_enabled" name="ai_enabled" defaultChecked={p.ai_enabled} />
@@ -617,6 +671,41 @@ export function SettingsForm({
             help={nl ? 'Bij Auto kiest Lumen het beste beschikbare model en schakelt door bij limieten.' : 'Auto picks the best available model and fails over on limits.'}
           >
             <AiModelPicker id="ai_model" name="ai_model" nl={nl} value={readPreferredAiModel(p.layout)} />
+          </Row>
+          <Row label={nl ? 'Lengte' : 'Length'} labelId="lumen_length-label" help={nl ? 'Kort en to the point, of met meer uitleg.' : 'Short and to the point, or with more explanation.'}>
+            <RadioSegment
+              name="lumen_length"
+              labelledBy="lumen_length-label"
+              value={prefs.lumen.length}
+              options={[
+                { value: 'short', label: nl ? 'Kort' : 'Short' },
+                { value: 'detailed', label: nl ? 'Uitgebreid' : 'Detailed' },
+              ]}
+            />
+          </Row>
+          <Row label={nl ? 'Toon' : 'Tone'} labelId="lumen_style-label" help={nl ? 'Technisch spreekt in materialen en percentages, beeldend in sferen en beelden.' : 'Technical talks materials and percentages, evocative talks moods and images.'}>
+            <RadioSegment
+              name="lumen_style"
+              labelledBy="lumen_style-label"
+              value={prefs.lumen.style}
+              options={[
+                { value: 'technical', label: nl ? 'Technisch' : 'Technical' },
+                { value: 'balanced', label: nl ? 'Gemengd' : 'Balanced' },
+                { value: 'evocative', label: nl ? 'Beeldend' : 'Evocative' },
+              ]}
+            />
+          </Row>
+          <Row label={nl ? 'Eigen voorstellen' : 'Own suggestions'} labelId="lumen_initiative-label" help={nl ? 'Hoe vaak Lumen uit zichzelf iets voorstelt.' : 'How often Lumen suggests something on its own.'}>
+            <RadioSegment
+              name="lumen_initiative"
+              labelledBy="lumen_initiative-label"
+              value={prefs.lumen.initiative}
+              options={[
+                { value: 'quiet', label: nl ? 'Nooit' : 'Never' },
+                { value: 'normal', label: nl ? 'Soms' : 'Sometimes' },
+                { value: 'active', label: nl ? 'Vaak' : 'Often' },
+              ]}
+            />
           </Row>
         </Section>
 

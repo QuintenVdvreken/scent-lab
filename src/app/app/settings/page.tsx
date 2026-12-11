@@ -6,6 +6,10 @@ import { createClient } from '@/lib/db/server';
 import { SettingsForm, SettingsNav, AccountSettings, type ProfileData } from '@/components/common/SettingsForms';
 import { isLevel } from '@/lib/experience';
 import { PageHeader } from '@/components/ui';
+import { BoardQuestionSettings, FamilyTagSettings } from '@/components/settings/CustomLists';
+import { parseBoardQuestions } from '@/lib/formulas/ideaBoard';
+import { materialsHaveTags, parseFamilies, tagCounts } from '@/lib/materials/tags';
+import { emailConfigured } from '@/lib/notifyEmail';
 
 export default async function Settings() {
   const { t, l } = await getT();
@@ -22,6 +26,8 @@ export default async function Settings() {
   const host = (await headers()).get('host');
   const level = isLevel(user.user_metadata?.experience) ? String(user.user_metadata.experience) : '';
   const nl = l === 'nl';
+  const tagsReady = await materialsHaveTags(supabase);
+  const tagRows = tagsReady ? ((await supabase.from('materials').select('tags').eq('user_id', user.id)).data ?? []) : [];
 
   return (
     <div className="max-w-[1000px]">
@@ -34,6 +40,14 @@ export default async function Settings() {
             p={profile}
             level={level}
             calendarUrl={`https://${host}/api/calendar/${profile.calendar_token}.ics`}
+            emailReady={emailConfigured()}
+          />
+          <BoardQuestionSettings nl={nl} initial={parseBoardQuestions(profile.layout)} />
+          <FamilyTagSettings
+            nl={nl}
+            families={parseFamilies(profile.layout)}
+            tags={tagCounts(tagRows as { tags?: string[] | null }[])}
+            tagsReady={tagsReady}
           />
           <AccountSettings L={dict[l]} nl={nl} email={user.email ?? ''} />
         </div>

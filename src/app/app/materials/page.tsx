@@ -2,6 +2,7 @@ import { getT } from '@/lib/i18n';
 import { dict } from '@/lib/i18n/dict';
 import { createClient } from '@/lib/db/server';
 import { MATERIAL_COLS } from '@/lib/types/materials';
+import { materialsHaveTags, parseFamilies } from '@/lib/materials/tags';
 import type { MaterialRow } from '@/lib/types/materials';
 import { findDuplicateGroups, hasIfraLimits } from '@/lib/materials/duplicates';
 import MaterialsTable from '@/components/materials/MaterialsTable';
@@ -19,6 +20,7 @@ export default async function MaterialsPage({
     q?: string;
     pos?: string;
     fam?: string;
+    tag?: string;
     filter?: string;
     sort?: string;
     dir?: string;
@@ -31,11 +33,17 @@ export default async function MaterialsPage({
 
   const [{ data, error }, { data: profile }, { data: lots }] = await Promise.all([
     supabase.from('materials').select(MATERIAL_COLS).order('name'),
-    supabase.from('profiles').select('ifra_category').single(),
+    supabase.from('profiles').select('ifra_category,layout').single(),
     supabase.from('material_lots').select('material_id,qty_g'),
   ]);
 
   const rows = (data ?? []) as unknown as MaterialRow[];
+  /* Tags apart ophalen: zo werkt de lijst ook op een database zonder de tags-kolom. */
+  const tags: Record<string, string[]> = {};
+  if (await materialsHaveTags(supabase)) {
+    const { data: tagRows } = await supabase.from('materials').select('id,tags');
+    for (const row of (tagRows ?? []) as { id: string; tags: string[] | null }[]) if (row.tags?.length) tags[row.id] = row.tags;
+  }
   const category = profile?.ifra_category ?? '4';
   const stock: Record<string, number> = {};
   for (const lot of lots ?? []) {
@@ -110,10 +118,13 @@ export default async function MaterialsPage({
             category={category}
             stock={stock}
             loadError={Boolean(error)}
+            tags={tags}
+            ownFamilies={parseFamilies(profile?.layout)}
             initial={{
               q: sp.q ?? '',
               pos: ['top', 'heart', 'base'].includes(sp.pos ?? '') ? sp.pos! : '',
               fam: sp.fam ?? '',
+              tag: sp.tag ?? '',
               filter,
               sort,
               dir: sp.dir === 'desc' ? 'desc' : 'asc',

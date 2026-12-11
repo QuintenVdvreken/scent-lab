@@ -7,6 +7,7 @@ import { MATERIAL_COLS } from '@/lib/types/materials';
 import type { MaterialRow, Tier } from '@/lib/types/materials';
 import type { MaterialKind } from '@/lib/materials/pdfParse';
 import MaterialForm from '@/components/materials/MaterialForm';
+import { materialsHaveTags, parseFamilies, tagCounts } from '@/lib/materials/tags';
 import MaterialStock, { type Lot } from '@/components/materials/MaterialStock';
 import { PageHeader } from '@/components/ui';
 
@@ -29,6 +30,15 @@ export default async function EditMaterial({
     if (!data) notFound();
     initial = data as unknown as MaterialRow;
   }
+
+  /* Tags en eigen families: alleen als de database tags kent (migratie 0010). */
+  const hasTags = await materialsHaveTags(supabase);
+  const [{ data: tagRows }, { data: profile }] = await Promise.all([
+    hasTags ? supabase.from('materials').select('id,tags') : Promise.resolve({ data: [] as { id: string; tags: string[] }[] }),
+    supabase.from('profiles').select('layout').single(),
+  ]);
+  const ownTags = hasTags ? (((tagRows ?? []) as { id: string; tags: string[] | null }[]).find((r) => r.id === initial?.id)?.tags ?? []) : undefined;
+  const tagSuggestions = tagCounts((tagRows ?? []) as { tags: string[] | null }[]).map((entry) => entry.tag);
 
   const [{ data: parents }, { data: lots }] = await Promise.all([
     supabase.from('materials').select('id,name').is('parent_id', null).order('name'),
@@ -81,6 +91,9 @@ export default async function EditMaterial({
         initial={initial}
         prefill={prefill}
         returnTo={returnTo}
+        tags={ownTags}
+        tagSuggestions={tagSuggestions}
+        ownFamilies={parseFamilies(profile?.layout)}
         parents={(parents ?? []).filter((parent) => parent.id !== initial?.id) as { id: string; name: string }[]}
       />
       {initial && (

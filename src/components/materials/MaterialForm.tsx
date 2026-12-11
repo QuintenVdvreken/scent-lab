@@ -24,6 +24,8 @@ import {
 import { FULL_CATALOG, EU_ALLERGENS } from '@/lib/materials/catalog';
 import { isValidCas } from '@/lib/materials/starter';
 import { SCENT_FAMILIES, scentLabel } from '@/lib/materials/families';
+import type { OwnFamily } from '@/lib/materials/tags';
+import TagInput from '@/components/materials/TagInput';
 import type { MaterialKind } from '@/lib/materials/pdfParse';
 import type { Locale } from '@/lib/utils/i18n/dict';
 import { IFRA_CATS, allergensToText, ifraToText, num, parseAllergens, parseIfra } from '@/lib/materials';
@@ -59,9 +61,16 @@ export default function MaterialForm({
   locale,
   prefill,
   returnTo,
+  tags: initialTags,
+  tagSuggestions = [],
+  ownFamilies = [],
 }: {
   L: Record<string, string>;
   initial: MaterialRow | null;
+  /** Tags van deze grondstof; `undefined` als de database nog geen tags kent (dan geen veld). */
+  tags?: string[];
+  tagSuggestions?: string[];
+  ownFamilies?: OwnFamily[];
   parents: { id: string; name: string }[];
   locale: Locale;
   prefill?: { name?: string; pos?: Tier; family?: string; kind?: MaterialKind; autoLookup?: boolean };
@@ -81,6 +90,7 @@ export default function MaterialForm({
   };
 
   const [kind, setKind] = useState<MaterialKind>(guessInitialKind);
+  const [tags, setTags] = useState<string[]>(initialTags ?? []);
   const [name, setName] = useState(text(initial?.name ?? prefill?.name));
   const [inci, setInci] = useState(text(initial?.inci));
   const [cas, setCas] = useState(text(initial?.cas));
@@ -940,8 +950,51 @@ export default function MaterialForm({
                       {SCENT_FAMILIES.map((f) => (
                         <option key={f.key} value={locale === 'nl' ? f.nl : f.en} />
                       ))}
+                      {ownFamilies.map((f) => (
+                        <option key={f.key} value={f.label} />
+                      ))}
                     </datalist>
+                    {ownFamilies.length > 0 && (
+                      <div className="mt-1.5 flex flex-wrap gap-1.5">
+                        {ownFamilies.map((f) => {
+                          const active = family.trim().toLowerCase() === f.label.toLowerCase();
+                          return (
+                            <button
+                              key={f.key}
+                              type="button"
+                              aria-pressed={active}
+                              onClick={() => {
+                                setFamily(active ? '' : f.label);
+                                setDirty(true);
+                              }}
+                              className={cx(
+                                'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[12px] transition-colors',
+                                active ? 'border-transparent bg-ink text-solid' : 'border-line text-ink hover:bg-fill',
+                              )}
+                            >
+                              <span className="size-2 rounded-full" style={{ background: f.color }} aria-hidden="true" />
+                              {f.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
                   </Field>
+
+                  {initialTags !== undefined && (
+                    <Field label="Tags" htmlFor="m-tags" help={nl ? 'Eigen labels om te groeperen en te filteren.' : 'Your own labels to group and filter.'}>
+                      <TagInput
+                        id="m-tags"
+                        value={tags}
+                        onChange={(next) => {
+                          setTags(next);
+                          setDirty(true);
+                        }}
+                        suggestions={tagSuggestions}
+                        nl={nl}
+                      />
+                    </Field>
+                  )}
 
                   <Field label={L.mOdor} htmlFor="m-odor_desc">
                     <Input
@@ -1130,8 +1183,8 @@ export default function MaterialForm({
                     className="h-8 text-[12px]"
                   />
                   <datalist id="eu-allergens-list">
-                    {EU_ALLERGENS.map(([an]) => (
-                      <option key={an} value={an} />
+                    {EU_ALLERGENS.map(([an, cas]) => (
+                      <option key={`${an}-${cas}`} value={an} />
                     ))}
                   </datalist>
                   <Input

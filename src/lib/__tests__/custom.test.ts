@@ -1,0 +1,154 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { buildNotifications, type NotifyBatch } from '../notifications';
+import { buildDigestEmail, freshItems } from '../notifyEmail';
+import { parseBoardQuestions, MAX_CUSTOM_QUESTIONS } from '../formulas/ideaBoard';
+import { cleanTags, parseFamilies, tagCounts, MAX_TAGS } from '../materials/tags';
+import { DEFAULT_DASHBOARD, moveSlot, parseDashboard, switchColumn } from '../dashboard';
+import { DEFAULT_PREFS, lumenStyleRule, parseAccountPrefs, prefsFromForm } from '../prefs';
+
+/* ---------- Meldingen ---------- */
+
+const today = new Date('2026-12-11T10:00:00');
+const batch = (id: string, until: string | null, status = 'maturing'): NotifyBatch => ({
+  id,
+  number: `B-${id}`,
+  product_name: id === 'a' ? 'Zomerregen' : null,
+  status,
+  maturation_until: until,
+});
+
+test('meldingen: klaar, bijna klaar en te ver weg', () => {
+  const items = buildNotifications({
+    batches: [batch('a', '2026-12-10'), batch('b', '2026-12-13'), batch('c', '2026-12-30'), batch('d', '2026-12-10', 'planned')],
+    alerts: [],
+    prefs: DEFAULT_PREFS.notify,
+    today,
+    nl: true,
+  });
+  assert.deepEqual(
+    items.map((i) => i.id),
+    ['mature-a-2026-12-10-ready', 'mature-b-2026-12-13-soon'],
+  );
+  assert.match(items[0].body, /Zomerregen \(B-a\) is uitgerijpt/);
+  assert.match(items[1].body, /over 2 dagen/);
+});
+
+test('meldingen: voorraad eerst bij "op", uitgeschakeld = niets', () => {
+  const alerts = [
+    { id: 'm1', name: 'Iso E Super', stock: 3, need: 0, reason: 'low' as const },
+    { id: 'm2', name: 'Bergamot', stock: 0, need: 0, reason: 'out' as const },
+  ];
+  const items = buildNotifications({ batches: [], alerts, prefs: DEFAULT_PREFS.notify, today, nl: false });
+  assert.deepEqual(
+    items.map((i) => i.id),
+    ['stock-m2-out', 'stock-m1-low'],
+  );
+  const none = buildNotifications({
+    batches: [batch('a', '2026-12-10')],
+    alerts,
+    prefs: { ...DEFAULT_PREFS.notify, mature: false, stock: false },
+    today,
+    nl: true,
+  });
+  assert.equal(none.length, 0);
+});
+
+test('e-mail: enkel nieuwe meldingen, HTML wordt ontsnapt', () => {
+  const items = buildNotifications({ batches: [batch('a', '2026-12-10')], alerts: [{ id: 'x', name: '<b>Oud</b>', stock: 0, need: 0, reason: 'out' }], prefs: DEFAULT_PREFS.notify, today, nl: true });
+  assert.equal(freshItems(items, ['stock-x-out']).length, 1);
+  assert.equal(freshItems(items, 'kapot').length, 2);
+  const mail = buildDigestEmail(items, { nl: true, name: 'Q', origin: 'https://example.test' });
+  assert.ok(!mail.html.includes('<b>Oud</b>'));
+  assert.ok(mail.html.includes('&lt;b&gt;Oud&lt;/b&gt;'));
+  assert.ok(mail.text.includes('https://example.test/app/batches/a'));
+});
+
+/* ---------- Ideeënbord ---------- */
+
+test('bordvragen: onbekende sleutels en lege vragen vallen weg', () => {
+  const parsed = parseBoardQuestions({
+    questions: {
+      hidden: ['goal', 'nope', 'goal'],
+      custom: [
+        { id: 'c1', label: '', question: '  Welk seizoen?  ' },
+        { id: 'c1', label: 'dubbel', question: 'Nog eens' },
+        { id: 'c2', question: '' },
+      ],
+    },
+  });
+  assert.deepEqual(parsed.hidden, ['goal']);
+  assert.deepEqual(parsed.custom, [{ id: 'c1', label: 'Welk seizoen?', question: 'Welk seizoen?' }]);
+  assert.deepEqual(parseBoardQuestions(null), { hidden: [], custom: [] });
+  const many = Array.from({ length: 20 }, (_, i) => ({ id: `c${i}`, label: '', question: `Vraag ${i}` }));
+  assert.equal(parseBoardQuestions({ questions: { custom: many } }).custom.length, MAX_CUSTOM_QUESTIONS);
+});
+
+/* ---------- Tags en families ---------- */
+
+test('tags: trimmen, dubbels weg, maximum', () => {
+  assert.deepEqual(cleanTags(' zomer, Zomer ,  , citrus   fris'), ['zomer', 'citrus fris']);
+  assert.equal(cleanTags(Array.from({ length: 30 }, (_, i) => `t${i}`)).length, MAX_TAGS);
+  assert.deepEqual(cleanTags(null), []);
+  assert.deepEqual(tagCounts([{ tags: ['a', 'B'] }, { tags: ['b'] }, { tags: null }]), [
+    { tag: 'B', count: 2 },
+    { tag: 'a', count: 1 },
+  ]);
+});
+
+test('families: standaardfamilies en dubbels worden niet bewaard', () => {
+  const fams = parseFamilies({
+    families: [
+      { label: 'Zeezout', color: '#123abc' },
+      { label: 'zeezout', color: '#000000' },
+      { label: 'Citrus', color: '#ffffff' },
+      { label: 'Rook', color: 'rood' },
+    ],
+  });
+  assert.deepEqual(
+    fams.map((f) => f.label),
+    ['Zeezout', 'Rook'],
+  );
+  assert.equal(fams[0].color, '#123abc');
+  assert.match(fams[1].color, /^#[0-9a-f]{6}$/i);
+});
+
+/* ---------- Dashboard ---------- */
+
+test('dashboard: standaard, nieuwe blokken achteraan, cijfers blijven bovenaan', () => {
+  assert.deepEqual(parseDashboard(null), DEFAULT_DASHBOARD);
+  const parsed = parseDashboard({ dashboard: [{ key: 'stock', col: 'main', hidden: true }, { key: 'kpis', col: 'side' }, { key: 'nope' }] });
+  assert.deepEqual(parsed[0], { key: 'stock', col: 'main', hidden: true });
+  assert.deepEqual(parsed[1], { key: 'kpis', col: 'top', hidden: false });
+  assert.equal(parsed.length, DEFAULT_DASHBOARD.length);
+});
+
+test('dashboard: verplaatsen binnen de kolom en wisselen van kolom', () => {
+  const up = moveSlot(DEFAULT_DASHBOARD, 'evals', -1);
+  assert.deepEqual(
+    up.filter((s) => s.col === 'main').map((s) => s.key),
+    ['today', 'evals', 'maturation'],
+  );
+  assert.equal(moveSlot(DEFAULT_DASHBOARD, 'today', -1), DEFAULT_DASHBOARD);
+  const moved = switchColumn(DEFAULT_DASHBOARD, 'stock');
+  assert.deepEqual(moved.at(-1), { key: 'stock', col: 'main', hidden: false });
+  assert.equal(switchColumn(DEFAULT_DASHBOARD, 'kpis'), DEFAULT_DASHBOARD);
+});
+
+/* ---------- Lumen en meldingen in de voorkeuren ---------- */
+
+test('voorkeuren: Lumen-stijl en meldingen uit het formulier', () => {
+  const fd = new FormData();
+  fd.set('lumen_length', 'detailed');
+  fd.set('lumen_style', 'evocative');
+  fd.set('lumen_initiative', 'quiet');
+  fd.set('notify_stock', 'on');
+  fd.set('notify_soon_days', '7');
+  const prefs = prefsFromForm(fd);
+  assert.deepEqual(prefs.lumen, { length: 'detailed', style: 'evocative', initiative: 'quiet' });
+  assert.deepEqual(prefs.notify, { mature: false, stock: true, soonDays: 7, email: false });
+  assert.deepEqual(parseAccountPrefs({ prefs: { lumen: { length: 'x' }, notify: { soonDays: 99 } } }).lumen, DEFAULT_PREFS.lumen);
+  assert.equal(parseAccountPrefs({ prefs: { notify: { soonDays: 99 } } }).notify.soonDays, DEFAULT_PREFS.notify.soonDays);
+  const rule = lumenStyleRule({ length: 'short', style: 'technical', initiative: 'quiet' });
+  assert.match(rule, /ongevraagde/);
+});

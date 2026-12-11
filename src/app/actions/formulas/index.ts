@@ -1,6 +1,7 @@
 'use server';
 import { redirect } from 'next/navigation';
 import { QUESTION_KEYS } from '@/lib/formulas/ideaBoard';
+import { cleanTags, materialsHaveTags } from '@/lib/materials/tags';
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { createClient } from '@/lib/db/server';
@@ -266,6 +267,20 @@ export async function saveMaterial(_: MatState, fd: FormData): Promise<MatState>
         if (!already) return { error: t('errSave') };
       } else {
         return { error: t('errSave') };
+      }
+    }
+  }
+  /* Tags apart: zo werkt bewaren ook op een database zonder de tags-kolom (migratie 0010). */
+  if (fd.has('tags') && (await materialsHaveTags(s))) {
+    const newId = String(fd.get('new_id') ?? '').trim();
+    const target = id || mergeInto || (uuid.safeParse(newId).success ? newId : '');
+    const tags = cleanTags(String(fd.get('tags') ?? ''));
+    if (target) {
+      if (mergeInto && !id) {
+        const { data: cur } = await s.from('materials').select('tags').eq('id', target).single();
+        await s.from('materials').update({ tags: cleanTags([...(((cur?.tags as string[] | null) ?? [])), ...tags]) }).eq('id', target);
+      } else {
+        await s.from('materials').update({ tags }).eq('id', target);
       }
     }
   }

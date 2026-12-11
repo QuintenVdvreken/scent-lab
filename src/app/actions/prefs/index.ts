@@ -11,6 +11,8 @@ import { isLevel } from '@/lib/experience';
 import { VALID_AI_MODEL_IDS } from '@/lib/ai/providers';
 import type { FormState } from '@/app/actions/auth';
 import { prefsFromForm } from '@/lib/prefs';
+import { DASHBOARD_BLOCKS, parseDashboard } from '@/lib/dashboard';
+import { MAX_FAMILIES, cleanTags, materialsHaveTags, parseFamilies } from '@/lib/materials/tags';
 import { MAX_CUSTOM_QUESTIONS, QUESTION_KEYS, parseBoardQuestions } from '@/lib/formulas/ideaBoard';
 
 const CATS = ['1', '2', '3', '4', '5A', '5B', '5C', '5D', '6', '7A', '7B', '8', '9', '10A', '10B', '11A', '11B', '12'] as const;
@@ -157,5 +159,49 @@ export async function saveBoardQuestions(payload: z.input<typeof QuestionsSchema
   if (!parsed.success) return { ok: false };
   const ok = await patchLayout('questions', parseBoardQuestions({ questions: parsed.data }));
   revalidatePath('/app', 'layout');
+  return { ok };
+}
+
+const FamiliesSchema = z
+  .array(z.object({ label: z.string().min(1).max(30), color: z.string().regex(/^#[0-9a-f]{6}$/i) }))
+  .max(MAX_FAMILIES);
+
+/** Eigen geurfamilies naast de ingebouwde: kiesbaar bij een grondstof en in de filters. */
+export async function saveFamilies(payload: z.input<typeof FamiliesSchema>): Promise<{ ok: boolean }> {
+  const parsed = FamiliesSchema.safeParse(payload);
+  if (!parsed.success) return { ok: false };
+  const ok = await patchLayout('families', parseFamilies({ families: parsed.data }));
+  revalidatePath('/app', 'layout');
+  return { ok };
+}
+
+/** Hernoemt of verwijdert een tag op al je grondstoffen. Een lege `to` verwijdert. */
+export async function renameTag(from: string, to: string): Promise<{ ok: boolean; changed: number }> {
+  const { s } = await me();
+  const source = cleanTags([from])[0];
+  const target = to.trim() ? cleanTags([to])[0] : null;
+  if (!source || !(await materialsHaveTags(s))) return { ok: false, changed: 0 };
+  const { data: rows, error } = await s.from('materials').select('id,tags').contains('tags', [source]);
+  if (error) return { ok: false, changed: 0 };
+  let changed = 0;
+  for (const row of rows ?? []) {
+    const current = (row.tags as string[] | null) ?? [];
+    const next = cleanTags(current.flatMap((tag) => (tag.toLowerCase() === source.toLowerCase() ? (target ? [target] : []) : [tag])));
+    const { error: e } = await s.from('materials').update({ tags: next }).eq('id', row.id);
+    if (!e) changed += 1;
+  }
+  revalidatePath('/app', 'layout');
+  return { ok: true, changed };
+}
+
+const DashboardSchema = z
+  .array(z.object({ key: z.enum(DASHBOARD_BLOCKS), col: z.enum(['top', 'main', 'side']), hidden: z.boolean() }))
+  .max(DASHBOARD_BLOCKS.length);
+
+/** Je dashboard: welke blokken, in welke kolom en volgorde. */
+export async function saveDashboard(payload: z.input<typeof DashboardSchema>): Promise<{ ok: boolean }> {
+  const parsed = DashboardSchema.safeParse(payload);
+  if (!parsed.success) return { ok: false };
+  const ok = await patchLayout('dashboard', parseDashboard({ dashboard: parsed.data }));
   return { ok };
 }
