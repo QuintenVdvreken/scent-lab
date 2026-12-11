@@ -31,25 +31,17 @@ interface AppSidebarProps {
   notifications?: NotifyItem[];
 }
 
+/** Een lijnicoon; met een kleur krijgt elk onderdeel een rustig eigen accent, zonder kleurvlak. */
 function Icon({ name, tone }: { name: string; tone?: string }) {
-  const svg = (
+  return (
     <svg
       viewBox="0 0 24 24"
-      className={cx('shrink-0 fill-none stroke-current [stroke-linecap:round] [stroke-linejoin:round]', tone ? 'size-[15px] stroke-[2]' : 'size-[18px] stroke-[1.7]')}
+      className="size-[18px] shrink-0 fill-none stroke-current stroke-[1.7] [stroke-linecap:round] [stroke-linejoin:round]"
+      style={tone ? { color: tone } : undefined}
       aria-hidden="true"
     >
       <path d={ICONS[name]} />
     </svg>
-  );
-  if (!tone) return svg;
-  return (
-    <span
-      className="grid size-[24px] shrink-0 place-items-center rounded-[7px] text-white shadow-[inset_0_-1px_0_rgba(0,0,0,.15),0_1px_2px_rgba(0,0,0,.12)]"
-      style={{ background: `linear-gradient(180deg, color-mix(in srgb, ${tone} 82%, white), ${tone})` }}
-      aria-hidden="true"
-    >
-      {svg}
-    </span>
   );
 }
 

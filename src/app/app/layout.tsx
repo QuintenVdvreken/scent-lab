@@ -32,15 +32,15 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const mixlabOn = layout?.mixlab === true;
 
   const lab: NavItem[] = [
-    { href: '/app', label: t('dashboard'), icon: 'grid', exact: true, tone: '#0a7cff' },
-    { href: '/app/atelier', label: t('atelier'), icon: 'beaker', tone: '#9b4de6' },
-    { href: '/app/materials', label: t('materials'), icon: 'flask', tone: '#2f9a55' },
-    { href: '/app/batches', label: t('batches'), icon: 'scale', tone: '#d9822b' },
+    { href: '/app', label: t('dashboard'), icon: 'grid', exact: true, tone: '#3b6fd4' },
+    { href: '/app/atelier', label: t('atelier'), icon: 'beaker', tone: '#8059c4' },
+    { href: '/app/materials', label: t('materials'), icon: 'flask', tone: '#3f8a5c' },
+    { href: '/app/batches', label: t('batches'), icon: 'scale', tone: '#b97a35' },
   ];
   const collection: NavItem[] = [
-    { href: '/app/collection', label: t('collection'), icon: 'bottle', tone: '#e0416c' },
-    ...(mixlabOn ? [{ href: '/app/mixlab', label: t('mixlab'), icon: 'spark', tone: '#1fa3a3' }] : []),
-    { href: '/app/log', label: t('logTitle'), icon: 'list', tone: '#6e6e78' },
+    { href: '/app/collection', label: t('collection'), icon: 'bottle', tone: '#c0506f' },
+    ...(mixlabOn ? [{ href: '/app/mixlab', label: t('mixlab'), icon: 'spark', tone: '#3a8f8f' }] : []),
+    { href: '/app/log', label: t('logTitle'), icon: 'list', tone: '#7a7a82' },
   ];
   const groups = [
     { label: 'Lab', items: lab },

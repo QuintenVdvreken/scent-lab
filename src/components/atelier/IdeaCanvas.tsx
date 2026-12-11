@@ -28,10 +28,10 @@ export const MAX_NOTES = 40;
 const tone = (key: string) => NOTE_COLORS.find((color) => color.key === key) ?? NOTE_COLORS[0];
 
 /* Elk kaartje hangt een tikje scheef aan zijn eigen punaise; vast per kaartje, zodat het niet verspringt. */
-const PIN_COLORS = ['#e5484d', '#3e7bfa', '#30a46c', '#f5b400', '#8e4ec6'];
+const PIN_COLORS = ['#c8564f', '#4f74b8', '#4d8a64', '#c4952f', '#7f63ad'];
 const hash = (id: string) => [...id].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
 const pinOf = (id: string) => PIN_COLORS[hash(id) % PIN_COLORS.length];
-const tiltOf = (id: string) => `${((hash(id) >> 3) % 5) - 2}deg`;
+const tiltOf = (id: string) => `${(((hash(id) >> 3) % 5) - 2) * 0.5}deg`;
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 export const noteId = () => (globalThis.crypto?.randomUUID?.() ?? `n${Date.now()}${Math.random().toString(16).slice(2)}`).slice(0, 40);
 
@@ -291,14 +291,14 @@ export default function IdeaCanvas({
       <div
         ref={canvas}
         className={cx(
-          'corkboard relative flex flex-col gap-5 rounded-[14px] p-4 pt-6',
+          'corkboard relative flex flex-col gap-5 rounded-card p-4 pt-6',
           'sm:block sm:h-[480px] sm:overflow-hidden sm:p-0',
         )}
       >
         {!notes.length && !playing && (
           <div className="grid place-items-center px-1 py-4 text-center sm:absolute sm:inset-0 sm:px-4">
-            <div className="relative w-full max-w-[480px] rotate-[-0.6deg] rounded-[6px] bg-[#fffdf7] px-5 pt-7 pb-5 text-[#2b2620] shadow-[0_12px_26px_rgba(40,22,8,.32)]">
-              <span className="pushpin" style={{ '--pin': '#e5484d' } as CSSProperties} aria-hidden="true" />
+            <div className="relative w-full max-w-[480px] rounded-[8px] bg-[#fffdf9] px-5 pt-7 pb-5 text-[#2b2620] shadow-[0_8px_22px_rgba(20,18,15,.12)]">
+              <span className="pushpin" style={{ '--pin': '#c8564f' } as CSSProperties} aria-hidden="true" />
               <p className="m-0 text-[15px] font-semibold">{nl ? 'Nog geen idee? Begin met spelen.' : 'No idea yet? Start by playing.'}</p>
               <p className="mt-1 mb-0 text-[12.5px] leading-relaxed text-[#2b2620]/65">
                 {nl ? 'Jij bedenkt, het bord vangt het op. Lumen denkt pas mee als er iets van jou staat.' : 'You come up with it, the board catches it. Lumen joins in once something of yours is here.'}
@@ -350,8 +350,8 @@ export default function IdeaCanvas({
                 'group relative w-full animate-pop-in rounded-[12px] border text-[#2b2620]',
                 'sm:absolute sm:top-[var(--y)] sm:left-[var(--x)] sm:w-[208px] sm:-translate-x-1/2 sm:-translate-y-1/2',
                 dragging === note.id
-                  ? 'z-30 rotate-[-1.5deg] shadow-[0_22px_40px_rgba(40,22,8,.40)]'
-                  : 'rotate-[var(--tilt)] shadow-[0_10px_18px_rgba(40,22,8,.28)] transition-[box-shadow,rotate] duration-200 focus-within:rotate-0',
+                  ? 'z-30 rotate-[-1deg] shadow-[0_16px_32px_rgba(20,18,15,.22)]'
+                  : 'rotate-[var(--tilt)] shadow-[0_6px_16px_rgba(20,18,15,.12)] transition-[box-shadow,rotate] duration-200 focus-within:rotate-0',
                 front === note.id && dragging !== note.id && 'z-20',
                 note.src === 'lumen' && 'border-dashed',
                 fresh && 'ring-2 ring-accent/50',
