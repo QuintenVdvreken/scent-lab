@@ -242,3 +242,47 @@ test('etiket: maat volgt het flesje, alles blijft binnen het etiket', () => {
   assert.equal(layoutLabel(50, 30, { ...content, qr: false }).qr, null);
   assert.deepEqual(perA4(50, 30), { cols: 3, rows: 8, total: 24 });
 });
+
+/* ---------- Etiketeditor: velden, schalen en vastklikken ---------- */
+
+import { autoDesign, designIssues, fillText, fromLocalTokens, parseDesign, rescaleDesign, snapDelta, templatize, toLocalTokens } from '../batches/labelDesign';
+
+const VALS = { name: 'Zomeravond', conc: 'Eau de Parfum · 18%', ml: '30 ml', batch: 'v2 · GL-01', code: 'GL-01', date: '11-12-2026' };
+
+test('etiketeditor: velden invullen en vertalen', () => {
+  assert.equal(fillText('{name}\n{ml}', VALS), 'Zomeravond\n30 ml');
+  assert.equal(fillText('{conc} · {ml}', { ...VALS, conc: '' }), '30 ml');
+  assert.equal(fillText('{onbekend}', VALS), '{onbekend}');
+  assert.equal(toLocalTokens('Batch {code} op {date}', true), 'Batch {code} op {datum}');
+  assert.equal(fromLocalTokens('{naam} – {Inhoud} {datum}'), '{name} – {ml} {date}');
+});
+
+test('etiketeditor: automatische schikking, nieuwe maat en standaard bewaren', () => {
+  const d = autoDesign(50, 30, VALS);
+  assert.deepEqual(d.els.map((e) => e.id), ['conc', 'name', 'ml', 'batch', 'qr']);
+  const big = rescaleDesign(d, 100, 60);
+  const name = big.els.find((e) => e.id === 'name')!;
+  const name0 = d.els.find((e) => e.id === 'name')!;
+  assert.ok(name.kind === 'text' && name0.kind === 'text' && Math.abs(name.size - name0.size * 2) < 0.02);
+  const literal = { ...d, els: d.els.map((e) => (e.id === 'name' && e.kind === 'text' ? { ...e, text: 'Zomeravond eau' } : e)) };
+  const tpl = templatize(literal, VALS);
+  assert.equal((tpl.els.find((e) => e.id === 'name') as { text: string }).text, '{name} eau');
+  assert.deepEqual(parseDesign(JSON.parse(JSON.stringify(d))), d);
+  assert.equal(parseDesign({ v: 2, els: [] }), null);
+  const bad = parseDesign({ v: 1, w: 500, h: 2, els: [{ id: 'a', kind: 'text', text: 'x', size: 999 }, { id: 'a', kind: 'qr' }, { kind: 'qr' }] })!;
+  assert.equal(bad.w, 150);
+  assert.equal(bad.h, 10);
+  assert.equal(bad.els.length, 1);
+});
+
+test('etiketeditor: vastklikken aan het midden en waarschuwingen', () => {
+  const s = snapDelta({ x: 10, y: 5, w: 10, h: 4 }, 4.6, 0, [], 50, 30, 3, 1);
+  assert.ok(Math.abs(s.dx - 5) < 1e-9);
+  assert.equal(s.guideX, 25);
+  const free = snapDelta({ x: 10, y: 10, w: 2, h: 2 }, 3, 3, [], 50, 30, 3, 0.5);
+  assert.equal(free.guideX, null);
+  const d = autoDesign(30, 10, VALS);
+  const issues = designIssues(d, { name: { x: -2, y: 1, w: 10, h: 3 } }).map((i) => i.kind);
+  assert.ok(issues.includes('qr-small'));
+  assert.ok(issues.includes('outside'));
+});

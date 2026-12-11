@@ -13,7 +13,6 @@ import {
   type BatchLabelPayload,
 } from '@/lib/batches/label';
 import BottleLabelStudio from '@/components/batches/BottleLabelStudio';
-import { PageHeader } from '@/components/ui';
 
 export default async function LabelPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -110,10 +109,6 @@ export default async function LabelPage({ params }: { params: Promise<{ id: stri
 
   return (
     <>
-      <div className="print:hidden">
-        <PageHeader title={t('labelFor').replace('{number}', batch.number)} />
-      </div>
-
       <BottleLabelStudio
         batchId={batch.id}
         number={batch.number}

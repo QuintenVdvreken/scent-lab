@@ -1,62 +1,48 @@
 'use client';
 
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { X } from 'lucide-react';
 import BottleLabelStudio, { type BottleLabelStudioProps } from '@/components/batches/BottleLabelStudio';
 
+/**
+ * De etiketeditor als werkvenster over de batch heen. Escape sluit (de editor wist eerst een selectie);
+ * de focus keert terug naar de knop waarmee je opende.
+ */
 export default function BottleLabelDialog({
   open,
   onClose,
-  title,
   studio,
 }: {
   open: boolean;
   onClose: () => void;
-  title: string;
-  studio: Omit<BottleLabelStudioProps, 'embedded'>;
+  title?: string;
+  studio: Omit<BottleLabelStudioProps, 'embedded' | 'onClose'>;
 }) {
+  const panel = useRef<HTMLDivElement>(null);
+
   useEffect(() => {
     if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+    const back = document.activeElement as HTMLElement | null;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    panel.current?.focus();
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      back?.focus?.();
     };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [open, onClose]);
+  }, [open]);
 
   if (!open || typeof document === 'undefined') return null;
 
   return createPortal(
-    <div
-      data-label-dialog="1"
-      className="fixed inset-0 z-[60] flex items-center justify-center p-4 print:static print:block print:p-0"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="label-dialog-title"
-    >
+    <div data-label-dialog="1" className="fixed inset-0 z-[60]" role="dialog" aria-modal="true" aria-labelledby="label-dialog-title">
+      <div className="absolute inset-0 bg-black/45 backdrop-blur-[2px]" onClick={onClose} aria-hidden="true" />
       <div
-        className="absolute inset-0 bg-black/50 backdrop-blur-sm print:hidden"
-        onClick={onClose}
-        aria-hidden="true"
-      />
-      <div className="relative z-10 max-h-[90vh] w-full max-w-4xl overflow-y-auto rounded-shell border border-line bg-solid shadow-lift print:max-h-none print:overflow-visible print:border-0 print:shadow-none">
-        <div className="flex items-center justify-between gap-3 border-b border-line px-5 py-3.5 print:hidden">
-          <h2 id="label-dialog-title" className="m-0 text-base font-semibold">
-            {title}
-          </h2>
-          <button
-            type="button"
-            onClick={onClose}
-            className="grid size-8 place-items-center rounded-full text-muted transition-colors hover:bg-fill hover:text-ink"
-            aria-label="Close"
-          >
-            <X className="size-4" aria-hidden="true" />
-          </button>
-        </div>
-        <div className="p-5 print:p-0">
-          <BottleLabelStudio {...studio} embedded />
-        </div>
+        ref={panel}
+        tabIndex={-1}
+        className="absolute inset-0 overflow-hidden bg-solid outline-none sm:inset-4 sm:rounded-shell sm:border sm:border-line sm:shadow-lift lg:inset-6"
+      >
+        <BottleLabelStudio {...studio} embedded onClose={onClose} />
       </div>
     </div>,
     document.body,
