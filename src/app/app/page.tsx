@@ -1,9 +1,10 @@
 import Link from 'next/link';
-import { Beaker, CheckCircle2, Clock, FlaskConical, PackageCheck, ShieldAlert } from 'lucide-react';
+import { Award, Beaker, CheckCircle2, Clock, FlaskConical, Lock, PackageCheck, ShieldAlert } from 'lucide-react';
 import { getT } from '@/lib/i18n';
 import { dict, type Key } from '@/lib/i18n/dict';
 import { createClient } from '@/lib/db/server';
 import { stageOf } from '@/lib/batches/calc';
+import { milestones, nextMilestone } from '@/lib/milestones';
 import { lowStock } from '@/lib/formulas/stock';
 import Notifications, { type AppNotification } from '@/components/layout/Notifications';
 import { ButtonLink, Card, Empty, PageHeader, cx, flatList, flatRow, listCard, listRow } from '@/components/ui';
@@ -34,7 +35,7 @@ interface Evaluation {
   intensity: number | null;
   notes: string | null;
   created_at: string;
-  batches: { id: string; number: string; product_name: string | null }[] | null;
+  batches: { id: string; number: string; product_name: string | null } | { id: string; number: string; product_name: string | null }[] | null;
 }
 
 const ACTIVE_STAGES = new Set(['planned', 'weighed', 'bottled', 'macerating']);
@@ -73,6 +74,8 @@ export default async function DashboardPage() {
     { data: evals },
     { data: matRows },
     { data: lotRows },
+    { count: evalCount },
+    { count: perfumeCount },
   ] = await Promise.all([
     supabase.from('profiles').select('display_name').single(),
     supabase
@@ -90,6 +93,8 @@ export default async function DashboardPage() {
       .limit(4),
     supabase.from('materials').select('id,name,ifra,ifra_amendment,low_stock_g').order('name'),
     supabase.from('material_lots').select('material_id,qty_g'),
+    supabase.from('evaluations').select('id', { count: 'exact', head: true }),
+    supabase.from('perfumes').select('id', { count: 'exact', head: true }),
   ]);
 
   const rows = (batches ?? []) as unknown as Batch[];
@@ -122,6 +127,20 @@ export default async function DashboardPage() {
     stockByMaterial,
     (plannedItems ?? []).map((item) => ({ material_id: String(item.material_id), grams: Number(item.planned_g) })),
   );
+
+  const earned = milestones(
+    {
+      ideas: formulaRows.length,
+      materials: materials.length,
+      batches: rows.length,
+      evaluations: evalCount ?? 0,
+      finished: formulaRows.filter((f) => f.status === 'approved').length,
+      perfumes: perfumeCount ?? 0,
+      maxVersions: Math.max(0, ...formulaRows.map((f) => f.formula_versions?.length ?? 0)),
+    },
+    l === 'nl',
+  );
+  const upcoming = nextMilestone(earned);
 
   const today = new Date();
   today.setHours(0, 0, 0, 0);
@@ -414,7 +433,7 @@ export default async function DashboardPage() {
                 {(evals ?? []).length ? (
                   <ul className={flatList}>
                     {(evals as unknown as Evaluation[]).map((evaluation) => {
-                      const batch = evaluation.batches?.[0];
+                      const batch = Array.isArray(evaluation.batches) ? evaluation.batches[0] : evaluation.batches;
                       const hours = Math.round((evaluation.timepoint_min / 60) * 10) / 10;
                       return (
                         <li key={evaluation.id} className={cx(flatRow, 'flex-wrap py-2.5')}>
@@ -470,6 +489,51 @@ export default async function DashboardPage() {
                   </div>
                 </Card>
               )}
+
+              <Card
+                title={nl ? 'Mijlpalen' : 'Milestones'}
+                actions={
+                  <span className="text-[12.5px] text-muted tabular-nums">
+                    {earned.filter((item) => item.earned).length}/{earned.length}
+                  </span>
+                }
+              >
+                <ul className="m-0 grid list-none grid-cols-5 gap-2 p-0">
+                  {earned.map((item) => (
+                    <li key={item.key} title={`${item.label}: ${item.hint}`} className="flex flex-col items-center gap-1.5 text-center">
+                      <span
+                        className={cx(
+                          'grid size-10 place-items-center rounded-full transition-colors',
+                          item.earned ? 'bg-[conic-gradient(var(--tier-top),var(--tier-heart),var(--tier-base),var(--tier-top))] p-[2px]' : 'bg-fill',
+                        )}
+                      >
+                        <span className={cx('grid size-full place-items-center rounded-full', item.earned ? 'bg-solid text-ink' : 'text-muted/50')}>
+                          {item.earned ? <Award className="size-4" aria-hidden="true" /> : <Lock className="size-3.5" aria-hidden="true" />}
+                        </span>
+                      </span>
+                      <span className={cx('line-clamp-2 text-[10.5px] leading-tight', item.earned ? 'text-ink' : 'text-muted')}>{item.label}</span>
+                    </li>
+                  ))}
+                </ul>
+                {upcoming ? (
+                  <div className="mt-4 border-t border-line pt-3">
+                    <div className="flex items-baseline justify-between gap-2 text-[13px]">
+                      <span className="min-w-0 truncate">
+                        <span className="font-medium text-ink">{upcoming.label}</span>
+                        <span className="text-muted"> · {upcoming.hint}</span>
+                      </span>
+                      <span className="shrink-0 text-[12px] text-muted tabular-nums">
+                        {upcoming.value}/{upcoming.goal}
+                      </span>
+                    </div>
+                    <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-fill">
+                      <div className="h-full rounded-full bg-accent" style={{ width: `${Math.max(4, (upcoming.value / upcoming.goal) * 100)}%` }} />
+                    </div>
+                  </div>
+                ) : (
+                  <p className="m-0 mt-3 text-[13px] text-muted">{nl ? 'Alles behaald. Indrukwekkend.' : 'All earned. Impressive.'}</p>
+                )}
+              </Card>
 
               {/* Voorraad & Compliance */}
               <Card
