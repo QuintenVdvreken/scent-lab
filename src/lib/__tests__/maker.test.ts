@@ -114,3 +114,48 @@ test('media: paden blijven in de map van de gebruiker', () => {
   assert.equal(ownsMediaPath('u1', 'u1/../u2/x.jpg'), false);
   assert.equal(ownsMediaPath('u1', null), false);
 });
+
+/* ---------- Neustraining ---------- */
+
+import { choicesFor, familyScores, isRight, modeForLevel, nextCodes, pickRound, weightFor } from '../training/pick';
+
+test('neustraining: niveau, codes, keuzes en spreiding in de tijd', () => {
+  assert.equal(modeForLevel('starter'), 'family');
+  assert.equal(modeForLevel(null), 'family');
+  assert.equal(modeForLevel('pro'), 'name');
+  const codes = nextCodes(['K7'], 30);
+  assert.equal(new Set(codes).size, 30);
+  for (const code of codes) assert.match(code, /^[A-HJ-NP-Z][2-9]$/);
+  assert.ok(!codes.includes('K7'));
+
+  const mats = [
+    { id: 'a', name: 'Bergamotolie', family: 'Citrus', code: 'A2' },
+    { id: 'b', name: 'Linalool', family: 'Bloemig', code: 'B3' },
+    { id: 'c', name: 'Hedione', family: 'Bloemig', code: 'C4' },
+    { id: 'd', name: 'Iso E Super', family: 'Houtig', code: 'D5' },
+    { id: 'e', name: 'Vanilline', family: 'Gourmand', code: 'E6' },
+  ];
+  const fam = choicesFor(mats[1], mats, 'family');
+  assert.equal(fam.length, 4);
+  assert.ok(fam.includes('Bloemig'));
+  const names = choicesFor(mats[1], mats, 'name');
+  assert.equal(names.length, 4);
+  assert.ok(names.includes('Linalool') && names.includes('Hedione'), 'liefst uit dezelfde familie');
+
+  assert.equal(isRight('bloemig', mats[1], 'family'), true);
+  assert.equal(isRight('iso e', mats[3], 'free'), false);
+  assert.equal(isRight('isoesuper', mats[3], 'free'), true);
+  assert.equal(isRight('Hedion', mats[2], 'name'), true);
+
+  const now = Date.parse('2026-12-11T12:00:00Z');
+  const ans = [
+    { material_id: 'a', correct: true, created_at: '2026-12-05T10:00:00Z' },
+    { material_id: 'a', correct: true, created_at: '2026-12-06T10:00:00Z' },
+    { material_id: 'b', correct: false, created_at: '2026-12-06T10:00:00Z' },
+  ];
+  assert.ok(weightFor('b', ans, now) > weightFor('c', ans, now) - 1, 'fout komt vaak terug');
+  assert.ok(weightFor('a', ans, now) < weightFor('c', ans, now), 'goed gekend zakt weg');
+  const round = pickRound(mats, ans, 5, Math.random, now);
+  assert.equal(new Set(round.map((m) => m.id)).size, 5);
+  assert.deepEqual(familyScores(mats, ans).find((s) => s.family === 'Citrus'), { family: 'Citrus', right: 2, total: 2 });
+});
