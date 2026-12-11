@@ -83,3 +83,34 @@ test('verdunning: afwegen, naam en voorraad afnemen per lot', () => {
   assert.equal(plan.short, 0);
   assert.equal(takePlan([{ id: 'a', qty_g: 0.5 }], 2).short, 1.5);
 });
+
+/* ---------- Blindtest ---------- */
+
+import { assignCodes, blindCodes, ranking } from '../blind/codes';
+import { mediaPath, ownsMediaPath } from '../media/paths';
+
+test('blindtest: unieke, niet-voor-de-hand-liggende codes en een geschudde volgorde', () => {
+  let seed = 7;
+  const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const codes = blindCodes(6, rand);
+  assert.equal(new Set(codes).size, 6);
+  for (const code of codes) {
+    assert.match(code, /^[1-9]\d{2}$/);
+    assert.ok(!/^(\d)\1\1$/.test(code) && !'0123456789'.includes(code));
+  }
+  const coded = assignCodes([{ label: 'A' }, { label: 'B' }, { label: 'C' }], rand);
+  assert.deepEqual(coded.map((c) => c.label).sort(), ['A', 'B', 'C']);
+  const items = coded.map((c) => ({ ...c, kind: 'free' as const }));
+  const r = ranking(items, { [items[0].code]: { score: 2, words: '' }, [items[1].code]: { score: 5, words: 'mooi' } }, items[2].code);
+  assert.equal(r[0].score, 5);
+  assert.equal(r[2].score, null);
+});
+
+test('media: paden blijven in de map van de gebruiker', () => {
+  const path = mediaPath('u1', 'journal', 'image/jpeg');
+  assert.match(path, /^u1\/journal\/[0-9a-f-]{36}\.jpg$/);
+  assert.equal(ownsMediaPath('u1', path), true);
+  assert.equal(ownsMediaPath('u2', path), false);
+  assert.equal(ownsMediaPath('u1', 'u1/../u2/x.jpg'), false);
+  assert.equal(ownsMediaPath('u1', null), false);
+});

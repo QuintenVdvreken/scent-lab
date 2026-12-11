@@ -38,12 +38,19 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     { href: '/app/batches', label: t('batches'), icon: 'scale', tone: '#b97a35' },
     { href: '/app/log', label: t('logTitle'), icon: 'list', tone: '#7a7a82' },
   ];
+  /* Je neus: alles wat over ruiken, onthouden en eerlijk beoordelen gaat. */
+  const nose: NavItem[] = [
+    { href: '/app/journal', label: l === 'nl' ? 'Geurdagboek' : 'Scent journal', icon: 'book', tone: '#b0607a' },
+    { href: '/app/training', label: l === 'nl' ? 'Neustraining' : 'Nose training', icon: 'target', tone: '#2f8f83' },
+    { href: '/app/blind', label: l === 'nl' ? 'Blindtest' : 'Blind test', icon: 'blind', tone: '#5d6fb8' },
+  ];
   const collection: NavItem[] = [
     { href: '/app/collection', label: t('collection'), icon: 'bottle', tone: '#c0506f' },
     ...(mixlabOn ? [{ href: '/app/mixlab', label: t('mixlab'), icon: 'spark', tone: '#3a8f8f' }] : []),
   ];
   const groups = [
     { label: 'Lab', items: lab },
+    { label: l === 'nl' ? 'Je neus' : 'Your nose', items: nose },
     { label: l === 'nl' ? 'Collectie' : 'Collection', items: collection },
   ];
 
