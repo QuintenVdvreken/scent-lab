@@ -210,6 +210,7 @@ export default async function IdeaPage({ params, searchParams }: { params: Promi
       dropsPerMl={profile?.drops_per_ml != null && Number(profile.drops_per_ml) > 0 ? Number(profile.drops_per_ml) : 20}
       aiEnabled={profile?.ai_enabled ?? true}
       lumenInitiative={accountPrefs.lumen.initiative}
+      concentrations={accountPrefs.concentrations}
       savedAccords={parseSavedAccords(layout)}
       currency={(profile?.currency as string) ?? 'EUR'}
       locale={l}

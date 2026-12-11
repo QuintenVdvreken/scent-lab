@@ -44,6 +44,20 @@ export interface NotifyPrefs {
   email: boolean;
 }
 
+/** Een eigen concentratieknop in The Lab, bv. „EDP” op 18%. */
+export interface ConcPreset {
+  label: string;
+  pct: number;
+}
+
+export const DEFAULT_CONCENTRATIONS: readonly ConcPreset[] = [
+  { label: 'EDT', pct: 10 },
+  { label: 'EDP', pct: 18 },
+  { label: 'Extrait', pct: 25 },
+];
+export const MAX_CONCENTRATIONS = 6;
+export const CONC_RANGE = [0.5, 100] as const;
+
 export interface AccountPrefs {
   accent: Accent;
   density: Density;
@@ -54,6 +68,8 @@ export interface AccountPrefs {
   defaultBottleMl: number | null;
   defaultMaturationDays: number | null;
   tolerancePct: number | null;
+  /** De concentratieknoppen in The Lab, van zwak naar sterk. */
+  concentrations: ConcPreset[];
   lumen: LumenPrefs;
   notify: NotifyPrefs;
 }
@@ -67,6 +83,7 @@ export const DEFAULT_PREFS: AccountPrefs = {
   defaultBottleMl: null,
   defaultMaturationDays: null,
   tolerancePct: null,
+  concentrations: DEFAULT_CONCENTRATIONS.map((c) => ({ ...c })),
   lumen: { length: 'short', style: 'balanced', initiative: 'normal' },
   notify: { mature: true, stock: true, soonDays: 3, email: false },
 };
@@ -112,9 +129,35 @@ const num = (v: unknown, [min, max]: readonly [number, number]): number | null =
   return Math.round(n * 100) / 100;
 };
 
+/**
+ * Eigen concentraties: naam (mag leeg) en een percentage tussen 0,5 en 100.
+ * Ongeldige rijen vallen weg, dubbele percentages tellen één keer en de lijst staat van zwak naar sterk.
+ * Blijft er niets over, dan gelden EDT, EDP en Extrait.
+ */
+export function parseConcentrations(raw: unknown): ConcPreset[] {
+  const out: ConcPreset[] = [];
+  if (Array.isArray(raw)) {
+    for (const item of raw) {
+      if (!item || typeof item !== 'object') continue;
+      const r = item as Record<string, unknown>;
+      const pct = num(r.pct, CONC_RANGE);
+      if (pct == null || out.some((c) => c.pct === pct)) continue;
+      const label = typeof r.label === 'string' ? r.label.replace(/\s+/g, ' ').trim().slice(0, 16) : '';
+      out.push({ label, pct });
+      if (out.length >= MAX_CONCENTRATIONS) break;
+    }
+  }
+  if (!out.length) return DEFAULT_CONCENTRATIONS.map((c) => ({ ...c }));
+  return out.sort((a, b) => a.pct - b.pct);
+}
+
+/** Hoe een concentratieknop heet: „EDP 18%”, of „12%” zonder naam. */
+export const concLabel = (c: ConcPreset, nl = true) => `${c.label ? `${c.label} ` : ''}${nl ? String(c.pct).replace('.', ',') : c.pct}%`;
+
 export function parseAccountPrefs(layout: unknown): AccountPrefs {
   const raw = layout && typeof layout === 'object' ? (layout as Record<string, unknown>).prefs : null;
-  if (!raw || typeof raw !== 'object') return { ...DEFAULT_PREFS, lumen: { ...DEFAULT_PREFS.lumen }, notify: { ...DEFAULT_PREFS.notify } };
+  if (!raw || typeof raw !== 'object')
+    return { ...DEFAULT_PREFS, concentrations: parseConcentrations(null), lumen: { ...DEFAULT_PREFS.lumen }, notify: { ...DEFAULT_PREFS.notify } };
   const p = raw as Record<string, unknown>;
   return {
     accent: isAccent(p.accent) ? p.accent : DEFAULT_PREFS.accent,
@@ -125,6 +168,7 @@ export function parseAccountPrefs(layout: unknown): AccountPrefs {
     defaultBottleMl: num(p.defaultBottleMl, PREF_RANGES.defaultBottleMl),
     defaultMaturationDays: num(p.defaultMaturationDays, PREF_RANGES.defaultMaturationDays),
     tolerancePct: num(p.tolerancePct, PREF_RANGES.tolerancePct),
+    concentrations: parseConcentrations(p.concentrations),
     lumen: parseLumen(p.lumen),
     notify: parseNotify(p.notify),
   };
@@ -142,6 +186,9 @@ export function prefsFromForm(fd: FormData): AccountPrefs {
     defaultBottleMl: num(get('default_bottle_ml'), PREF_RANGES.defaultBottleMl),
     defaultMaturationDays: num(get('default_maturation_days'), PREF_RANGES.defaultMaturationDays),
     tolerancePct: num(get('tolerance_pct'), PREF_RANGES.tolerancePct),
+    concentrations: parseConcentrations(
+      Array.from({ length: MAX_CONCENTRATIONS }, (_, i) => ({ label: get(`conc_${i}_label`), pct: get(`conc_${i}_pct`) })),
+    ),
     lumen: parseLumen({ length: get('lumen_length'), style: get('lumen_style'), initiative: get('lumen_initiative') }),
     notify: {
       mature: get('notify_mature') === 'on',

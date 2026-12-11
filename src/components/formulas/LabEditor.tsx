@@ -21,6 +21,7 @@ import {
   PanelLeftOpen,
   Plus,
   Redo2,
+  Settings2,
   ShieldAlert,
   ShieldCheck,
   Sparkles,
@@ -43,6 +44,7 @@ import { applyLabActions, type LabJarvisAction } from '@/lib/ai/labJarvis';
 import type { IfraStatus } from '@/lib/ifra/check';
 import type { AllergenRef } from '@/lib/formulas/allergens';
 import type { IdeaPrefs } from '@/lib/batches/calc';
+import { CONC_RANGE, DEFAULT_CONCENTRATIONS, concLabel, type ConcPreset } from '@/lib/prefs';
 import {
   newVersion,
   patchMaterialMeta,
@@ -85,11 +87,6 @@ type ScaleView = 'pyramid' | 'list';
 type CockpitTab = 'balance' | 'curve' | 'safety';
 
 const TARGET_PRESETS = [10, 30, 50, 100] as const;
-const CONC_PRESETS = [
-  { pct: 10, label: 'EDT 10%' },
-  { pct: 18, label: 'EDP 18%' },
-  { pct: 25, label: 'Extrait 25%' },
-] as const;
 const TIERS: Tier[] = ['top', 'heart', 'base'];
 const MAX_HISTORY = 30;
 
@@ -117,6 +114,7 @@ export default function LabEditor({
   dropsPerMl = 20,
   aiEnabled = true,
   lumenInitiative = 'normal',
+  concentrations = DEFAULT_CONCENTRATIONS,
   savedAccords: initialAccords = [],
   currency,
   locale,
@@ -138,6 +136,8 @@ export default function LabEditor({
   dropsPerMl?: number;
   aiEnabled?: boolean;
   lumenInitiative?: 'quiet' | 'normal' | 'active';
+  /** Eigen concentratieknoppen uit je instellingen. */
+  concentrations?: readonly ConcPreset[];
   savedAccords?: SavedAccord[];
   currency: string;
   locale: string;
@@ -196,6 +196,8 @@ export default function LabEditor({
 
   // Scale target weight (g)
   const [targetInput, setTargetInput] = useState<string>(() => (items.length === 0 ? '10' : ''));
+  /** Een eigen concentratie, los van de knoppen: bv. 15 of 22,5. */
+  const [concInput, setConcInput] = useState('');
 
   const solventOptions = useMemo(
     () =>
@@ -389,6 +391,8 @@ export default function LabEditor({
       }, 0),
     [lines],
   );
+  /** Zuivere geurstof in het totaal: verdunningen tellen voor hun echte sterkte, net als bij het schalen naar EDT, EDP of Extrait. */
+  const concPct = totals.totalGrams > 0 ? (pureConcTotal / totals.totalGrams) * 100 : 0;
 
   // Dominant scent family distribution based on pure aromatic concentrate weight
   const familyProfile = useMemo(() => {
@@ -421,6 +425,8 @@ export default function LabEditor({
 
   const parsedTarget = num(targetInput);
   const activeTarget = parsedTarget != null && parsedTarget > 0 ? parsedTarget : null;
+  const parsedConc = num(concInput);
+  const customConc = parsedConc != null && parsedConc >= CONC_RANGE[0] && parsedConc <= CONC_RANGE[1] ? parsedConc : null;
   const vesselCapacity = activeTarget ?? niceCapacity(totals.totalGrams);
   const pctDenominator = activeTarget != null ? Math.max(totals.totalGrams, activeTarget) : totals.totalGrams;
   const fillDestination = activeTarget ?? vesselCapacity;
@@ -504,11 +510,11 @@ export default function LabEditor({
 
   const activeSolvent = solventOptions.find((m) => m.id === selectedSolventId) ?? solventOptions[0] ?? null;
 
-  const applyConcentratePreset = (concPct: number) => {
+  const applyConcentratePreset = (targetPct: number) => {
     if (!hasAromaticWeight) return;
     pushUndo();
     const dest = activeTarget ?? (totals.totalGrams > 0 ? niceCapacity(totals.totalGrams) : 10);
-    const desiredPure = (dest * concPct) / 100;
+    const desiredPure = (dest * targetPct) / 100;
     const ratio = desiredPure / pureConcTotal;
     let scaledBottleSum = 0;
 
@@ -545,8 +551,8 @@ export default function LabEditor({
     touch();
     flash(
       nl
-        ? `Concentraat ingesteld op ${concPct}% (${fmt(dest, Number.isInteger(dest) ? 0 : 1)} g)`
-        : `Concentrate set to ${concPct}% (${fmt(dest, Number.isInteger(dest) ? 0 : 1)} g)`,
+        ? `Concentraat ingesteld op ${fmt(targetPct, Number.isInteger(targetPct) ? 0 : 1)}% (${fmt(dest, Number.isInteger(dest) ? 0 : 1)} g)`
+        : `Concentrate set to ${fmt(targetPct, Number.isInteger(targetPct) ? 0 : 1)}% (${fmt(dest, Number.isInteger(dest) ? 0 : 1)} g)`,
     );
   };
 
@@ -1981,18 +1987,22 @@ export default function LabEditor({
               </div>
 
               {hasAromaticWeight && (
-                <div className="flex flex-wrap items-center gap-1">
-                  {CONC_PRESETS.map((preset) => {
-                    const isClose = Math.abs(totals.concentratePct - preset.pct) < 0.35 && totals.totalGrams > 0;
+                <div className="flex flex-wrap items-center gap-1" role="group" aria-label={nl ? 'Concentratie' : 'Concentration'}>
+                  {concentrations.map((preset) => {
+                    const isClose = Math.abs(concPct - preset.pct) < 0.35 && totals.totalGrams > 0;
                     return (
                       <button
                         key={preset.pct}
                         type="button"
-                        onClick={() => applyConcentratePreset(preset.pct)}
+                        onClick={() => {
+                          setConcInput('');
+                          applyConcentratePreset(preset.pct);
+                        }}
+                        aria-pressed={isClose}
                         title={
                           nl
-                            ? `Schaal concentraat naar ${preset.pct}% en vul aan met oplosmiddel`
-                            : `Scale concentrate to ${preset.pct}% and top up with solvent`
+                            ? `Schaal concentraat naar ${fmt(preset.pct, Number.isInteger(preset.pct) ? 0 : 1)}% en vul aan met oplosmiddel`
+                            : `Scale concentrate to ${fmt(preset.pct, Number.isInteger(preset.pct) ? 0 : 1)}% and top up with solvent`
                         }
                         className={cx(
                           'h-6 rounded-control border px-2 font-mono text-[10.5px] whitespace-nowrap tabular-nums transition-colors',
@@ -2001,10 +2011,45 @@ export default function LabEditor({
                             : 'border-line bg-solid text-muted hover:text-ink',
                         )}
                       >
-                        {preset.label}
+                        {concLabel(preset, nl)}
                       </button>
                     );
                   })}
+                  <form
+                    className="flex items-center gap-1"
+                    onSubmit={(event) => {
+                      event.preventDefault();
+                      if (customConc != null) applyConcentratePreset(customConc);
+                    }}
+                  >
+                    <Input
+                      type="text"
+                      inputMode="decimal"
+                      aria-label={nl ? 'Eigen concentratie in procent' : 'Custom concentration in percent'}
+                      placeholder={totals.totalGrams > 0 ? fmt(concPct, 1) : nl ? 'Eigen' : 'Custom'}
+                      value={concInput}
+                      onChange={(e) => setConcInput(e.target.value)}
+                      aria-invalid={concInput.trim() !== '' && customConc == null}
+                      className="!h-6 !w-13 !px-1.5 text-right font-mono text-[11px] tabular-nums aria-invalid:border-danger"
+                    />
+                    <span className="text-[11px] text-muted">%</span>
+                    {customConc != null && !(Math.abs(concPct - customConc) < 0.1 && totals.totalGrams > 0) && (
+                      <button
+                        type="submit"
+                        className="h-6 rounded-control border border-accent/35 bg-tint px-2 text-[11px] font-medium text-accent-ink whitespace-nowrap transition-colors hover:brightness-95"
+                      >
+                        {nl ? `Naar ${fmt(customConc, Number.isInteger(customConc) ? 0 : 1)}%` : `To ${fmt(customConc, Number.isInteger(customConc) ? 0 : 1)}%`}
+                      </button>
+                    )}
+                  </form>
+                  <Link
+                    href="/app/settings#batches"
+                    title={nl ? 'Eigen concentratieknoppen instellen' : 'Set your own concentration buttons'}
+                    aria-label={nl ? 'Eigen concentratieknoppen instellen' : 'Set your own concentration buttons'}
+                    className="grid size-6 place-items-center rounded-control text-muted transition-colors hover:bg-fill hover:text-ink"
+                  >
+                    <Settings2 className="size-3.5" aria-hidden="true" />
+                  </Link>
                 </div>
               )}
             </div>
@@ -2342,7 +2387,7 @@ export default function LabEditor({
                   <span className="block text-[11px] text-muted">{L.concentrate}</span>
                   <div className="flex items-baseline justify-between gap-2">
                     <span className="font-mono text-[15px] font-bold text-ink tabular-nums">
-                      {fmt(totals.concentratePct, 1)}%
+                      {fmt(concPct, 1)}%
                     </span>
                     {defaults?.targetConcentratePct != null && (
                       <span className="font-mono text-[10.5px] text-muted tabular-nums">
@@ -2417,9 +2462,9 @@ export default function LabEditor({
                 <div>
                   <div className="mb-2.5 flex items-baseline justify-between gap-2">
                     <h3 className="text-[13px] font-semibold text-ink">{L.fNotesTitle}</h3>
-                    {totals.concentratePct > 0 && (
+                    {concPct > 0 && (
                       <span className="font-mono text-[11px] text-muted tabular-nums">
-                        {fmt(totals.concentratePct, 1)}%
+                        {fmt(concPct, 1)}%
                       </span>
                     )}
                   </div>

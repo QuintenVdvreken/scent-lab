@@ -1,7 +1,7 @@
 'use client';
 
 import { useActionState, useCallback, useEffect, useRef, useState, useTransition, type ReactNode } from 'react';
-import { ArrowDown, ArrowUp, Check, Copy, Download, LayoutGrid, Loader2, RotateCcw } from 'lucide-react';
+import { ArrowDown, ArrowUp, Check, Copy, Download, LayoutGrid, Loader2, Plus, RotateCcw, X } from 'lucide-react';
 import { saveSettings, updatePassword, importLegacy, deleteAccount } from '@/app/actions/prefs';
 import type { FormState } from '@/app/actions/auth';
 import { DEFAULT_BOARD, parseBoard, type BoardStage, type Stage } from '@/lib/batches/calc';
@@ -9,7 +9,7 @@ import { formatBatchNumber } from '@/lib/batches/batch';
 import { LEVELS, LEVEL_LABEL } from '@/lib/experience';
 import { useUnsavedChanges } from '@/lib/utils/hooks';
 import { readPreferredAiModel } from '@/lib/ai/providers';
-import { ACCENTS, parseAccountPrefs, type Accent } from '@/lib/prefs';
+import { ACCENTS, CONC_RANGE, DEFAULT_CONCENTRATIONS, MAX_CONCENTRATIONS, parseAccountPrefs, type Accent } from '@/lib/prefs';
 import AiModelPicker from '@/components/ai/AiModelPicker';
 import { cx, ButtonLink, Input, Button, Select, Textarea, type SaveState } from '@/components/ui';
 import { pushToast } from '@/components/ui/ToastProvider';
@@ -288,7 +288,7 @@ function firstInvalid(form: HTMLFormElement, nl: boolean): string | null {
     if (!(el instanceof HTMLInputElement || el instanceof HTMLSelectElement || el instanceof HTMLTextAreaElement) || !el.willValidate) continue;
     const v = el.validity;
     if (v.valid || (v.stepMismatch && !v.rangeOverflow && !v.rangeUnderflow && !v.valueMissing && !v.badInput && !v.tooLong && !v.tooShort)) continue;
-    const label = (el.id && form.querySelector(`label[for="${el.id}"]`)?.textContent?.trim()) || el.name;
+    const label = (el.id && form.querySelector(`label[for="${el.id}"]`)?.textContent?.trim()) || el.getAttribute('aria-label') || el.name;
     const min = 'min' in el ? el.min : '';
     const max = 'max' in el ? el.max : '';
     const why = v.valueMissing
@@ -328,6 +328,8 @@ export function SettingsForm({
   const [problem, setProblem] = useState('');
   const [format, setFormat] = useState(p.batch_format);
   const [board, setBoard] = useState<BoardStage[]>(() => parseBoard(p.layout));
+  const [conc, setConc] = useState(() => prefs.concentrations.map((c, i) => ({ key: i, label: c.label, pct: String(c.pct) })));
+  const concKey = useRef(conc.length);
   const [copied, setCopied] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const formatOk = /\{(NN|NNN)\}/.test(format);
@@ -395,6 +397,18 @@ export function SettingsForm({
 
   const updateStage = (index: number, patch: Partial<BoardStage>) => {
     setBoard((current) => current.map((stage, i) => (i === index ? { ...stage, ...patch } : stage)));
+  };
+
+  const removeConc = (key: number) => {
+    setConc((current) => current.filter((c) => c.key !== key));
+    queue();
+  };
+  const addConc = () => {
+    setConc((current) => (current.length >= MAX_CONCENTRATIONS ? current : [...current, { key: concKey.current++, label: '', pct: '' }]));
+  };
+  const resetConc = () => {
+    setConc(DEFAULT_CONCENTRATIONS.map((c) => ({ key: concKey.current++, label: c.label, pct: String(c.pct) })));
+    queue();
   };
 
   const copyCalendar = async () => {
@@ -585,6 +599,74 @@ export function SettingsForm({
           </Row>
           <Row label={nl ? 'Weegtolerantie' : 'Weighing tolerance'} htmlFor="tolerance_pct" help={nl ? 'Wanneer een afwijking bij het wegen een waarschuwing krijgt.' : 'When a weighing deviation gets a warning.'}>
             <UnitInput unit="%" id="tolerance_pct" name="tolerance_pct" type="number" min={0.1} max={25} step="0.1" placeholder="1" defaultValue={num(prefs.tolerancePct)} />
+          </Row>
+          <Row
+            label={nl ? 'Concentraties in The Lab' : 'Concentrations in The Lab'}
+            help={
+              nl
+                ? 'De knoppen die je concentraat naar een percentage schalen en aanvullen met oplosmiddel. Geef ze een eigen naam en sterkte; in The Lab kun je ook altijd een eigen percentage typen.'
+                : 'The buttons that scale your concentrate to a percentage and top up with solvent. Give them your own name and strength; in The Lab you can always type a custom percentage too.'
+            }
+            wide
+          >
+            <ul className="m-0 grid list-none gap-1.5 p-0">
+              {conc.map((c, index) => (
+                <li key={c.key} className="flex items-center gap-2 rounded-[10px] bg-fill py-1.5 pr-1.5 pl-3">
+                  <Input
+                    name={`conc_${index}_label`}
+                    type="text"
+                    aria-label={nl ? `Naam van concentratie ${index + 1}` : `Name of concentration ${index + 1}`}
+                    value={c.label}
+                    placeholder={nl ? 'Naam, bv. EDP' : 'Name, e.g. EDP'}
+                    maxLength={16}
+                    onChange={(event) => setConc((cur) => cur.map((x) => (x.key === c.key ? { ...x, label: event.target.value } : x)))}
+                    className="h-[30px] min-w-0 flex-1 bg-solid"
+                  />
+                  <div className="w-28 shrink-0">
+                    <UnitInput
+                      unit="%"
+                      name={`conc_${index}_pct`}
+                      type="number"
+                      min={CONC_RANGE[0]}
+                      max={CONC_RANGE[1]}
+                      step="any"
+                      inputMode="decimal"
+                      aria-label={nl ? `Percentage van concentratie ${index + 1}` : `Percentage of concentration ${index + 1}`}
+                      value={c.pct}
+                      placeholder="18"
+                      onChange={(event) => setConc((cur) => cur.map((x) => (x.key === c.key ? { ...x, pct: event.target.value } : x)))}
+                      className="h-[30px] bg-solid"
+                    />
+                  </div>
+                  <Button
+                    size="sm"
+                    variant="quiet"
+                    onClick={() => removeConc(c.key)}
+                    aria-label={nl ? `Verwijder ${c.label || `concentratie ${index + 1}`}` : `Remove ${c.label || `concentration ${index + 1}`}`}
+                  >
+                    <X className="size-3.5" aria-hidden="true" />
+                  </Button>
+                </li>
+              ))}
+            </ul>
+            {conc.length === 0 && (
+              <p className="m-0 text-[12.5px] text-muted">
+                {nl ? 'Zonder eigen concentraties toont The Lab EDT 10%, EDP 18% en Extrait 25%.' : 'Without your own concentrations, The Lab shows EDT 10%, EDP 18% and Extrait 25%.'}
+              </p>
+            )}
+            <div className="mt-2 flex flex-wrap items-center gap-1">
+              <Button size="sm" variant="quiet" onClick={addConc} disabled={conc.length >= MAX_CONCENTRATIONS}>
+                <Plus className="size-3.5" aria-hidden="true" />
+                {nl ? 'Concentratie toevoegen' : 'Add concentration'}
+              </Button>
+              <Button size="sm" variant="quiet" onClick={resetConc}>
+                <RotateCcw className="size-3.5" aria-hidden="true" />
+                {nl ? 'EDT, EDP en Extrait terugzetten' : 'Restore EDT, EDP and Extrait'}
+              </Button>
+              {conc.length >= MAX_CONCENTRATIONS && (
+                <span className="text-[12px] text-muted">{nl ? `Hoogstens ${MAX_CONCENTRATIONS}.` : `At most ${MAX_CONCENTRATIONS}.`}</span>
+              )}
+            </div>
           </Row>
           <Row label={L.sBoard} help={L.sBoardHelp} wide>
             <ol className="m-0 grid list-none gap-1.5 p-0">

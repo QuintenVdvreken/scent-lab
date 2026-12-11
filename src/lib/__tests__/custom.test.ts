@@ -5,7 +5,7 @@ import { buildDigestEmail, freshItems } from '../notifyEmail';
 import { parseBoardQuestions, MAX_CUSTOM_QUESTIONS } from '../formulas/ideaBoard';
 import { cleanTags, parseFamilies, tagCounts, MAX_TAGS } from '../materials/tags';
 import { DEFAULT_DASHBOARD, moveSlot, parseDashboard, switchColumn } from '../dashboard';
-import { DEFAULT_PREFS, lumenStyleRule, parseAccountPrefs, prefsFromForm } from '../prefs';
+import { DEFAULT_CONCENTRATIONS, DEFAULT_PREFS, concLabel, lumenStyleRule, parseAccountPrefs, parseConcentrations, prefsFromForm } from '../prefs';
 
 /* ---------- Meldingen ---------- */
 
@@ -179,4 +179,37 @@ test('dit of dat: vijf verschillende paren', () => {
   const pairs = pickPairs(() => 0.3);
   assert.equal(pairs.length, PAIR_ROUNDS);
   assert.equal(new Set(pairs.map((pair) => pair.nl[0])).size, PAIR_ROUNDS);
+});
+
+/* ---------- Eigen concentraties in The Lab ---------- */
+
+test('concentraties: eigen knoppen uit het formulier, gesorteerd en zonder dubbels', () => {
+  const fd = new FormData();
+  fd.set('conc_0_label', 'Parfum');
+  fd.set('conc_0_pct', '22,5');
+  fd.set('conc_1_label', '  Cologne  ');
+  fd.set('conc_1_pct', '5');
+  fd.set('conc_2_label', 'Dubbel');
+  fd.set('conc_2_pct', '5');
+  fd.set('conc_3_label', 'Leeg');
+  fd.set('conc_3_pct', '');
+  fd.set('conc_4_label', '');
+  fd.set('conc_4_pct', '15');
+  const prefs = prefsFromForm(fd);
+  assert.deepEqual(prefs.concentrations, [
+    { label: 'Cologne', pct: 5 },
+    { label: '', pct: 15 },
+    { label: 'Parfum', pct: 22.5 },
+  ]);
+  assert.equal(concLabel(prefs.concentrations[2]), 'Parfum 22,5%');
+  assert.equal(concLabel(prefs.concentrations[2], false), 'Parfum 22.5%');
+  assert.equal(concLabel(prefs.concentrations[1]), '15%');
+});
+
+test('concentraties: leeg of ongeldig valt terug op EDT, EDP en Extrait', () => {
+  assert.deepEqual(parseConcentrations([]), DEFAULT_CONCENTRATIONS);
+  assert.deepEqual(parseConcentrations([{ label: 'X', pct: 0 }, { label: 'Y', pct: 140 }]), DEFAULT_CONCENTRATIONS);
+  assert.deepEqual(parseAccountPrefs(null).concentrations, DEFAULT_CONCENTRATIONS);
+  assert.deepEqual(parseAccountPrefs({ prefs: { concentrations: [{ label: 'Mist', pct: 4 }] } }).concentrations, [{ label: 'Mist', pct: 4 }]);
+  assert.equal(parseConcentrations(Array.from({ length: 9 }, (_, i) => ({ label: '', pct: i + 1 }))).length, 6);
 });
