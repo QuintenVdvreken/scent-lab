@@ -9,6 +9,8 @@ import type { MaterialKind } from '@/lib/materials/pdfParse';
 import MaterialForm from '@/components/materials/MaterialForm';
 import { materialsHaveTags, parseFamilies, tagCounts } from '@/lib/materials/tags';
 import MaterialStock, { type Lot } from '@/components/materials/MaterialStock';
+import MaterialDilutions from '@/components/materials/MaterialDilutions';
+import MaterialImpressions, { type Impression } from '@/components/materials/MaterialImpressions';
 import { PageHeader } from '@/components/ui';
 
 export default async function EditMaterial({
@@ -35,7 +37,7 @@ export default async function EditMaterial({
   const hasTags = await materialsHaveTags(supabase);
   const [{ data: tagRows }, { data: profile }] = await Promise.all([
     hasTags ? supabase.from('materials').select('id,tags') : Promise.resolve({ data: [] as { id: string; tags: string[] }[] }),
-    supabase.from('profiles').select('layout').single(),
+    supabase.from('profiles').select('layout,solvent').single(),
   ]);
   const ownTags = hasTags ? (((tagRows ?? []) as { id: string; tags: string[] | null }[]).find((r) => r.id === initial?.id)?.tags ?? []) : undefined;
   const tagSuggestions = tagCounts((tagRows ?? []) as { tags: string[] | null }[]).map((entry) => entry.tag);
@@ -50,6 +52,30 @@ export default async function EditMaterial({
           .order('expires_on', { ascending: true, nullsFirst: false })
       : Promise.resolve({ data: [] as Lot[] }),
   ]);
+
+  /* Verdunningen en indrukken horen bij de pure grondstof, ook op de pagina van een verdunning. */
+  const rootId = initial && !initial.is_solvent ? (initial.parent_id ?? initial.id) : null;
+  const [{ data: family }, { data: solventRows }, { data: impressionRows }] = rootId
+    ? await Promise.all([
+        supabase.from('materials').select('id,name,dilution_pct,solvent,parent_id').or(`id.eq.${rootId},parent_id.eq.${rootId}`),
+        supabase.from('materials').select('id,name').eq('is_solvent', true).order('name'),
+        supabase.from('material_impressions').select('id,dilution_pct,minutes,intensity,words,created_at').eq('material_id', rootId).order('created_at', { ascending: false }),
+      ])
+    : [{ data: [] }, { data: [] }, { data: [] }];
+  const familyRows = (family ?? []) as { id: string; name: string; dilution_pct: number; solvent: string | null; parent_id: string | null }[];
+  const rootRow = familyRows.find((row) => row.id === rootId);
+  const stockIds = [...familyRows.map((row) => row.id), ...((solventRows ?? []) as { id: string }[]).map((row) => row.id)];
+  const { data: familyLots } = stockIds.length
+    ? await supabase.from('material_lots').select('material_id,qty_g').in('material_id', stockIds)
+    : { data: [] as { material_id: string; qty_g: number }[] };
+  const stockOf = (materialId: string) => {
+    const mine = (familyLots ?? []).filter((lot) => lot.material_id === materialId);
+    return mine.length ? mine.reduce((total, lot) => total + Number(lot.qty_g ?? 0), 0) : null;
+  };
+  const dilutions = familyRows
+    .filter((row) => row.parent_id === rootId)
+    .map((row) => ({ id: row.id, name: row.name, pct: Number(row.dilution_pct), solvent: row.solvent, stock: stockOf(row.id) }));
+  const nl = l === 'nl';
 
   const posPrefill: Tier | undefined =
     sp.pos === 'top' || sp.pos === 'heart' || sp.pos === 'base' ? sp.pos : undefined;
@@ -99,6 +125,35 @@ export default async function EditMaterial({
       {initial && (
         <div id="stock" className="mt-6 max-w-[960px] scroll-mt-20">
           <MaterialStock materialId={initial.id} lots={(lots ?? []) as unknown as Lot[]} L={dict[l]} locale={l} />
+        </div>
+      )}
+      {initial && rootRow && (
+        <div className="max-w-[960px] scroll-mt-20">
+          {initial.parent_id && (
+            <p className="mb-3 text-[13px] text-muted">
+              {nl ? 'Dit is een verdunning van ' : 'This is a dilution of '}
+              <Link href={`/app/materials/edit/${rootRow.id}#dilutions`} className="font-medium text-accent-ink">
+                {rootRow.name}
+              </Link>
+              {` (${Number(initial.dilution_pct).toLocaleString(nl ? 'nl-BE' : 'en-GB')} %${initial.solvent ? ` ${nl ? 'in' : 'in'} ${initial.solvent}` : ''}).`}
+            </p>
+          )}
+          <MaterialDilutions
+            root={{ id: rootRow.id, name: rootRow.name, stock: stockOf(rootRow.id) }}
+            dilutions={dilutions}
+            solvents={((solventRows ?? []) as { id: string; name: string }[]).map((row) => ({ id: row.id, name: row.name, stock: stockOf(row.id) }))}
+            defaultSolvent={String(profile?.solvent ?? 'ethanol')}
+            lockedPct={initial.parent_id ? Number(initial.dilution_pct) : undefined}
+            lockedSolvent={initial.parent_id ? initial.solvent : undefined}
+            nl={nl}
+          />
+          <MaterialImpressions
+            materialId={rootRow.id}
+            name={rootRow.name}
+            impressions={(impressionRows ?? []) as unknown as Impression[]}
+            levels={[100, ...dilutions.map((row) => row.pct)]}
+            nl={nl}
+          />
         </div>
       )}
     </>

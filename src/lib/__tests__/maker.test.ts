@@ -66,3 +66,20 @@ test('logboek: dagen in de tijdzone van de gebruiker en beste reeks', () => {
   assert.equal(days[days.length - 1].count, 1, 'late avond in UTC is vandaag in Brussel');
   assert.equal(bestStreak(days), 3);
 });
+
+/* ---------- Verdunningen ---------- */
+
+import { dilutionName, planDilution, takePlan } from '../stock/dilution';
+
+test('verdunning: afwegen, naam en voorraad afnemen per lot', () => {
+  assert.deepEqual(planDilution(10, 10), { pureG: 1, solventG: 9 });
+  assert.deepEqual(planDilution(25, 1), { pureG: 0.25, solventG: 24.75 });
+  assert.equal(planDilution(10, 100), null);
+  assert.equal(planDilution(0, 10), null);
+  assert.equal(dilutionName('Ambroxan', 10, 'ethanol'), 'Ambroxan 10% in ethanol');
+  assert.equal(dilutionName('Ambroxan', 0.5, 'DPG'), 'Ambroxan 0.5% in DPG');
+  const plan = takePlan([{ id: 'a', qty_g: 0.4 }, { id: 'b', qty_g: 2 }, { id: 'c', qty_g: 5 }], 1);
+  assert.deepEqual(plan.updates, [{ id: 'a', qty_g: 0 }, { id: 'b', qty_g: 1.4 }]);
+  assert.equal(plan.short, 0);
+  assert.equal(takePlan([{ id: 'a', qty_g: 0.5 }], 2).short, 1.5);
+});
