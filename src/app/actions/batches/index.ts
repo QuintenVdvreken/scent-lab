@@ -8,11 +8,12 @@ import { BATCH_MODULES, DB_STATUS, STAGES, isStage, parseStageModules, parseStag
 import { buildBatchLabelSummary, defaultBottleSplitFromGrams } from '@/lib/batches/label';
 import { batchSchema } from '@/lib/batches/schema';
 import { withDefaultAllergenRefs } from '@/lib/materials/catalog';
+import { concentrateFor, isProductKind, pickCarrier, type ProductKind } from '@/lib/formulas/product';
 async function auth() { const s = await createClient(); const { data: { user } } = await s.auth.getUser(); if (!user) redirect('/login'); return s; }
 const refresh = () => revalidatePath('/app', 'layout');
 const uuid = z.string().uuid();
 
-export type CreateBatchResult = { ok: true; id: string } | { ok: false; reason: 'empty' | 'schema' | 'db'; detail?: string };
+export type CreateBatchResult = { ok: true; id: string } | { ok: false; reason: 'empty' | 'schema' | 'db' | 'carrier'; detail?: string };
 const round3 = (n: number) => Math.round(n * 1000) / 1000;
 
 /**
@@ -27,19 +28,38 @@ export async function createBatch(versionId: string, targetG: number, pack?: { b
   const packCols = pack && Number.isInteger(pack.bottles) && (pack.bottles ?? 0) >= 1 && (pack.bottle_ml ?? 0) > 0
     ? { bottles: pack.bottles as number, bottle_ml: Math.round((pack.bottle_ml as number) * 100) / 100 }
     : {};
-  const { data: v } = await s.from('formula_versions').select('formula_id,version,ifra_category,notes').eq('id', versionId).single();
+  const { data: v } = await s.from('formula_versions').select('formula_id,version,ifra_category,notes,target_concentrate_pct,product_kind,solvent').eq('id', versionId).single();
   if (!v) return { ok: false, reason: 'db', detail: 'versie niet gevonden' };
   const { data: f } = await s.from('formulas').select('code,name').eq('id', v.formula_id).single();
   if (!f) return { ok: false, reason: 'db', detail: 'formule niet gevonden' };
-  const { data: items } = await s.from('formula_items').select('material_id,grams,position').eq('version_id', versionId).order('position');
-  const total = (items ?? []).reduce((a, i) => a + Number(i.grams), 0);
-  if (!items?.length || total <= 0) return { ok: false, reason: 'empty' };
+  const { data: formulaItems } = await s.from('formula_items').select('material_id,grams,position').eq('version_id', versionId).order('position');
+  const total = (formulaItems ?? []).reduce((a, i) => a + Number(i.grams), 0);
+  if (!formulaItems?.length || total <= 0) return { ok: false, reason: 'empty' };
+  /* Een versie met een productkeuze is een concentraat: de drager komt er hier bij, op de gekozen concentratie.
+     Oudere versies hadden de drager al in de formule en worden gewoon geschaald. */
+  const pct = v.target_concentrate_pct == null ? null : Number(v.target_concentrate_pct);
+  let carrier: { id: string; grams: number } | null = null;
+  let fac = targetG / total;
+  if (isProductKind(v.product_kind) && pct != null && pct > 0 && pct < 100) {
+    const kind: ProductKind = v.product_kind;
+    const { data: solvents } = await s.from('materials').select('id,name').eq('is_solvent', true);
+    const carrierId = pickCarrier(kind, (solvents ?? []).map((m) => ({ id: String(m.id), name: String(m.name) })), v.solvent);
+    if (!carrierId) return { ok: false, reason: 'carrier' };
+    const concentrateG = concentrateFor(targetG, pct);
+    fac = concentrateG / total;
+    carrier = { id: carrierId, grams: targetG - concentrateG };
+  }
+  const items = [
+    ...formulaItems.map((i) => ({ material_id: String(i.material_id), grams: Number(i.grams), position: i.position as number | null, carrier: false })),
+    ...(carrier ? [{ material_id: carrier.id, grams: 0, position: formulaItems.length, carrier: true }] : []),
+  ];
+  const plannedOf = (i: { grams: number; carrier: boolean }) => (carrier && i.carrier ? round3(carrier.grams) : round3(i.grams * fac));
   const { data: mats } = await s.from('materials').select('id,name,inci,cas,dilution_pct,is_solvent').in('id', [...new Set(items.map((i) => i.material_id))]);
   const byId = new Map((mats ?? []).map((m) => [m.id, m]));
-  const fac = targetG / total;
   const snapshot = {
     formula_code: f.code, formula_name: f.name, version: v.version, ifra_category: v.ifra_category, notes: v.notes, factor: fac,
-    items: items.map((i) => { const m = byId.get(i.material_id); return { material_id: i.material_id, name: m?.name ?? '', inci: m?.inci ?? null, cas: m?.cas ?? null, dilution_pct: m?.dilution_pct ?? 100, is_solvent: m?.is_solvent ?? false, grams: Number(i.grams), planned_g: round3(Number(i.grams) * fac) }; }),
+    ...(carrier && pct != null ? { product: { kind: isProductKind(v.product_kind) ? v.product_kind : 'spray', pct, carrier_id: carrier.id } } : {}),
+    items: items.map((i) => { const m = byId.get(i.material_id); return { material_id: i.material_id, name: m?.name ?? '', inci: m?.inci ?? null, cas: m?.cas ?? null, dilution_pct: m?.dilution_pct ?? 100, is_solvent: m?.is_solvent ?? false, grams: i.grams, planned_g: plannedOf(i) }; }),
   };
   const schema = await batchSchema(s);
   const { data: existing } = await s.from('batches').select('number');
@@ -52,7 +72,7 @@ export async function createBatch(versionId: string, targetG: number, pack?: { b
       if (error?.code === '23505') { taken.add(number); continue; }
       return { ok: false, reason: 'db', detail: `${error?.code ?? ''} ${error?.message ?? ''}`.trim().slice(0, 180) };
     }
-    const rows = items.map((i, n) => ({ batch_id: b.id, material_id: i.material_id, planned_g: round3(Number(i.grams) * fac), ...(schema.position ? { position: i.position ?? n } : {}) }));
+    const rows = items.map((i, n) => ({ batch_id: b.id, material_id: i.material_id, planned_g: plannedOf(i), ...(schema.position ? { position: i.position ?? n } : {}) }));
     const { error: e2 } = await s.from('batch_items').insert(rows);
     if (e2) {
       await s.from('batches').delete().eq('id', b.id);

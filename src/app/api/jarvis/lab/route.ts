@@ -9,7 +9,8 @@ import {
   readPreferredAiModel,
   VALID_AI_MODEL_IDS,
 } from '@/lib/ai/providers';
-import { applyLabActions, sanitizeLabActions } from '@/lib/ai/labJarvis';
+import { applyLabActions, sanitizeLabActions, type LabJarvisAction } from '@/lib/ai/labJarvis';
+import { carrierGrams, maxSafeInConcentrate } from '@/lib/formulas/product';
 import { resolveMaterials } from '@/lib/formulas/atelier';
 import { pureGrams, round, totals } from '@/lib/formulas/calc';
 import { cumulativeIfra, mergeComposition } from '@/lib/formulas/constituents';
@@ -34,6 +35,7 @@ const BodySchema = z.object({
   category: z.string().refine((v) => VALID_CATS.has(v), 'invalid-category'),
   model: z.string().refine((v) => VALID_AI_MODEL_IDS.has(v)).optional(),
   targetGrams: z.number().positive().max(100_000).nullable().optional(),
+  productPct: z.number().min(0.5).max(60).nullable().optional(),
   items: z
     .array(
       z.object({
@@ -166,6 +168,8 @@ export async function POST(req: Request) {
   if (!getProviderStatuses().some((p) => p.configured)) return err(503, 'no-key');
 
   const { formulaId, versionId, message, category, model: bodyModel, targetGrams, items, history } = parsed.data;
+  /** Met een productkeuze is de weegschaal het concentraat; de drager rekent de app zelf. */
+  const productPct = parsed.data.productPct ?? null;
   const preferredModel = bodyModel ?? readPreferredAiModel(prof?.layout);
   const nl = prof?.locale !== 'en';
   const decimals = prof?.weigh_mode === 'g2' ? 2 : 3;
@@ -284,12 +288,14 @@ export async function POST(req: Request) {
     const raw = rawById.get(l.material_id);
     const k = lookupKnowledge(raw?.cas, m.name);
     const pg = m.isSolvent ? 0 : l.grams * (m.dilutionPct / 100);
-    const maxInfo = maxSafeGrams(m, category, Math.max(0, currentTotalG - l.grams), refTotal, decimals);
+    const maxInfo = productPct
+      ? maxSafeInConcentrate(m, category, Math.max(0, currentTotalG - l.grams), productPct, decimals)
+      : maxSafeGrams(m, category, Math.max(0, currentTotalG - l.grams), refTotal, decimals);
     return {
       material_id: l.material_id,
       n: m.name,
       g: round(l.grams, decimals),
-      pct_total: refTotal > 0 ? round((l.grams / refTotal) * 100, 2) : 0,
+      pct_total: productPct ? (currentTotalG > 0 ? round((l.grams / currentTotalG) * 100, 2) : 0) : refTotal > 0 ? round((l.grams / refTotal) * 100, 2) : 0,
       pct_conc: !m.isSolvent && pureConcTotal > 0 ? round((pg / pureConcTotal) * 100, 1) : 0,
       dil: m.dilutionPct,
       pos: m.notePosition,
@@ -332,7 +338,10 @@ Regels:
 3. Leg in "reasoning" (2-3 concrete zinnen) precies uit WAAROM je deze keuzes hebt gemaakt: verwijs naar de idee-brief, piramidebalans, typische dosering ("typ" = % in puur concentraat), verdunning ("dil"), voorraad ("stk") en IFRA-limiet ("ifra"/"max_g" voor cat. ${category}).
 4. Spoorstoffen (Damascenon, Indol, Calone, Ambrocenide, Aldehyden) blijven extreem laag; bij "dil" < 100 heb je meer flesgram nodig. Zeg nooit dat een formule "100% veilig" of "wettelijk conform" is.
 5. Bij louter informatieve vragen laat je "actions": [].
-6. "update_material" gebruik je alleen als gevraagd wordt metadata aan te vullen. Toegestane family-sleutels: ${validFamilyKeys}.
+${productPct
+    ? `6a. De weegschaal is het CONCENTRAAT: alleen geurstoffen (eventueel verdund). Het eindproduct is ${productPct}% concentraat; de drager (parfumalcohol, olie…) rekent de app zelf uit. Voeg NOOIT ethanol, DPG of een ander oplosmiddel toe om aan te vullen en gebruik geen fill_solvent. "ifra" en "max_g" gelden al voor het eindproduct op ${productPct}%.
+`
+    : ''}6. "update_material" gebruik je alleen als gevraagd wordt metadata aan te vullen. Toegestane family-sleutels: ${validFamilyKeys}.
 7. Actietypes:
    - {"t":"remove_line","material_id":"..."}
    - {"t":"upsert_line","material_id":"...","grams":0.5}
@@ -340,8 +349,10 @@ Regels:
    - {"t":"replace_line","from_id":"...","to_id":"...","grams":0.5}
    - {"t":"set_formula","target_g":10,"items":[{"material_id":"...","grams":0.5}]}
    - {"t":"scale_target","target_g":30}
-   - {"t":"set_concentrate","concentrate_pct":18,"target_g":30}
-   - {"t":"fill_solvent","target_g":10,"solvent_id":"..."}
+${productPct
+    ? `   - {"t":"set_concentrate","concentrate_pct":18} (verandert alleen hoeveel concentraat er in het eindproduct gaat)`
+    : `   - {"t":"set_concentrate","concentrate_pct":18,"target_g":30}
+   - {"t":"fill_solvent","target_g":10,"solvent_id":"..."}`}
    - {"t":"clamp_ifra"}
    - {"t":"set_category","category":"4"}
    - {"t":"set_flag","material_id":"...","flag":"strong"|"weak"|null}
@@ -356,7 +367,7 @@ ${lumenStyleRule(parseAccountPrefs(prof?.layout).lumen)}`;
   const prompt = `Formule: ${formula.name} (${formula.code}) · v${currentVersion?.version ?? 1}
 Brief / notities: ${currentVersion?.notes?.slice(0, 500) || '(geen)'}
 Geurideeën (uit inspiratie-tab): ${scentIdeas.length ? JSON.stringify(scentIdeas) : '(geen)'}
-IFRA-categorie: ${category} · Doelgewicht: ${targetGrams ?? 'auto'} g · Huidig totaal: ${round(currentTotalG, decimals)} g · Concentraat: ${round(calcTotals.concentratePct, 1)}%
+IFRA-categorie: ${category} · ${productPct ? `Concentraat op de weegschaal: ${round(currentTotalG, decimals)} g · Eindproduct: ${productPct}% concentraat in de drager` : `Doelgewicht: ${targetGrams ?? 'auto'} g · Huidig totaal: ${round(currentTotalG, decimals)} g · Concentraat: ${round(calcTotals.concentratePct, 1)}%`}
 Klassieke akkoorden (referentie):
 - ${CLASSIC_ACCORDS.slice(0, 6).join('\n- ')}
 
@@ -378,7 +389,12 @@ ${historyText ? `Eerder gesprek:\n${historyText}\n` : ''}Gebruiker: ${message}`;
     const say = String(raw?.say ?? '').trim().slice(0, 1200) || (nl ? 'Aangepast.' : 'Updated.');
     const reasoning = String(raw?.reasoning ?? '').trim().slice(0, 1200);
     const rawActionsCount = Array.isArray(raw?.actions) ? raw.actions.length : 0;
-    const actions = sanitizeLabActions(raw?.actions, validIds, solventIds, idByName);
+    const actions = sanitizeLabActions(raw?.actions, validIds, solventIds, idByName).filter(
+      (a) => !productPct || a.t !== 'fill_solvent',
+    );
+    const simPct = productPct
+      ? ([...actions].reverse().find((a): a is Extract<LabJarvisAction, { t: 'set_concentrate' }> => a.t === 'set_concentrate')?.concentrate_pct ?? productPct)
+      : null;
 
     const warnings: string[] = [];
     if (rawActionsCount > 0 && actions.length === 0) {
@@ -389,7 +405,7 @@ ${historyText ? `Eerder gesprek:\n${historyText}\n` : ''}Gebruiker: ${message}`;
       );
     }
 
-    const formulaActions = actions.filter((a) => a.t !== 'update_material');
+    const formulaActions = actions.filter((a) => a.t !== 'update_material' && !(productPct && a.t === 'set_concentrate'));
     if (formulaActions.length > 0) {
       const sim = applyLabActions(
         {
@@ -403,6 +419,10 @@ ${historyText ? `Eerder gesprek:\n${historyText}\n` : ''}Gebruiker: ${message}`;
         decimals,
       );
 
+      const simConcG = sim.state.lines.reduce((sum, l) => sum + Math.max(0, l.grams), 0);
+      const carrierLine = simPct && simConcG > 0
+        ? [{ id: 'carrier', materialId: '', name: '', grams: carrierGrams(simConcG, simPct), dilutionPct: 100, isSolvent: true, limits: null, noStandard: false }]
+        : [];
       const simLines = sim.state.lines
         .filter((l) => l.grams > 0)
         .map((l, idx) => {
@@ -419,7 +439,7 @@ ${historyText ? `Eerder gesprek:\n${historyText}\n` : ''}Gebruiker: ${message}`;
           };
         });
 
-      const direct = checkIfra(simLines, sim.state.category);
+      const direct = checkIfra([...simLines, ...carrierLine], sim.state.category);
       const overs = direct.results.filter((r) => r.status === 'over');
       for (const o of overs.slice(0, 3)) {
         warnings.push(
@@ -432,7 +452,8 @@ ${historyText ? `Eerder gesprek:\n${historyText}\n` : ''}Gebruiker: ${message}`;
       const { constituents, annexByMaterial } = buildFormulaIfraMaps(rawMaterials);
       if (Object.keys(constituents).length > 0) {
         const cum = cumulativeIfra(
-          simLines.map((l) => {
+          [...simLines, ...carrierLine].map((l) => {
+            if (l.id === 'carrier') return { id: l.id, grams: l.grams, dilutionPct: 100, isSolvent: true, name: '', composition: null };
             const m = byId.get(l.materialId)!;
             const rawM = rawById.get(l.materialId);
             const annex =

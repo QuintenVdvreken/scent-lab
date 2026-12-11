@@ -109,6 +109,7 @@ export default function LabJarvisDrawer({
   versionId,
   category,
   targetGrams,
+  productPct = null,
   currentItems,
   hasFormulaRows,
   hasIfraIssues,
@@ -134,6 +135,8 @@ export default function LabJarvisDrawer({
   versionId: string;
   category: string;
   targetGrams: number | null;
+  /** Concentratie van het eindproduct: de formule is dan het concentraat en de app rekent de drager. */
+  productPct?: number | null;
   currentItems: { material_id: string; grams: number; flag: 'strong' | 'weak' | null; muted?: boolean }[];
   hasFormulaRows: boolean;
   hasIfraIssues: boolean;
@@ -287,6 +290,7 @@ export default function LabJarvisDrawer({
             category,
             model: selectedModel,
             targetGrams,
+            productPct,
             items: currentItems,
             history: nextHistory.slice(0, -1),
           }),
@@ -373,6 +377,7 @@ export default function LabJarvisDrawer({
       open,
       selectedModel,
       targetGrams,
+      productPct,
       updateMessages,
       versionId,
     ],

@@ -604,8 +604,8 @@ export function SettingsForm({
             label={nl ? 'Concentraties in The Lab' : 'Concentrations in The Lab'}
             help={
               nl
-                ? 'De knoppen die je concentraat naar een percentage schalen en aanvullen met oplosmiddel. Geef ze een eigen naam en sterkte; in The Lab kun je ook altijd een eigen percentage typen.'
-                : 'The buttons that scale your concentrate to a percentage and top up with solvent. Give them your own name and strength; in The Lab you can always type a custom percentage too.'
+                ? 'De concentraties voor een parfum bij "Wat wordt het?" in The Lab: hoeveel concentraat er in je flesje gaat. Geef ze een eigen naam en sterkte; je kunt er ook altijd een eigen percentage typen.'
+                : 'The perfume strengths under "What will it be?" in The Lab: how much concentrate goes into your bottle. Give them your own name and strength; you can always type a custom percentage too.'
             }
             wide
           >

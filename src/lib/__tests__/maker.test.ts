@@ -181,3 +181,68 @@ test('moodboard: een foto of kleur is ook jouw inbreng', () => {
   assert.deepEqual(boardLines({ notes: [{ ...swatch, text: 'huid' }] }, true), ['Kleur #c9a27e: huid']);
   assert.ok(!hasOwnWords({ notes: [] }));
 });
+
+/* ---------- Concentraat en eindproduct ---------- */
+import { carrierGrams, carrierKind, carrierOptions, concentrateFor, maxSafeInConcentrate, maxSafePct, splitFormula } from '../formulas/product';
+
+const mats = new Map([
+  ['eth', { id: 'eth', name: 'Ethanol (parfumalcohol)', isSolvent: true }],
+  ['dpg', { id: 'dpg', name: 'Dipropyleenglycol (DPG)', isSolvent: true }],
+  ['jojoba', { id: 'jojoba', name: 'Jojobaolie', isSolvent: true }],
+  ['lin', { id: 'lin', name: 'Linalool', isSolvent: false }],
+  ['hed', { id: 'hed', name: 'Hedione', isSolvent: false }],
+]);
+
+test('product: dragers per soort', () => {
+  assert.equal(carrierKind('Ethanol (parfumalcohol)'), 'spray');
+  assert.equal(carrierKind('Jojobaolie'), 'oil');
+  assert.equal(carrierKind('Dipropyleenglycol (DPG)'), null);
+  const all = [...mats.values()].filter((m) => m.isSolvent);
+  assert.deepEqual(carrierOptions('spray', all).map((m) => m.id), ['eth']);
+  assert.deepEqual(carrierOptions('home', all).map((m) => m.id), ['eth', 'dpg', 'jojoba']);
+});
+
+test('product: oude formule met alcohol wordt concentraat plus keuze', () => {
+  const items = [
+    { material_id: 'lin', grams: 1 },
+    { material_id: 'hed', grams: 3 },
+    { material_id: 'eth', grams: 16 },
+  ];
+  const r = splitFormula(items, mats, { pct: null, kind: null, carrier: 'ethanol' }, 18);
+  assert.deepEqual(r.concentrate.map((i) => i.material_id), ['lin', 'hed']);
+  assert.deepEqual(r.product, { kind: 'spray', pct: 20, carrierId: 'eth' });
+  assert.deepEqual(r.converted, { name: 'Ethanol (parfumalcohol)', grams: 16, swapped: false });
+});
+
+test('product: aangevuld met DPG wordt een spray met alcohol', () => {
+  const r = splitFormula([{ material_id: 'lin', grams: 2 }, { material_id: 'dpg', grams: 8 }], mats, { pct: null, kind: null, carrier: null }, 18);
+  assert.equal(r.product.carrierId, 'eth');
+  assert.equal(r.product.pct, 20);
+  assert.equal(r.converted?.swapped, true);
+});
+
+test('product: nieuwe versie leest de bewaarde keuze', () => {
+  const items = [{ material_id: 'lin', grams: 2 }, { material_id: 'dpg', grams: 0.5 }];
+  const r = splitFormula(items, mats, { pct: 22, kind: 'oil', carrier: 'jojoba' }, 18);
+  assert.equal(r.concentrate.length, 2, 'DPG als verdunner blijft in het concentraat');
+  assert.deepEqual(r.product, { kind: 'oil', pct: 22, carrierId: 'jojoba' });
+  assert.equal(r.converted, null);
+  assert.equal(splitFormula([], mats, { pct: null, kind: null, carrier: null }, 18).product.pct, 18);
+  // Een oude versie met een percentage maar zonder soort wordt nog omgezet.
+  const legacy = splitFormula([{ material_id: 'lin', grams: 2 }, { material_id: 'eth', grams: 8 }], mats, { pct: 18, kind: null, carrier: 'ethanol' }, 18);
+  assert.equal(legacy.concentrate.length, 1);
+  assert.equal(legacy.product.pct, 20);
+});
+
+test('product: rekenen en IFRA op het eindproduct', () => {
+  assert.equal(carrierGrams(2, 20), 8);
+  assert.equal(concentrateFor(50, 18), 9);
+  // Limiet 1% in het product; in een EdP van 20% mag de stof dus 5% van het concentraat zijn.
+  const m = { isSolvent: false, dilutionPct: 100, ifra: { '4': 1 } };
+  const info = maxSafeInConcentrate(m, '4', 19, 20);
+  assert.ok(info && Math.abs(info.maxGrams - 1) < 0.001, `max ${info?.maxGrams}`);
+  assert.equal(maxSafeInConcentrate(m, '4', 19, 0.5), null, 'bij 0,5% is er geen grens meer');
+  assert.equal(maxSafePct((p) => p <= 12.34), 12.3);
+  assert.equal(maxSafePct(() => true), 40);
+  assert.equal(maxSafePct(() => false), 0);
+});

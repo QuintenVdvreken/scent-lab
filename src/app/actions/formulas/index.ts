@@ -1,6 +1,7 @@
 'use server';
 import { redirect } from 'next/navigation';
 import { HEX_RE, NOTE_KINDS, NOTE_SOURCES, QUESTION_KEYS, cleanUrl } from '@/lib/formulas/ideaBoard';
+import { PCT_RANGE, PRODUCT_KINDS, carrierKind } from '@/lib/formulas/product';
 import { MAX_MEDIA_BYTES, MEDIA_BUCKET, MEDIA_TYPES, mediaPath, ownsMediaPath } from '@/lib/media/paths';
 import { cleanTags, materialsHaveTags } from '@/lib/materials/tags';
 import { revalidatePath } from 'next/cache';
@@ -495,12 +496,33 @@ export async function createFormula(_: FormulaState, fd: FormData): Promise<Form
   }
   return { errors: { code: t('errFExists') } };
 }
-const Save = z.object({ notes: z.string().max(2000), ifra_category: z.enum(IFRA_CATS as [string, ...string[]]), items: z.array(z.object({ material_id: z.string().uuid(), grams: z.number().min(0).max(1_000_000), flag: z.enum(['strong', 'weak']).nullable() })).max(80) });
+const Product = z.object({ kind: z.enum(PRODUCT_KINDS), pct: z.number().min(PCT_RANGE[0]).max(PCT_RANGE[1]), carrierId: z.string().uuid().nullable() });
+const Save = z.object({ notes: z.string().max(2000), ifra_category: z.enum(IFRA_CATS as [string, ...string[]]), items: z.array(z.object({ material_id: z.string().uuid(), grams: z.number().min(0).max(1_000_000), flag: z.enum(['strong', 'weak']).nullable() })).max(80), product: Product.optional() });
+/** Bewaart het concentraat van een versie, en wat het wordt: soort, concentratie en drager. */
 export async function saveVersion(versionId: string, payload: z.input<typeof Save>): Promise<{ ok: boolean }> {
   const s = await auth(); const p = Save.safeParse(payload); if (!p.success || !z.string().uuid().safeParse(versionId).success) return { ok: false };
   const items = p.data.items.map((i, position) => ({ ...i, grams: Math.round(i.grams * 1000) / 1000, position, flag: i.flag ?? '' }));
   const { error } = await s.rpc('replace_formula_items', { p_version: versionId, p_notes: p.data.notes, p_ifra: p.data.ifra_category, p_items: items });
-  refresh(); return { ok: !error };
+  if (error) return { ok: false };
+  if (p.data.product) {
+    const { kind, pct, carrierId } = p.data.product;
+    const { error: e2 } = await s.from('formula_versions').update({ target_concentrate_pct: Math.round(pct * 10) / 10, product_kind: kind, solvent: carrierId }).eq('id', versionId);
+    if (e2) return { ok: false };
+  }
+  refresh(); return { ok: true };
+}
+
+/** Zet parfumalcohol in je grondstoffen als je die nog niet had, zodat een spray een drager heeft. */
+export async function ensureAlcohol(): Promise<{ ok: boolean; id?: string; name?: string }> {
+  const s = await auth();
+  const { data: have } = await s.from('materials').select('id,name,is_solvent').eq('is_solvent', true);
+  const hit = (have ?? []).find((m) => carrierKind(String(m.name)) === 'spray');
+  if (hit) return { ok: true, id: String(hit.id), name: String(hit.name) };
+  const row = starterRows().find((r) => r.cas === '64-17-5');
+  if (!row) return { ok: false };
+  const { data, error } = await s.from('materials').insert(row).select('id,name').single();
+  if (error || !data) return { ok: false };
+  refresh(); return { ok: true, id: String(data.id), name: String(data.name) };
 }
 export async function newVersion(fromVersionId: string): Promise<{ ok: boolean; id?: string; version?: number }> {
   const s = await auth(); if (!z.string().uuid().safeParse(fromVersionId).success) return { ok: false };

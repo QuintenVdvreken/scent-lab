@@ -10,7 +10,6 @@ import {
   Check,
   ChevronDown,
   ChevronUp,
-  Droplets,
   ExternalLink,
   Eye,
   EyeOff,
@@ -21,7 +20,6 @@ import {
   PanelLeftOpen,
   Plus,
   Redo2,
-  Settings2,
   ShieldAlert,
   ShieldCheck,
   Sparkles,
@@ -29,6 +27,9 @@ import {
   Undo2,
 } from 'lucide-react';
 import { analyse, resolveMaterials, FINISHED_DENSITY, type Line } from '@/lib/formulas/atelier';
+import { checkIfra } from '@/lib/ifra/check';
+import { carrierGrams, maxSafeInConcentrate, maxSafePct, splitFormula, type ProductSpec } from '@/lib/formulas/product';
+import type { Mat } from '@/lib/types/materials';
 import type { MaterialRow, Tier } from '@/lib/types/materials';
 import type { SavedAccord } from '@/lib/formulas/accords';
 import { diffItems, pureGrams, round, scaleFormula } from '@/lib/formulas/calc';
@@ -36,7 +37,6 @@ import { cumulativeIfra, mergeComposition } from '@/lib/formulas/constituents';
 import {
   computeEvaporationCurve,
   lookupKnowledge,
-  maxSafeGrams,
   roleLabel,
   suggestPairings,
 } from '@/lib/formulas/knowledge';
@@ -44,8 +44,9 @@ import { applyLabActions, type LabJarvisAction } from '@/lib/ai/labJarvis';
 import type { IfraStatus } from '@/lib/ifra/check';
 import type { AllergenRef } from '@/lib/formulas/allergens';
 import type { IdeaPrefs } from '@/lib/batches/calc';
-import { CONC_RANGE, DEFAULT_CONCENTRATIONS, concLabel, type ConcPreset } from '@/lib/prefs';
+import { DEFAULT_CONCENTRATIONS, type ConcPreset } from '@/lib/prefs';
 import {
+  ensureAlcohol,
   newVersion,
   patchMaterialMeta,
   saveUserAccords,
@@ -81,21 +82,25 @@ interface Snapshot {
   rows: Row[];
   category: string;
   targetInput: string;
+  product: ProductSpec;
 }
 
 type ScaleView = 'pyramid' | 'list';
 type CockpitTab = 'balance' | 'curve' | 'safety';
 
-const TARGET_PRESETS = [10, 30, 50, 100] as const;
+/** Schaal je concentraat naar een proefje of een grotere voorraad. */
+const TARGET_PRESETS = [2, 5, 10, 20] as const;
+const CARRIER_KEY = '__carrier';
+const CARRIER_COLOR = '#dfe6ef';
 const TIERS: Tier[] = ['top', 'heart', 'base'];
 const MAX_HISTORY = 30;
 
 let seq = 0;
 const nextKey = () => `l${++seq}`;
 
-import CompactTestTube, { niceCapacity } from '@/components/formulas/lab/CompactTestTube';
 import NotesPyramid from '@/components/formulas/lab/NotesPyramid';
 import TelemetryBar, { IFRA_STATUS_CLS, IFRA_STATUS_ICON } from '@/components/formulas/lab/TelemetryBar';
+import ProductPanel from '@/components/formulas/lab/ProductPanel';
 
 export default function LabEditor({
   formula,
@@ -121,7 +126,7 @@ export default function LabEditor({
   L,
 }: {
   formula: { id: string; code: string; name: string };
-  version: { id: string; version: number; notes: string | null; ifra_category: string; created_at: string };
+  version: { id: string; version: number; notes: string | null; ifra_category: string; created_at: string; target_concentrate_pct?: number | null; product_kind?: string | null; solvent?: string | null };
   versions: { id: string; version: number }[];
   items: { material_id: string; grams: number; flag: 'strong' | 'weak' | null }[];
   materials: MaterialRow[];
@@ -162,8 +167,20 @@ export default function LabEditor({
   const by = useMemo(() => new Map(materialsById.map((material) => [material.id, material])), [materialsById]);
   const rawById = useMemo(() => new Map(effectiveRawMaterials.map((material) => [material.id, material])), [effectiveRawMaterials]);
 
+  /* Een formule is het concentraat. Oudere versies hadden de drager als regel: die wordt de keuze "wat wordt het". */
+  const [split] = useState(() =>
+    splitFormula(
+      items,
+      new Map(materialsById.map((m) => [m.id, { id: m.id, name: m.name, isSolvent: m.isSolvent }])),
+      { pct: version.target_concentrate_pct ?? null, kind: version.product_kind ?? null, carrier: version.solvent ?? null },
+      defaults?.targetConcentratePct ?? concentrations.find((c) => /edp/i.test(c.label))?.pct ?? 18,
+    ),
+  );
+  const [product, setProductState] = useState<ProductSpec>(split.product);
+  const [convertNote, setConvertNote] = useState(split.converted);
+  const [addingAlcohol, setAddingAlcohol] = useState(false);
   const [rows, setRows] = useState<Row[]>(() =>
-    items.map((item, index) => ({ key: `i${index}`, material_id: item.material_id, grams: String(item.grams), flag: item.flag })),
+    split.concentrate.map((item, index) => ({ key: `i${index}`, material_id: item.material_id, grams: String(item.grams), flag: item.flag })),
   );
   const [mutedKeys, setMutedKeys] = useState<Set<string>>(() => new Set());
   const [category, setCategory] = useState(version.ifra_category);
@@ -195,18 +212,7 @@ export default function LabEditor({
   const organSearchRef = useRef<HTMLInputElement>(null);
 
   // Scale target weight (g)
-  const [targetInput, setTargetInput] = useState<string>(() => (items.length === 0 ? '10' : ''));
-  /** Een eigen concentratie, los van de knoppen: bv. 15 of 22,5. */
-  const [concInput, setConcInput] = useState('');
-
-  const solventOptions = useMemo(
-    () =>
-      materialsById.filter(
-        (m) => m.isSolvent || /\b(alcohol|alcool|ethanol|dpg|dipropylene)\b/i.test(m.name),
-      ),
-    [materialsById],
-  );
-  const [selectedSolventId, setSelectedSolventId] = useState<string>(() => solventOptions[0]?.id ?? '');
+  const [targetInput, setTargetInput] = useState<string>('');
 
   // Version diff UI
   const older = useMemo(
@@ -239,8 +245,9 @@ export default function LabEditor({
       rows: rows.map((r) => ({ ...r })),
       category,
       targetInput,
+      product,
     }),
-    [rows, category, targetInput],
+    [rows, category, targetInput, product],
   );
 
   const pushUndo = useCallback(() => {
@@ -257,6 +264,7 @@ export default function LabEditor({
       setRows(prev.rows);
       setCategory(prev.category);
       setTargetInput(prev.targetInput);
+      setProductState(prev.product);
       setPctDraft({});
       setPctErrors({});
       setDirty(true);
@@ -272,6 +280,7 @@ export default function LabEditor({
       setRows(next.rows);
       setCategory(next.category);
       setTargetInput(next.targetInput);
+      setProductState(next.product);
       setPctDraft({});
       setPctErrors({});
       setDirty(true);
@@ -335,11 +344,6 @@ export default function LabEditor({
     return () => document.removeEventListener('keydown', onKey);
   }, [batchDialogOpen]);
 
-  useEffect(() => {
-    if (!selectedSolventId && solventOptions[0]) {
-      setSelectedSolventId(solventOptions[0].id);
-    }
-  }, [selectedSolventId, solventOptions]);
 
   const loc = nl ? 'nl-BE' : 'en-GB';
   const fmt = (value: number, digits = 2) =>
@@ -378,7 +382,33 @@ export default function LabEditor({
     const grams = num(row.grams);
     return material ? [{ key: row.key, material, grams: grams != null && grams >= 0 ? grams : 0, flag: row.flag }] : [];
   });
-  const analysis = useMemo(() => analyse(lines, category, refs), [activeRows, category, refs, by]); // eslint-disable-line react-hooks/exhaustive-deps
+  /** Gewicht van het concentraat zoals je het weegt (zonder drager). */
+  const concTotal = lines.reduce((sum, line) => sum + line.grams, 0);
+  const solventMats = useMemo(() => materialsById.filter((m) => m.isSolvent), [materialsById]);
+  const carrierMat: Mat = useMemo(
+    () =>
+      (product.carrierId ? by.get(product.carrierId) : undefined) ?? {
+        id: CARRIER_KEY,
+        name: product.kind === 'spray' ? (nl ? 'Parfumalcohol' : 'Perfumer’s alcohol') : nl ? 'Drager' : 'Carrier',
+        dilutionPct: 100,
+        isSolvent: true,
+        pricePerG: null,
+        density: null,
+        notePosition: null,
+        strength: null,
+        tenacityHours: null,
+        ifra: null,
+        noStandard: false,
+        allergens: null,
+      },
+    [product.carrierId, product.kind, by, nl],
+  );
+  /** Het eindproduct: je concentraat plus de drager op de gekozen concentratie. Daarop rekent IFRA. */
+  const productLines: Line[] = useMemo(
+    () => (concTotal > 0 ? [...lines, { key: CARRIER_KEY, material: carrierMat, grams: carrierGrams(concTotal, product.pct), flag: null }] : lines),
+    [activeRows, by, carrierMat, product.pct], // eslint-disable-line react-hooks/exhaustive-deps
+  );
+  const analysis = useMemo(() => analyse(productLines, category, refs), [productLines, category, refs]);
   const totals = analysis.totals;
   const color = (key: string) => COLORS[Math.max(0, rows.findIndex((row) => row.key === key)) % COLORS.length];
   const ifra = useMemo(() => new Map(analysis.ifra.results.map((result) => [result.id, result])), [analysis.ifra.results]);
@@ -391,8 +421,10 @@ export default function LabEditor({
       }, 0),
     [lines],
   );
-  /** Zuivere geurstof in het totaal: verdunningen tellen voor hun echte sterkte, net als bij het schalen naar EDT, EDP of Extrait. */
-  const concPct = totals.totalGrams > 0 ? (pureConcTotal / totals.totalGrams) * 100 : 0;
+  /** Hoeveel van je concentraat zuivere geurstof is: verdunningen tellen voor hun echte sterkte. */
+  const purePct = concTotal > 0 ? (pureConcTotal / concTotal) * 100 : 0;
+  /** Zuivere geurstof in het eindproduct. */
+  const concPct = (product.pct * purePct) / 100;
 
   // Dominant scent family distribution based on pure aromatic concentrate weight
   const familyProfile = useMemo(() => {
@@ -423,15 +455,8 @@ export default function LabEditor({
   // Verdampingsverloop (geurtijdlijn)
   const evaporation = useMemo(() => computeEvaporationCurve(lines, nl), [lines, nl]);
 
-  const parsedTarget = num(targetInput);
-  const activeTarget = parsedTarget != null && parsedTarget > 0 ? parsedTarget : null;
-  const parsedConc = num(concInput);
-  const customConc = parsedConc != null && parsedConc >= CONC_RANGE[0] && parsedConc <= CONC_RANGE[1] ? parsedConc : null;
-  const vesselCapacity = activeTarget ?? niceCapacity(totals.totalGrams);
-  const pctDenominator = activeTarget != null ? Math.max(totals.totalGrams, activeTarget) : totals.totalGrams;
-  const fillDestination = activeTarget ?? vesselCapacity;
-  const remainingGrams = Math.max(0, fillDestination - totals.totalGrams);
-  const hasAromaticWeight = pureConcTotal > 0;
+  /** Percentages in de tabel zijn deel van je concentraat: samen 100%. */
+  const pctDenominator = concTotal;
 
   const setRow = (key: string, patch: Partial<Row>) => {
     setRows((current) => current.map((row) => (row.key === key ? { ...row, ...patch } : row)));
@@ -484,8 +509,9 @@ export default function LabEditor({
     }, 60);
   };
 
+  /** Schaalt je concentraat naar een ander gewicht; de verhoudingen blijven gelijk. */
   const scaleToTarget = (targetG: number) => {
-    if (totals.totalGrams <= 0 || targetG <= 0) return;
+    if (concTotal <= 0 || targetG <= 0) return;
     pushUndo();
     const formulaLines = lines
       .filter((l) => l.grams > 0)
@@ -508,52 +534,25 @@ export default function LabEditor({
     touch();
   };
 
-  const activeSolvent = solventOptions.find((m) => m.id === selectedSolventId) ?? solventOptions[0] ?? null;
-
-  const applyConcentratePreset = (targetPct: number) => {
-    if (!hasAromaticWeight) return;
+  /** Kies wat het wordt. Zit mee in ongedaan maken, net als je formule. */
+  const setProduct = (next: ProductSpec) => {
+    if (next.kind === product.kind && next.pct === product.pct && next.carrierId === product.carrierId) return;
     pushUndo();
-    const dest = activeTarget ?? (totals.totalGrams > 0 ? niceCapacity(totals.totalGrams) : 10);
-    const desiredPure = (dest * targetPct) / 100;
-    const ratio = desiredPure / pureConcTotal;
-    let scaledBottleSum = 0;
-
-    const kept: Row[] = [];
-    for (const row of rows) {
-      const m = by.get(row.material_id);
-      if (!m || mutedKeys.has(row.key)) {
-        kept.push(row);
-        continue;
-      }
-      if (m.isSolvent) continue;
-      const g = num(row.grams) ?? 0;
-      const ng = g > 0 ? round(g * ratio, decimals) : 0;
-      scaledBottleSum += ng;
-      kept.push({ ...row, grams: g > 0 ? String(ng) : row.grams });
-    }
-
-    const solventId =
-      activeRows.find((r) => by.get(r.material_id)?.isSolvent)?.material_id ?? activeSolvent?.id ?? null;
-    const solventNeeded = round(Math.max(0, dest - scaledBottleSum), decimals);
-    if (solventId && solventNeeded > 0) {
-      const prevSolvent = rows.find((r) => r.material_id === solventId && !mutedKeys.has(r.key));
-      kept.push({
-        key: prevSolvent?.key ?? nextKey(),
-        material_id: solventId,
-        grams: String(solventNeeded),
-        flag: null,
-      });
-    }
-
-    setTargetInput(String(dest));
-    setRows(kept);
-    setPctDraft({});
+    setProductState(next);
     touch();
-    flash(
-      nl
-        ? `Concentraat ingesteld op ${fmt(targetPct, Number.isInteger(targetPct) ? 0 : 1)}% (${fmt(dest, Number.isInteger(dest) ? 0 : 1)} g)`
-        : `Concentrate set to ${fmt(targetPct, Number.isInteger(targetPct) ? 0 : 1)}% (${fmt(dest, Number.isInteger(dest) ? 0 : 1)} g)`,
-    );
+  };
+
+  const addAlcohol = async () => {
+    setAddingAlcohol(true);
+    const res = await ensureAlcohol();
+    setAddingAlcohol(false);
+    if (!res.ok || !res.id) {
+      flash(nl ? 'Parfumalcohol toevoegen lukte niet. Probeer opnieuw.' : 'Couldn’t add perfumer’s alcohol. Try again.', undefined, 'bad');
+      return;
+    }
+    setProductState((current) => ({ ...current, carrierId: res.id ?? null }));
+    touch();
+    router.refresh();
   };
 
   const clampRowToIfra = (rowKey: string, safeMax: number) => {
@@ -563,15 +562,14 @@ export default function LabEditor({
   };
 
   const clampAllIfra = () => {
-    const fixedTotal = activeTarget != null && activeTarget >= totals.totalGrams ? activeTarget : totals.totalGrams;
-    if (fixedTotal <= 0) return;
+    if (concTotal <= 0) return;
     let count = 0;
     const nextRows = rows.map((row) => {
       if (mutedKeys.has(row.key)) return row;
       const m = by.get(row.material_id);
       const g = num(row.grams) ?? 0;
       if (!m || m.isSolvent || g <= 0) return row;
-      const info = maxSafeGrams(m, category, Math.max(0, totals.totalGrams - g), fixedTotal, decimals);
+      const info = maxSafeInConcentrate(m, category, Math.max(0, concTotal - g), product.pct, decimals);
       if (info && g > info.maxGrams) {
         count += 1;
         return { ...row, grams: String(info.maxGrams) };
@@ -671,32 +669,6 @@ export default function LabEditor({
     touch();
   };
 
-  const fillRestWithSolvent = () => {
-    if (!activeSolvent) return;
-    const needed = fillDestination - totals.totalGrams;
-    if (needed <= 0.001) return;
-    pushUndo();
-    if (activeTarget == null) {
-      setTargetInput(String(fillDestination));
-    }
-    const existingIdx = rows.findIndex((row) => row.material_id === activeSolvent.id && !mutedKeys.has(row.key));
-    if (existingIdx >= 0) {
-      setRows((current) => {
-        const copy = [...current];
-        const nextGrams = round((num(copy[existingIdx].grams) ?? 0) + needed, decimals);
-        copy[existingIdx] = { ...copy[existingIdx], grams: String(nextGrams) };
-        return copy;
-      });
-    } else {
-      setRows((current) => [
-        ...current,
-        { key: nextKey(), material_id: activeSolvent.id, grams: String(round(needed, decimals)), flag: null },
-      ]);
-    }
-    setPctDraft({});
-    touch();
-  };
-
   // Saved Accords handlers
   const activeAromaticRows = useMemo(
     () =>
@@ -771,13 +743,22 @@ export default function LabEditor({
   const applyJarvisActions = async (actions: LabJarvisAction[]): Promise<JarvisUndoToken | undefined> => {
     if (!actions.length) return undefined;
     const beforeSnap = captureSnapshot();
-    const formulaActions = actions.filter((a) => a.t !== 'update_material');
+    /* De drager rekent de app zelf: "concentratie" zet je productkeuze, aanvullen met oplosmiddel bestaat niet meer. */
+    const concentrateAction = [...actions].reverse().find((a): a is Extract<LabJarvisAction, { t: 'set_concentrate' }> => a.t === 'set_concentrate');
+    const formulaActions = actions.filter((a) => a.t !== 'update_material' && a.t !== 'set_concentrate' && a.t !== 'fill_solvent');
+    if (concentrateAction && concentrateAction.concentrate_pct >= 0.5 && concentrateAction.concentrate_pct <= 60) {
+      setProductState((current) => ({ ...current, pct: Math.round(concentrateAction.concentrate_pct * 10) / 10 }));
+      setDirty(true);
+    }
     const metaActions = actions.filter(
       (a): a is Extract<LabJarvisAction, { t: 'update_material' }> => a.t === 'update_material',
     );
 
-    if (formulaActions.length > 0) {
+    if (formulaActions.length > 0 || concentrateAction) {
       setUndoStack((cur) => [...cur.slice(-(MAX_HISTORY - 1)), beforeSnap]);
+      setRedoStack([]);
+    }
+    if (formulaActions.length > 0) {
       setRedoStack([]);
 
       const currentSimple = rows.map((r) => ({
@@ -786,10 +767,10 @@ export default function LabEditor({
         flag: r.flag,
       }));
       const res = applyLabActions(
-        { lines: currentSimple, category, targetGrams: activeTarget },
+        { lines: currentSimple, category, targetGrams: null },
         formulaActions,
         by,
-        activeSolvent?.id ?? null,
+        null,
         decimals,
       );
 
@@ -813,9 +794,6 @@ export default function LabEditor({
 
       setRows(nextRows);
       setCategory(res.state.category);
-      if (res.state.targetGrams != null) {
-        setTargetInput(String(res.state.targetGrams));
-      }
       setMutedKeys(new Set());
       setPctDraft({});
       setPctErrors({});
@@ -836,10 +814,11 @@ export default function LabEditor({
 
     return {
       restore: async () => {
-        if (formulaActions.length > 0) {
+        if (formulaActions.length > 0 || concentrateAction) {
           setRows(beforeSnap.rows);
           setCategory(beforeSnap.category);
           setTargetInput(beforeSnap.targetInput);
+          setProductState(beforeSnap.product);
           setPctDraft({});
           setPctErrors({});
           setDirty(true);
@@ -878,20 +857,13 @@ export default function LabEditor({
       .filter((item) => item.key !== row.key)
       .reduce((sum, item) => sum + (num(item.grams) ?? 0), 0);
 
-    if (pct == null || pct < 0 || pct > 100 || (activeTarget == null && pct >= 100 && others > 0)) {
+    if (pct == null || pct < 0 || pct > 100 || (pct >= 100 && others > 0) || (others === 0 && pct < 100)) {
       setPctErrors((current) => ({ ...current, [row.key]: L.errMatPct }));
       return;
     }
 
-    let grams: number;
-    if (activeTarget != null) {
-      grams = (pct / 100) * activeTarget;
-    } else if (others === 0) {
-      setTargetInput('10');
-      grams = (pct / 100) * 10;
-    } else {
-      grams = (pct / (100 - pct)) * others;
-    }
+    // Deel van het concentraat: de andere stoffen blijven staan, deze schuift mee.
+    const grams = others === 0 ? Math.max(num(row.grams) ?? 0, 1) : (pct / (100 - pct)) * others;
 
     pushUndo();
     setRows((current) =>
@@ -907,8 +879,8 @@ export default function LabEditor({
   };
 
   useEffect(() => {
-    if (batchDialogOpen && !batchTarget.trim() && totals.totalGrams > 0) {
-      setBatchTarget(String(round(totals.totalGrams, decimals)));
+    if (batchDialogOpen && !batchTarget.trim() && concTotal > 0) {
+      setBatchTarget('30');
     }
   }, [batchDialogOpen]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -926,6 +898,7 @@ export default function LabEditor({
       notes: version.notes ?? '',
       ifra_category: category,
       items: rows.map((row) => ({ material_id: row.material_id, grams: num(row.grams) ?? 0, flag: row.flag })),
+      product,
     });
     setSaving(false);
     if (!result.ok) {
@@ -947,7 +920,7 @@ export default function LabEditor({
       void save(true);
     }, 900);
     return () => clearTimeout(timer);
-  }, [dirty, rows, category, saving, batchBusy]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [dirty, rows, category, product, saving, batchBusy]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function more() {
     if (dirty && !(await save(false))) return;
@@ -982,7 +955,8 @@ export default function LabEditor({
     }
     setBatchError('');
     setBatchBusy(true);
-    if (dirty && !(await save())) {
+    // Een omgezette oudere versie bewaar je eerst, zodat de batch de nieuwe drager gebruikt.
+    if ((dirty || convertNote) && !(await save())) {
       setBatchBusy(false);
       return;
     }
@@ -996,7 +970,11 @@ export default function LabEditor({
     setBatchBusy(false);
     if (!result.ok) {
       setBatchError(
-        result.reason === 'empty'
+        result.reason === 'carrier'
+          ? nl
+            ? 'Kies eerst een drager bij "Wat wordt het?".'
+            : 'Pick a carrier under "What will it be?" first.'
+          : result.reason === 'empty'
           ? L.batchCreateFail
           : result.reason === 'schema'
             ? L.batchCreateSchema
@@ -1142,11 +1120,9 @@ export default function LabEditor({
   const ifraOvers = analysis.ifra.results.filter((r) => r.status === 'over');
   const ifraUnknown = analysis.ifra.results.filter((r) => r.status === 'unknown');
 
-  const cumulative = useMemo(() => {
-    if (!constituents || !Object.keys(constituents).length) {
-      return { rows: [], groups: [], unchecked: 0, worst: 'ok' as IfraStatus };
-    }
-    return cumulativeIfra(
+  /** Bestanddelen per regel van het concentraat, voor de cumulatieve IFRA-check. */
+  const constituentLines = useMemo(
+    () =>
       activeRows
         .filter((row) => row.material_id)
         .map((row) => {
@@ -1164,10 +1140,48 @@ export default function LabEditor({
             composition: mergeComposition(material?.allergens, annex),
           };
         }),
-      constituents,
-      category,
-    );
-  }, [activeRows, by, rawById, constituents, annexByMaterial, category]);
+    [activeRows, by, rawById, annexByMaterial],
+  );
+  const carrierConstituent = (pct: number) => ({
+    id: CARRIER_KEY,
+    grams: carrierGrams(concTotal, pct),
+    dilutionPct: 100,
+    isSolvent: true,
+    name: carrierMat.name,
+    composition: null,
+  });
+
+  const cumulative = useMemo(() => {
+    if (!constituents || !Object.keys(constituents).length) {
+      return { rows: [], groups: [], unchecked: 0, worst: 'ok' as IfraStatus };
+    }
+    return cumulativeIfra(concTotal > 0 ? [...constituentLines, carrierConstituent(product.pct)] : constituentLines, constituents, category);
+  }, [constituentLines, constituents, category, concTotal, product.pct]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /** De hoogste concentratie waarop je formule nog binnen IFRA blijft. */
+  const safeMaxPct = useMemo(() => {
+    if (concTotal <= 0) return null;
+    const base = productLines
+      .filter((line) => line.key !== CARRIER_KEY)
+      .map((line) => ({
+        id: line.key,
+        grams: line.grams,
+        dilutionPct: line.material.dilutionPct,
+        isSolvent: line.material.isSolvent,
+        name: line.material.name,
+        limits: line.material.ifra,
+        noStandard: line.material.noStandard,
+      }));
+    const hasConstituents = Boolean(constituents && Object.keys(constituents).length);
+    const isSafe = (pct: number) => {
+      const carrierLine = { id: CARRIER_KEY, grams: carrierGrams(concTotal, pct), dilutionPct: 100, isSolvent: true, name: '', limits: null };
+      if (checkIfra([...base, carrierLine], category).results.some((r) => r.status === 'over')) return false;
+      if (!hasConstituents) return true;
+      const cum = cumulativeIfra([...constituentLines, carrierConstituent(pct)], constituents!, category);
+      return !cum.rows.some((r) => r.status === 'over') && !cum.groups.some((g) => g.status === 'over');
+    };
+    return maxSafePct(isSafe);
+  }, [productLines, constituentLines, constituents, category, concTotal]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const cumulativeIssues = [
     ...cumulative.rows
@@ -1258,15 +1272,9 @@ export default function LabEditor({
     const strength = material?.strength;
     const odor = material?.odorDesc?.trim() || '';
 
-    const refForMax =
-      activeTarget != null
-        ? Math.max(activeTarget, totals.totalGrams)
-        : totals.totalGrams > 0
-          ? totals.totalGrams
-          : null;
     const safeInfo =
-      material && !material.isSolvent && refForMax != null
-        ? maxSafeGrams(material, category, Math.max(0, totals.totalGrams - (isMuted ? 0 : gramsNum)), refForMax, decimals)
+      material && !material.isSolvent && concTotal > 0
+        ? maxSafeInConcentrate(material, category, Math.max(0, concTotal - (isMuted ? 0 : gramsNum)), product.pct, decimals)
         : null;
 
     const know = material && !material.isSolvent ? lookupKnowledge(raw?.cas, material.name) : null;
@@ -1943,116 +1951,92 @@ export default function LabEditor({
               </div>
             </div>
 
-            {/* Target weight + Concentrate presets */}
+            {/* Het concentraat: wat je componeert. Schalen houdt je verhoudingen gelijk. */}
             <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 border-b border-line bg-fill/20 px-3.5 py-2 sm:px-4">
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="text-[11px] font-medium text-muted">{L.labTarget}</span>
-                {TARGET_PRESETS.map((preset) => (
-                  <button
-                    key={preset}
-                    type="button"
-                    onClick={() => setTargetInput(activeTarget === preset ? '' : String(preset))}
-                    aria-pressed={activeTarget === preset}
-                    className={cx(
-                      'h-6 rounded-control border px-2 font-mono text-[11px] whitespace-nowrap tabular-nums transition-colors',
-                      activeTarget === preset
-                        ? 'border-accent bg-tint font-semibold text-accent-ink'
-                        : 'border-line bg-solid text-muted hover:text-ink',
+              <p className="m-0 text-[12px] text-muted">
+                {concTotal > 0 ? (
+                  <>
+                    {nl ? 'Concentraat' : 'Concentrate'}{' '}
+                    <span className="font-mono font-semibold text-ink tabular-nums">{fmtT(concTotal)} g</span>
+                    {purePct > 0 && purePct < 99.5 && (
+                      <span>{nl ? `, ${fmtT(pureConcTotal)} g zuivere geurstof` : `, ${fmtT(pureConcTotal)} g pure aroma`}</span>
                     )}
-                  >
-                    {preset}g
-                  </button>
-                ))}
-                <div className="flex items-center gap-1">
-                  <Input
-                    type="text"
-                    inputMode="decimal"
-                    aria-label={L.labTarget}
-                    placeholder={L.labTargetAuto}
-                    value={targetInput}
-                    onChange={(e) => setTargetInput(e.target.value)}
-                    className="!h-6 !w-13 !px-1.5 text-right font-mono text-[11px] tabular-nums"
-                  />
-                  <span className="text-[11px] text-muted">g</span>
-                </div>
-                {totals.totalGrams > 0 && activeTarget != null && Math.abs(activeTarget - totals.totalGrams) > 0.01 && (
-                  <button
-                    type="button"
-                    onClick={() => scaleToTarget(activeTarget)}
-                    className="h-6 rounded-control border border-accent/35 bg-tint px-2 text-[11px] font-medium text-accent-ink whitespace-nowrap transition-colors hover:brightness-95"
-                  >
-                    {L.labScaleTo.replace('{g}', fmt(activeTarget, Number.isInteger(activeTarget) ? 0 : decimals))}
-                  </button>
+                  </>
+                ) : nl ? (
+                  'Alleen geurstoffen. De drager kies je rechts bij "Wat wordt het?".'
+                ) : (
+                  'Aroma materials only. Pick the carrier on the right under "What will it be?".'
                 )}
-              </div>
-
-              {hasAromaticWeight && (
-                <div className="flex flex-wrap items-center gap-1" role="group" aria-label={nl ? 'Concentratie' : 'Concentration'}>
-                  {concentrations.map((preset) => {
-                    const isClose = Math.abs(concPct - preset.pct) < 0.35 && totals.totalGrams > 0;
-                    return (
-                      <button
-                        key={preset.pct}
-                        type="button"
-                        onClick={() => {
-                          setConcInput('');
-                          applyConcentratePreset(preset.pct);
-                        }}
-                        aria-pressed={isClose}
-                        title={
-                          nl
-                            ? `Schaal concentraat naar ${fmt(preset.pct, Number.isInteger(preset.pct) ? 0 : 1)}% en vul aan met oplosmiddel`
-                            : `Scale concentrate to ${fmt(preset.pct, Number.isInteger(preset.pct) ? 0 : 1)}% and top up with solvent`
-                        }
-                        className={cx(
-                          'h-6 rounded-control border px-2 font-mono text-[10.5px] whitespace-nowrap tabular-nums transition-colors',
-                          isClose
-                            ? 'border-accent bg-tint font-semibold text-accent-ink'
-                            : 'border-line bg-solid text-muted hover:text-ink',
-                        )}
-                      >
-                        {concLabel(preset, nl)}
-                      </button>
-                    );
-                  })}
+              </p>
+              {concTotal > 0 && (
+                <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={nl ? 'Schaal je concentraat' : 'Scale your concentrate'}>
+                  <span className="text-[11px] font-medium text-muted">{nl ? 'Schaal naar' : 'Scale to'}</span>
+                  {TARGET_PRESETS.map((preset) => (
+                    <button
+                      key={preset}
+                      type="button"
+                      onClick={() => scaleToTarget(preset)}
+                      aria-pressed={Math.abs(concTotal - preset) < 0.001}
+                      className={cx(
+                        'h-6 rounded-control border px-2 font-mono text-[11px] whitespace-nowrap tabular-nums transition-colors',
+                        Math.abs(concTotal - preset) < 0.001
+                          ? 'border-accent bg-tint font-semibold text-accent-ink'
+                          : 'border-line bg-solid text-muted hover:text-ink',
+                      )}
+                    >
+                      {preset} g
+                    </button>
+                  ))}
                   <form
                     className="flex items-center gap-1"
                     onSubmit={(event) => {
                       event.preventDefault();
-                      if (customConc != null) applyConcentratePreset(customConc);
+                      const target = num(targetInput);
+                      if (target != null && target > 0) {
+                        scaleToTarget(target);
+                        setTargetInput('');
+                      }
                     }}
                   >
-                    <Input
-                      type="text"
-                      inputMode="decimal"
-                      aria-label={nl ? 'Eigen concentratie in procent' : 'Custom concentration in percent'}
-                      placeholder={totals.totalGrams > 0 ? fmt(concPct, 1) : nl ? 'Eigen' : 'Custom'}
-                      value={concInput}
-                      onChange={(e) => setConcInput(e.target.value)}
-                      aria-invalid={concInput.trim() !== '' && customConc == null}
-                      className="!h-6 !w-13 !px-1.5 text-right font-mono text-[11px] tabular-nums aria-invalid:border-danger"
-                    />
-                    <span className="text-[11px] text-muted">%</span>
-                    {customConc != null && !(Math.abs(concPct - customConc) < 0.1 && totals.totalGrams > 0) && (
-                      <button
-                        type="submit"
-                        className="h-6 rounded-control border border-accent/35 bg-tint px-2 text-[11px] font-medium text-accent-ink whitespace-nowrap transition-colors hover:brightness-95"
-                      >
-                        {nl ? `Naar ${fmt(customConc, Number.isInteger(customConc) ? 0 : 1)}%` : `To ${fmt(customConc, Number.isInteger(customConc) ? 0 : 1)}%`}
-                      </button>
-                    )}
+                    <span className="w-14">
+                      <Input
+                        type="text"
+                        inputMode="decimal"
+                        aria-label={nl ? 'Schaal naar eigen gewicht in gram' : 'Scale to custom weight in grams'}
+                        placeholder={nl ? 'eigen' : 'custom'}
+                        value={targetInput}
+                        onChange={(e) => setTargetInput(e.target.value)}
+                        className="!h-6 !px-1.5 text-right font-mono text-[11px] tabular-nums"
+                      />
+                    </span>
+                    <span className="text-[11px] text-muted">g</span>
                   </form>
-                  <Link
-                    href="/app/settings#batches"
-                    title={nl ? 'Eigen concentratieknoppen instellen' : 'Set your own concentration buttons'}
-                    aria-label={nl ? 'Eigen concentratieknoppen instellen' : 'Set your own concentration buttons'}
-                    className="grid size-6 place-items-center rounded-control text-muted transition-colors hover:bg-fill hover:text-ink"
-                  >
-                    <Settings2 className="size-3.5" aria-hidden="true" />
-                  </Link>
                 </div>
               )}
             </div>
+
+            {convertNote && (
+              <div className="flex items-start gap-2 border-b border-line bg-tint/40 px-3.5 py-2.5 text-[12.5px] text-ink sm:px-4" role="status">
+                <Info className="mt-0.5 size-3.5 shrink-0 text-accent-ink" aria-hidden="true" />
+                <p className="m-0 flex-1">
+                  {convertNote.swapped
+                    ? nl
+                      ? `Je vulde deze versie aan met ${convertNote.name}. Voor een parfum is parfumalcohol de drager, dus ${convertNote.name} staat niet meer tussen je geurstoffen. De concentratie bleef ${fmt(product.pct, 1)}%.`
+                      : `This version was topped up with ${convertNote.name}. For a perfume the carrier is perfumer’s alcohol, so ${convertNote.name} is no longer among your materials. The concentration stayed at ${fmt(product.pct, 1)}%.`
+                    : nl
+                      ? `${convertNote.name} staat niet meer tussen je geurstoffen: het is nu de drager bij "Wat wordt het?", op ${fmt(product.pct, 1)}%.`
+                      : `${convertNote.name} is no longer among your materials: it is now the carrier under "What will it be?", at ${fmt(product.pct, 1)}%.`}{' '}
+                  <span className="text-muted">{nl ? 'Dit wordt bewaard bij je volgende aanpassing.' : 'This is saved with your next change.'}</span>
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setConvertNote(null)}
+                  className="text-[12px] font-medium text-accent-ink hover:underline"
+                >
+                  {nl ? 'Begrepen' : 'Got it'}
+                </button>
+              </div>
+            )}
 
             {/* Compact collapsible Scent Ideas Quick-Load Bar */}
             {(pyramidMatches.ready.length > 0 || pyramidMatches.missing.length > 0) && (
@@ -2268,7 +2252,7 @@ export default function LabEditor({
               <div className="divide-y divide-line">{rows.map((row) => renderScaleRow(row, true))}</div>
             )}
 
-            {/* Quick-add + Solvent top-up footer */}
+            {/* Snel toevoegen */}
             <div className="space-y-2.5 border-t border-line bg-fill/20 p-3.5 sm:px-4">
               <div>
                 <label className="sr-only" htmlFor="lab-pick">
@@ -2290,60 +2274,6 @@ export default function LabEditor({
                 />
               </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
-                {solventOptions.length > 0 ? (
-                  <>
-                    <div className="flex min-w-0 items-center gap-1.5 text-[12px] text-muted">
-                      <Droplets className="size-3.5 shrink-0 text-accent-ink" aria-hidden="true" />
-                      {solventOptions.length > 1 ? (
-                        <Select
-                          aria-label={L.addSolvent}
-                          value={activeSolvent?.id ?? ''}
-                          onChange={(e) => setSelectedSolventId(e.target.value)}
-                          className="!h-7 !w-auto max-w-[200px] !px-2 text-[12px]"
-                        >
-                          {solventOptions.map((s) => (
-                            <option key={s.id} value={s.id}>
-                              {s.name}
-                            </option>
-                          ))}
-                        </Select>
-                      ) : (
-                        <span className="truncate font-medium text-ink">{activeSolvent?.name}</span>
-                      )}
-                    </div>
-
-                    {remainingGrams > 0.001 ? (
-                      <Button variant="tinted" size="sm" onClick={fillRestWithSolvent}>
-                        {L.labFillRest.replace('{g}', fmtT(remainingGrams))}
-                      </Button>
-                    ) : (
-                      <Button
-                        variant="quiet"
-                        size="sm"
-                        onClick={() => {
-                          if (!activeSolvent) return;
-                          addMaterial(activeSolvent.id);
-                        }}
-                      >
-                        <Plus className="size-3.5" aria-hidden="true" />
-                        {L.addSolvent}
-                      </Button>
-                    )}
-                  </>
-                ) : (
-                  <div className="flex w-full items-center justify-between gap-2 text-[12px] text-muted">
-                    <span>{L.labNoSolvent}</span>
-                    <Link
-                      href={`/app/materials/edit/new?kind=solvent&returnTo=${encodeURIComponent(`/app/atelier/${formula.id}?tab=lab&v=${version.version}`)}`}
-                      className="inline-flex items-center gap-1 font-medium text-accent-ink"
-                    >
-                      {L.labAddSolventLink}
-                      <ExternalLink className="size-3" aria-hidden="true" />
-                    </Link>
-                  </div>
-                )}
-              </div>
             </div>
           </section>
 
@@ -2359,58 +2289,30 @@ export default function LabEditor({
               aiBarDocked ? 'lg:max-h-[calc(100dvh-2.5rem)]' : 'lg:max-h-[calc(100dvh-7.5rem)]',
             )}
           >
-            {/* Vitals Top Strip */}
-            <div className="grid grid-cols-[84px_minmax(0,1fr)] items-center gap-3.5 p-4">
-              <CompactTestTube
-                layers={activeRows.flatMap((row) => {
-                  const material = by.get(row.material_id);
-                  const grams = num(row.grams) ?? 0;
-                  return material && grams > 0
-                    ? [{ key: row.key, name: material.name, color: color(row.key), grams }]
-                    : [];
-                })}
-                capacity={vesselCapacity}
-                totalGrams={totals.totalGrams}
-                label={`${L.labBeaker}: ${fmt(totals.totalGrams, decimals)} g`}
-                fmt={fmt}
-                decimals={decimals}
-              />
-
-              <div className="min-w-0 divide-y divide-line">
-                <div className="pb-2">
-                  <span className="block text-[11px] text-muted">{L.totalGrams}</span>
-                  <span className="font-mono text-[17px] font-bold text-ink tabular-nums">
-                    {fmt(totals.totalGrams, decimals)} g
-                  </span>
-                </div>
-                <div className="py-2">
-                  <span className="block text-[11px] text-muted">{L.concentrate}</span>
-                  <div className="flex items-baseline justify-between gap-2">
-                    <span className="font-mono text-[15px] font-bold text-ink tabular-nums">
-                      {fmt(concPct, 1)}%
-                    </span>
-                    {defaults?.targetConcentratePct != null && (
-                      <span className="font-mono text-[10.5px] text-muted tabular-nums">
-                        {L.labTargetConcRef} {fmt(defaults.targetConcentratePct, 1)}%
-                      </span>
-                    )}
-                  </div>
-                </div>
-                <div className="pt-2">
-                  <span className="block text-[11px] text-muted">{L.costTitle}</span>
-                  <div className="flex items-baseline justify-between gap-2">
-                    <span className="font-mono text-[14px] font-semibold text-ink tabular-nums">
-                      {money(analysis.cost.total)}
-                    </span>
-                    {analysis.cost.perMl != null && analysis.cost.total > 0 && (
-                      <span className="font-mono text-[10.5px] text-muted tabular-nums">
-                        {money(analysis.cost.perMl, 3)} / ml
-                      </span>
-                    )}
-                  </div>
-                </div>
-              </div>
-            </div>
+            <ProductPanel
+              product={product}
+              onChange={setProduct}
+              solvents={solventMats.map((m) => ({ id: m.id, name: m.name }))}
+              presets={concentrations}
+              concentrateG={concTotal}
+              purePct={purePct}
+              layers={activeRows.flatMap((row) => {
+                const material = by.get(row.material_id);
+                const grams = num(row.grams) ?? 0;
+                return material && grams > 0 ? [{ key: row.key, name: material.name, color: color(row.key), grams }] : [];
+              })}
+              bottleMl={defaults?.defaultBottleMl ?? 30}
+              density={FINISHED_DENSITY}
+              overs={ifraOvers.length + cumulative.rows.filter((r) => r.status === 'over').length + cumulative.groups.filter((g) => g.status === 'over').length}
+              maxPct={safeMaxPct}
+              costPerMl={analysis.cost.perMl}
+              category={category}
+              onAddAlcohol={addAlcohol}
+              addingAlcohol={addingAlcohol}
+              fmt={fmt}
+              money={money}
+              nl={nl}
+            />
 
             {/* 3-Tab Switcher */}
             <div className="border-y border-line bg-fill/25 px-3 py-2">
@@ -2851,7 +2753,8 @@ export default function LabEditor({
         formulaId={formula.id}
         versionId={version.id}
         category={category}
-        targetGrams={activeTarget}
+        targetGrams={null}
+        productPct={product.pct}
         currentItems={rows
           .filter((r) => Boolean(r.material_id))
           .map((r) => ({
@@ -2905,7 +2808,7 @@ export default function LabEditor({
                   id="lab-bt"
                   type="text"
                   inputMode="decimal"
-                  placeholder={fmt(totals.totalGrams, decimals)}
+                  placeholder="30"
                   value={batchTarget}
                   aria-invalid={Boolean(batchError)}
                   className="!max-w-[160px] font-mono tabular-nums"
@@ -2987,6 +2890,16 @@ export default function LabEditor({
                 ))}
               </div>
             </div>
+          )}
+          {batchTargetGrams() != null && concTotal > 0 && (
+            <p className="m-0 rounded-control bg-fill/60 px-3 py-2 text-[12.5px] text-ink">
+              {nl ? 'Je weegt ' : 'You weigh '}
+              <span className="font-mono tabular-nums">{fmt(((batchTargetGrams() ?? 0) * product.pct) / 100, 1)} g</span>
+              {nl ? ' concentraat en ' : ' of concentrate and '}
+              <span className="font-mono tabular-nums">{fmt(((batchTargetGrams() ?? 0) * (100 - product.pct)) / 100, 1)} g</span>{' '}
+              {carrierMat.id === CARRIER_KEY ? (nl ? 'drager' : 'carrier') : carrierMat.name}
+              {nl ? ` (${fmt(product.pct, 1)}%).` : ` (${fmt(product.pct, 1)}%).`}
+            </p>
           )}
           {!rows.some((row) => (num(row.grams) ?? 0) > 0) && (
             <p className="m-0 text-[12px] text-muted">{L.labEmptyBatchHint}</p>
