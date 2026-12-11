@@ -159,3 +159,25 @@ test('neustraining: niveau, codes, keuzes en spreiding in de tijd', () => {
   assert.equal(new Set(round.map((m) => m.id)).size, 5);
   assert.deepEqual(familyScores(mats, ans).find((s) => s.family === 'Citrus'), { family: 'Citrus', right: 2, total: 2 });
 });
+
+/* ---------- Moodboard op het ideeënbord ---------- */
+import { boardLines, cleanUrl, hasOwnWords, isMusicUrl } from '../formulas/ideaBoard';
+
+test('moodboard: alleen gewone webadressen', () => {
+  assert.equal(cleanUrl('youtube.com/watch?v=1'), 'https://youtube.com/watch?v=1');
+  assert.equal(cleanUrl('http://example.org'), 'http://example.org/');
+  assert.equal(cleanUrl('javascript:alert(1)'), null);
+  assert.equal(cleanUrl('data:text/html,hi'), null);
+  assert.equal(cleanUrl('localhost'), null);
+  assert.equal(cleanUrl('   '), null);
+  assert.ok(isMusicUrl('https://open.spotify.com/track/x'));
+  assert.ok(isMusicUrl('https://youtu.be/x'));
+  assert.ok(!isMusicUrl('https://notspotify.com/x'));
+});
+
+test('moodboard: een foto of kleur is ook jouw inbreng', () => {
+  const swatch = { id: 's', text: '', x: 10, y: 10, color: 'sun' as const, kind: 'swatch' as const, hex: '#c9a27e' };
+  assert.ok(hasOwnWords({ notes: [swatch] }));
+  assert.deepEqual(boardLines({ notes: [{ ...swatch, text: 'huid' }] }, true), ['Kleur #c9a27e: huid']);
+  assert.ok(!hasOwnWords({ notes: [] }));
+});

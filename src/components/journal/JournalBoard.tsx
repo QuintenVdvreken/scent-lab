@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Camera, Lightbulb, MapPin, Mic, MicOff, Pencil, Search, Trash2, X } from 'lucide-react';
 import { deleteJournalEntry, journalToIdea, saveJournalEntry } from '@/app/actions/journal';
+import { shrinkPhoto } from '@/lib/media/shrink';
 import { pushToast } from '@/components/ui/ToastProvider';
 import { Button, Input, Textarea, chipClass, cx } from '@/components/ui';
 
@@ -29,26 +30,6 @@ const today = () => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
 
-/** Een foto verkleinen tot hoogstens 1600 px als JPEG: scherp genoeg, licht genoeg om te bewaren. */
-async function shrinkPhoto(file: File): Promise<Blob> {
-  const url = URL.createObjectURL(file);
-  try {
-    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
-      const el = new window.Image();
-      el.onload = () => resolve(el);
-      el.onerror = () => reject(new Error('image'));
-      el.src = url;
-    });
-    const k = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
-    const canvas = document.createElement('canvas');
-    canvas.width = Math.max(1, Math.round(img.naturalWidth * k));
-    canvas.height = Math.max(1, Math.round(img.naturalHeight * k));
-    canvas.getContext('2d')?.drawImage(img, 0, 0, canvas.width, canvas.height);
-    return await new Promise<Blob>((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('blob'))), 'image/jpeg', 0.82));
-  } finally {
-    URL.revokeObjectURL(url);
-  }
-}
 
 type Recognition = {
   lang: string;

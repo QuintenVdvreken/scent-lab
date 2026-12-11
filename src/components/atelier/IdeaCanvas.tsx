@@ -1,9 +1,12 @@
 'use client';
 
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import { Bookmark, BookmarkCheck, Check, GripHorizontal, MessageCircleQuestion, Plus, Shuffle, Sparkles, SplitSquareHorizontal, X } from 'lucide-react';
+import { Bookmark, BookmarkCheck, Check, ExternalLink, GripHorizontal, ImagePlus, Link2, MessageCircleQuestion, Music, Palette, Pencil, Plus, Shuffle, Sparkles, SplitSquareHorizontal, X } from 'lucide-react';
 import { AutoTextarea, cx } from '@/components/ui';
-import { QUESTIONS, QUESTION_KEYS, drawSpark, pickPairs, type BoardQuestionPrefs, type CustomQuestion, type IdeaBoardData, type IdeaNote, type QuestionKey } from '@/lib/formulas/ideaBoard';
+import { QUESTIONS, QUESTION_KEYS, cleanUrl, drawSpark, isMusicUrl, pickPairs, type BoardQuestionPrefs, type CustomQuestion, type IdeaBoardData, type IdeaNote, type QuestionKey } from '@/lib/formulas/ideaBoard';
+import { removeBoardImage, signBoardImages, uploadBoardImage } from '@/app/actions/formulas';
+import { shrinkPhoto } from '@/lib/media/shrink';
+import { pushToast } from '@/components/ui/ToastProvider';
 
 /* Pastelkaartjes met donkere tekst: leesbaar in licht en donker thema. */
 export const NOTE_COLORS = [
@@ -72,6 +75,7 @@ export default function IdeaCanvas({
   freshKeys,
   questions = { hidden: [], custom: [] },
   onRemember,
+  seedUrls,
 }: {
   board: IdeaBoardData;
   update: (recipe: (current: IdeaBoardData) => IdeaBoardData) => void;
@@ -82,6 +86,8 @@ export default function IdeaCanvas({
   questions?: BoardQuestionPrefs;
   /** Bewaart een eigen vraag voor al je ideeën; geeft de nieuwe sleutel terug. */
   onRemember?: (note: IdeaNote) => Promise<string | null>;
+  /** Al ondertekende links naar foto's op het bord, zodat ze meteen verschijnen. */
+  seedUrls?: Record<string, string>;
 }) {
   const lang = nl ? 'nl' : 'en';
   const canvas = useRef<HTMLDivElement>(null);
@@ -154,12 +160,75 @@ export default function IdeaCanvas({
     if (cq) patch(note.id, { cq });
   };
 
-  const remove = (note: IdeaNote) =>
+  const remove = (note: IdeaNote) => {
     update((current) => ({
       ...current,
       notes: current.notes.filter((entry) => entry.id !== note.id),
       answers: note.q ? { ...current.answers, [note.q]: '' } : current.answers,
     }));
+    if (note.img) void removeBoardImage(note.img);
+  };
+
+  /* ---------- Moodboard: foto's, kleuren en links ---------- */
+  const fileInput = useRef<HTMLInputElement>(null);
+  const [urls, setUrls] = useState<Record<string, string>>(seedUrls ?? {});
+  const [uploading, setUploading] = useState(0);
+  const [editLink, setEditLink] = useState<string | null>(null);
+  const [dropping, setDropping] = useState(false);
+
+  const imagePaths = notes.map((note) => note.img).filter(Boolean).join('|');
+  useEffect(() => {
+    const missing = imagePaths.split('|').filter((path) => path && !urls[path]);
+    if (!missing.length) return;
+    let live = true;
+    signBoardImages(missing)
+      .then((signed) => live && setUrls((current) => ({ ...current, ...signed })))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [imagePaths]);
+
+  const addImages = async (files: File[]) => {
+    const images = files.filter((file) => file.type.startsWith('image/')).slice(0, Math.max(0, MAX_NOTES - notes.length));
+    if (!images.length) return;
+    setUploading((n) => n + images.length);
+    for (const file of images) {
+      try {
+        const blob = await shrinkPhoto(file, 1400);
+        const fd = new FormData();
+        fd.set('photo', new File([blob], 'board.jpg', { type: 'image/jpeg' }));
+        const res = await uploadBoardImage(fd);
+        if (!res.ok || !res.path) throw new Error('upload');
+        if (res.url) setUrls((current) => ({ ...current, [res.path!]: res.url! }));
+        const id = noteId();
+        setNotes((current) => (current.length >= MAX_NOTES ? current : [...current, { id, text: '', kind: 'image', img: res.path, color: 'sun', ...freeSpot(current) }]));
+        setFront(id);
+      } catch {
+        pushToast({ message: nl ? 'Deze foto kon niet op het bord. Kies een JPG, PNG of WebP tot 5 MB.' : 'This photo couldn’t be added. Choose a JPG, PNG or WebP up to 5 MB.', tone: 'bad' });
+      } finally {
+        setUploading((n) => n - 1);
+      }
+    }
+  };
+
+  const addSwatch = () => {
+    if (full) return;
+    const id = noteId();
+    const hex = ['#c9a27e', '#7d8c6a', '#b86a6a', '#6c7fa6', '#e2c178'][notes.length % 5];
+    setNotes((current) => [...current, { id, text: '', kind: 'swatch', hex, color: 'sun', ...freeSpot(current) }]);
+    setFront(id);
+    setFocusId(id);
+  };
+
+  const addLink = () => {
+    if (full) return;
+    const id = noteId();
+    setNotes((current) => [...current, { id, text: '', kind: 'link', url: '', color: 'sky', ...freeSpot(current) }]);
+    setFront(id);
+    setEditLink(id);
+  };
 
   /* ---------- Speelse starters ---------- */
   const [playing, setPlaying] = useState(false);
@@ -253,6 +322,46 @@ export default function IdeaCanvas({
           <MessageCircleQuestion className="size-3.5" aria-hidden="true" />
           {nl ? 'Eigen vraag' : 'Own question'}
         </button>
+        <span className="mx-1 h-5 w-px bg-line" aria-hidden="true" />
+        <button
+          type="button"
+          onClick={() => fileInput.current?.click()}
+          disabled={full || uploading > 0}
+          aria-busy={uploading > 0}
+          className="inline-flex h-8 items-center gap-1.5 rounded-full border border-line bg-solid px-3.5 text-[13px] font-medium text-ink transition-[transform,background] hover:bg-fill active:scale-95 disabled:opacity-40"
+        >
+          <ImagePlus className="size-3.5" aria-hidden="true" />
+          {uploading > 0 ? (nl ? 'Foto laden…' : 'Adding photo…') : nl ? 'Foto' : 'Photo'}
+        </button>
+        <input
+          ref={fileInput}
+          type="file"
+          accept="image/jpeg,image/png,image/webp"
+          multiple
+          hidden
+          onChange={(event) => {
+            void addImages([...(event.target.files ?? [])]);
+            event.target.value = '';
+          }}
+        />
+        <button
+          type="button"
+          onClick={addSwatch}
+          disabled={full}
+          className="inline-flex h-8 items-center gap-1.5 rounded-full border border-line bg-solid px-3.5 text-[13px] font-medium text-ink transition-[transform,background] hover:bg-fill active:scale-95 disabled:opacity-40"
+        >
+          <Palette className="size-3.5" aria-hidden="true" />
+          {nl ? 'Kleur' : 'Colour'}
+        </button>
+        <button
+          type="button"
+          onClick={addLink}
+          disabled={full}
+          className="inline-flex h-8 items-center gap-1.5 rounded-full border border-line bg-solid px-3.5 text-[13px] font-medium text-ink transition-[transform,background] hover:bg-fill active:scale-95 disabled:opacity-40"
+        >
+          <Link2 className="size-3.5" aria-hidden="true" />
+          {nl ? 'Link of muziek' : 'Link or music'}
+        </button>
         {open.length + openCustom.length > 0 && (
           <>
             <span className="mx-1 h-5 w-px bg-line" aria-hidden="true" />
@@ -290,9 +399,24 @@ export default function IdeaCanvas({
 
       <div
         ref={canvas}
+        onDragOver={(event) => {
+          if (![...event.dataTransfer.types].includes('Files')) return;
+          event.preventDefault();
+          setDropping(true);
+        }}
+        onDragLeave={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDropping(false);
+        }}
+        onDrop={(event) => {
+          if (!event.dataTransfer.files.length) return;
+          event.preventDefault();
+          setDropping(false);
+          void addImages([...event.dataTransfer.files]);
+        }}
         className={cx(
           'corkboard relative flex flex-col gap-5 rounded-card p-4 pt-6',
           'sm:block sm:h-[480px] sm:overflow-hidden sm:p-0',
+          dropping && 'ring-2 ring-accent/60 ring-offset-2 ring-offset-transparent',
         )}
       >
         {!notes.length && !playing && (
@@ -341,6 +465,29 @@ export default function IdeaCanvas({
           const isAsk = note.ask !== undefined && !note.q;
           const answered = Boolean((question || isAsk) && value.trim());
           const fresh = note.q ? freshKeys.has(note.q) : freshKeys.has(note.id);
+          if (note.kind) {
+            return (
+              <MediaNote
+                key={note.id}
+                note={note}
+                nl={nl}
+                src={note.img ? urls[note.img] : undefined}
+                editing={editLink === note.id || (note.kind === 'link' && !note.url)}
+                onEdit={(on) => setEditLink(on ? note.id : null)}
+                patch={(change) => patch(note.id, change)}
+                onRemove={() => remove(note)}
+                dragging={dragging === note.id}
+                inFront={front === note.id}
+                onFront={() => setFront(note.id)}
+                drag={{
+                  onPointerDown: (event) => startDrag(event, note),
+                  onPointerMove: moveDrag,
+                  onPointerUp: endDrag,
+                  onPointerCancel: endDrag,
+                }}
+              />
+            );
+          }
           return (
             <article
               key={note.id}
@@ -508,9 +655,192 @@ export default function IdeaCanvas({
         })}
       </div>
       <p className="mt-2 mb-0 text-[12px] text-muted max-sm:hidden">
-        {nl ? 'Sleep een kaartje aan zijn bovenrand. Alles wordt vanzelf bewaard.' : 'Drag a card by its top edge. Everything saves automatically.'}
+        {nl
+          ? 'Sleep een kaartje aan zijn bovenrand, of sleep foto’s van je computer op het bord. Alles wordt vanzelf bewaard.'
+          : 'Drag a card by its top edge, or drop photos from your computer onto the board. Everything saves automatically.'}
       </p>
     </div>
+  );
+}
+
+type DragHandlers = Pick<React.DOMAttributes<HTMLElement>, 'onPointerDown' | 'onPointerMove' | 'onPointerUp' | 'onPointerCancel'>;
+
+/** Een moodboardkaartje: een foto als polaroid, een kleurstaal of een link, telkens met een onderschrift. */
+function MediaNote({
+  note,
+  nl,
+  src,
+  editing,
+  onEdit,
+  patch,
+  onRemove,
+  dragging,
+  inFront,
+  onFront,
+  drag,
+}: {
+  note: IdeaNote;
+  nl: boolean;
+  src?: string;
+  editing: boolean;
+  onEdit: (on: boolean) => void;
+  patch: (change: Partial<IdeaNote>) => void;
+  onRemove: () => void;
+  dragging: boolean;
+  inFront: boolean;
+  onFront: () => void;
+  drag: DragHandlers;
+}) {
+  const [draft, setDraft] = useState(note.url ?? '');
+  const [bad, setBad] = useState(false);
+  const music = note.kind === 'link' && note.url ? isMusicUrl(note.url) : false;
+  const host = note.url ? (() => { try { return new URL(note.url).hostname.replace(/^www\./, ''); } catch { return note.url; } })() : '';
+  const label =
+    note.kind === 'image' ? (nl ? 'Foto' : 'Photo') : note.kind === 'swatch' ? (nl ? 'Kleur' : 'Colour') : music ? (nl ? 'Muziek' : 'Music') : 'Link';
+  const placeholder =
+    note.kind === 'image'
+      ? nl ? 'Wat zie je erin?' : 'What do you see in it?'
+      : note.kind === 'swatch'
+        ? nl ? 'Waarom deze kleur?' : 'Why this colour?'
+        : nl ? 'Wat hoor of zie je erin?' : 'What do you hear or see in it?';
+
+  const commitLink = () => {
+    const clean = cleanUrl(draft);
+    if (!draft.trim()) {
+      setBad(false);
+      return;
+    }
+    if (!clean) {
+      setBad(true);
+      return;
+    }
+    setBad(false);
+    patch({ url: clean });
+    onEdit(false);
+  };
+
+  const color = tone(note.color);
+  const paper = note.kind === 'link' ? { background: color.bg, borderColor: color.edge } : { background: '#fffdf9', borderColor: '#e8e1d6' };
+
+  return (
+    <article
+      onPointerDown={onFront}
+      style={{ '--x': `${note.x}%`, '--y': `${clamp(note.y, 14, 80)}%`, '--tilt': tiltOf(note.id), ...paper } as CSSProperties}
+      className={cx(
+        'group relative w-full animate-pop-in rounded-[12px] border text-[#2b2620]',
+        'sm:absolute sm:top-[var(--y)] sm:left-[var(--x)] sm:w-[208px] sm:-translate-x-1/2 sm:-translate-y-1/2',
+        dragging
+          ? 'z-30 rotate-[-1deg] shadow-[0_16px_32px_rgba(20,18,15,.22)]'
+          : 'rotate-[var(--tilt)] shadow-[0_6px_16px_rgba(20,18,15,.12)] transition-[box-shadow,rotate] duration-200 focus-within:rotate-0',
+        inFront && !dragging && 'z-20',
+      )}
+    >
+      <span className="pushpin" style={{ '--pin': pinOf(note.id) } as CSSProperties} aria-hidden="true" />
+      <header {...drag} className="flex items-center gap-1.5 px-3 pt-2.5 pb-1.5 sm:cursor-grab sm:touch-none sm:active:cursor-grabbing">
+        <span className="flex flex-1 items-center gap-1.5 text-[11.5px] font-medium text-[#2b2620]/60">
+          {note.kind === 'image' ? <ImagePlus className="size-3" aria-hidden="true" /> : note.kind === 'swatch' ? <Palette className="size-3" aria-hidden="true" /> : music ? <Music className="size-3" aria-hidden="true" /> : <Link2 className="size-3" aria-hidden="true" />}
+          {label}
+        </span>
+        {note.kind === 'link' && note.url && !editing && (
+          <button
+            type="button"
+            aria-label={nl ? 'Link aanpassen' : 'Edit link'}
+            onPointerDown={(event) => event.stopPropagation()}
+            onClick={() => {
+              setDraft(note.url ?? '');
+              onEdit(true);
+            }}
+            className="-mt-0.5 grid size-6 shrink-0 place-items-center rounded-full text-[#2b2620]/50 transition hover:bg-black/10 hover:text-[#2b2620] sm:opacity-0 sm:group-focus-within:opacity-100 sm:group-hover:opacity-100"
+          >
+            <Pencil className="size-3" aria-hidden="true" />
+          </button>
+        )}
+        <button
+          type="button"
+          aria-label={nl ? 'Kaartje verwijderen' : 'Remove card'}
+          onPointerDown={(event) => event.stopPropagation()}
+          onClick={onRemove}
+          className="-mt-0.5 -mr-1.5 grid size-6 shrink-0 place-items-center rounded-full text-[#2b2620]/50 transition hover:bg-black/10 hover:text-[#2b2620] sm:opacity-0 sm:group-focus-within:opacity-100 sm:group-hover:opacity-100"
+        >
+          <X className="size-3.5" aria-hidden="true" />
+        </button>
+      </header>
+
+      {note.kind === 'image' && (
+        <div className="mx-2.5 overflow-hidden rounded-[6px] bg-[#efe9df]">
+          {src ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={src} alt={note.text || (nl ? 'Foto op het bord' : 'Photo on the board')} draggable={false} className="block max-h-[150px] w-full object-cover" />
+          ) : (
+            <div className="h-[110px] animate-pulse" aria-label={nl ? 'Foto laden' : 'Loading photo'} />
+          )}
+        </div>
+      )}
+
+      {note.kind === 'swatch' && (
+        <label className="relative mx-2.5 block h-[84px] cursor-pointer overflow-hidden rounded-[6px] border border-black/10" style={{ background: note.hex }}>
+          <span className="absolute bottom-1.5 left-2 rounded-full bg-white/85 px-2 py-0.5 font-mono text-[11px] text-[#2b2620]">{note.hex}</span>
+          <input
+            type="color"
+            value={note.hex ?? '#c9a27e'}
+            onChange={(event) => patch({ hex: event.target.value.toLowerCase() })}
+            onFocus={onFront}
+            aria-label={nl ? 'Kies een kleur' : 'Pick a colour'}
+            className="absolute inset-0 size-full cursor-pointer opacity-0"
+          />
+        </label>
+      )}
+
+      {note.kind === 'link' &&
+        (editing ? (
+          <form
+            className="px-3"
+            noValidate
+            onSubmit={(event) => {
+              event.preventDefault();
+              commitLink();
+            }}
+          >
+            <input
+              autoFocus
+              type="url"
+              inputMode="url"
+              value={draft}
+              onChange={(event) => setDraft(event.target.value)}
+              onBlur={commitLink}
+              onPointerDown={(event) => event.stopPropagation()}
+              placeholder={nl ? 'Plak een link: liedje, beeld, plek…' : 'Paste a link: song, image, place…'}
+              aria-label={nl ? 'Webadres' : 'Web address'}
+              aria-invalid={bad}
+              className="block w-full rounded-[6px] border border-black/10 bg-white/70 px-2 py-1.5 text-[12.5px] text-[#2b2620] placeholder:text-[#2b2620]/40 focus:border-black/25 focus:outline-none"
+            />
+            {bad && <p className="m-0 mt-1 text-[11.5px] text-[#a1302a]">{nl ? 'Dit is geen geldig webadres.' : 'That isn’t a valid web address.'}</p>}
+          </form>
+        ) : (
+          <a
+            href={note.url}
+            target="_blank"
+            rel="noreferrer noopener"
+            onPointerDown={(event) => event.stopPropagation()}
+            className="mx-3 flex items-center gap-1.5 truncate rounded-[6px] bg-white/60 px-2 py-1.5 text-[12.5px] font-medium text-[#2b2620] hover:bg-white/90"
+          >
+            <span className="truncate">{host}</span>
+            <ExternalLink className="size-3 shrink-0 opacity-60" aria-hidden="true" />
+          </a>
+        ))}
+
+      <AutoTextarea
+        data-note={note.id}
+        value={note.text}
+        maxLength={600}
+        minRows={1}
+        placeholder={placeholder}
+        aria-label={nl ? 'Onderschrift' : 'Caption'}
+        onChange={(event) => patch({ text: event.target.value.slice(0, 600) })}
+        onFocus={onFront}
+        className="block w-full bg-transparent px-3 pt-2 pb-2.5 text-[13px] leading-snug text-[#2b2620] placeholder:text-[#2b2620]/40 focus:outline-none"
+      />
+    </article>
   );
 }
 

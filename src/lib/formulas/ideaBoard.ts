@@ -17,6 +17,42 @@ export interface IdeaNote {
   cq?: string;
   /** Waar de vraag vandaan komt: een getrokken kaartje, het spel dit-of-dat of een doorvraag van Lumen. */
   src?: NoteSource;
+  /** Moodboard: een foto, een kleur of een link (muziek, beeld, plek). De tekst is dan het onderschrift. */
+  kind?: NoteKind;
+  /** Pad van de foto in je privé mediamap. */
+  img?: string;
+  /** Kleur als #rrggbb. */
+  hex?: string;
+  url?: string;
+}
+
+export const NOTE_KINDS = ['image', 'swatch', 'link'] as const;
+export type NoteKind = (typeof NOTE_KINDS)[number];
+
+export const HEX_RE = /^#[0-9a-f]{6}$/i;
+
+/** Alleen gewone webadressen; alles anders (javascript:, data:…) valt weg. */
+export function cleanUrl(raw: string): string | null {
+  const value = raw.trim();
+  if (!value) return null;
+  try {
+    const url = new URL(/^[a-z][a-z0-9+.-]*:/i.test(value) ? value : `https://${value}`);
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') return null;
+    if (!url.hostname.includes('.')) return null;
+    return url.toString().slice(0, 500);
+  } catch {
+    return null;
+  }
+}
+
+/** Herkent muziek, zodat een link naar een liedje er ook zo uitziet. */
+export function isMusicUrl(url: string): boolean {
+  try {
+    const host = new URL(url).hostname.replace(/^www\./, '');
+    return /(^|\.)(spotify\.com|music\.apple\.com|soundcloud\.com|youtube\.com|youtu\.be|deezer\.com|bandcamp\.com|tidal\.com)$/.test(host);
+  } catch {
+    return false;
+  }
 }
 
 export const NOTE_SOURCES = ['spark', 'pick', 'lumen'] as const;
@@ -107,6 +143,10 @@ export function boardLines(board: IdeaBoardData, nl: boolean): string[] {
   }
   for (const note of board.notes ?? []) {
     const text = note.text.trim();
+    if (note.kind === 'swatch' && note.hex) {
+      lines.push(`${nl ? 'Kleur' : 'Colour'} ${note.hex}${text ? `: ${text}` : ''}`.slice(0, 300));
+      continue;
+    }
     if (!text) continue;
     lines.push((note.ask?.trim() ? `${note.ask.trim()} ${text}` : text).slice(0, 300));
   }
@@ -121,7 +161,7 @@ export function hasOwnWords(board: IdeaBoardData, brief = ''): boolean {
   if (brief.trim()) return true;
   if (Object.values(board.answers ?? {}).some((value) => value?.trim())) return true;
   if (Object.values(board.why ?? {}).some((value) => value?.trim())) return true;
-  return (board.notes ?? []).some((note) => note.text.trim() || (note.ask?.trim() && !note.src));
+  return (board.notes ?? []).some((note) => note.text.trim() || (note.ask?.trim() && !note.src) || Boolean(note.img || note.hex || note.url));
 }
 
 /* ---------- Speelse starters: zonder AI, jij vult in ---------- */

@@ -1,6 +1,7 @@
 'use server';
 import { redirect } from 'next/navigation';
-import { NOTE_SOURCES, QUESTION_KEYS } from '@/lib/formulas/ideaBoard';
+import { HEX_RE, NOTE_KINDS, NOTE_SOURCES, QUESTION_KEYS, cleanUrl } from '@/lib/formulas/ideaBoard';
+import { MAX_MEDIA_BYTES, MEDIA_BUCKET, MEDIA_TYPES, mediaPath, ownsMediaPath } from '@/lib/media/paths';
 import { cleanTags, materialsHaveTags } from '@/lib/materials/tags';
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
@@ -534,6 +535,10 @@ const Note = z.object({
   ask: z.string().max(160).optional(),
   cq: z.string().max(40).optional(),
   src: z.enum(NOTE_SOURCES).optional(),
+  kind: z.enum(NOTE_KINDS).optional(),
+  img: z.string().max(300).optional(),
+  hex: z.string().regex(HEX_RE).optional(),
+  url: z.string().max(500).refine((value) => value === '' || cleanUrl(value) === value).optional(),
 });
 const Board = z.object({
   notes: z.array(Note).max(50).default([]),
@@ -548,7 +553,48 @@ export async function saveBoard(formulaId: string, board: z.input<typeof Board>)
   if (!z.string().uuid().safeParse(formulaId).success) return { ok: false };
   const parsed = Board.safeParse(board);
   if (!parsed.success) return { ok: false };
+  // Een foto op het bord moet uit je eigen map komen.
+  const images = parsed.data.notes.map((note) => note.img).filter(Boolean) as string[];
+  if (images.length) {
+    const { data: { user } } = await s.auth.getUser();
+    if (!user || images.some((path) => !ownsMediaPath(user.id, path) || !path.startsWith(`${user.id}/board/`))) return { ok: false };
+  }
   const { error } = await s.from('formulas').update({ board: parsed.data }).eq('id', formulaId);
+  return { ok: !error };
+}
+
+/** Een foto voor het moodboard van een idee, in je privé mediamap. */
+export async function uploadBoardImage(fd: FormData): Promise<{ ok: boolean; path?: string; url?: string }> {
+  const s = await auth();
+  const { data: { user } } = await s.auth.getUser();
+  const file = fd.get('photo');
+  if (!user || !(file instanceof File)) return { ok: false };
+  if (!(MEDIA_TYPES as readonly string[]).includes(file.type) || file.size > MAX_MEDIA_BYTES) return { ok: false };
+  const path = mediaPath(user.id, 'board', file.type);
+  const { error } = await s.storage.from(MEDIA_BUCKET).upload(path, file, { contentType: file.type, upsert: false });
+  if (error) return { ok: false };
+  const { data } = await s.storage.from(MEDIA_BUCKET).createSignedUrl(path, 3600);
+  return { ok: true, path, url: data?.signedUrl };
+}
+
+/** Tijdelijke links om je eigen moodboardfoto's te tonen (een uur geldig). */
+export async function signBoardImages(paths: string[]): Promise<Record<string, string>> {
+  const s = await auth();
+  const { data: { user } } = await s.auth.getUser();
+  const own = [...new Set(paths)].filter((path) => user && ownsMediaPath(user.id, path)).slice(0, 60);
+  if (!own.length) return {};
+  const { data } = await s.storage.from(MEDIA_BUCKET).createSignedUrls(own, 3600);
+  const out: Record<string, string> = {};
+  for (const row of data ?? []) if (row.path && row.signedUrl) out[row.path] = row.signedUrl;
+  return out;
+}
+
+/** Een foto van het bord ook uit je mediamap halen. */
+export async function removeBoardImage(path: string): Promise<{ ok: boolean }> {
+  const s = await auth();
+  const { data: { user } } = await s.auth.getUser();
+  if (!user || !ownsMediaPath(user.id, path) || !path.startsWith(`${user.id}/board/`)) return { ok: false };
+  const { error } = await s.storage.from(MEDIA_BUCKET).remove([path]);
   return { ok: !error };
 }
 
