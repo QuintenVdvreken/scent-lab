@@ -123,16 +123,31 @@ export function buildActivity(src: ActivitySource, nl: boolean): ActivityEvent[]
   return events.sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
 }
 
-/** Aantal acties per dag over de laatste `days` dagen (oudste eerst), voor het activiteitsraster. */
-export function activityDays(events: ActivityEvent[], days: number, today = new Date()): { date: string; count: number }[] {
+/**
+ * Aantal acties per dag over de laatste `days` dagen (oudste eerst), voor het activiteitsraster.
+ * `dayOf` zet een tijdstip om naar de kalenderdag van de gebruiker (standaard UTC).
+ */
+export function activityDays(events: ActivityEvent[], days: number, today = new Date(), dayOf: (iso: string) => string = day): { date: string; count: number }[] {
   const counts = new Map<string, number>();
-  for (const event of events) counts.set(day(event.at), (counts.get(day(event.at)) ?? 0) + 1);
+  for (const event of events) counts.set(dayOf(event.at), (counts.get(dayOf(event.at)) ?? 0) + 1);
+  const [y, m, d] = dayOf(today.toISOString()).split('-').map(Number);
   const out: { date: string; count: number }[] = [];
   for (let offset = days - 1; offset >= 0; offset--) {
-    const date = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate() - offset)).toISOString().slice(0, 10);
+    const date = new Date(Date.UTC(y, m - 1, d - offset)).toISOString().slice(0, 10);
     out.push({ date, count: counts.get(date) ?? 0 });
   }
   return out;
+}
+
+/** De langste reeks actieve dagen in het raster. */
+export function bestStreak(daysList: { date: string; count: number }[]): number {
+  let best = 0;
+  let run = 0;
+  for (const entry of daysList) {
+    run = entry.count > 0 ? run + 1 : 0;
+    best = Math.max(best, run);
+  }
+  return best;
 }
 
 /** Hoeveel dagen op rij (tot vandaag of gisteren) je iets deed in het lab. */

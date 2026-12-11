@@ -2,8 +2,9 @@ import Link from 'next/link';
 import { BookmarkPlus, Droplet, FlaskConical, GitBranch, Lightbulb, PackageCheck, Sparkles, Star } from 'lucide-react';
 import { getT } from '@/lib/i18n';
 import { createClient } from '@/lib/db/server';
-import { GROUP_OF, activityDays, buildActivity, streak, type ActivityGroup, type ActivityKind, type ActivitySource } from '@/lib/activity';
+import { GROUP_OF, activityDays, bestStreak, buildActivity, streak, type ActivityGroup, type ActivityKind, type ActivitySource } from '@/lib/activity';
 import { PageHeader, cx } from '@/components/ui';
+import { dayIn, isDateOnly, userTimeZone } from '@/lib/utils/tz';
 
 const ICON: Record<ActivityKind, typeof Lightbulb> = {
   idea: Lightbulb,
@@ -29,6 +30,8 @@ export default async function LogPage({ searchParams }: { searchParams: Promise<
   const loc = nl ? 'nl-BE' : 'en-GB';
   const { f } = await searchParams;
   const supabase = await createClient();
+  const tz = await userTimeZone();
+  const dayOf = (iso: string) => dayIn(iso, tz);
 
   const [formulas, versions, batches, evaluations, materials, perfumes, mixes] = await Promise.all([
     supabase.from('formulas').select('id,name,code,created_at'),
@@ -60,16 +63,17 @@ export default async function LogPage({ searchParams }: { searchParams: Promise<
   const filter = filters.some(([key]) => key === f) ? (f as ActivityGroup) : 'all';
   const shown = (filter === 'all' ? all : all.filter((event) => GROUP_OF[event.kind] === filter)).slice(0, 200);
 
-  const grid = activityDays(all, 84);
+  const grid = activityDays(all, 84, new Date(), dayOf);
   const run = streak(grid);
-  const month = new Date().toISOString().slice(0, 7);
-  const thisMonth = all.filter((event) => event.at.startsWith(month)).length;
+  const best = bestStreak(grid);
+  const month = dayOf(new Date().toISOString()).slice(0, 7);
+  const thisMonth = all.filter((event) => dayOf(event.at).startsWith(month)).length;
   const activeDays = grid.filter((entry) => entry.count > 0).length;
   const shade = (count: number) => (count === 0 ? 'bg-fill' : count < 2 ? 'bg-accent/30' : count < 4 ? 'bg-accent/55' : 'bg-accent');
 
   /* Groepeer per dag, met 'Vandaag' en 'Gisteren' in gewone taal. */
-  const today = new Date().toISOString().slice(0, 10);
-  const yesterday = new Date(Date.now() - 864e5).toISOString().slice(0, 10);
+  const today = dayOf(new Date().toISOString());
+  const yesterday = dayOf(new Date(Date.now() - 864e5).toISOString());
   const dayLabel = (date: string) =>
     date === today
       ? nl ? 'Vandaag' : 'Today'
@@ -78,7 +82,7 @@ export default async function LogPage({ searchParams }: { searchParams: Promise<
         : new Date(`${date}T12:00:00Z`).toLocaleDateString(loc, { weekday: 'long', day: 'numeric', month: 'long' });
   const days: { date: string; events: typeof shown }[] = [];
   for (const event of shown) {
-    const date = event.at.slice(0, 10);
+    const date = dayOf(event.at);
     const last = days[days.length - 1];
     if (last?.date === date) last.events.push(event);
     else days.push({ date, events: [event] });
@@ -109,11 +113,15 @@ export default async function LogPage({ searchParams }: { searchParams: Promise<
         </div>
         <dl className="m-0 grid grid-cols-3 gap-4">
           <div>
-            <dt className="text-[12.5px] text-muted">{nl ? 'Reeks' : 'Streak'}</dt>
+            {/* Een lege reeks motiveert niet: toon dan je beste reeks, en dat je vandaag een nieuwe begint. */}
+            <dt className="text-[12.5px] text-muted">{run > 0 ? (nl ? 'Reeks' : 'Streak') : nl ? 'Beste reeks' : 'Best streak'}</dt>
             <dd className="m-0 text-[26px] leading-tight font-semibold tracking-tight text-ink tabular-nums">
-              {run}
-              <span className="ml-1 text-[13px] font-normal text-muted">{nl ? (run === 1 ? 'dag' : 'dagen') : run === 1 ? 'day' : 'days'}</span>
+              {run > 0 ? run : best}
+              <span className="ml-1 text-[13px] font-normal text-muted">
+                {(run > 0 ? run : best) === 1 ? (nl ? 'dag' : 'day') : nl ? 'dagen' : 'days'}
+              </span>
             </dd>
+            {run === 0 && <dd className="m-0 mt-0.5 text-[12px] text-muted">{nl ? 'Eén actie vandaag start een nieuwe reeks.' : 'One action today starts a new streak.'}</dd>}
           </div>
           <div>
             <dt className="text-[12.5px] text-muted">{nl ? 'Deze maand' : 'This month'}</dt>
@@ -165,9 +173,11 @@ export default async function LogPage({ searchParams }: { searchParams: Promise<
                         <span className="block truncate text-[14px] font-medium text-ink">{event.title}</span>
                         {event.detail && <span className="mt-0.5 block truncate text-[12.5px] text-muted">{event.detail}</span>}
                       </span>
-                      <time dateTime={event.at} className="shrink-0 text-[12px] text-muted tabular-nums">
-                        {new Date(event.at).toLocaleTimeString(loc, { hour: '2-digit', minute: '2-digit' })}
-                      </time>
+                      {!isDateOnly(event.at) && (
+                        <time dateTime={event.at} className="shrink-0 text-[12px] text-muted tabular-nums">
+                          {new Date(event.at).toLocaleTimeString(loc, { hour: '2-digit', minute: '2-digit', timeZone: tz })}
+                        </time>
+                      )}
                     </>
                   );
                   return (

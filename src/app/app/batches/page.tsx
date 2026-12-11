@@ -15,6 +15,7 @@ interface Batch {
   target_g: number | null;
   snapshot: { formula_name?: string; version?: number } | null;
   label: BatchStageLabelHint | null;
+  maturation_until: string | null;
 }
 
 const STEPS = [
@@ -28,7 +29,7 @@ export default async function BatchesPage() {
   const supabase = await createClient();
 
   const [{ data }, { data: profile }] = await Promise.all([
-    supabase.from('batches').select('id,number,product_name,status,target_g,snapshot,label').order('created_at', { ascending: false }),
+    supabase.from('batches').select('id,number,product_name,status,target_g,snapshot,label,maturation_until').order('created_at', { ascending: false }),
     supabase.from('profiles').select('layout').single(),
   ]);
 
@@ -60,6 +61,7 @@ export default async function BatchesPage() {
         target: batch.target_g == null ? null : Number(batch.target_g),
         done: entry?.done ?? 0,
         total: entry?.total ?? 0,
+        maturationUntil: batch.maturation_until,
       };
     });
 

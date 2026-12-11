@@ -36,11 +36,11 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     { href: '/app/atelier', label: t('atelier'), icon: 'beaker', tone: '#8059c4' },
     { href: '/app/materials', label: t('materials'), icon: 'flask', tone: '#3f8a5c' },
     { href: '/app/batches', label: t('batches'), icon: 'scale', tone: '#b97a35' },
+    { href: '/app/log', label: t('logTitle'), icon: 'list', tone: '#7a7a82' },
   ];
   const collection: NavItem[] = [
     { href: '/app/collection', label: t('collection'), icon: 'bottle', tone: '#c0506f' },
     ...(mixlabOn ? [{ href: '/app/mixlab', label: t('mixlab'), icon: 'spark', tone: '#3a8f8f' }] : []),
-    { href: '/app/log', label: t('logTitle'), icon: 'list', tone: '#7a7a82' },
   ];
   const groups = [
     { label: 'Lab', items: lab },

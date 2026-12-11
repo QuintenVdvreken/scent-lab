@@ -1,21 +1,33 @@
 import Link from 'next/link';
 import { getT } from '@/lib/i18n';
 import { createClient } from '@/lib/db/server';
-import { stockOverview } from '@/lib/formulas/stock';
+import { stockOverview, type StockStatus } from '@/lib/formulas/stock';
 import RouteTabs from '@/components/ui/RouteTabs';
 import { ButtonLink, Empty, PageHeader, Pill, cx, listCard, table, td, th } from '@/components/ui';
 
 const HIDE_MD = 'max-md:hidden';
+
+function StockBadge({ status, labels }: { status: StockStatus; labels: Record<StockStatus, string> }) {
+  if (status === 'untracked') return <span className="text-muted">{labels.untracked}</span>;
+  if (status === 'ok')
+    return (
+      <span className="inline-flex items-center gap-1.5 text-muted">
+        <span className="size-1.5 rounded-full bg-success" aria-hidden="true" />
+        {labels.ok}
+      </span>
+    );
+  return <Pill tone={status === 'low' ? 'warn' : 'bad'}>{labels[status]}</Pill>;
+}
 
 export default async function StockPage() {
   const { t, l } = await getT();
   const supabase = await createClient();
 
   const [{ data: materials }, { data: lots }, { data: planned }, { data: profile }] = await Promise.all([
-    supabase.from('materials').select('id,name,cas,price,pack_g').order('name'),
+    supabase.from('materials').select('id,name,cas,price,pack_g,low_stock_g').order('name'),
     supabase.from('material_lots').select('material_id,qty_g'),
     supabase.from('batches').select('id').eq('status', 'planned'),
-    supabase.from('profiles').select('currency').single(),
+    supabase.from('profiles').select('currency,low_stock_g').single(),
   ]);
 
   const plannedIds = (planned ?? []).map((batch) => batch.id as string);
@@ -30,12 +42,15 @@ export default async function StockPage() {
     id: material.id as string,
     name: material.name as string,
     pricePerG: material.price != null && material.pack_g ? Number(material.price) / Number(material.pack_g) : null,
+    packG: material.pack_g != null ? Number(material.pack_g) : null,
+    limit: material.low_stock_g != null ? Number(material.low_stock_g) : null,
   }));
 
   const overview = stockOverview(
     lines,
     stock,
     (items ?? []).map((item) => ({ material_id: item.material_id as string, grams: Number(item.planned_g) })),
+    profile?.low_stock_g != null ? Number(profile.low_stock_g) : undefined,
   );
   const loc = l === 'nl' ? 'nl-BE' : 'en-GB';
   const money = (value: number, digits = 2) => {
@@ -57,7 +72,7 @@ export default async function StockPage() {
     [overview.rows.filter((row) => row.tracked).length, t('colStock')],
     [`${qty(overview.rows.reduce((total, row) => total + row.stock, 0))} g`, t('stockTotal')],
     [money(totalValue), t('stockValue')],
-    [overview.shopping.length, t('stockLowLabel')],
+    [overview.rows.filter((row) => row.status === 'out' || row.status === 'short' || row.status === 'low').length, t('stockAttention')],
   ] as const;
 
   return (
@@ -118,18 +133,7 @@ export default async function StockPage() {
                       <td className={cx(td, 'font-mono tabular-nums', row.short > 0 && 'font-medium text-danger')}>{row.short > 0 ? `${qty(row.short)} g` : '—'}</td>
                       <td className={cx(td, HIDE_MD, 'font-mono tabular-nums')}>{row.value != null ? money(row.value) : <span className="font-sans text-muted">—</span>}</td>
                       <td className={td}>
-                        {row.short > 0 ? (
-                          <Pill tone="bad">{t('stockLowLabel')}</Pill>
-                        ) : !row.tracked ? (
-                          <span className="text-muted">{t('stockUntracked')}</span>
-                        ) : row.stock <= 0 ? (
-                          <Pill tone="warn">{t('stockEmptyLabel')}</Pill>
-                        ) : (
-                          <span className="inline-flex items-center gap-1.5 text-muted">
-                            <span className="size-1.5 rounded-full bg-success" aria-hidden="true" />
-                            {t('stockOkLabel')}
-                          </span>
-                        )}
+                        <StockBadge status={row.status} labels={{ out: t('stockEmptyLabel'), short: t('stockLowLabel'), low: t('stockSoonLabel'), ok: t('stockOkLabel'), untracked: t('stockUntracked') }} />
                       </td>
                     </tr>
                   ))}
@@ -149,8 +153,9 @@ export default async function StockPage() {
                   <thead>
                     <tr>
                       <th className={th}>{t('colName')}</th>
-                      <th className={th}>{t('stockShortCol')}</th>
-                      <th className={th}>{t('stockValue')}</th>
+                      <th className={cx(th, HIDE_MD)}>{t('stockReasonCol')}</th>
+                      <th className={th}>{t('stockBuyCol')}</th>
+                      <th className={th}>{t('stockCostCol')}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -161,7 +166,23 @@ export default async function StockPage() {
                             {row.name}
                           </Link>
                         </td>
-                        <td className={cx(td, 'font-mono tabular-nums')}>{qty(row.short)} g</td>
+                        <td className={cx(td, HIDE_MD, 'text-muted')}>
+                          {row.short > 0
+                            ? t('stockReasonShort')
+                            : row.status === 'out'
+                              ? t('stockReasonOut')
+                              : t('stockReasonLow').replace('{n}', qty(row.limit))}
+                        </td>
+                        <td className={cx(td, 'font-mono tabular-nums')}>
+                          {row.buy != null ? (
+                            <>
+                              {qty(row.buy)} g
+                              {row.short === 0 && <span className="ml-1.5 font-sans text-[12px] text-muted">({t('stockBuyPack')})</span>}
+                            </>
+                          ) : (
+                            <span className="font-sans text-[12px] text-muted">{t('stockBuyUnknown')}</span>
+                          )}
+                        </td>
                         <td className={cx(td, 'font-mono tabular-nums')}>{row.cost != null ? money(row.cost) : <span className="font-sans text-muted">—</span>}</td>
                       </tr>
                     ))}
@@ -169,6 +190,7 @@ export default async function StockPage() {
                   <tfoot>
                     <tr>
                       <td className={td}>{t('stockShopTotal')}</td>
+                      <td className={cx(td, HIDE_MD)} />
                       <td className={td} />
                       <td className={cx(td, 'font-mono tabular-nums')}><strong>{money(overview.totalCost)}</strong></td>
                     </tr>

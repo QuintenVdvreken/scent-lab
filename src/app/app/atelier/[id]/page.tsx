@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { ideaSteps, type IdeaStep } from '@/lib/formulas/ideaProgress';
 import { parseAccountPrefs, withAccountDefaults } from '@/lib/prefs';
 import { parseBoardQuestions } from '@/lib/formulas/ideaBoard';
 import { notFound } from 'next/navigation';
@@ -230,14 +231,24 @@ export default async function IdeaPage({ params, searchParams }: { params: Promi
   const boardHasContent =
     (initialBoard.notes ?? []).some((note) => note.text?.trim() || note.q) ||
     Object.values(initialBoard.answers ?? {}).some((value) => value?.trim());
+  const stepDone = Object.fromEntries(
+    ideaSteps({
+      hasIdea: Boolean(version.notes?.trim()) || boardHasContent,
+      notes: (initialTree.items ?? []).length,
+      lines: latestLines.length,
+      batchStatuses: liveBatches.map((batch) => batch.status as string),
+      evaluations: evaluations.length,
+      status: formula.status as string,
+    }).map((step) => [step.id, step.done]),
+  ) as Record<IdeaStep, boolean>;
   const journeySteps = [
-    { id: 'idea', label: nl ? 'Idee' : 'Idea', done: Boolean(version.notes?.trim()) || boardHasContent },
-    { id: 'notes', label: nl ? 'Noten' : 'Notes', done: (initialTree.items ?? []).length >= 3 },
-    { id: 'formula', label: nl ? 'Formule' : 'Formula', done: latestLines.length >= 2 },
-    { id: 'batch', label: nl ? 'Proefbatch' : 'Test batch', done: Boolean(weighedBatch) },
-    { id: 'mature', label: nl ? 'Rijpen' : 'Mature', done: Boolean(maturingBatch) },
-    { id: 'evaluate', label: nl ? 'Beoordelen' : 'Evaluate', done: evaluations.length > 0 },
-    { id: 'done', label: nl ? 'Afgerond' : 'Finished', done: formula.status === 'approved' },
+    { id: 'idea', label: nl ? 'Idee' : 'Idea', done: stepDone.idea },
+    { id: 'notes', label: nl ? 'Noten' : 'Notes', done: stepDone.notes },
+    { id: 'formula', label: nl ? 'Formule' : 'Formula', done: stepDone.formula },
+    { id: 'batch', label: nl ? 'Proefbatch' : 'Test batch', done: stepDone.batch },
+    { id: 'mature', label: nl ? 'Rijpen' : 'Mature', done: stepDone.mature },
+    { id: 'evaluate', label: nl ? 'Beoordelen' : 'Evaluate', done: stepDone.evaluate },
+    { id: 'done', label: nl ? 'Afgerond' : 'Finished', done: stepDone.done },
   ];
   const nextKey = journeySteps.find((step) => !step.done)?.id ?? 'all';
   const firstBatch = liveBatches[0];

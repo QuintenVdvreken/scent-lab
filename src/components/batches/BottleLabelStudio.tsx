@@ -31,6 +31,7 @@ import {
 } from 'lucide-react';
 import { Button, ButtonLink, Input, Segmented, Select, Textarea, cx } from '@/components/ui';
 import { pushToast } from '@/components/ui/ToastProvider';
+import { loadLabelStudio, saveBatchLabelDesign, saveLabelStudio } from '@/app/actions/labels';
 import { LABEL_MM, LABEL_SIZES, QR_MIN_MM, clampMm, perA4, sizeForBottle } from '@/lib/batches/labelLayout';
 import {
   TOKENS,
@@ -115,13 +116,17 @@ async function readLogo(file: File): Promise<{ src: string; aspect: number }> {
   const img = await loadImage(dataUrl);
   const aspect = img.naturalWidth && img.naturalHeight ? img.naturalWidth / img.naturalHeight : 1;
   if (file.type === 'image/svg+xml' && dataUrl.length < 400_000) return { src: dataUrl, aspect };
-  const max = 800;
-  const k = Math.min(1, max / Math.max(img.naturalWidth || max, img.naturalHeight || max));
-  const canvas = document.createElement('canvas');
-  canvas.width = Math.max(1, Math.round((img.naturalWidth || max) * k));
-  canvas.height = Math.max(1, Math.round((img.naturalHeight || max) * k));
-  canvas.getContext('2d')?.drawImage(img, 0, 0, canvas.width, canvas.height);
-  return { src: canvas.toDataURL('image/png'), aspect };
+  /* Kleiner tot het in je account past (±1,4 MB), maar scherp genoeg voor print. */
+  for (const max of [800, 600, 420]) {
+    const k = Math.min(1, max / Math.max(img.naturalWidth || max, img.naturalHeight || max));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round((img.naturalWidth || max) * k));
+    canvas.height = Math.max(1, Math.round((img.naturalHeight || max) * k));
+    canvas.getContext('2d')?.drawImage(img, 0, 0, canvas.width, canvas.height);
+    const src = canvas.toDataURL('image/png');
+    if (src.length < 1_400_000 || max === 420) return { src, aspect };
+  }
+  throw new Error('too-big');
 }
 function loadImage(src: string) {
   return new Promise<HTMLImageElement>((resolve, reject) => {
@@ -339,35 +344,75 @@ export default function BottleLabelStudio({
   const fileRef = useRef<HTMLInputElement>(null);
   const pendingLogo = useRef(false);
 
-  /* Ontwerp van deze batch, anders je standaard, anders de automatische schikking. */
+  /*
+   * Ontwerp van deze batch, anders je standaard, anders de automatische schikking.
+   * Alles staat in je account; wat nog enkel in deze browser stond, nemen we één keer mee.
+   */
+  const synced = useRef(false);
   useEffect(() => {
     setMounted(true);
-    const own = parseDesign(read(storeBatch(batchId)));
-    const tpl = parseDesign(read(STORE_TEMPLATE));
-    const d = own ?? tpl;
-    if (d) {
+    let cancelled = false;
+    const apply = (d: LabelDesign | null) => {
+      if (!d) return;
       setDesign(d);
       setWText(String(d.w));
       setHText(String(d.h));
-    }
-    const prefs = read(STORE_PREFS) as { mode?: unknown } | null;
-    if (prefs?.mode === 'sheet' || prefs?.mode === 'roll') setMode(prefs.mode);
+    };
+    const localOwn = parseDesign(read(storeBatch(batchId)));
+    const localTpl = parseDesign(read(STORE_TEMPLATE));
+    const localPrefs = read(STORE_PREFS) as { mode?: unknown } | null;
+    const localMode = localPrefs?.mode === 'sheet' || localPrefs?.mode === 'roll' ? localPrefs.mode : null;
+    let localLogo: string | null = null;
     try {
       const l = localStorage.getItem(STORE_LOGO);
-      if (l && l.startsWith('data:image/')) setLogo(l);
+      if (l && l.startsWith('data:image/')) localLogo = l;
     } catch {
       /* geen opslag */
     }
-    loaded.current = true;
+    /* Meteen tonen wat deze browser kent; het account wint zodra het antwoordt. */
+    apply(localOwn ?? localTpl);
+    if (localMode) setMode(localMode);
+    if (localLogo) setLogo(localLogo);
+
+    loadLabelStudio(batchId)
+      .then(async (remote) => {
+        if (cancelled) return;
+        synced.current = remote.synced;
+        if (!remote.synced) return;
+        if (remote.design ?? remote.template) apply(remote.design ?? remote.template);
+        if (remote.mode) setMode(remote.mode);
+        if (remote.logo) setLogo(remote.logo);
+        /* Eenmalig meenemen wat nog alleen lokaal stond. */
+        if (!remote.design && localOwn) await saveBatchLabelDesign(batchId, localOwn);
+        const patch: Parameters<typeof saveLabelStudio>[0] = {};
+        if (!remote.template && localTpl) patch.template = localTpl;
+        if (!remote.logo && localLogo) patch.logo = localLogo;
+        if (!remote.mode && localMode) patch.mode = localMode;
+        if (Object.keys(patch).length) await saveLabelStudio(patch);
+      })
+      .catch(() => {
+        /* offline: de browser blijft de bron */
+      })
+      .finally(() => {
+        if (!cancelled) loaded.current = true;
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [batchId]);
 
   useEffect(() => {
     if (!loaded.current) return;
-    const t = setTimeout(() => write(storeBatch(batchId), design), 250);
+    const t = setTimeout(() => {
+      write(storeBatch(batchId), design);
+      if (synced.current) void saveBatchLabelDesign(batchId, design).catch(() => undefined);
+    }, 700);
     return () => clearTimeout(t);
   }, [design, batchId]);
   useEffect(() => {
-    if (loaded.current) write(STORE_PREFS, { mode });
+    if (!loaded.current) return;
+    write(STORE_PREFS, { mode });
+    if (synced.current) void saveLabelStudio({ mode }).catch(() => undefined);
   }, [mode]);
 
   /* Werkruimte meten, zodat het etiket altijd mooi in beeld past. */
@@ -580,7 +625,9 @@ export default function BottleLabelStudio({
     try {
       const { src, aspect } = await readLogo(file);
       setLogo(src);
-      if (!write(STORE_LOGO, src))
+      const kept = write(STORE_LOGO, src);
+      const stored = await saveLabelStudio({ logo: src }).catch(() => ({ ok: false }));
+      if (!stored.ok && !kept)
         pushToast({
           message: nl ? 'Het logo is te groot om te onthouden; het blijft tot je dit venster sluit.' : 'The logo is too large to remember; it stays until you close this window.',
           tone: 'warn',
@@ -610,8 +657,11 @@ export default function BottleLabelStudio({
     commit({ ...auto, frame: design.frame, els: [...auto.els, ...custom] });
     setSelected(null);
   };
-  const saveTemplate = () => {
-    const ok = write(STORE_TEMPLATE, templatize(design, values));
+  const saveTemplate = async () => {
+    const template = templatize(design, values);
+    const local = write(STORE_TEMPLATE, template);
+    const remote = await saveLabelStudio({ template }).catch(() => ({ ok: false }));
+    const ok = remote.ok || local;
     pushToast(
       ok
         ? {
@@ -619,7 +669,7 @@ export default function BottleLabelStudio({
             tone: 'ok',
           }
         : {
-            message: nl ? 'Bewaren lukte niet: de opslag van je browser is vol.' : 'Saving failed: your browser storage is full.',
+            message: nl ? 'Bewaren lukte niet. Controleer je verbinding en probeer opnieuw.' : 'Saving failed. Check your connection and try again.',
             tone: 'bad',
           },
     );
