@@ -26,6 +26,7 @@ import BatchWeigh, { type WeighItem } from '@/components/batches/BatchWeigh';
 import BatchComposition from '@/components/batches/BatchComposition';
 import BatchScentProfile from '@/components/batches/BatchScentProfile';
 import BatchReviewCard from '@/components/batches/BatchReviewCard';
+import { BatchCardPanel, type CardFeedback } from '@/components/batches/BatchCardPanel';
 import BatchNotesCard from '@/components/batches/BatchNotesCard';
 import BatchActions from '@/components/batches/BatchActions';
 import BatchEvaluations from '@/components/batches/BatchEvaluations';
@@ -194,6 +195,15 @@ export default async function BatchPage({ params }: { params: Promise<{ id: stri
       }
     | undefined;
 
+  const showCard = hasQr && Boolean(batch.public_token);
+  const [{ data: cardRow }, { data: feedbackRows }] = showCard
+    ? await Promise.all([
+        supabase.from('batch_cards').select('story,maker,feedback_open').eq('batch_id', id).maybeSingle(),
+        supabase.from('batch_feedback').select('id,name,rating,words,created_at').eq('batch_id', id).order('created_at', { ascending: false }).limit(100),
+      ])
+    : [{ data: null }, { data: null }];
+  const card = cardRow as { story: string; maker: string | null; feedback_open: boolean } | null;
+
   if (hasQr && batch.public_token) {
     const hdrs = await headers();
     const host = hdrs.get('x-forwarded-host') ?? hdrs.get('host') ?? 'localhost:3000';
@@ -357,6 +367,20 @@ export default async function BatchPage({ params }: { params: Promise<{ id: stri
               longevityHours={batch.label?.longevity_hours ?? computedSummary.longevityHours}
               locale={l}
               L={dict[l]}
+            />
+          )}
+
+          {showCard && (
+            <BatchCardPanel
+              batchId={batch.id}
+              publicPath={`/b/${batch.public_token}`}
+              story={card?.story ?? ''}
+              maker={card?.maker ?? ''}
+              feedbackOpen={card?.feedback_open ?? true}
+              fallbackStory={batch.label?.inspiration ?? snapshot.notes ?? null}
+              feedback={(feedbackRows ?? []) as CardFeedback[]}
+              canReact={['bottled', 'maturing', 'released'].includes(batch.status)}
+              nl={l === 'nl'}
             />
           )}
 

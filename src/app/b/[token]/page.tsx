@@ -12,6 +12,7 @@ import {
 } from '@/lib/batches/label';
 import { SiteHeader } from '@/components/SiteHeader';
 import { Pill, cx } from '@/components/ui';
+import { FeedbackForm } from '@/components/batches/FeedbackForm';
 
 // Publieke batchpagina voor de QR-code op het etiket. Toont nooit geheime gewichten of formulepercentages.
 interface PublicBatchRow {
@@ -115,6 +116,22 @@ export default async function PublicBatch({ params }: { params: Promise<{ token:
 
   if (!info.ingredients?.length && !batch.label) notFound();
 
+  // Het verhaal en de maker die je zelf bij de geurkaart schreef.
+  let card: { story: string; maker: string | null; feedback_open: boolean } | null = null;
+  if (admin && batch.id) {
+    const { data } = await admin.from('batch_cards').select('story,maker,feedback_open').eq('batch_id', batch.id).maybeSingle();
+    card = (data as typeof card) ?? null;
+  } else {
+    const { data } = await (await createClient()).rpc('public_card', { p_token: token });
+    const row = data as { story?: string; maker?: string | null; feedback_open?: boolean; status?: string } | null;
+    if (row) {
+      card = { story: row.story ?? '', maker: row.maker ?? null, feedback_open: row.feedback_open ?? true };
+      batch.status ??= row.status;
+    }
+  }
+  const canReact = ['bottled', 'maturing', 'released'].includes(String(batch.status ?? '')) && (card?.feedback_open ?? true);
+  const maker = card?.maker?.trim() || null;
+
   const loc = l === 'nl' ? 'nl-BE' : 'en-GB';
   const fmtDate = (iso?: string | null) =>
     iso ? new Date(iso).toLocaleDateString(loc, { day: 'numeric', month: 'long', year: 'numeric' }) : '—';
@@ -123,7 +140,7 @@ export default async function PublicBatch({ params }: { params: Promise<{ token:
   const version = info.version ?? batch.snapshot?.version ?? null;
   const concentratePct = info.concentrate_pct ?? null;
   const concClass = concentratePct != null && concentratePct > 0 ? concentrationClass(concentratePct) : null;
-  const inspiration = info.inspiration ?? batch.snapshot?.notes ?? null;
+  const inspiration = card?.story?.trim() || info.inspiration || batch.snapshot?.notes || null;
   const pyramid = info.pyramid;
   const hasPyramid = Boolean(pyramid && (pyramid.top.length || pyramid.heart.length || pyramid.base.length));
   const projection = info.projection ?? null;
@@ -233,6 +250,7 @@ export default async function PublicBatch({ params }: { params: Promise<{ token:
               <p className="m-0 whitespace-pre-line text-[15px] leading-relaxed text-ink">
                 {inspiration.trim()}
               </p>
+              {maker && <p className="m-0 mt-3 text-[13px] text-muted">— {maker}</p>}
             </section>
           )}
 
@@ -354,6 +372,8 @@ export default async function PublicBatch({ params }: { params: Promise<{ token:
               </div>
             </div>
           </section>
+
+          {canReact && <FeedbackForm token={token} maker={maker} nl={l === 'nl'} />}
         </div>
       </main>
     </>
