@@ -1,16 +1,17 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { RotateCcw, Sparkles } from 'lucide-react';
+import { MessageCircleQuestion, RotateCcw, Sparkles } from 'lucide-react';
 import { useInspirationContext } from '@/components/atelier/InspirationContext';
-import IdeaCanvas, { pinAnswered } from '@/components/atelier/IdeaCanvas';
+import IdeaCanvas, { freeSpot, noteId, pinAnswered, MAX_NOTES } from '@/components/atelier/IdeaCanvas';
 import { TIERS, TIER_BG, TIER_TEXT, tierCopy } from '@/components/atelier/scentIdeasModel';
 import { formatAiErrorMessage } from '@/components/ai/AiModelPicker';
 import { AiNote, type AiNoteData } from '@/components/ai/AiNote';
 import { AutoTextarea, Button, Panel, SaveIndicator, cx, type SaveState } from '@/components/ui';
 import { usePresence } from '@/lib/utils/presence';
-import { QUESTION_KEYS, whyKey, type BoardQuestionPrefs, type IdeaBoardData, type IdeaNote, type QuestionKey } from '@/lib/formulas/ideaBoard';
+import { QUESTION_KEYS, hasOwnWords, whyKey, type BoardQuestionPrefs, type IdeaBoardData, type IdeaNote } from '@/lib/formulas/ideaBoard';
 import { saveBoardQuestions } from '@/app/actions/prefs';
+import { saveVersionNotes } from '@/app/actions/formulas';
 
 export type { IdeaBoardData, IdeaNote } from '@/lib/formulas/ideaBoard';
 
@@ -22,11 +23,13 @@ const WHY_HINT = {
 } as const;
 
 /**
- * Het ideeënbord: vrije kaartjes en vraagkaartjes (doel, moment…), plus per noot waarvoor hij dient.
- * Alles bewaart vanzelf; Lumen vult alleen aan wat nog leeg is.
+ * Het ideeënbord: de plek waar je idee groeit. Jij schrijft; Lumen vraagt hooguit door op jouw woorden.
+ * Bovenaan staat je idee in één zin, daaronder de kaartjes. Alles bewaart vanzelf.
  */
 export default function IdeaBoard({
   formulaId,
+  versionId,
+  initialBrief = '',
   initial,
   L,
   formulaName = '',
@@ -35,6 +38,9 @@ export default function IdeaBoard({
   questions: initialQuestions = { hidden: [], custom: [] },
 }: {
   formulaId: string;
+  /** De versie waarbij je zin hoort (versienotities). */
+  versionId?: string;
+  initialBrief?: string;
   /** Verborgen en eigen vragen uit je instellingen. */
   questions?: BoardQuestionPrefs;
   initial: IdeaBoardData;
@@ -52,9 +58,6 @@ export default function IdeaBoard({
   const status: SaveState = ctx?.boardStatus ?? 'idle';
   const update = (recipe: (current: IdeaBoardData) => IdeaBoardData) => ctx?.updateBoard(recipe);
   const flush = () => ctx?.flushBoard();
-
-  const setWhy = (name: string, value: string) =>
-    update((current) => ({ ...current, why: { ...current.why, [whyKey(name)]: value.slice(0, 240) } }));
 
   /* Vragen op dit bord: de ingebouwde die je niet verborg, plus elke eigen vraag. */
   const [questions, setQuestions] = useState<BoardQuestionPrefs>(initialQuestions);
@@ -78,45 +81,42 @@ export default function IdeaBoard({
     return id;
   };
 
-  /* ---------- Lumen ---------- */
+  /* ---------- Lumen vraagt door ---------- */
   const [aiBusy, setAiBusy] = useState(false);
   const [aiError, setAiError] = useState<string | null>(null);
   const [aiNote, setAiNote] = useState<AiNoteData | null>(null);
   const [undo, setUndo] = useState<IdeaBoardData | null>(null);
   const [filled, setFilled] = useState<Set<string>>(new Set());
+  const own = hasOwnWords(board, ctx?.brief ?? '');
 
-  const runAi = async () => {
+  const followUp = async () => {
     if (aiBusy) return;
-    setAiBusy(true);
     setAiError(null);
+    if (!own) {
+      setAiNote({ say: nl ? 'Schrijf eerst zelf iets op je bord. Lumen vraagt dan door op jouw woorden.' : 'Write something on your board first. Lumen will then ask about your words.' });
+      return;
+    }
+    if (board.notes.length >= MAX_NOTES) {
+      setAiNote({ say: nl ? 'Je bord is vol. Haal eerst een kaartje weg.' : 'Your board is full. Remove a card first.' });
+      return;
+    }
+    setAiBusy(true);
     try {
-      const answers = Object.fromEntries(
-        Object.entries(board.answers ?? {}).filter(([, value]) => value?.trim()),
-      ) as Record<string, string>;
-      const why = Object.fromEntries(Object.entries(board.why ?? {}).filter(([, value]) => value?.trim()));
       const res = await fetch('/api/ai/atelier', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          task: 'questions',
+          task: 'followup',
           formulaName: ctx?.formulaName ?? formulaName,
           brief: ctx?.brief ?? '',
+          moodboardNotes: ctx?.boardContext ?? [],
           currentTree: tree.map((item) => ({ name: item.name, position: item.position, family: item.family ?? null })),
-          answers,
-          why,
-          skip: questions.hidden,
-          custom: askNotes
-            .filter((note) => note.ask?.trim())
-            .map((note) => ({ id: note.id, question: note.ask!.trim().slice(0, 160), answer: note.text.trim().slice(0, 600) })),
+          asked: board.notes.filter((note) => note.src === 'lumen' && note.ask).map((note) => note.ask!.slice(0, 200)),
         }),
       });
       const body = (await res.json().catch(() => ({}))) as {
         say?: string;
-        reasoning?: string;
-        contextUsed?: string[];
-        answers?: Partial<Record<QuestionKey, string>>;
-        why?: { name: string; reason: string }[];
-        custom?: { id: string; answer: string }[];
+        questions?: string[];
         model?: string;
         error?: string;
         tried?: string[];
@@ -126,34 +126,26 @@ export default function IdeaBoard({
         setAiError(formatAiErrorMessage(res.status, body, nl));
         return;
       }
-      const newAnswers = body.answers ?? {};
-      const newWhy = body.why ?? [];
-      const newCustom = new Map((body.custom ?? []).map((entry) => [entry.id, entry.answer]));
-      if (!Object.keys(newAnswers).length && !newWhy.length && !newCustom.size) {
-        setAiNote({ say: nl ? 'Alles is al ingevuld. Niets aangepast.' : 'Everything is filled in already. Nothing changed.' });
+      const onBoard = new Set(board.notes.map((note) => note.ask?.trim().toLowerCase()).filter(Boolean));
+      const asked = (body.questions ?? []).filter((q) => q.trim() && !onBoard.has(q.trim().toLowerCase()));
+      if (!asked.length) {
+        setAiNote({ say: nl ? 'Lumen heeft even geen vraag. Schrijf nog wat verder.' : 'Lumen has no question right now. Keep writing.' });
         return;
       }
       setUndo(board);
-      setFilled(new Set([...Object.keys(newAnswers), ...newCustom.keys(), ...newWhy.map((entry) => `why:${whyKey(entry.name)}`)]));
+      const ids: string[] = [];
       update((current) => {
-        const answersNext = { ...current.answers };
-        for (const key of QUESTION_KEYS) {
-          const value = newAnswers[key];
-          if (value && !answersNext[key]?.trim()) answersNext[key] = value;
+        const notes = [...current.notes];
+        for (const ask of asked) {
+          if (notes.length >= MAX_NOTES) break;
+          const id = noteId();
+          ids.push(id);
+          notes.push({ id, text: '', ask: ask.slice(0, 160), src: 'lumen', color: 'lilac', ...freeSpot(notes) });
         }
-        const whyNext = { ...current.why };
-        for (const entry of newWhy) {
-          const key = whyKey(entry.name);
-          if (!whyNext[key]?.trim()) whyNext[key] = entry.reason;
-        }
-        const notesNext = current.notes.map((note) => {
-          const answer = newCustom.get(note.id);
-          return answer && !note.text.trim() ? { ...note, text: answer.slice(0, 600) } : note;
-        });
-        const next = { ...current, answers: answersNext, why: whyNext, notes: notesNext };
-        return { ...next, notes: pinAnswered(next, visibleKeys) };
+        return { ...current, notes };
       });
-      setAiNote({ say: body.say ?? '', reasoning: body.reasoning, contextUsed: body.contextUsed, model: body.model ?? null });
+      setFilled(new Set(ids));
+      setAiNote(body.say ? { say: body.say, model: body.model ?? null } : null);
     } catch {
       setAiError(nl ? 'Lumen is niet bereikbaar. Controleer je verbinding.' : 'Lumen is unreachable. Check your connection.');
     } finally {
@@ -171,10 +163,6 @@ export default function IdeaBoard({
     }
   }, [ctx]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  /* ---------- Noten met reden ---------- */
-  const treeByTier = useMemo(() => TIERS.map((tier) => ({ tier, items: tree.filter((item) => item.position === tier) })), [tree]);
-  const whyDone = tree.filter((item) => board.why?.[whyKey(item.name)]?.trim()).length;
-
   return (
     <Panel
       title={nl ? 'Ideeënbord' : 'Idea board'}
@@ -188,8 +176,8 @@ export default function IdeaBoard({
       }
       description={
         nl
-          ? 'Losse gedachten en vragen die je idee scherp maken. Lumen leest mee.'
-          : 'Loose thoughts and questions that sharpen your idea. Lumen reads along.'
+          ? 'Hier groeit je idee: losse gedachten, vragen en kaartjes. Jij schrijft, Lumen vraagt door.'
+          : 'This is where your idea grows: loose thoughts, questions and cards. You write, Lumen asks.'
       }
       actions={
         <>
@@ -209,9 +197,17 @@ export default function IdeaBoard({
             </Button>
           )}
           {effectiveAi && (
-            <Button size="sm" variant="tinted" onClick={() => void runAi()} disabled={aiBusy} aria-busy={aiBusy}>
-              <Sparkles className={cx('size-3.5', aiBusy && 'animate-pulse')} aria-hidden="true" />
-              {aiBusy ? (nl ? 'Lumen denkt…' : 'Lumen is thinking…') : nl ? 'Vul aan met Lumen' : 'Fill in with Lumen'}
+            <Button
+              size="sm"
+              variant="tinted"
+              onClick={() => void followUp()}
+              disabled={aiBusy}
+              aria-busy={aiBusy}
+              className={cx(!own && 'opacity-60')}
+              title={own ? undefined : nl ? 'Schrijf eerst iets, dan vraagt Lumen door' : 'Write something first, then Lumen asks'}
+            >
+              <MessageCircleQuestion className={cx('size-3.5', aiBusy && 'animate-pulse')} aria-hidden="true" />
+              {aiBusy ? (nl ? 'Lumen denkt…' : 'Lumen is thinking…') : nl ? 'Lumen vraagt door' : 'Lumen asks'}
             </Button>
           )}
         </>
@@ -224,6 +220,8 @@ export default function IdeaBoard({
       )}
       {aiNote && !aiError && <AiNote note={aiNote} nl={nl} onDismiss={() => setAiNote(null)} className="mb-4" />}
 
+      {versionId && <IdeaSentence versionId={versionId} initial={initialBrief} nl={nl} aiEnabled={effectiveAi} />}
+
       <IdeaCanvas
         board={board}
         update={(recipe) => update(recipe)}
@@ -233,34 +231,157 @@ export default function IdeaBoard({
         onRemember={rememberQuestion}
       />
 
-      {/* Waarom deze noten? */}
-      <div className="mt-7">
-        <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
-          <h3 className="m-0 text-[14px] font-semibold text-ink">{nl ? 'Waarom deze noten?' : 'Why these notes?'}</h3>
-          {tree.length > 0 && (
-            <span className="text-[12px] text-muted tabular-nums">
-              {whyDone}/{tree.length} {nl ? 'met reden' : 'with a reason'}
-            </span>
-          )}
-        </div>
-        {tree.length ? (
-          <div className="divide-y divide-line overflow-hidden rounded-card border border-line">
-            {treeByTier
-              .filter((group) => group.items.length)
-              .map(({ tier, items }) => (
-                <div key={tier} className="grid gap-x-4 px-4 py-2 sm:grid-cols-[104px_minmax(0,1fr)]">
-                  <span className={cx('pt-2.5 text-[12px] font-semibold', TIER_TEXT[tier])}>{tierCopy(tier, L, nl).label}</span>
-                  <WhyRows items={items} tier={tier} board={board} filled={filled} nl={nl} onChange={setWhy} />
-                </div>
-              ))}
-          </div>
-        ) : (
-          <p className="m-0 rounded-card border border-dashed border-line px-4 py-5 text-center text-[12.5px] text-muted">
-            {nl ? 'Kies eerst geuren in je piramide. Dan kun je hier per noot noteren waarvoor hij dient.' : 'Pick scents in your pyramid first. Then note here what each one is for.'}
-          </p>
-        )}
-      </div>
+    </Panel>
+  );
+}
 
+/** Je idee in één zin. Lumen kan hem enkel samenvatten uit jouw eigen woorden op het bord. */
+function IdeaSentence({ versionId, initial, nl, aiEnabled }: { versionId: string; initial: string; nl: boolean; aiEnabled: boolean }) {
+  const ctx = useInspirationContext();
+  const [text, setText] = useState(initial);
+  const [status, setStatus] = useState<SaveState>('idle');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [undo, setUndo] = useState<string | null>(null);
+  const saved = useRef(initial);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const boardHasWords = hasOwnWords(ctx?.board ?? { notes: [] });
+
+  useEffect(() => {
+    ctx?.setBrief(text);
+  }, [text]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const persist = async (value: string) => {
+    if (value === saved.current) return setStatus('idle');
+    setStatus('saving');
+    const result = await saveVersionNotes(versionId, value).catch(() => ({ ok: false }));
+    if (result.ok) saved.current = value;
+    setStatus(result.ok ? 'saved' : 'error');
+  };
+
+  useEffect(() => {
+    if (text === saved.current) return;
+    setStatus('pending');
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => void persist(text), 700);
+    return () => {
+      if (timer.current) clearTimeout(timer.current);
+    };
+  }, [text]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const summarise = async () => {
+    if (busy || !boardHasWords) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await fetch('/api/ai/atelier', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ task: 'brief', formulaName: ctx?.formulaName ?? '', brief: text, moodboardNotes: ctx?.boardContext ?? [] }),
+      });
+      const body = (await res.json().catch(() => ({}))) as { brief?: string; error?: string; tried?: string[]; retryAfterSec?: number };
+      if (!res.ok || !body.brief) {
+        setError(formatAiErrorMessage(res.status, body, nl));
+        return;
+      }
+      setUndo(text);
+      setText(body.brief);
+    } catch {
+      setError(nl ? 'Lumen is niet bereikbaar. Controleer je verbinding.' : 'Lumen is unreachable. Check your connection.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="mb-4">
+      <div className="flex flex-wrap items-start gap-2 rounded-card border border-line bg-fill/40 px-3.5 py-2.5 focus-within:border-accent/50 focus-within:ring-3 focus-within:ring-accent/15">
+        <label htmlFor={`sentence-${versionId}`} className="shrink-0 pt-[3px] text-[12.5px] font-semibold text-muted">
+          {nl ? 'In één zin' : 'In one line'}
+        </label>
+        <AutoTextarea
+          id={`sentence-${versionId}`}
+          value={text}
+          minRows={1}
+          maxLength={2000}
+          onChange={(event) => setText(event.target.value)}
+          onBlur={() => void persist(text)}
+          placeholder={nl ? 'Wat wil je maken? Mag later, als het bord je op weg heeft geholpen.' : 'What do you want to make? Can wait until the board has helped you.'}
+          className="min-w-[200px] flex-1 bg-transparent p-0 text-[14px] leading-relaxed text-ink placeholder:text-muted/70 focus:outline-none"
+        />
+        <span className="flex shrink-0 items-center gap-1.5">
+          <SaveIndicator state={status} nl={nl} onRetry={() => void persist(text)} />
+          {undo !== null && (
+            <Button
+              size="sm"
+              variant="quiet"
+              onClick={() => {
+                setText(undo);
+                setUndo(null);
+              }}
+            >
+              <RotateCcw className="size-3.5" aria-hidden="true" />
+              {nl ? 'Terug' : 'Undo'}
+            </Button>
+          )}
+          {aiEnabled && boardHasWords && (
+            <Button size="sm" variant="quiet" onClick={() => void summarise()} disabled={busy} aria-busy={busy} title={nl ? 'Vat samen met jouw woorden van het bord' : 'Sum up using your own words from the board'}>
+              <Sparkles className={cx('size-3.5', busy && 'animate-pulse')} aria-hidden="true" />
+              {busy ? (nl ? 'Even…' : 'One moment…') : nl ? 'Vat samen' : 'Sum up'}
+            </Button>
+          )}
+        </span>
+      </div>
+      {error && (
+        <p role="alert" className="mt-1.5 mb-0 text-[12.5px] text-danger">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
+const NO_FILLED = new Set<string>();
+
+/** Waarom deze noten? Per geur uit je piramide schrijf je waarvoor hij dient. */
+export function NoteReasons({ L, locale = 'nl' }: { L: Record<string, string>; locale?: string }) {
+  const ctx = useInspirationContext();
+  const nl = locale === 'nl';
+  const tree = ctx?.tree ?? [];
+  const board: IdeaBoardData = ctx?.board ?? { notes: [] };
+  const treeByTier = useMemo(() => TIERS.map((tier) => ({ tier, items: tree.filter((item) => item.position === tier) })), [tree]);
+  const whyDone = tree.filter((item) => board.why?.[whyKey(item.name)]?.trim()).length;
+  const setWhy = (name: string, value: string) =>
+    ctx?.updateBoard((current) => ({ ...current, why: { ...current.why, [whyKey(name)]: value.slice(0, 240) } }));
+
+  return (
+    <Panel
+      title={nl ? 'Waarom deze noten?' : 'Why these notes?'}
+      meta={
+        tree.length > 0 ? (
+          <span className="tabular-nums">
+            {whyDone}/{tree.length} {nl ? 'met reden' : 'with a reason'}
+          </span>
+        ) : undefined
+      }
+      description={nl ? 'Per geur in je eigen woorden: waarvoor zit hij erin?' : 'For each scent, in your own words: what is it there for?'}
+    >
+      {tree.length ? (
+        <div className="divide-y divide-line overflow-hidden rounded-card border border-line">
+          {treeByTier
+            .filter((group) => group.items.length)
+            .map(({ tier, items }) => (
+              <div key={tier} className="px-4 pt-2.5 pb-1.5">
+                <span className={cx('text-[12px] font-semibold', TIER_TEXT[tier])}>{tierCopy(tier, L, nl).label}</span>
+                <WhyRows items={items} tier={tier} board={board} filled={NO_FILLED} nl={nl} onChange={setWhy} />
+              </div>
+            ))}
+        </div>
+      ) : (
+        <p className="m-0 rounded-card border border-dashed border-line px-4 py-5 text-center text-[12.5px] text-muted">
+          {nl ? 'Kies eerst geuren in je piramide. Dan noteer je hier per noot waarvoor hij dient.' : 'Pick scents in your pyramid first. Then note here what each one is for.'}
+        </p>
+      )}
     </Panel>
   );
 }
@@ -290,7 +411,7 @@ function WhyRows({
         return (
           <li
             key={item.id}
-            className={cx('flex items-baseline gap-2 py-1.5 text-[13px]', leaving ? 'pointer-events-none animate-leave' : 'animate-enter')}
+            className={cx('flex flex-wrap items-baseline gap-x-2 py-1.5 text-[13px]', leaving ? 'pointer-events-none animate-leave' : 'animate-enter')}
           >
             <span className={cx('size-1.5 shrink-0 translate-y-[-2px] rounded-full', TIER_BG[tier])} aria-hidden="true" />
             <span className="shrink-0 font-medium text-ink">{item.name}</span>
@@ -303,7 +424,7 @@ function WhyRows({
               aria-label={`${nl ? 'Waarom' : 'Why'} ${item.name}`}
               maxLength={240}
               className={cx(
-                'min-w-0 flex-1 rounded-[6px] bg-transparent px-1.5 py-0.5 text-ink placeholder:text-muted/60 hover:bg-fill/50 focus:bg-fill/60 focus:outline-none',
+                'min-w-[180px] flex-1 rounded-[6px] bg-transparent px-1.5 py-0.5 text-ink placeholder:text-muted/60 hover:bg-fill/50 focus:bg-fill/60 focus:outline-none',
                 ai && 'animate-pop-in',
               )}
             />

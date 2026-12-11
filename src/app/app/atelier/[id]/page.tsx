@@ -10,8 +10,7 @@ import { buildFormulaIfraMaps } from '@/lib/ifra';
 import { createClient } from '@/lib/db/server';
 import { MATERIAL_COLS } from '@/lib/types/materials';
 import type { MaterialRow } from '@/lib/types/materials';
-import IdeaBrief from '@/components/atelier/IdeaBrief';
-import IdeaBoard, { type IdeaBoardData } from '@/components/atelier/IdeaBoard';
+import IdeaBoard, { NoteReasons, type IdeaBoardData } from '@/components/atelier/IdeaBoard';
 import { InspirationProvider } from '@/components/atelier/InspirationContext';
 import ScentIdeas, { type ScentIdeaData } from '@/components/atelier/ScentIdeas';
 import type { BoardItem } from '@/components/batches/BatchBoard';
@@ -149,17 +148,20 @@ export default async function IdeaPage({ params, searchParams }: { params: Promi
       aiEnabled={aiEnabled}
       locale={l}
     >
-      {/* Idee links, geurpiramide rechts; daaronder het idee uitgewerkt in vragen. */}
-      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
-        <IdeaBrief
-          key={version.id}
-          versionId={version.id}
-          initial={version.notes ?? ''}
-          L={dict[l]}
-          formulaName={String(formula.name)}
-          aiEnabled={aiEnabled}
-          locale={l}
-        />
+      {/* Eerst groeit het idee op het bord; daarna kies je geuren en zeg je waarom. */}
+      <IdeaBoard
+        formulaId={formula.id as string}
+        versionId={version.id}
+        initialBrief={version.notes ?? ''}
+        initial={initialBoard}
+        L={dict[l]}
+        formulaName={String(formula.name)}
+        aiEnabled={aiEnabled}
+        locale={l}
+        questions={parseBoardQuestions(layout)}
+      />
+
+      <div className="mt-5 grid items-start gap-5 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
         <ScentIdeas
           formulaId={formula.id as string}
           formulaName={String(formula.name)}
@@ -179,18 +181,7 @@ export default async function IdeaPage({ params, searchParams }: { params: Promi
           openLabHref={`/app/atelier/${formula.id}?tab=lab&v=${version.version}`}
           aiEnabled={aiEnabled}
         />
-      </div>
-
-      <div className="mt-5">
-        <IdeaBoard
-          formulaId={formula.id as string}
-          initial={initialBoard}
-          L={dict[l]}
-          formulaName={String(formula.name)}
-          aiEnabled={aiEnabled}
-          locale={l}
-          questions={parseBoardQuestions(layout)}
-        />
+        <NoteReasons L={dict[l]} locale={l} />
       </div>
     </InspirationProvider>
   );

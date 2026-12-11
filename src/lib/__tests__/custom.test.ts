@@ -152,3 +152,31 @@ test('voorkeuren: Lumen-stijl en meldingen uit het formulier', () => {
   const rule = lumenStyleRule({ length: 'short', style: 'technical', initiative: 'quiet' });
   assert.match(rule, /ongevraagde/);
 });
+
+/* ---------- Speelse starters en eigen woorden ---------- */
+
+import { PAIR_ROUNDS, SPARKS, drawSpark, hasOwnWords, pickPairs } from '../formulas/ideaBoard';
+
+test('eigen woorden: leeg bord, getrokken kaartje en vraag van Lumen tellen niet', () => {
+  const empty = { notes: [] };
+  assert.equal(hasOwnWords(empty), false);
+  assert.equal(hasOwnWords({ notes: [{ id: 'a', text: '', ask: 'Een kleur?', src: 'spark' as const, x: 1, y: 1, color: 'sun' as const }] }), false);
+  assert.equal(hasOwnWords({ notes: [{ id: 'b', text: '', ask: 'Is "zee" koud?', src: 'lumen' as const, x: 1, y: 1, color: 'lilac' as const }] }), false);
+  assert.equal(hasOwnWords({ notes: [{ id: 'c', text: 'Oranje', ask: 'Een kleur?', src: 'spark' as const, x: 1, y: 1, color: 'sun' as const }] }), true);
+  assert.equal(hasOwnWords({ notes: [{ id: 'd', text: '', ask: 'Mijn eigen vraag', x: 1, y: 1, color: 'lilac' as const }] }), true);
+  assert.equal(hasOwnWords({ notes: [], answers: { goal: 'rust' } }), true);
+  assert.equal(hasOwnWords(empty, 'Een zomeravond'), true);
+});
+
+test('kaartje trekken: geen dubbel zolang er nog nieuwe zijn', () => {
+  const first = SPARKS[0].nl;
+  const board = { notes: [{ id: 'a', text: '', ask: first, src: 'spark' as const, x: 1, y: 1, color: 'sun' as const }] };
+  for (let i = 0; i < 20; i++) assert.notEqual(drawSpark(board, true, () => i / 20), first);
+  assert.equal(drawSpark({ notes: [] }, false, () => 0), SPARKS[0].en);
+});
+
+test('dit of dat: vijf verschillende paren', () => {
+  const pairs = pickPairs(() => 0.3);
+  assert.equal(pairs.length, PAIR_ROUNDS);
+  assert.equal(new Set(pairs.map((pair) => pair.nl[0])).size, PAIR_ROUNDS);
+});

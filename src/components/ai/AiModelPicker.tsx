@@ -29,6 +29,11 @@ export function formatAiErrorMessage(
       ? `Even rustig aan: wacht ca. ${payload?.retryAfterSec ?? 20} seconden voor je volgende vraag.`
       : `Easy there: please wait ~${payload?.retryAfterSec ?? 20}s before sending another prompt.`;
   }
+  if (code === 'nothing-yet') {
+    return nl
+      ? 'Schrijf eerst zelf iets op je bord. Lumen denkt mee met jouw woorden, maar begint niet in jouw plaats.'
+      : 'Write something on your board first. Lumen thinks along with your words, but doesn’t start for you.';
+  }
   if (code === 'empty-collection') {
     return nl
       ? 'Je grondstoffencollectie is nog leeg. Voeg eerst grondstoffen toe aan je kast — de AI kiest alleen uit wat je zelf hebt.'

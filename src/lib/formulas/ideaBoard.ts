@@ -15,7 +15,12 @@ export interface IdeaNote {
   ask?: string;
   /** Komt de eigen vraag uit je vaste lijst (instellingen), dan staat hier de sleutel. */
   cq?: string;
+  /** Waar de vraag vandaan komt: een getrokken kaartje, het spel dit-of-dat of een doorvraag van Lumen. */
+  src?: NoteSource;
 }
+
+export const NOTE_SOURCES = ['spark', 'pick', 'lumen'] as const;
+export type NoteSource = (typeof NOTE_SOURCES)[number];
 
 /** Een vraag die je zelf toevoegt, voor al je ideeën. */
 export interface CustomQuestion {
@@ -106,4 +111,82 @@ export function boardLines(board: IdeaBoardData, nl: boolean): string[] {
     lines.push((note.ask?.trim() ? `${note.ask.trim()} ${text}` : text).slice(0, 300));
   }
   return lines.slice(0, 30);
+}
+
+/**
+ * Heeft de maker zelf al iets gezegd? Pas dan denkt Lumen mee: Lumen begint nooit vanaf een leeg blad.
+ * Een vraag van Lumen of een getrokken kaartje telt pas mee zodra je er zelf iets bij schreef.
+ */
+export function hasOwnWords(board: IdeaBoardData, brief = ''): boolean {
+  if (brief.trim()) return true;
+  if (Object.values(board.answers ?? {}).some((value) => value?.trim())) return true;
+  if (Object.values(board.why ?? {}).some((value) => value?.trim())) return true;
+  return (board.notes ?? []).some((note) => note.text.trim() || (note.ask?.trim() && !note.src));
+}
+
+/* ---------- Speelse starters: zonder AI, jij vult in ---------- */
+
+/** Prikkels om op te reageren als je nog geen idee hebt. */
+export const SPARKS: { nl: string; en: string }[] = [
+  { nl: 'Een plek uit je kindertijd. Hoe rook het daar?', en: 'A place from your childhood. What did it smell like?' },
+  { nl: 'Een kleur, maar dan als geur.', en: 'A colour, but as a scent.' },
+  { nl: 'Wat ruikt voor jou naar zondagochtend?', en: 'What smells like Sunday morning to you?' },
+  { nl: 'Een geur met een geheim.', en: 'A scent with a secret.' },
+  { nl: 'Het moment net na de regen.', en: 'The moment just after the rain.' },
+  { nl: 'Een kamer waar je graag binnenloopt.', en: 'A room you love walking into.' },
+  { nl: 'Iemand die je mist. Wat droeg die persoon?', en: 'Someone you miss. What did they wear?' },
+  { nl: 'Een seizoen dat net begint.', en: 'A season that is just beginning.' },
+  { nl: 'Een geluid. Hoe zou het ruiken?', en: 'A sound. How would it smell?' },
+  { nl: 'Een stof die je graag aanraakt.', en: 'A fabric you love to touch.' },
+  { nl: 'Een reis die je nooit vergeet.', en: 'A trip you never forget.' },
+  { nl: 'Het uur waarop alles stil wordt.', en: 'The hour when everything goes quiet.' },
+  { nl: 'Een keuken, ergens ter wereld.', en: 'A kitchen, somewhere in the world.' },
+  { nl: 'Een plant of boom die je opvalt op je wandeling.', en: 'A plant or tree you notice on your walk.' },
+  { nl: 'Een film of boek dat je een geur wil geven.', en: 'A film or book you want to give a scent.' },
+  { nl: 'Iets wat je nooit zou dragen. En het omgekeerde?', en: 'Something you would never wear. And its opposite?' },
+  { nl: 'Een woord dat je mooi vindt klinken.', en: 'A word you love the sound of.' },
+  { nl: 'Je huid na een dag aan zee.', en: 'Your skin after a day by the sea.' },
+  { nl: 'Een feest, of juist de ochtend erna.', en: 'A party, or the morning after.' },
+  { nl: 'Een herinnering die warm aanvoelt.', en: 'A memory that feels warm.' },
+  { nl: 'Een stad bij nacht.', en: 'A city at night.' },
+  { nl: 'Iets wat je zelf maakt met je handen.', en: 'Something you make with your hands.' },
+  { nl: 'Een gevoel waar je meer van wil.', en: 'A feeling you want more of.' },
+  { nl: 'Een plek waar je je veilig voelt.', en: 'A place where you feel safe.' },
+];
+
+/** Trekt een prikkel die nog niet op het bord ligt. */
+export function drawSpark(board: IdeaBoardData, nl: boolean, random: () => number = Math.random): string {
+  const used = new Set((board.notes ?? []).filter((note) => note.src === 'spark').map((note) => note.ask));
+  const lang = nl ? 'nl' : 'en';
+  const open = SPARKS.map((spark) => spark[lang]).filter((text) => !used.has(text));
+  const pool = open.length ? open : SPARKS.map((spark) => spark[lang]);
+  return pool[Math.floor(random() * pool.length) % pool.length];
+}
+
+/** Dit of dat: snelle keuzes die je idee een richting geven. */
+export const PAIRS: { nl: [string, string]; en: [string, string] }[] = [
+  { nl: ['Licht', 'Donker'], en: ['Light', 'Dark'] },
+  { nl: ['Warm', 'Koel'], en: ['Warm', 'Cool'] },
+  { nl: ['Zoet', 'Droog'], en: ['Sweet', 'Dry'] },
+  { nl: ['Dag', 'Nacht'], en: ['Day', 'Night'] },
+  { nl: ['Huid', 'Bos'], en: ['Skin', 'Forest'] },
+  { nl: ['Dichtbij', 'Opvallend'], en: ['Close', 'Bold'] },
+  { nl: ['Zacht', 'Scherp'], en: ['Soft', 'Sharp'] },
+  { nl: ['Zee', 'Bergen'], en: ['Sea', 'Mountains'] },
+  { nl: ['Bloemen', 'Hout'], en: ['Flowers', 'Wood'] },
+  { nl: ['Stad', 'Platteland'], en: ['City', 'Countryside'] },
+  { nl: ['Fris', 'Kruidig'], en: ['Fresh', 'Spicy'] },
+  { nl: ['Nostalgisch', 'Nieuw'], en: ['Nostalgic', 'New'] },
+];
+
+export const PAIR_ROUNDS = 5;
+
+/** Kiest willekeurig een aantal paren voor één spelletje. */
+export function pickPairs(random: () => number = Math.random, rounds = PAIR_ROUNDS) {
+  const pool = PAIRS.slice();
+  for (let i = pool.length - 1; i > 0; i--) {
+    const j = Math.floor(random() * (i + 1));
+    [pool[i], pool[j]] = [pool[j], pool[i]];
+  }
+  return pool.slice(0, rounds);
 }

@@ -14,7 +14,6 @@ import { SCENT_FAMILIES, scentKey } from '@/lib/materials/families';
 import type { Tier } from '@/lib/types/materials';
 
 const VALID_FAMILIES = new Set<string>(SCENT_FAMILIES.map((f) => f.key));
-const QUESTION_KEYS = ['goal', 'moment', 'feeling', 'wearer', 'reference', 'avoid'] as const;
 
 const TreeItemInput = z.object({
   name: z.string().max(100),
@@ -44,20 +43,14 @@ const BodySchema = z.discriminatedUnion('task', [
     model: z.string().refine((v) => VALID_AI_MODEL_IDS.has(v)).optional(),
   }),
   z.object({
-    task: z.literal('questions'),
+    /** Lumen vraagt door op wat de maker zelf schreef; Lumen vult zelf niets in. */
+    task: z.literal('followup'),
     formulaName: z.string().max(120).default(''),
     brief: z.string().max(2500).default(''),
+    moodboardNotes: z.array(z.string().max(300)).max(30).default([]),
     currentTree: z.array(TreeItemInput).max(60).default([]),
-    answers: z.record(z.enum(QUESTION_KEYS), z.string().max(600)).default({}),
-    why: z.record(z.string().max(100), z.string().max(240)).default({}),
-    /** Ingebouwde vragen die je verborg: die vult Lumen niet in. */
-    skip: z.array(z.enum(QUESTION_KEYS)).max(QUESTION_KEYS.length).default([]),
-    /** Eigen vragen op het bord, met het antwoord dat er al staat. */
-    custom: z
-      .array(z.object({ id: z.string().min(1).max(64), question: z.string().min(1).max(160), answer: z.string().max(600) }))
-      .max(40)
-      .default([]),
-    instruction: z.string().max(400).optional(),
+    /** Vragen die Lumen al stelde op dit bord: niet herhalen. */
+    asked: z.array(z.string().max(200)).max(40).default([]),
     model: z.string().refine((v) => VALID_AI_MODEL_IDS.has(v)).optional(),
   }),
   z.object({
@@ -121,33 +114,13 @@ const BRIEF_SCHEMA: Schema = {
   required: ['say', 'reasoning', 'brief'],
 };
 
-const QUESTIONS_SCHEMA: Schema = {
+const FOLLOWUP_SCHEMA: Schema = {
   type: Type.OBJECT,
   properties: {
     say: { type: Type.STRING },
-    reasoning: { type: Type.STRING },
-    answers: {
-      type: Type.OBJECT,
-      properties: Object.fromEntries(QUESTION_KEYS.map((key) => [key, { type: Type.STRING }])),
-    },
-    why: {
-      type: Type.ARRAY,
-      items: {
-        type: Type.OBJECT,
-        properties: { name: { type: Type.STRING }, reason: { type: Type.STRING } },
-        required: ['name', 'reason'],
-      },
-    },
-    custom: {
-      type: Type.ARRAY,
-      items: {
-        type: Type.OBJECT,
-        properties: { id: { type: Type.STRING }, answer: { type: Type.STRING } },
-        required: ['id', 'answer'],
-      },
-    },
+    questions: { type: Type.ARRAY, items: { type: Type.STRING } },
   },
-  required: ['say', 'answers', 'why'],
+  required: ['say', 'questions'],
 };
 
 const BATCH_REVIEW_SCHEMA: Schema = {
@@ -194,6 +167,17 @@ export async function POST(req: Request) {
   if (!getProviderStatuses().some((p) => p.configured)) return err(503, 'no-key');
 
   const data = parsed.data;
+  /* Lumen denkt mee, maar begint nooit vanaf een leeg blad: eerst moet de maker zelf iets zeggen. */
+  if (
+    (data.task === 'brief' || data.task === 'followup') &&
+    !data.brief.trim() &&
+    !data.moodboardNotes.length
+  ) {
+    return err(400, 'nothing-yet');
+  }
+  if (data.task === 'scent_tree' && !data.brief.trim() && !data.moodboardNotes.length && !data.currentTree.length && !data.instruction?.trim()) {
+    return err(400, 'nothing-yet');
+  }
   const preferredModel = data.model ?? readPreferredAiModel(prof?.layout);
   const nl = prof?.locale !== 'en';
   const lang = nl ? 'Nederlands' : 'English';
@@ -262,7 +246,8 @@ STRIKTE REGEL:
 - Verzin NOOIT een stof of geurnoot buiten "cabinet". Als een sfeer moeilijk is met de huidige collectie, kies het best passende alternatief uit "cabinet" en leg dat uit in "reasoning".
 - ${modeHint}
 - Leg in "reasoning" (2-3 concrete zinnen) uit op basis van welke elementen uit de brief, de antwoorden op de vragen, voorraad ("stk") en huidige boom je deze combinatie koos.
-- Geef bij elke noot in "reason" (max 14 woorden) aan hoe hij bij het idee en de andere gekozen noten past.`;
+- Geef bij elke noot in "reason" (max 14 woorden) aan bij welk woord of beeld van de maker hij hoort; citeer dat woord tussen aanhalingstekens, bv. 'past bij "zondagochtend": zacht en schoon'.
+- Het idee is van de maker. Voeg geen eigen thema of verhaal toe; vertaal enkel hun woorden naar geuren.`;
 
       const prompt = `Naam formule/idee: ${data.formulaName || '(naamloos)'}
 Geschreven idee / brief: ${data.brief.trim() || '(nog leeg)'}
@@ -354,7 +339,15 @@ Eigen collectie van gebruiker ("cabinet", ${cabinet.length} items): ${JSON.strin
           ? `Antwoorden op de vragen: ${JSON.stringify(data.moodboardNotes)}`
           : '';
 
-      const sys = `Je bent een creatieve parfumeur. Schrijf of verfijn een heldere, zintuiglijke parfum-brief in het ${lang}.
+      const sys =
+        data.task === 'brief'
+          ? `Je helpt een maker hun eigen idee in één zin te vatten, in het ${lang}.
+Regels:
+- Gebruik UITSLUITEND de woorden en beelden van de maker (hun bord, hun bestaande zin). Voeg geen nieuwe geuren, ingrediënten, plekken of gevoelens toe.
+- Eén zin, maximaal 160 tekens, in de ik-vorm of neutraal; geen opsomming, geen marketingtaal.
+- Staat er al een zin, maak hem dan alleen korter en helderder met wat er op het bord staat.
+Geef JSON terug: {"say": "...", "reasoning": "welke woorden van de maker je gebruikte", "brief": "..."}.`
+          : `Je bent een creatieve parfumeur. Schrijf of verfijn een heldere, zintuiglijke parfum-brief in het ${lang}.
 Houd de brief praktisch en concreet (3 tot 5 zinnen, max ~600 tekens):
 - Sfeer, moment of draaggelegenheid
 - Hoe de opening, het hart en de dry-down moeten aanvoelen
@@ -366,7 +359,7 @@ Geef JSON terug: {"say": "...", "reasoning": "korte uitleg welke input je hebt g
 Bestaande tekst / steekwoorden: ${data.brief.trim() || '(alleen de naam — bedenk een passend concept rond de naam)'}
 ${treeContext}
 ${moodContext}
-Beschikbare collectie (${collectionSample.length} grondstoffen): ${JSON.stringify(collectionSample.slice(0, 50))}
+${data.task === 'new_concept' ? `Beschikbare collectie (${collectionSample.length} grondstoffen): ${JSON.stringify(collectionSample.slice(0, 50))}` : ''}
 ${data.task === 'brief' && data.instruction?.trim() ? `Extra richting: ${data.instruction.trim()}` : ''}`;
 
       const { data: out, model } = await geminiStructured<{ say?: unknown; reasoning?: unknown; brief?: unknown }>({
@@ -377,7 +370,7 @@ ${data.task === 'brief' && data.instruction?.trim() ? `Extra richting: ${data.in
         preferredModel,
       });
 
-      const brief = String(out?.brief ?? '').trim().slice(0, 1900);
+      const brief = String(out?.brief ?? '').trim().slice(0, data.task === 'brief' ? 240 : 1900);
       const contextUsed: string[] = [];
       if (data.formulaName.trim()) contextUsed.push(nl ? 'Titel' : 'Title');
       if (data.brief.trim()) contextUsed.push(nl ? 'Bestaande tekst' : 'Existing draft');
@@ -394,77 +387,44 @@ ${data.task === 'brief' && data.instruction?.trim() ? `Extra richting: ${data.in
       });
     }
 
-    if (data.task === 'questions') {
-      const emptyKeys = QUESTION_KEYS.filter((key) => !data.answers[key]?.trim() && !data.skip.includes(key));
-      const openCustom = data.custom.filter((entry) => !entry.answer.trim());
-      const notesWithoutWhy = data.currentTree.filter((item) => !data.why[item.name.trim().toLowerCase()]?.trim());
-      const sys = `Je bent een ervaren parfumeur die een idee helpt aanscherpen. Je vult een korte vragenlijst in en legt per gekozen noot uit waarvoor die dient.
+    if (data.task === 'followup') {
+      const initiative = parseAccountPrefs(prof?.layout).lumen.initiative;
+      const count = initiative === 'quiet' ? 1 : initiative === 'active' ? 3 : 2;
+      const sys = `Je bent Lumen, een nieuwsgierige assistent naast een parfummaker. Het idee is van de maker; jij helpt hen dieper graven.
 Regels:
-- Vul alleen de vragen in die nog leeg zijn: ${emptyKeys.join(', ') || '(geen)'}. Laat ingevulde antwoorden weg.
-- Elk antwoord is één korte, concrete zin (max 120 tekens), geen opsomming.
-- Vragen: goal = wat moet de geur doen; moment = wanneer en waar draag je hem; feeling = welk beeld of gevoel; wearer = voor wie; reference = welke geur, plek of herinnering hoort erbij; avoid = wat absoluut niet.
-- "why": geef voor elke noot zonder uitleg één korte reden (max 80 tekens) die afmaakt: "<noot> voor …". Begin de reden niet met de naam of met "voor".
-- "custom": de gebruiker stelde ook eigen vragen. Beantwoord elke open eigen vraag met één korte, concrete zin (max 140 tekens) en geef de "id" ongewijzigd terug.
-- Baseer je op de brief, de bestaande antwoorden en de piramide. Verzin geen nieuwe noten.
-Antwoord alleen als JSON: {"say":"...","reasoning":"...","answers":{...},"why":[{"name":"...","reason":"..."}]}.`;
+- Stel ${count === 1 ? 'precies één vraag' : `${count} korte vragen`}. Elke vraag max 90 tekens en eindigt op "?".
+- Elke vraag haakt in op een concreet woord of beeld dat de maker zelf schreef; citeer dat woord tussen aanhalingstekens.
+- Speels en zintuiglijk: vraag naar geur, textuur, temperatuur, moment, herinnering of tegenstelling (bv. 'Is "zondagochtend" eerder koffie of verse lakens?').
+- Geef GEEN antwoorden, voorstellen, ingrediënten of conclusies. Bedenk geen nieuw thema.
+- Herhaal geen vraag die al gesteld werd.
+Antwoord alleen als JSON: {"say":"...","questions":["..."]}. "say" is één korte zin.`;
 
-      const prompt = `Naam idee: ${data.formulaName || '(nieuw idee)'}
-Brief: ${data.brief.trim() || '(nog leeg)'}
-Bestaande antwoorden: ${JSON.stringify(data.answers)}
-Eigen vragen met antwoord: ${JSON.stringify(data.custom.filter((entry) => entry.answer.trim()).map((entry) => ({ q: entry.question, a: entry.answer })))}
-Open eigen vragen: ${openCustom.length ? JSON.stringify(openCustom.map((entry) => ({ id: entry.id, q: entry.question }))) : '(geen)'}
-Geurpiramide: ${data.currentTree.length ? JSON.stringify(data.currentTree) : '(leeg)'}
-Noten die nog een reden nodig hebben: ${JSON.stringify(notesWithoutWhy.map((item) => item.name))}
-${data.instruction?.trim() ? `Focus: ${data.instruction.trim()}` : ''}`;
+      const prompt = `Naam idee: ${data.formulaName || '(naamloos)'}
+De zin van de maker: ${data.brief.trim() || '(nog geen)'}
+Wat de maker op het bord schreef: ${JSON.stringify(data.moodboardNotes)}
+Geuren die de maker al koos: ${data.currentTree.length ? JSON.stringify(data.currentTree.map((item) => item.name)) : '(nog geen)'}
+Al gestelde vragen: ${data.asked.length ? JSON.stringify(data.asked) : '(geen)'}`;
 
-      const { data: out, model } = await geminiStructured<{
-        say?: unknown;
-        reasoning?: unknown;
-        answers?: Record<string, unknown>;
-        why?: { name?: unknown; reason?: unknown }[];
-        custom?: { id?: unknown; answer?: unknown }[];
-      }>({
+      const { data: out, model } = await geminiStructured<{ say?: unknown; questions?: unknown[] }>({
         systemInstruction: `${sys}\n${langRule}`,
         prompt,
-        responseSchema: QUESTIONS_SCHEMA,
-        temperature: 0.55,
+        responseSchema: FOLLOWUP_SCHEMA,
+        temperature: 0.8,
         preferredModel,
       });
 
-      const answers: Record<string, string> = {};
-      for (const key of emptyKeys) {
-        const text = String(out?.answers?.[key] ?? '').trim().slice(0, 300);
-        if (text) answers[key] = text;
+      const asked = new Set(data.asked.map((q) => q.trim().toLowerCase()));
+      const questions: string[] = [];
+      for (const raw of Array.isArray(out?.questions) ? out.questions : []) {
+        const q = String(raw ?? '').trim().replace(/\s+/g, ' ').slice(0, 140);
+        if (!q || asked.has(q.toLowerCase()) || questions.includes(q)) continue;
+        questions.push(q);
+        if (questions.length >= count) break;
       }
-      const allowed = new Map(notesWithoutWhy.map((item) => [item.name.trim().toLowerCase(), item.name]));
-      const why: { name: string; reason: string }[] = [];
-      for (const entry of Array.isArray(out?.why) ? out.why : []) {
-        const name = allowed.get(String(entry?.name ?? '').trim().toLowerCase());
-        const reason = String(entry?.reason ?? '').trim().replace(/^voor\s+/i, '').slice(0, 160);
-        if (name && reason) why.push({ name, reason });
-      }
-
-      const openIds = new Set(openCustom.map((entry) => entry.id));
-      const custom: { id: string; answer: string }[] = [];
-      for (const entry of Array.isArray(out?.custom) ? out.custom : []) {
-        const id = String(entry?.id ?? '');
-        const answer = String(entry?.answer ?? '').trim().slice(0, 300);
-        if (openIds.has(id) && answer && !custom.some((c) => c.id === id)) custom.push({ id, answer });
-      }
-
-      const contextUsed: string[] = [];
-      if (data.brief.trim()) contextUsed.push(nl ? 'Idee' : 'Idea');
-      if (data.custom.length) contextUsed.push(nl ? `Eigen vragen (${data.custom.length})` : `Own questions (${data.custom.length})`);
-      if (Object.keys(data.answers).length) contextUsed.push(nl ? 'Je antwoorden' : 'Your answers');
-      if (data.currentTree.length) contextUsed.push(nl ? `Geurpiramide (${data.currentTree.length})` : `Scent pyramid (${data.currentTree.length})`);
 
       return NextResponse.json({
-        say: String(out?.say ?? '').trim().slice(0, 300) || (nl ? 'Aangevuld.' : 'Filled in.'),
-        reasoning: String(out?.reasoning ?? '').trim().slice(0, 700),
-        contextUsed,
-        answers,
-        why,
-        custom,
+        say: String(out?.say ?? '').trim().slice(0, 200),
+        questions,
         model,
       });
     }

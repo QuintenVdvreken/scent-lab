@@ -1,5 +1,6 @@
 'use client';
 
+import { hasOwnWords } from '@/lib/formulas/ideaBoard';
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -278,8 +279,11 @@ export default function ScentIdeas({
   const [aiNote, setAiNote] = useState<AiNoteData | null>(null);
   const [suggestions, setSuggestions] = useState<AiTreeSuggestion[]>([]);
 
+  /* Lumen zoekt pas geuren als er iets van jou is: woorden op je bord, je zin, eigen geuren of een richting. */
+  const own = hasOwnWords(ctx?.board ?? { notes: [] }, ctx?.brief ?? '') || items.length > 0 || aiInstruction.trim().length > 0;
+
   const runAi = async (mode: 'build' | 'suggest') => {
-    if (aiBusy) return;
+    if (aiBusy || !own) return;
     setAiBusy(mode);
     setAiError(null);
     try {
@@ -713,23 +717,23 @@ export default function ScentIdeas({
                   onKeyDown={(event) => {
                     if (event.key === 'Enter') {
                       event.preventDefault();
-                      void runAi(items.length ? 'suggest' : 'build');
+                      if (own) void runAi(items.length ? 'suggest' : 'build');
                     }
                   }}
                   maxLength={350}
-                  placeholder={nl ? 'Richting voor Lumen (optioneel)…' : 'Direction for Lumen (optional)…'}
+                  placeholder={own ? (nl ? 'Richting voor Lumen (optioneel)…' : 'Direction for Lumen (optional)…') : nl ? 'Of typ zelf een richting, bv. zout en hout…' : 'Or type a direction yourself, e.g. salt and wood…'}
                   aria-label={nl ? 'Richting voor Lumen' : 'Direction for Lumen'}
                   className="h-8 w-full rounded-control border border-transparent bg-solid pr-2 pl-8 text-[12.5px] focus:border-accent focus:ring-3 focus:ring-accent/25 focus:outline-none"
                 />
               </div>
-              <Button size="sm" variant="quiet" disabled={aiBusy !== null || owned.length === 0} aria-busy={aiBusy === 'suggest'} onClick={() => void runAi('suggest')}>
+              <Button size="sm" variant="quiet" disabled={aiBusy !== null || owned.length === 0 || !own} aria-busy={aiBusy === 'suggest'} onClick={() => void runAi('suggest')}>
                 {aiBusy === 'suggest' ? <Loader2 className="size-3.5 animate-spin" aria-hidden="true" /> : <Sparkles className="size-3.5" aria-hidden="true" />}
                 {nl ? 'Stel voor' : 'Suggest'}
               </Button>
               <Button
                 size="sm"
                 variant="tinted"
-                disabled={aiBusy !== null || owned.length === 0}
+                disabled={aiBusy !== null || owned.length === 0 || !own}
                 aria-busy={aiBusy === 'build'}
                 onClick={() => void runAi('build')}
                 title={items.length ? (nl ? 'Vervangt je piramide (ongedaan te maken)' : 'Replaces your pyramid (undoable)') : undefined}
@@ -738,6 +742,14 @@ export default function ScentIdeas({
                 {items.length ? (nl ? 'Opnieuw opbouwen' : 'Rebuild') : nl ? 'Lumen bouwt' : 'Lumen builds'}
               </Button>
             </div>
+
+            {!own && (
+              <p className="mt-2 mb-0 px-1 text-[12px] text-muted">
+                {nl
+                  ? 'Lumen zoekt geuren bij jouw woorden. Schrijf eerst iets op je ideeënbord, kies zelf een geur of typ hierboven een richting.'
+                  : 'Lumen looks for scents that fit your words. Write on your idea board first, pick a scent yourself or type a direction above.'}
+              </p>
+            )}
 
             {aiError && (
               <p role="alert" className="mt-2 mb-0 rounded-control bg-danger/10 px-3 py-2 text-[12px] text-danger">

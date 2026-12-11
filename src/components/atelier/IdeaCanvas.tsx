@@ -1,9 +1,9 @@
 'use client';
 
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import { Bookmark, BookmarkCheck, Check, GripHorizontal, HelpCircle, MessageCircleQuestion, Plus, X } from 'lucide-react';
+import { Bookmark, BookmarkCheck, Check, GripHorizontal, MessageCircleQuestion, Plus, Shuffle, Sparkles, SplitSquareHorizontal, X } from 'lucide-react';
 import { AutoTextarea, cx } from '@/components/ui';
-import { QUESTIONS, QUESTION_KEYS, type BoardQuestionPrefs, type CustomQuestion, type IdeaBoardData, type IdeaNote, type QuestionKey } from '@/lib/formulas/ideaBoard';
+import { QUESTIONS, QUESTION_KEYS, drawSpark, pickPairs, type BoardQuestionPrefs, type CustomQuestion, type IdeaBoardData, type IdeaNote, type QuestionKey } from '@/lib/formulas/ideaBoard';
 
 /* Pastelkaartjes met donkere tekst: leesbaar in licht en donker thema. */
 export const NOTE_COLORS = [
@@ -155,6 +155,33 @@ export default function IdeaCanvas({
       answers: note.q ? { ...current.answers, [note.q]: '' } : current.answers,
     }));
 
+  /* ---------- Speelse starters ---------- */
+  const [playing, setPlaying] = useState(false);
+
+  /** Trekt een prikkel en legt hem als kaartje op het bord; jij schrijft erbij. */
+  const addSpark = () => {
+    if (full) return;
+    const id = noteId();
+    setNotes((current) => [...current, { id, text: '', ask: drawSpark({ ...board, notes: current }, nl), src: 'spark', color: 'sun', ...freeSpot(current) }]);
+    setFront(id);
+    setFocusId(id);
+  };
+
+  const reshuffle = (note: IdeaNote) =>
+    update((current) => ({
+      ...current,
+      notes: current.notes.map((entry) => (entry.id === note.id ? { ...entry, ask: drawSpark(current, nl) } : entry)),
+    }));
+
+  /** De keuzes uit dit-of-dat worden één kaartje met jouw richting. */
+  const finishPairs = (picks: string[]) => {
+    setPlaying(false);
+    if (!picks.length || full) return;
+    const id = noteId();
+    setNotes((current) => [...current, { id, text: picks.join(', '), ask: nl ? 'Dit of dat' : 'This or that', src: 'pick', color: 'sky', ...freeSpot(current) }]);
+    setFront(id);
+  };
+
   const startDrag = (event: React.PointerEvent<HTMLElement>, note: IdeaNote) => {
     if ((event.pointerType === 'mouse' && event.button !== 0) || window.matchMedia('(max-width: 639px)').matches) return;
     const rect = canvas.current?.getBoundingClientRect();
@@ -191,6 +218,25 @@ export default function IdeaCanvas({
         >
           <Plus className="size-3.5" aria-hidden="true" />
           {nl ? 'Kaartje' : 'Card'}
+        </button>
+        <button
+          type="button"
+          onClick={addSpark}
+          disabled={full}
+          className="inline-flex h-8 items-center gap-1.5 rounded-full border border-line bg-solid px-3.5 text-[13px] font-medium text-ink transition-[transform,background] hover:bg-fill active:scale-95 disabled:opacity-40"
+        >
+          <Shuffle className="size-3.5" aria-hidden="true" />
+          {nl ? 'Trek een kaartje' : 'Draw a card'}
+        </button>
+        <button
+          type="button"
+          onClick={() => setPlaying(true)}
+          disabled={full || playing}
+          aria-expanded={playing}
+          className="inline-flex h-8 items-center gap-1.5 rounded-full border border-line bg-solid px-3.5 text-[13px] font-medium text-ink transition-[transform,background] hover:bg-fill active:scale-95 disabled:opacity-40"
+        >
+          <SplitSquareHorizontal className="size-3.5" aria-hidden="true" />
+          {nl ? 'Dit of dat' : 'This or that'}
         </button>
         <button
           type="button"
@@ -234,6 +280,8 @@ export default function IdeaCanvas({
         )}
       </div>
 
+      {playing && <ThisOrThat nl={nl} onDone={finishPairs} onCancel={() => setPlaying(false)} />}
+
       <div
         ref={canvas}
         className={cx(
@@ -242,22 +290,39 @@ export default function IdeaCanvas({
           'sm:block sm:h-[460px] sm:overflow-hidden sm:p-0',
         )}
       >
-        {!notes.length && (
-          <div className="grid place-items-center px-6 py-10 text-center sm:absolute sm:inset-0">
-            <div className="max-w-[360px]">
-              <HelpCircle className="mx-auto size-6 text-muted/60" aria-hidden="true" />
-              <p className="mt-2 mb-0 text-[14px] font-medium text-ink">{nl ? 'Je bord is nog leeg' : 'Your board is empty'}</p>
+        {!notes.length && !playing && (
+          <div className="grid place-items-center px-4 py-8 text-center sm:absolute sm:inset-0">
+            <div className="w-full max-w-[460px]">
+              <p className="m-0 text-[15px] font-semibold text-ink">{nl ? 'Nog geen idee? Begin met spelen.' : 'No idea yet? Start by playing.'}</p>
               <p className="mt-1 mb-0 text-[12.5px] leading-relaxed text-muted">
-                {nl
-                  ? 'Zet een vraag op het bord (begin met het doel) of schrijf een vrij kaartje: een geur, een plek, een herinnering.'
-                  : 'Pin a question (start with the purpose) or write a free card: a scent, a place, a memory.'}
+                {nl ? 'Jij bedenkt, het bord vangt het op. Lumen denkt pas mee als er iets van jou staat.' : 'You come up with it, the board catches it. Lumen joins in once something of yours is here.'}
               </p>
-              <button
-                type="button"
-                onClick={() => addQuestion('goal')}
-                className="mt-4 inline-flex h-8 items-center gap-1.5 rounded-full bg-accent px-3.5 text-[13px] font-medium text-on-accent transition-transform active:scale-95"
-              >
-                {nl ? 'Begin met het doel' : 'Start with the purpose'}
+              <div className="mt-5 grid gap-3 text-left sm:grid-cols-2">
+                <button
+                  type="button"
+                  onClick={addSpark}
+                  className="group rounded-card border border-[#EFD98C] bg-[#FFF4C9] p-4 text-left text-[#2b2620] shadow-[0_8px_20px_rgba(20,18,15,.10)] transition-transform hover:-rotate-1 active:scale-[.98]"
+                >
+                  <Shuffle className="size-5 text-[#2b2620]/60 transition-transform group-hover:rotate-12" aria-hidden="true" />
+                  <span className="mt-2 block text-[14px] font-semibold">{nl ? 'Trek een kaartje' : 'Draw a card'}</span>
+                  <span className="mt-0.5 block text-[12.5px] leading-snug text-[#2b2620]/65">
+                    {nl ? 'Een prikkel om op te reageren: een plek, een kleur, een moment.' : 'A prompt to respond to: a place, a colour, a moment.'}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPlaying(true)}
+                  className="group rounded-card border border-[#AFCFEC] bg-[#DDEDFB] p-4 text-left text-[#2b2620] shadow-[0_8px_20px_rgba(20,18,15,.10)] transition-transform hover:rotate-1 active:scale-[.98]"
+                >
+                  <SplitSquareHorizontal className="size-5 text-[#2b2620]/60" aria-hidden="true" />
+                  <span className="mt-2 block text-[14px] font-semibold">{nl ? 'Dit of dat' : 'This or that'}</span>
+                  <span className="mt-0.5 block text-[12.5px] leading-snug text-[#2b2620]/65">
+                    {nl ? 'Vijf snelle keuzes. Licht of donker, warm of koel…' : 'Five quick choices. Light or dark, warm or cool…'}
+                  </span>
+                </button>
+              </div>
+              <button type="button" onClick={() => addQuestion('goal')} className="mt-4 text-[12.5px] font-medium text-accent-ink hover:underline">
+                {nl ? 'Of begin meteen met het doel' : 'Or start right away with the purpose'}
               </button>
             </div>
           </div>
@@ -282,6 +347,7 @@ export default function IdeaCanvas({
                   ? 'z-30 rotate-[-1.5deg] shadow-[0_18px_36px_rgba(20,18,15,.24)]'
                   : 'shadow-[0_8px_20px_rgba(20,18,15,.12)] transition-[box-shadow,rotate] duration-200',
                 front === note.id && dragging !== note.id && 'z-20',
+                note.src === 'lumen' && 'border-dashed',
                 fresh && 'ring-2 ring-accent/50',
               )}
             >
@@ -311,7 +377,15 @@ export default function IdeaCanvas({
                 ) : isAsk ? (
                   <div className="min-w-0 flex-1">
                     <span className="flex items-center gap-1.5 text-[11.5px] font-medium text-[#2b2620]/60">
-                      {questions.custom.find((custom) => custom.id === note.cq)?.label ?? (nl ? 'Eigen vraag' : 'Own question')}
+                      {note.src === 'lumen' && <Sparkles className="size-3" aria-hidden="true" />}
+                      {note.src === 'spark' && <Shuffle className="size-3" aria-hidden="true" />}
+                      {note.src === 'lumen'
+                        ? nl ? 'Lumen vraagt' : 'Lumen asks'
+                        : note.src === 'spark'
+                          ? nl ? 'Getrokken kaartje' : 'Drawn card'
+                          : note.src === 'pick'
+                            ? nl ? 'Dit of dat' : 'This or that'
+                            : (questions.custom.find((custom) => custom.id === note.cq)?.label ?? (nl ? 'Eigen vraag' : 'Own question'))}
                       <span
                         className={cx(
                           'grid size-3.5 place-items-center rounded-full bg-[#248a3d] text-white transition-all duration-300',
@@ -322,6 +396,9 @@ export default function IdeaCanvas({
                         <Check className="size-2.5" strokeWidth={3} />
                       </span>
                     </span>
+                    {note.src === 'spark' || note.src === 'lumen' ? (
+                      <p className="m-0 mt-0.5 text-[13px] leading-snug font-semibold">{note.ask}</p>
+                    ) : note.src === 'pick' ? null : (
                     <AutoTextarea
                       data-ask={note.id}
                       value={note.ask ?? ''}
@@ -334,11 +411,12 @@ export default function IdeaCanvas({
                       onFocus={() => setFront(note.id)}
                       className="m-0 mt-0.5 block w-full bg-transparent p-0 text-[13px] leading-snug font-semibold text-[#2b2620] placeholder:font-normal placeholder:text-[#2b2620]/40 focus:outline-none"
                     />
+                    )}
                   </div>
                 ) : (
                   <GripHorizontal className="mt-0.5 size-4 flex-1 text-[#2b2620]/30 max-sm:hidden" aria-hidden="true" />
                 )}
-                {isAsk && onRemember && note.ask?.trim() && (
+                {isAsk && !note.src && onRemember && note.ask?.trim() && (
                   <button
                     type="button"
                     aria-label={note.cq ? (nl ? 'Staat in je vaste vragen' : 'In your saved questions') : nl ? 'Bewaar voor al je ideeën' : 'Save for all your ideas'}
@@ -352,6 +430,18 @@ export default function IdeaCanvas({
                     )}
                   >
                     {note.cq ? <BookmarkCheck className="size-3.5" aria-hidden="true" /> : <Bookmark className="size-3.5" aria-hidden="true" />}
+                  </button>
+                )}
+                {note.src === 'spark' && !note.text.trim() && (
+                  <button
+                    type="button"
+                    aria-label={nl ? 'Ander kaartje trekken' : 'Draw another card'}
+                    title={nl ? 'Ander kaartje' : 'Another card'}
+                    onPointerDown={(event) => event.stopPropagation()}
+                    onClick={() => reshuffle(note)}
+                    className="-mt-0.5 grid size-6 shrink-0 place-items-center rounded-full text-[#2b2620]/50 transition hover:bg-black/10 hover:text-[#2b2620] active:rotate-180"
+                  >
+                    <Shuffle className="size-3.5" aria-hidden="true" />
                   </button>
                 )}
                 <button
@@ -370,7 +460,15 @@ export default function IdeaCanvas({
                 value={value}
                 maxLength={600}
                 minRows={2}
-                placeholder={question ? question.hint : isAsk ? (nl ? 'Je antwoord…' : 'Your answer…') : nl ? 'Een geur, plek of herinnering…' : 'A scent, place or memory…'}
+                placeholder={
+                  question
+                    ? question.hint
+                    : note.src === 'spark'
+                      ? nl ? 'Wat komt er bij je op?' : 'What comes to mind?'
+                      : isAsk
+                        ? nl ? 'Je antwoord…' : 'Your answer…'
+                        : nl ? 'Een geur, plek of herinnering…' : 'A scent, place or memory…'
+                }
                 onChange={(event) =>
                   note.q
                     ? update((current) => ({ ...current, answers: { ...current.answers, [note.q as QuestionKey]: event.target.value.slice(0, 600) } }))
@@ -406,5 +504,73 @@ export default function IdeaCanvas({
         {nl ? 'Sleep een kaartje aan zijn bovenrand. Alles wordt vanzelf bewaard.' : 'Drag a card by its top edge. Everything saves automatically.'}
       </p>
     </div>
+  );
+}
+
+/** Dit of dat: vijf snelle keuzes; wat je kiest wordt een kaartje op het bord. */
+function ThisOrThat({ nl, onDone, onCancel }: { nl: boolean; onDone: (picks: string[]) => void; onCancel: () => void }) {
+  const [pairs] = useState(() => pickPairs());
+  const [round, setRound] = useState(0);
+  const [picks, setPicks] = useState<string[]>([]);
+  const first = useRef<HTMLButtonElement>(null);
+  const lang = nl ? 'nl' : 'en';
+
+  useEffect(() => {
+    first.current?.focus();
+  }, [round]);
+
+  const choose = (value: string | null) => {
+    const next = value ? [...picks, value] : picks;
+    if (round + 1 >= pairs.length) {
+      onDone(next);
+      return;
+    }
+    setPicks(next);
+    setRound(round + 1);
+  };
+
+  const [a, b] = pairs[round][lang];
+  return (
+    <section
+      aria-label={nl ? 'Dit of dat' : 'This or that'}
+      onKeyDown={(event) => event.key === 'Escape' && onCancel()}
+      className="mb-3 animate-pop-in rounded-card border border-line bg-solid p-4 shadow-soft"
+    >
+      <div className="flex items-center gap-3">
+        <p className="m-0 flex-1 text-[12.5px] text-muted" aria-live="polite">
+          {nl ? `Ronde ${round + 1} van ${pairs.length}` : `Round ${round + 1} of ${pairs.length}`}
+        </p>
+        <div className="flex gap-1" aria-hidden="true">
+          {pairs.map((_, i) => (
+            <span key={i} className={cx('h-1.5 w-5 rounded-full transition-colors', i < round ? 'bg-accent' : i === round ? 'bg-accent/40' : 'bg-fill')} />
+          ))}
+        </div>
+        <button type="button" onClick={onCancel} aria-label={nl ? 'Stoppen' : 'Stop'} className="grid size-7 place-items-center rounded-full text-muted hover:bg-fill hover:text-ink">
+          <X className="size-4" aria-hidden="true" />
+        </button>
+      </div>
+      <div key={round} className="mt-3 grid animate-pop-in grid-cols-2 gap-3">
+        {[a, b].map((option, i) => (
+          <button
+            key={option}
+            ref={i === 0 ? first : undefined}
+            type="button"
+            onClick={() => choose(option)}
+            className={cx(
+              'h-20 rounded-card border text-[18px] font-semibold tracking-tight text-[#2b2620] shadow-[0_6px_16px_rgba(20,18,15,.08)] transition-transform hover:-translate-y-0.5 active:scale-[.97] focus-visible:ring-3 focus-visible:ring-accent/40 focus-visible:outline-none',
+              i === 0 ? 'border-[#EFD98C] bg-[#FFF4C9]' : 'border-[#C9B7EA] bg-[#EBE3FA]',
+            )}
+          >
+            {option}
+          </button>
+        ))}
+      </div>
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+        <p className="m-0 min-h-5 text-[12.5px] text-muted">{picks.length ? picks.join(', ') : nl ? 'Kies op gevoel, niet te lang nadenken.' : 'Go with your gut, don’t overthink it.'}</p>
+        <button type="button" onClick={() => choose(null)} className="text-[12.5px] font-medium text-muted hover:text-ink">
+          {nl ? 'Maakt niet uit' : 'Don’t mind'}
+        </button>
+      </div>
+    </section>
   );
 }

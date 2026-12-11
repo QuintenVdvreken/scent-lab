@@ -1,6 +1,6 @@
 'use server';
 import { redirect } from 'next/navigation';
-import { QUESTION_KEYS } from '@/lib/formulas/ideaBoard';
+import { NOTE_SOURCES, QUESTION_KEYS } from '@/lib/formulas/ideaBoard';
 import { cleanTags, materialsHaveTags } from '@/lib/materials/tags';
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
@@ -533,6 +533,7 @@ const Note = z.object({
   /** Een eigen vraag op het kaartje; de tekst is het antwoord. */
   ask: z.string().max(160).optional(),
   cq: z.string().max(40).optional(),
+  src: z.enum(NOTE_SOURCES).optional(),
 });
 const Board = z.object({
   notes: z.array(Note).max(50).default([]),
