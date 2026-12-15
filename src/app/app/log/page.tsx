@@ -4,7 +4,7 @@ import { BookmarkPlus, Droplet, FlaskConical, GitBranch, Lightbulb, PackageCheck
 import { getT } from '@/lib/i18n';
 import { createClient } from '@/lib/db/server';
 import { GROUP_OF, activityDays, bestStreak, buildActivity, streak, type ActivityGroup, type ActivityKind, type ActivitySource } from '@/lib/activity';
-import { PageHeader, cx } from '@/components/ui';
+import { PageHeader, cx, tabBar, tabItem } from '@/components/ui';
 import { dayIn, isDateOnly, userTimeZone } from '@/lib/utils/tz';
 
 const ICON: Record<ActivityKind, typeof Lightbulb> = {
@@ -99,7 +99,7 @@ export default async function LogPage({ searchParams }: { searchParams: Promise<
 
       <section
         aria-label={nl ? 'Je activiteit' : 'Your activity'}
-        className="mb-6 grid gap-5 rounded-card border border-line bg-solid p-5 shadow-soft md:grid-cols-[auto_minmax(0,1fr)] md:items-center"
+        className="mb-6 grid max-w-[760px] gap-5 rounded-card border border-line bg-solid p-5 shadow-soft md:grid-cols-[auto_minmax(0,1fr)] md:items-center"
       >
         <div>
           <div
@@ -142,16 +142,13 @@ export default async function LogPage({ searchParams }: { searchParams: Promise<
         </dl>
       </section>
 
-      <nav aria-label={nl ? 'Filter' : 'Filter'} className="mb-5 inline-flex max-w-full overflow-x-auto rounded-[10px] bg-fill p-0.5">
+      <nav aria-label={nl ? 'Filter' : 'Filter'} className={tabBar}>
         {filters.map(([key, label]) => (
           <Link
             key={key}
             href={key === 'all' ? '/app/log' : `/app/log?f=${key}`}
             aria-current={filter === key ? 'page' : undefined}
-            className={cx(
-              'rounded-[8px] px-3 py-1.5 text-[13px] whitespace-nowrap no-underline transition-colors hover:no-underline',
-              filter === key ? 'bg-solid font-medium text-ink shadow-soft' : 'text-muted hover:text-ink',
-            )}
+            className={cx(tabItem(filter === key), 'inline-flex items-center')}
           >
             {label}
           </Link>

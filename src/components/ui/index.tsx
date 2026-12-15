@@ -15,9 +15,10 @@ const VARIANTS: Record<Variant, string> = {
   outline: 'border border-line bg-solid text-ink hover:bg-fill',
 };
 
+/* Op een telefoon minstens 44 px om op te tikken: gewone knoppen worden hoger, kleine krijgen een onzichtbare rand. */
 const SIZES: Record<Size, string> = {
-  md: 'h-[34px] px-4',
-  sm: 'h-7 px-3 text-[13px]',
+  md: 'h-[34px] px-4 max-sm:h-11',
+  sm: 'h-7 px-3 text-[13px] max-sm:relative max-sm:after:absolute max-sm:after:inset-x-0 max-sm:after:-inset-y-2',
 };
 
 const BUTTON = [
@@ -202,7 +203,7 @@ export function Notice({ children, tone = 'ok', role }: { children: ReactNode; t
 
 export function Empty({ children, className, role }: { children: ReactNode; className?: string; role?: 'alert' }) {
   return (
-    <div role={role} className={cx('rounded-shell border border-line bg-surface p-6 text-muted backdrop-blur-xl', className)}>{children}</div>
+    <div role={role} className={cx('rounded-shell border border-line bg-surface p-6 text-muted', className)}>{children}</div>
   );
 }
 
@@ -265,7 +266,7 @@ export function Segmented<T extends string>({ value, options, onChange, label }:
           type="button"
           aria-pressed={value === option.value}
           onClick={() => onChange(option.value)}
-          className="h-[26px] rounded-full px-3 text-[13px] font-medium whitespace-nowrap text-muted transition-colors aria-pressed:bg-solid aria-pressed:text-ink aria-pressed:shadow-[0_1px_3px_rgba(0,0,0,.14)]"
+          className="h-[26px] rounded-full px-3 text-[13px] font-medium whitespace-nowrap text-muted transition-colors aria-pressed:bg-seg-on aria-pressed:text-ink aria-pressed:shadow-[0_1px_3px_rgba(0,0,0,.14)]"
         >
           {option.label}
         </button>
@@ -284,18 +285,18 @@ export const chipClass = (active: boolean) =>
 export const table = 'w-full border-collapse';
 export const th = 'border-b border-line px-3 py-2 text-left text-[12px] font-medium whitespace-nowrap text-muted';
 export const td = 'border-b border-line px-3 py-2 align-middle';
-export const listCard = 'overflow-hidden rounded-card border border-line bg-surface backdrop-blur-xl';
+export const listCard = 'overflow-hidden rounded-card border border-line bg-surface';
 /** Lijst die tot de rand van een Card loopt, zonder extra kader eromheen. */
 export const flatList = 'm-0 -mx-5 -mb-5 list-none border-t border-line p-0';
 export const flatRow = 'flex items-center justify-between gap-3 border-b border-line px-5 py-3 last:border-0';
 export const listRow = 'flex items-center justify-between gap-3 border-b border-line px-4 py-2 last:border-0';
 export const toolbar = 'mb-3 flex flex-wrap items-end gap-3';
-/* Tabs als glazen segment: een capsule met binnenin capsules (concentrische hoeken). */
-export const tabBar = 'glass mb-5 flex w-fit max-w-full gap-0.5 overflow-x-auto rounded-full p-1 [scrollbar-width:none]';
+/* Tabs als segment: een capsule met binnenin capsules (concentrische hoeken). Dekkend, want het hoort bij de inhoud. */
+export const tabBar = 'mb-5 flex w-fit max-w-full gap-0.5 overflow-x-auto rounded-full bg-fill p-1 [scrollbar-width:none]';
 export const tabItem = (active: boolean) =>
   cx(
     'h-8 shrink-0 rounded-full px-3.5 text-[13px] font-medium whitespace-nowrap no-underline transition-[background,color,box-shadow] hover:no-underline',
-    active ? 'bg-solid text-ink shadow-[0_1px_4px_rgba(0,0,0,.12)]' : 'text-muted hover:text-ink',
+    active ? 'bg-seg-on text-ink shadow-[0_1px_4px_rgba(0,0,0,.12)]' : 'text-muted hover:text-ink',
   );
 export const stepList = 'mb-4 flex list-none flex-wrap gap-x-3 gap-y-1 p-0';
 export const stepItem = (state: 'done' | 'now' | 'todo') =>

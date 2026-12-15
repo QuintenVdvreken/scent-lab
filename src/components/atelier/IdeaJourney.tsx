@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { currentStepIndex } from '@/lib/formulas/ideaProgress';
 import { Check, PartyPopper } from 'lucide-react';
-import { cx } from '@/components/ui';
+import { buttonClass, cx } from '@/components/ui';
 
 export type JourneyAction = { kind: 'tab'; tab: 'inspiration' | 'lab' | 'iterations' } | { kind: 'batch' } | { kind: 'round' } | { kind: 'href'; href: string } | { kind: 'none' };
 
@@ -62,8 +62,8 @@ export default function IdeaJourney({
     }
   };
 
-  const ctaClass =
-    'inline-flex h-8 shrink-0 items-center rounded-full bg-ink px-3.5 text-[13px] font-medium text-solid no-underline transition-transform hover:no-underline active:scale-95';
+  /* Dezelfde knop als elders in de app; de hoofdactie van de pagina staat bovenaan. */
+  const ctaClass = buttonClass('tinted', 'sm');
 
   return (
     <section
@@ -114,13 +114,8 @@ export default function IdeaJourney({
               <PartyPopper className="size-4" aria-hidden="true" />
               {nl ? `Stap gehaald: ${steps[fresh]?.label}` : `Step reached: ${steps[fresh]?.label}`}
             </span>
-          ) : finished ? (
-            <span className="font-medium text-ink">{next.text}</span>
           ) : (
-            <>
-              <span className="font-medium text-ink">{nl ? 'Volgende stap' : 'Next step'}: </span>
-              {next.text}
-            </>
+            <span className={cx(finished && 'font-medium text-ink')}>{next.text}</span>
           )}
         </p>
         {next.cta &&

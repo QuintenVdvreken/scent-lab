@@ -109,7 +109,7 @@ export default function BatchEvaluations({
         {rows.length > 0 && (
           <span className="font-mono text-[12px] text-muted tabular-nums">
             {L.evalCount.replace('{n}', String(rows.length))}
-            {avgIntensity ? ` · ${L.evalAvg.replace('{n}', avgIntensity)}` : ''}
+            {avgIntensity ? `, ${L.evalAvg.replace('{n}', avgIntensity)}` : ''}
           </span>
         )}
       </div>

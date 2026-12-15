@@ -105,30 +105,23 @@ export default function DashboardGrid({
 
   return (
     <div className="space-y-5">
-      <div className="flex min-h-8 flex-wrap items-center justify-end gap-2">
-        {editing ? (
-          <div className="flex w-full animate-pop-in flex-wrap items-center gap-2 rounded-card border border-accent/30 bg-tint/40 px-3 py-2">
-            <LayoutDashboard className="size-4 text-accent-ink" aria-hidden="true" />
-            <p className="m-0 min-w-0 flex-1 text-[13px] text-ink">
-              {nl ? 'Verberg, verplaats of wissel blokken van kolom. Alles wordt meteen bewaard.' : 'Hide, move or switch blocks between columns. Everything saves right away.'}
-            </p>
-            <SaveIndicator state={status} nl={nl} />
-            <Button size="sm" variant="quiet" onClick={() => change(DEFAULT_DASHBOARD.map((slot) => ({ ...slot })))}>
-              <RotateCcw className="size-3.5" aria-hidden="true" />
-              {nl ? 'Standaard' : 'Reset'}
-            </Button>
-            <Button size="sm" variant="primary" onClick={() => setEditing(false)}>
-              <Check className="size-3.5" aria-hidden="true" />
-              {nl ? 'Klaar' : 'Done'}
-            </Button>
-          </div>
-        ) : (
-          <Button size="sm" variant="quiet" onClick={() => setEditing(true)}>
-            <LayoutDashboard className="size-3.5" aria-hidden="true" />
-            {nl ? 'Dashboard aanpassen' : 'Customize dashboard'}
+      {editing && (
+        <div className="flex w-full animate-pop-in flex-wrap items-center gap-2 rounded-card border border-accent/30 bg-tint/40 px-3 py-2">
+          <LayoutDashboard className="size-4 text-accent-ink" aria-hidden="true" />
+          <p className="m-0 min-w-0 flex-1 text-[13px] text-ink">
+            {nl ? 'Verberg, verplaats of wissel blokken van kolom. Alles wordt meteen bewaard.' : 'Hide, move or switch blocks between columns. Everything saves right away.'}
+          </p>
+          <SaveIndicator state={status} nl={nl} />
+          <Button size="sm" variant="quiet" onClick={() => change(DEFAULT_DASHBOARD.map((slot) => ({ ...slot })))}>
+            <RotateCcw className="size-3.5" aria-hidden="true" />
+            {nl ? 'Standaard herstellen' : 'Reset to default'}
           </Button>
-        )}
-      </div>
+          <Button size="sm" variant="primary" onClick={() => setEditing(false)}>
+            <Check className="size-3.5" aria-hidden="true" />
+            {nl ? 'Klaar' : 'Done'}
+          </Button>
+        </div>
+      )}
 
       {top.map((slot) => render(slot, top))}
 
@@ -136,6 +129,24 @@ export default function DashboardGrid({
         {visibleIn(main) && <div className="space-y-5">{main.map((slot) => render(slot, main))}</div>}
         {visibleIn(side) && <div className="space-y-5">{side.map((slot) => render(slot, side))}</div>}
       </div>
+
+      {/* Aanpassen doe je zelden: onderaan, zodat het de inhoud niet wegduwt. */}
+      {!editing && (
+        <div className="flex justify-center pt-1">
+          <Button
+            size="sm"
+            variant="quiet"
+            onClick={() => {
+              setEditing(true);
+              /* De uitleg en Klaar staan bovenaan: daar naartoe. */
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+          >
+            <LayoutDashboard className="size-3.5" aria-hidden="true" />
+            {nl ? 'Dashboard aanpassen' : 'Customize dashboard'}
+          </Button>
+        </div>
+      )}
     </div>
   );
 }

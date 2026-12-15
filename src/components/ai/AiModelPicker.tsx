@@ -134,20 +134,20 @@ export default function AiModelPicker({
           {compact
             ? nl ? 'Automatisch' : 'Automatic'
             : nl
-              ? `Auto (slimme failover${configuredModels.length ? ` · ${configuredModels.length} modellen` : ''})`
-              : `Auto (smart failover${configuredModels.length ? ` · ${configuredModels.length} models` : ''})`}
+              ? 'Automatisch, met een ander model als reserve'
+              : 'Automatic, with another model as backup'}
         </option>
         {configuredModels.length > 0 && (
           <optgroup label={nl ? 'Klaar voor gebruik' : 'Ready to use'}>
             {configuredModels.map((m) => (
               <option key={m.id} value={m.id}>
-                {compact ? m.label : `${m.label} · ${nl ? m.tierNoteNl : m.tierNoteEn}`}
+                {compact ? m.label : `${m.label}, ${nl ? m.tierNoteNl : m.tierNoteEn}`}
               </option>
             ))}
           </optgroup>
         )}
         {otherModels.length > 0 && (
-          <optgroup label={nl ? 'Sleutel nodig op server (env)' : 'Needs server key (env)'}>
+          <optgroup label={nl ? 'Nog niet beschikbaar: sleutel ontbreekt op de server' : 'Not available yet: key missing on the server'}>
             {otherModels.map((m) => (
               <option key={m.id} value={m.id} disabled>
                 {m.label} ({m.envKey})
@@ -159,15 +159,14 @@ export default function AiModelPicker({
 
       {!compact && cfg && (
         <p className="m-0 text-[11.5px] leading-snug text-muted">
-          {nl ? 'Actief op server: ' : 'Active on server: '}
           {cfg.providers.some((p) => p.configured)
-            ? cfg.providers
+            ? `${nl ? 'Beschikbaar op de server' : 'Available on the server'}: ${cfg.providers
                 .filter((p) => p.configured)
                 .map((p) => p.label)
-                .join(' · ')
+                .join(', ')}`
             : nl
-              ? 'nog geen provider-sleutel gevonden'
-              : 'no provider key configured yet'}
+              ? 'Er staat nog geen sleutel op de server. Lumen werkt pas als de beheerder er een toevoegt.'
+              : 'There is no key on the server yet. Lumen works once the administrator adds one.'}
         </p>
       )}
     </div>

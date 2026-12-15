@@ -394,9 +394,8 @@ export default function MaterialOrgan({
                       </div>
                       <div className="mt-0.5 truncate text-[10.5px] text-muted">
                         {p.position && (
-                          <span className={cx('font-medium', TIER_TEXT_CLS[p.position])}>
+                          <span className={cx('mr-1.5 font-medium', TIER_TEXT_CLS[p.position])}>
                             {p.position === 'top' ? L.noteTop : p.position === 'heart' ? L.noteHeart : L.noteBase}
-                            {' · '}
                           </span>
                         )}
                         <span>{p.reason}</span>
@@ -460,8 +459,8 @@ export default function MaterialOrgan({
                           )}
                         </div>
 
-                        {/* Unboxed metadata row: position · family · strength · stock · idea */}
-                        <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-muted">
+                        {/* Metadata zonder scheidingstekens: ruimte scheidt positie, familie, sterkte, voorraad en idee. */}
+                        <div className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px] text-muted">
                           {showTierInline && (
                             <span
                               className={cx(
@@ -474,29 +473,21 @@ export default function MaterialOrgan({
                           )}
                           {meta.map((entry, idx) => (
                             <span key={entry} className="inline-flex items-center gap-1.5">
-                              {(showTierInline || idx > 0) && <span aria-hidden="true">·</span>}
                               <span className="text-ink/75">{entry}</span>
                             </span>
                           ))}
                           {item.strength != null && item.strength >= 1 && item.strength <= 4 && (
                             <span className="inline-flex items-center gap-1.5">
-                              {(showTierInline || meta.length > 0) && <span aria-hidden="true">·</span>}
                               <StrengthBars level={item.strength} title={strengthLabel(item.strength)} />
                             </span>
                           )}
                           {item.stock != null && (
                             <span className="inline-flex items-center gap-1.5 font-mono tabular-nums">
-                              {(showTierInline || meta.length > 0 || item.strength != null) && (
-                                <span aria-hidden="true">·</span>
-                              )}
                               <span>{fmt(item.stock, item.stock >= 10 ? 1 : 2)}g</span>
                             </span>
                           )}
                           {item.isIdeaMatch && (
                             <span className="inline-flex items-center gap-1.5 font-medium text-accent-ink">
-                              {(showTierInline || meta.length > 0 || item.strength != null || item.stock != null) && (
-                                <span aria-hidden="true">·</span>
-                              )}
                               <span>{nl ? 'Uit idee' : 'From idea'}</span>
                             </span>
                           )}

@@ -66,10 +66,10 @@ export default async function RoundPage({ params }: { params: Promise<{ id: stri
         }
       >
         {formula && (
-          <p className="m-0 mb-1 text-[13px]">
-            <Link href={`/app/atelier/${formula.id}?tab=lab`} className="text-muted hover:text-ink">
-              ← {formula.name}
-            </Link>
+          <p className="text-[13px] text-muted">
+            <Link href="/app/atelier">Atelier</Link>
+            {' / '}
+            <Link href={`/app/atelier/${formula.id}?tab=lab`}>{formula.name}</Link>
           </p>
         )}
       </PageHeader>

@@ -2,7 +2,6 @@ import Link from 'next/link';
 import { parseAccountPrefs } from '@/lib/prefs';
 import { parseDashboard } from '@/lib/dashboard';
 import DashboardGrid from '@/components/dashboard/DashboardGrid';
-import { NewIdeaLink } from '@/components/formulas/NewIdeaDialog';
 import { Award, Beaker, CheckCircle2, Clock, FlaskConical, Lock, PackageCheck, ShieldAlert } from 'lucide-react';
 import { getT } from '@/lib/i18n';
 import { type Key } from '@/lib/i18n/dict';
@@ -11,7 +10,7 @@ import { stageOf } from '@/lib/batches/calc';
 import { milestones, nextMilestone } from '@/lib/milestones';
 import { loadModules } from '@/lib/modules-server';
 import { lowStock } from '@/lib/formulas/stock';
-import { ButtonLink, buttonClass, Card, Empty, PageHeader, cx, flatList, flatRow, listCard, listRow } from '@/components/ui';
+import { ButtonLink, Card, Empty, PageHeader, cx, flatList, flatRow, listCard, listRow } from '@/components/ui';
 
 interface Batch {
   id: string;
@@ -239,7 +238,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
     {
       href: '/app/atelier',
       value: formulaRows.length,
-      label: t('statFormulas'),
+      label: nl ? 'Ideeën' : 'Ideas',
       detail: nl ? `${materials.length} grondstoffen` : `${materials.length} materials`,
       icon: FlaskConical,
     },
@@ -262,21 +261,18 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         sub: left != null && left <= 0 ? (nl ? 'Rijping voltooid' : 'Maturation complete') : `${nl ? 'Nog' : ''} ${left}d`,
       };
     }
-    return { cta: nl ? 'Beoordelen' : 'Review', sub: t('bsReview') };
+    return { cta: nl ? 'Beoordelen' : 'Review', sub: null };
   };
 
   return (
     <>
       <PageHeader
         title={greeting}
-        sub={nl ? 'Overzicht van lopende batches, rijping en voorraad.' : 'Overview of active batches, maceration, and stock.'}
+        sub={nl ? 'Wat er vandaag te wegen, te ruiken en bij te kopen is.' : 'What needs weighing, smelling and restocking today.'}
         actions={
-          <>
-            <ButtonLink href="/app/materials" variant="outline">
-              {t('matNew')}
-            </ButtonLink>
-            <NewIdeaLink className={buttonClass('primary')}>{t('ideaNew')}</NewIdeaLink>
-          </>
+          <ButtonLink href="/app/materials/edit/new" variant="outline">
+            {t('matNew')}
+          </ButtonLink>
         }
       />
 
@@ -336,17 +332,11 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
                             <Link href={`/app/batches/${batch.id}`} className="text-[14px] font-semibold text-ink hover:text-accent-ink">
                               {batch.product_name || batch.number}
                             </Link>
-                            <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[12px] text-muted">
-                              {batch.product_name && <span className="tabular-nums">{batch.number}</span>}
-                              {batch.product_name && <span aria-hidden="true">·</span>}
-                              <span>{info.sub}</span>
-                              {batch.target_g != null && (
-                                <>
-                                  <span aria-hidden="true">·</span>
-                                  <span className="font-mono tabular-nums">{batch.target_g} g</span>
-                                </>
-                              )}
-                            </div>
+                            <p className="m-0 mt-0.5 text-[12px] text-muted tabular-nums">
+                              {[batch.product_name ? batch.number : null, info.sub && info.sub.charAt(0).toLocaleLowerCase(locale) + info.sub.slice(1), batch.target_g != null ? `${batch.target_g} g` : null]
+                                .filter(Boolean)
+                                .join(', ')}
+                            </p>
                           </div>
                           <ButtonLink href={`/app/batches/${batch.id}`} size="sm" variant="tinted">
                             {info.cta}
@@ -363,8 +353,8 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
                 )}
               </Card>
             ) },
-            { key: 'maturation', label: nl ? 'Rijping & maceratie' : 'Maceration progress', node: (
-              <Card title={nl ? 'Rijping & maceratie' : 'Maceration progress'}>
+            { key: 'maturation', label: nl ? 'Rijping' : 'Maturing', node: (
+              <Card title={nl ? 'Rijping' : 'Maturing'}>
                 {maturingBatches.length ? (
                   <ul className={flatList}>
                     {maturingBatches.slice(0, 5).map(({ batch }) => {
@@ -415,7 +405,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
                   </ul>
                 ) : (
                   <p className="m-0 text-[13px] text-muted">
-                    {nl ? 'Geen batches in rijping op dit moment.' : 'No batches currently maturing.'}
+                    {nl ? 'Er rijpt nu geen batch. Na het bottelen zie je hier hoe lang hij nog moet staan.' : 'Nothing is maturing. After bottling you see here how long a batch still needs.'}
                   </p>
                 )}
               </Card>
@@ -441,7 +431,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
                             {evaluation.notes && <p className="m-0 mt-0.5 truncate text-[12px] text-muted">{evaluation.notes}</p>}
                           </div>
                           <span className="font-mono text-[12px] text-muted tabular-nums">
-                            {t('evalAt').replace('{h}', String(hours))}
+                            {hours === 0 ? (nl ? 'meteen' : 'right away') : t('evalAt').replace('{h}', String(hours).replace('.', nl ? ',' : '.'))}
                             {evaluation.intensity != null ? `, ${evaluation.intensity}/5` : ''}
                           </span>
                         </li>
@@ -470,10 +460,10 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
                       variant="primary"
                       size="sm"
                     >
-                      Open in The Lab
+                      {nl ? 'Naar The Lab' : 'Open The Lab'}
                     </ButtonLink>
                     <ButtonLink href={`/app/atelier/${latestFormula.id}`} variant="outline" size="sm">
-                      {nl ? 'Idee-overzicht' : 'Idea overview'}
+                      {nl ? 'Idee openen' : 'Open idea'}
                     </ButtonLink>
                   </div>
                 </Card>
@@ -524,9 +514,9 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
                 )}
               </Card>
             ) }] : []),
-            { key: 'stock', label: nl ? 'Voorraad & IFRA' : 'Stock & IFRA', node: (
+            { key: 'stock', label: nl ? 'Voorraad en IFRA' : 'Stock and IFRA', node: (
               <Card
-                title={nl ? 'Voorraad & IFRA-gezondheid' : 'Stock & IFRA health'}
+                title={nl ? 'Voorraad en IFRA' : 'Stock and IFRA'}
                 actions={
                   <Link href="/app/stock" className="text-[12px] font-medium text-accent-ink">
                     {t('stockTab')}
@@ -535,7 +525,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
               >
                 <div className="mb-4">
                   <div className="flex items-center justify-between text-[12px]">
-                    <span className="text-muted">{nl ? 'IFRA-dekking bibliotheek' : 'Library IFRA coverage'}</span>
+                    <span className="text-muted">{nl ? 'Grondstoffen met een IFRA-limiet' : 'Materials with an IFRA limit'}</span>
                     <span className="font-mono font-semibold text-ink tabular-nums">
                       {ifraCovered} / {materials.length} ({ifraPct}%)
                     </span>
@@ -546,9 +536,9 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
                   {ifraMissing > 0 && (
                     <p className="m-0 mt-1.5 text-[12px] text-muted">
                       {nl
-                        ? `${ifraMissing} grondstoffen missen nog IFRA-data.`
-                        : `${ifraMissing} materials still have no IFRA data.`}{' '}
-                      <Link href="/app/materials">{nl ? 'Bekijken' : 'Review'}</Link>
+                        ? `Bij ${ifraMissing} grondstoffen ontbreekt de limiet nog.`
+                        : `${ifraMissing} materials still have no limit.`}{' '}
+                      <Link href="/app/materials?filter=missing_ifra">{nl ? 'Aanvullen' : 'Fill in'}</Link>
                     </p>
                   )}
                 </div>
@@ -568,7 +558,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
                   </ul>
                 ) : (
                   <p className="m-0 text-[13px] text-muted">
-                    {nl ? 'Alle voorraadniveaus zijn voldoende.' : 'All tracked stock levels look healthy.'}
+                    {nl ? 'Niets is op of bijna op.' : 'Nothing is out or running low.'}
                   </p>
                 )}
               </Card>

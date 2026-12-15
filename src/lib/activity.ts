@@ -86,8 +86,11 @@ export function buildActivity(src: ActivitySource, nl: boolean): ActivityEvent[]
       id: `e${evaluation.id}`,
       kind: 'evaluation',
       at: evaluation.created_at,
-      title: nl ? `Beoordeeld na ${when}: ${batch?.product_name ?? batch?.number ?? 'batch'}` : `Evaluated after ${when}: ${batch?.product_name ?? batch?.number ?? 'batch'}`,
-      detail: [evaluation.intensity != null ? `${evaluation.intensity}/5` : null, evaluation.notes].filter(Boolean).join(' · ') || undefined,
+      title:
+        hours === 0
+          ? nl ? `Meteen beoordeeld: ${batch?.product_name ?? batch?.number ?? 'batch'}` : `Evaluated straight away: ${batch?.product_name ?? batch?.number ?? 'batch'}`
+          : nl ? `Beoordeeld na ${when}: ${batch?.product_name ?? batch?.number ?? 'batch'}` : `Evaluated after ${when}: ${batch?.product_name ?? batch?.number ?? 'batch'}`,
+      detail: [evaluation.intensity != null ? `${evaluation.intensity}/5` : null, evaluation.notes].filter(Boolean).join(', ') || undefined,
       href: batch ? `/app/batches/${batch.id}` : undefined,
     });
   }

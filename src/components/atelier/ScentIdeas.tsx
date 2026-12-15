@@ -5,7 +5,6 @@ import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } fro
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
-  ArrowRight,
   Library,
   Loader2,
   Plus,
@@ -22,7 +21,7 @@ import { AiNote, type AiNoteData } from '@/components/ai/AiNote';
 import { usePresence } from '@/lib/utils/presence';
 import { scentLabel } from '@/lib/materials/families';
 import type { Locale } from '@/lib/utils/i18n/dict';
-import { Button, SaveIndicator, cx, type SaveState } from '@/components/ui';
+import { Button, SaveIndicator, buttonClass, cx, type SaveState } from '@/components/ui';
 import ScentIdeasDialog from './ScentIdeasDialog';
 import {
   MAX_IDEAS,
@@ -370,7 +369,6 @@ export default function ScentIdeas({
           <p className="mt-1 mb-0 flex flex-wrap items-center gap-x-2 text-[12.5px] text-muted">
             <span className="tabular-nums">
               {items.length} {items.length === 1 ? (nl ? 'noot' : 'note') : nl ? 'noten' : 'notes'}
-              {items.length > 0 && ` · ${readyCount} ${nl ? 'in collectie' : 'in collection'}`}
             </span>
             <SaveIndicator state={status} nl={nl} onRetry={() => void flush()} />
           </p>
@@ -514,7 +512,6 @@ export default function ScentIdeas({
                       ? 'Bladeren door alle geuren'
                       : 'Browse all scents'}
                 </span>
-                <ArrowRight className="size-3.5 shrink-0" aria-hidden="true" />
               </button>
             </div>
           )}
@@ -811,8 +808,8 @@ export default function ScentIdeas({
               {L.scentReadyCount.replace('{n}', String(readyCount)).replace('{total}', String(items.length))}
               {readyCount < items.length && (
                 <span>
-                  {' · '}
-                  {nl ? 'gestippeld = nog aan te maken' : 'dashed = still to add'}
+                  {'. '}
+                  {nl ? 'Gestippelde geuren moet je nog aanmaken.' : 'Dashed scents still need adding.'}
                 </span>
               )}
             </span>
@@ -825,10 +822,9 @@ export default function ScentIdeas({
                     window.dispatchEvent(new CustomEvent('scentlab:atelier-tab', { detail: 'lab' }));
                   }
                 }}
-                className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-accent-ink hover:underline"
+                className={buttonClass('tinted', 'sm')}
               >
                 {L.scentOpenInLab}
-                <ArrowRight className="size-3.5" aria-hidden="true" />
               </Link>
             )}
           </>

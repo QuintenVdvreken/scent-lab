@@ -299,7 +299,7 @@ export default function ScentIdeasDialog({
           </button>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1" role="group" aria-label={L.scentIdeasLevel}>
+        <div className="inline-flex flex-wrap items-center gap-0.5 rounded-full bg-fill p-0.5" role="group" aria-label={L.scentIdeasLevel}>
           {(['all', ...TIERS] as Level[]).map((key) => {
             const label = key === 'all' ? L.scentIdeasLevelAll : tierCopy(key, L, nl).label;
             return (
@@ -310,7 +310,7 @@ export default function ScentIdeasDialog({
                 onClick={() => setLevel(key)}
                 className={cx(
                   'inline-flex h-7 items-center gap-1.5 rounded-full px-3 text-[12px] font-medium transition-colors',
-                  level === key ? 'bg-ink text-solid' : 'text-muted hover:bg-fill hover:text-ink',
+                  level === key ? 'bg-seg-on text-ink shadow-[0_1px_3px_rgba(0,0,0,.14)]' : 'text-muted hover:text-ink',
                 )}
               >
                 {key !== 'all' && <span className={cx('size-1.5 rounded-full', TIER_BG[key])} aria-hidden="true" />}

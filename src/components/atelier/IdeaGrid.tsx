@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { ArrowRight, Search } from 'lucide-react';
+import { Search } from 'lucide-react';
 import { AccordStrip, type AccordShare } from '@/components/atelier/AccordStrip';
 import { Input, Select, cx } from '@/components/ui';
 
@@ -132,9 +132,8 @@ export default function IdeaGrid({ cards, nl, emptyLabel }: { cards: IdeaCard[];
               </Link>
               <div className="mt-auto flex items-center gap-2 border-t border-line px-4 py-2.5 text-[12.5px]">
                 {card.next ? (
-                  <Link href={card.next.href} className="inline-flex min-w-0 items-center gap-1 font-medium text-accent-ink no-underline hover:underline">
-                    <span className="truncate">{card.next.label}</span>
-                    <ArrowRight className="size-3.5 shrink-0" aria-hidden="true" />
+                  <Link href={card.next.href} className="min-w-0 truncate font-medium text-accent-ink no-underline hover:underline">
+                    {card.next.label}
                   </Link>
                 ) : (
                   <span className="inline-flex items-center gap-1.5 text-muted">

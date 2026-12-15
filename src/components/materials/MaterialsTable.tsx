@@ -28,6 +28,8 @@ interface Initial {
 }
 
 const HIDE_MD = 'max-md:hidden';
+/* Op een tablet staand past niet alles: prijs en familie wijken, naam, voorraad en IFRA blijven. */
+const HIDE_LG = 'max-lg:hidden';
 const HIDE_SM = 'max-sm:hidden';
 const menuLink = 'flex w-full items-center rounded-control px-2.5 py-1.5 text-left text-[13px] transition-colors hover:bg-fill';
 
@@ -588,7 +590,7 @@ export default function MaterialsTable({
       )}
 
       {shown.length ? (
-        <div className={cx(listCard, 'overflow-x-auto')}>
+        <div className={cx(listCard, 'relative overflow-x-auto')}>
           <table className={table}>
             <caption className="sr-only">
               {L.matTitle}. {L.sortedBy.replace('{col}', sortLabel(sort))} {L[dir]}
@@ -601,13 +603,13 @@ export default function MaterialsTable({
                   </button>
                 </th>
                 <th scope="col" className={cx(th, HIDE_MD, 'py-2.5')}>{L.colPos}</th>
-                <th scope="col" className={cx(th, HIDE_MD, 'py-2.5')}>{L.colFamily}</th>
+                <th scope="col" className={cx(th, HIDE_LG, 'py-2.5')}>{L.colFamily}</th>
                 <th scope="col" aria-sort={ariaSort('strength')} className={cx(th, HIDE_SM, 'py-2.5')}>
                   <button type="button" className="cursor-pointer hover:text-ink" onClick={() => toggleSort('strength')}>
                     {L.colStrength}{arrow('strength')}
                   </button>
                 </th>
-                <th scope="col" aria-sort={ariaSort('price')} className={cx(th, HIDE_MD, 'py-2.5 text-right')}>
+                <th scope="col" aria-sort={ariaSort('price')} className={cx(th, HIDE_LG, 'py-2.5 text-right')}>
                   <button type="button" className="cursor-pointer hover:text-ink" onClick={() => toggleSort('price')}>
                     {L.colPriceG}{arrow('price')}
                   </button>
@@ -657,7 +659,7 @@ export default function MaterialsTable({
                             !row.parent_id && row.supplier_name ? row.supplier_name : null,
                           ]
                             .filter(Boolean)
-                            .reduce<React.ReactNode[]>((acc, part, idx) => (idx ? [...acc, ' · ', part] : [part]), [])}
+                            .reduce<React.ReactNode[]>((acc, part, idx) => (idx ? [...acc, ', ', part] : [part]), [])}
                         </small>
                       )}
                       {tagsOf(row).length > 0 && (
@@ -673,7 +675,7 @@ export default function MaterialsTable({
                               }}
                               className={cx(
                                 'rounded-full px-1.5 py-px text-[11px] transition-colors',
-                                tag.toLowerCase() === t.toLowerCase() ? 'bg-ink text-solid' : 'bg-fill text-muted hover:text-ink',
+                                tag.toLowerCase() === t.toLowerCase() ? 'bg-accent text-on-accent' : 'bg-fill text-muted hover:text-ink',
                               )}
                             >
                               {t}
@@ -697,7 +699,7 @@ export default function MaterialsTable({
                       )}
                     </td>
 
-                    <td className={cx(cell, HIDE_MD, 'whitespace-nowrap text-muted')}>
+                    <td className={cx(cell, HIDE_LG, 'whitespace-nowrap text-muted')}>
                       {family ? (
                         <span className="inline-flex items-center gap-1.5">
                           {familyColor.get(family) && <span className="size-2 rounded-full" style={{ background: familyColor.get(family) }} aria-hidden="true" />}
@@ -719,9 +721,9 @@ export default function MaterialsTable({
                       )}
                     </td>
 
-                    <td className={cx(cell, HIDE_MD, 'text-right font-mono text-[12px] whitespace-nowrap tabular-nums')}>
+                    <td className={cx(cell, HIDE_LG, 'text-right font-mono text-[12px] whitespace-nowrap tabular-nums')}>
                       {perGram != null ? (
-                        <span className="text-ink">{perGram.toFixed(3)}</span>
+                        <span className="text-ink">{perGram.toLocaleString(loc, { minimumFractionDigits: 3, maximumFractionDigits: 3 })}</span>
                       ) : (
                         <span className="font-sans text-muted/60">–</span>
                       )}

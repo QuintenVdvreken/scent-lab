@@ -153,7 +153,7 @@ export default function IterationList({
                         item.target ? `${item.target.toLocaleString(loc)} g` : null,
                       ]
                         .filter(Boolean)
-                        .join(' · ')}
+                        .join(', ')}
                     </p>
                   </div>
 
@@ -197,7 +197,7 @@ export default function IterationList({
 
                     <p className="m-0 mt-1.5 text-[12px] text-muted sm:hidden">
                       <span className="font-semibold text-ink">{label(steps[at])}</span>
-                      {' · '}
+                      {', '}
                       {nl ? `fase ${at + 1} van ${steps.length}` : `stage ${at + 1} of ${steps.length}`}
                     </p>
                     <div className="mt-2.5 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-[12px] text-muted">

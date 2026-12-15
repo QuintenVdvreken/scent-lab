@@ -21,7 +21,6 @@ import LabEditor from '@/components/formulas/LabEditor';
 import IdeaSettingsPanel from '@/components/atelier/IdeaSettingsPanel';
 import IdeaWorkspace from '@/components/atelier/IdeaWorkspace';
 import { readRound } from '@/lib/rounds';
-import { ButtonLink } from '@/components/ui';
 import { IdeaCloseButton } from '@/components/atelier/IdeaCloseControl';
 import { parseBoard, parseIdeaConfig, parseStageModules, type BatchStageLabelHint } from '@/lib/batches/calc';
 import { parseSavedAccords } from '@/lib/formulas/accords';
@@ -262,41 +261,47 @@ export default async function IdeaPage({ params, searchParams }: { params: Promi
   const journeyNext: Parameters<typeof IdeaJourney>[0]['next'] = (() => {
     switch (nextKey) {
       case 'idea':
-        return { text: nl ? 'beschrijf in een zin wat je wilt maken, of zet het doel op je bord.' : 'describe what you want to make in one sentence, or pin the purpose on your board.', cta: nl ? 'Naar inspiratie' : 'To inspiration', action: { kind: 'tab', tab: 'inspiration' } };
+        return { text: nl ? 'Beschrijf in een zin wat je wilt maken, of zet het doel op je bord.' : 'Describe in one sentence what you want to make, or pin the purpose on your board.', cta: nl ? 'Naar inspiratie' : 'To inspiration', action: { kind: 'tab', tab: 'inspiration' } };
       case 'notes':
-        return { text: nl ? 'kies minstens drie geuren voor top, hart en basis.' : 'pick at least three scents for top, heart and base.', cta: nl ? 'Geuren kiezen' : 'Pick scents', action: { kind: 'tab', tab: 'inspiration' } };
+        return { text: nl ? 'Kies minstens drie geuren voor top, hart en basis.' : 'Pick at least three scents for top, heart and base.', cta: nl ? 'Geuren kiezen' : 'Pick scents', action: { kind: 'tab', tab: 'inspiration' } };
       case 'formula':
-        return { text: nl ? 'zet je noten in grammen op de weegschaal in The Lab.' : 'put your notes on the scale in grams in The Lab.', cta: nl ? 'Open The Lab' : 'Open The Lab', action: { kind: 'tab', tab: 'lab' } };
+        return { text: nl ? 'Zet je noten in gram op de weegschaal in The Lab.' : 'Put your notes on the scale in grams in The Lab.', cta: nl ? 'Naar The Lab' : 'Open The Lab', action: { kind: 'tab', tab: 'lab' } };
       case 'batch':
         return firstBatch
-          ? { text: nl ? 'weeg je proefbatch af.' : 'weigh your test batch.', cta: nl ? 'Afwegen' : 'Weigh', action: { kind: 'href', href: `/app/batches/${firstBatch.id}` } }
-          : { text: nl ? 'maak een kleine proefbatch van 10 g.' : 'make a small 10 g test batch.', cta: t('batchNew'), action: { kind: 'batch' } };
+          ? { text: nl ? 'Weeg je proefbatch af.' : 'Weigh your test batch.', cta: nl ? 'Afwegen' : 'Weigh', action: { kind: 'href', href: `/app/batches/${firstBatch.id}` } }
+          : { text: nl ? 'Maak een kleine proefbatch van 10 g.' : 'Make a small 10 g test batch.', cta: t('batchNew'), action: { kind: 'batch' } };
       case 'mature':
-        return { text: nl ? 'laat je batch twee tot vier weken rijpen in het donker.' : 'let your batch mature for two to four weeks in the dark.', cta: nl ? 'Open batch' : 'Open batch', action: { kind: 'href', href: `/app/batches/${(weighedBatch ?? firstBatch)?.id}` } };
+        return { text: nl ? 'Laat je batch twee tot vier weken rijpen in het donker.' : 'Let your batch mature for two to four weeks in the dark.', cta: nl ? 'Open batch' : 'Open batch', action: { kind: 'href', href: `/app/batches/${(weighedBatch ?? firstBatch)?.id}` } };
       case 'evaluate':
-        return { text: nl ? 'ruik op een strip of op de huid en noteer wat je ruikt.' : 'smell on a blotter or on skin and note what you smell.', cta: nl ? 'Beoordelen' : 'Evaluate', action: { kind: 'href', href: `/app/batches/${(maturingBatch ?? firstBatch)?.id}` } };
+        return { text: nl ? 'Ruik op een strip of op de huid en noteer wat je ruikt.' : 'Smell on a blotter or on skin and note what you smell.', cta: nl ? 'Beoordelen' : 'Evaluate', action: { kind: 'href', href: `/app/batches/${(maturingBatch ?? firstBatch)?.id}` } };
       case 'done':
-        return { text: nl ? 'tevreden? Rond het idee af. Nog niet? Zet in een proefronde een of twee varianten naast deze versie en ruik welke beter is.' : 'happy with it? Finish the idea. Not yet? Put one or two variants next to this version in a trial round and smell which is better.', cta: nl ? 'Proefronde' : 'Trial round', action: { kind: 'round' } };
+        /* Beide knoppen staan al bovenaan de pagina; hier alleen de uitleg, geen dubbele knop. */
+        return { text: nl ? 'Ben je tevreden, rond het idee dan af. Wil je nog bijsturen, zet dan een of twee varianten naast deze versie in een proefronde.' : 'If you are happy with it, finish the idea. To keep adjusting, put one or two variants next to this version in a trial round.', action: { kind: 'none' } };
       default:
         return { text: nl ? 'Deze geur is afgerond. Wil je verder schaven, open dan het idee opnieuw.' : 'This scent is finished. To keep refining, reopen the idea.', action: { kind: 'none' } };
     }
   })();
-  const journey = <IdeaJourney formulaId={formula.id as string} steps={journeySteps} next={journeyNext} nl={nl} celebrate={accountPrefs.playful} />;
-
-  /* Een proefronde zonder winnaar loopt nog: toon de weg terug naar de ruiksessie. */
+  /* Een proefronde zonder winnaar loopt nog: dan is de weg terug naar de ruiksessie de volgende stap. */
   const openRound = batches.map((batch) => readRound(batch.snapshot)).find((round) => round && !round.winner) ?? null;
-  const roundBanner = openRound ? (
-    <div key="round-banner" className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-[18px] border border-line bg-solid px-4 py-3 shadow-soft">
-      <p className="m-0 text-[13.5px] text-ink">
-        {openRound.dipped_at
-          ? nl ? 'Er loopt een proefronde. Je strips wachten op je neus.' : 'A trial round is running. Your blotters are waiting.'
-          : nl ? 'Er loopt een proefronde. De proefjes moeten nog afgewogen of gedoopt worden.' : 'A trial round is running. The samples still need weighing or dipping.'}
-      </p>
-      <ButtonLink href={`/app/rounds/${openRound.id}`} variant="primary" size="sm">
-        {nl ? 'Naar de ruiksessie' : 'Open the session'}
-      </ButtonLink>
-    </div>
-  ) : null;
+  const journey = (
+    <IdeaJourney
+      formulaId={formula.id as string}
+      steps={journeySteps}
+      next={
+        openRound
+          ? {
+              text: openRound.dipped_at
+                ? nl ? 'Er loopt een proefronde. Je strips liggen klaar om te ruiken.' : 'A trial round is running. Your blotters are ready to smell.'
+                : nl ? 'Er loopt een proefronde. De proefjes moeten nog afgewogen of gedoopt worden.' : 'A trial round is running. The samples still need weighing or dipping.',
+              cta: nl ? 'Naar de proefronde' : 'Open the trial round',
+              action: { kind: 'href', href: `/app/rounds/${openRound.id}` },
+            }
+          : journeyNext
+      }
+      nl={nl}
+      celebrate={accountPrefs.playful}
+    />
+  );
 
   const iterationsPanel = (
     <IterationList items={boardItems} evaluations={evaluations} board={ideaBoard} L={dict[l]} loc={loc} nl={nl} />
@@ -342,7 +347,6 @@ export default async function IdeaPage({ params, searchParams }: { params: Promi
         labPanel={labPanel}
         iterationsPanel={iterationsPanel}
         journey={journey}
-        roundBanner={roundBanner}
         settingsPanel={settingsPanel}
       />
     </>

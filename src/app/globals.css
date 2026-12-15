@@ -3,13 +3,15 @@
 /* Design tokens: één bron voor kleur, maat, radius, schaduw en beweging. */
 :root {
   --bg: #f5f5f7;
+  /* Een heel zachte kleur achter het glas, zodat het glas iets heeft om te breken. Geen decoratie. */
   --wall:
-    radial-gradient(900px 520px at 8% -8%, rgba(10, 132, 255, 0.3), transparent 62%),
-    radial-gradient(800px 560px at 98% 0%, rgba(191, 90, 242, 0.26), transparent 62%),
-    radial-gradient(1000px 640px at 50% 105%, rgba(255, 159, 10, 0.24), transparent 62%),
-    radial-gradient(600px 400px at 0% 70%, rgba(48, 209, 88, 0.12), transparent 62%);
-  --surface: rgba(255, 255, 255, 0.72);
+    radial-gradient(1100px 600px at 0% -10%, rgba(10, 132, 255, 0.07), transparent 65%),
+    radial-gradient(900px 600px at 100% 0%, rgba(175, 82, 222, 0.05), transparent 65%);
+  /* Inhoud is dekkend; doorschijnend is voorbehouden aan de zwevende laag (--glass). */
+  --surface: var(--solid);
   --solid: #fff;
+  /* Gekozen segment in een segmented control en tabs. */
+  --seg-on: #fff;
   --line: rgba(60, 60, 67, 0.14);
   --fill: rgba(120, 120, 128, 0.12);
   --ink: #1d1d1f;
@@ -43,11 +45,11 @@
 html[data-theme="dark"] {
   --bg: #0a0a0c;
   --wall:
-    radial-gradient(900px 520px at 8% -8%, rgba(10, 132, 255, 0.34), transparent 62%),
-    radial-gradient(800px 560px at 98% 0%, rgba(191, 90, 242, 0.3), transparent 62%),
-    radial-gradient(1000px 640px at 50% 105%, rgba(255, 159, 10, 0.2), transparent 62%);
-  --surface: rgba(44, 44, 46, 0.66);
+    radial-gradient(1100px 600px at 0% -10%, rgba(10, 132, 255, 0.12), transparent 65%),
+    radial-gradient(900px 600px at 100% 0%, rgba(175, 82, 222, 0.08), transparent 65%);
+  --surface: var(--solid);
   --solid: #2c2c2e;
+  --seg-on: #636366;
   --line: rgba(120, 120, 128, 0.28);
   --fill: rgba(120, 120, 128, 0.24);
   --ink: #f5f5f7;
@@ -79,11 +81,11 @@ html[data-theme="dark"] {
   html[data-theme="system"] {
     --bg: #0a0a0c;
     --wall:
-      radial-gradient(900px 520px at 8% -8%, rgba(10, 132, 255, 0.34), transparent 62%),
-      radial-gradient(800px 560px at 98% 0%, rgba(191, 90, 242, 0.3), transparent 62%),
-      radial-gradient(1000px 640px at 50% 105%, rgba(255, 159, 10, 0.2), transparent 62%);
-    --surface: rgba(44, 44, 46, 0.66);
+      radial-gradient(1100px 600px at 0% -10%, rgba(10, 132, 255, 0.12), transparent 65%),
+      radial-gradient(900px 600px at 100% 0%, rgba(175, 82, 222, 0.08), transparent 65%);
+    --surface: var(--solid);
     --solid: #2c2c2e;
+    --seg-on: #636366;
     --line: rgba(120, 120, 128, 0.28);
     --fill: rgba(120, 120, 128, 0.24);
     --ink: #f5f5f7;
@@ -168,6 +170,7 @@ html[data-density="compact"] { --spacing: 3.4px; }
   --color-app: var(--bg);
   --color-surface: var(--surface);
   --color-solid: var(--solid);
+  --color-seg-on: var(--seg-on);
   --color-line: var(--line);
   --color-fill: var(--fill);
   --color-ink: var(--ink);

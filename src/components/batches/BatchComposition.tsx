@@ -79,7 +79,7 @@ export default function BatchComposition({
                     )}
                   </td>
                   <td className={cx(td, 'text-right font-mono text-[13px] text-ink tabular-nums')}>
-                    {fmt(item.grams)} g
+                    {fmt(item.grams)}
                   </td>
                   <td className={cx(td, 'text-right font-mono text-[12px] text-muted tabular-nums')}>
                     {pct.toLocaleString(loc, { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%
@@ -97,7 +97,7 @@ export default function BatchComposition({
             <tr className="bg-fill/35 font-semibold">
               <td className={cx(td, 'border-b-0')}>{L.bTotal}</td>
               <td className={cx(td, 'border-b-0 text-right font-mono tabular-nums')}>
-                {fmt(totalGrams)} g
+                {fmt(totalGrams)}
               </td>
               <td className={cx(td, 'border-b-0 text-right font-mono text-[12px] text-muted tabular-nums')}>
                 100%

@@ -47,7 +47,6 @@ export default function IdeaWorkspace({
   tabs,
   closeButton,
   closedBanner,
-  roundBanner,
   journey,
   inspirationPanel,
   labPanel,
@@ -67,8 +66,6 @@ export default function IdeaWorkspace({
   tabs: { key: AtelierTab; label: string }[];
   closeButton: ReactNode;
   closedBanner?: ReactNode;
-  /** Een lopende proefronde: terug naar de ruiksessie. */
-  roundBanner?: ReactNode;
   /** Voortgang van idee tot afgeronde geur, met de volgende stap. */
   journey?: ReactNode;
   inspirationPanel: ReactNode;
@@ -145,15 +142,14 @@ export default function IdeaWorkspace({
           </span>
         }
         children={
-          <p className="mb-1 text-[12.5px] text-muted">
-            <Link href="/app/atelier" className="hover:underline">
-              ← {backLabel}
-            </Link>
+          <p className="text-[13px] text-muted">
+            <Link href="/app/atelier">{backLabel}</Link>
           </p>
         }
         sub={sub}
         actions={
-          <>
+          /* Op een telefoon zonder icoontjes, zodat de drie knoppen op een rij passen. */
+          <div className="contents max-sm:[&_button]:px-3.5 max-sm:[&_svg]:hidden">
             {closeButton}
             {roundLabel && (
               <Button variant="tinted" onClick={openRound}>
@@ -165,12 +161,11 @@ export default function IdeaWorkspace({
               <FlaskConical className="size-4" aria-hidden="true" />
               {batchNewLabel}
             </Button>
-          </>
+          </div>
         }
       />
 
       {closedBanner}
-      {roundBanner}
       {journey ? <div>{journey}</div> : null}
 
       <nav className={tabBar} role="tablist" aria-label={navLabel}>

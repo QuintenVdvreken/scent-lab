@@ -57,7 +57,7 @@ export const NEXT_STEP_LABEL: Record<IdeaStep, { nl: string; en: string }> = {
   batch: { nl: 'Weeg een proefbatch af', en: 'Weigh a test batch' },
   mature: { nl: 'Laat je batch rijpen', en: 'Let your batch mature' },
   evaluate: { nl: 'Beoordeel je batch', en: 'Evaluate your batch' },
-  done: { nl: 'Rond het idee af', en: 'Finish the idea' },
+  done: { nl: 'Idee afronden', en: 'Finish idea' },
 };
 
 /** Het tabblad of de pagina waar die stap gebeurt. */

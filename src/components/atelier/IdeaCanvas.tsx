@@ -289,10 +289,10 @@ export default function IdeaCanvas({
           type="button"
           onClick={addFree}
           disabled={full}
-          className="inline-flex h-8 items-center gap-1.5 rounded-full bg-ink px-3.5 text-[13px] font-medium text-solid transition-transform active:scale-95 disabled:opacity-40"
+          className="inline-flex h-8 items-center gap-1.5 rounded-full bg-accent px-3.5 text-[13px] font-medium text-on-accent transition-[filter,transform] hover:brightness-110 active:scale-95 disabled:opacity-40"
         >
           <Plus className="size-3.5" aria-hidden="true" />
-          {nl ? 'Kaartje' : 'Card'}
+          {nl ? 'Kaartje toevoegen' : 'Add card'}
         </button>
         <button
           type="button"

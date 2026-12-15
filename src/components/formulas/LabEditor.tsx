@@ -1457,16 +1457,15 @@ export default function LabEditor({
                   )}
                   {isMuted && (
                     <span className="shrink-0 text-[10.5px] text-muted">
-                      · {nl ? 'gedempt' : 'muted'}
+                      {nl ? 'gedempt' : 'muted'}
                     </span>
                   )}
                 </div>
 
                 {compactSubParts.length > 0 && (
-                  <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 pl-3.5 text-[11px] text-muted">
+                  <div className="mt-0.5 flex flex-wrap items-center gap-x-3 pl-3.5 text-[11px] text-muted">
                     {compactSubParts.map((part, idx) => (
-                      <span key={idx} className="inline-flex items-center gap-1.5">
-                        {idx > 0 && <span aria-hidden="true">·</span>}
+                      <span key={idx} className="inline-flex items-center">
                         {part}
                       </span>
                     ))}
@@ -1956,7 +1955,7 @@ export default function LabEditor({
                     onClick={() => setMutedKeys(new Set())}
                     className="text-[11px] font-medium text-accent-ink hover:underline"
                   >
-                    · {mutedKeys.size} {nl ? 'gedempt' : 'muted'} ({nl ? 'alles aan' : 'unmute all'})
+                    {mutedKeys.size} {nl ? 'gedempt' : 'muted'} ({nl ? 'alles aan' : 'unmute all'})
                   </button>
                 )}
               </div>
@@ -2128,7 +2127,7 @@ export default function LabEditor({
                     )}
                     {pyramidMatches.missing.length > 0 && (
                       <span className="text-[11px] font-normal text-muted">
-                        · {L.labPyramidMissing.replace('{n}', String(pyramidMatches.missing.length))}
+                        {L.labPyramidMissing.replace('{n}', String(pyramidMatches.missing.length))}
                       </span>
                     )}
                     {ideaStripOpen ? (
@@ -2250,7 +2249,7 @@ export default function LabEditor({
                           <span className={cx('font-semibold', TIER_TEXT_CLS[tier])}>{tierTitle(tier)}</span>
                           {tierRows.length > 0 && (
                             <span className="font-mono text-[11px] text-muted tabular-nums">
-                              {tierShare > 0 ? `${tierShare}% · ` : ''}
+                              {tierShare > 0 ? `${tierShare}%, ` : ''}
                               {fmtT(tierGrams)} g
                             </span>
                           )}

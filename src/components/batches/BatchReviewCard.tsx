@@ -593,10 +593,10 @@ export default function BatchReviewCard({
             <div className="min-w-0">
               <div className="flex items-center gap-1.5 text-[13px] font-semibold text-ink">
                 <Sparkles className="size-4 text-accent-ink" aria-hidden="true" />
-                <span>{nl ? 'AI Batch-adviseur' : 'AI Batch Advisor'}</span>
+                <span>{nl ? 'Advies van Lumen' : 'Advice from Lumen'}</span>
                 {evalCount > 0 && (
                   <span className="font-mono text-[11px] font-normal text-muted">
-                    · {evalCount} {nl ? 'evaluaties' : 'evaluations'}
+                    {evalCount} {evalCount === 1 ? (nl ? 'beoordeling' : 'evaluation') : nl ? 'beoordelingen' : 'evaluations'}
                   </span>
                 )}
               </div>

@@ -4,7 +4,6 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
-  ArrowRight,
   BookOpen,
   Calendar,
   CheckCircle2,
@@ -312,7 +311,6 @@ export default function BatchActions({
         {rejected && formula?.id && (
           <ButtonLink href={`/app/atelier/${formula.id}?tab=lab`} variant="outline" className="w-full">
             {L.openEditor}
-            <ArrowRight className="size-4" aria-hidden="true" />
           </ButtonLink>
         )}
 
@@ -344,7 +342,6 @@ export default function BatchActions({
                 {nextStageInFlow && nextStageInFlow !== 'weighed'
                   ? (nextCustomLabel || L[ACTION_LABEL[nextStageInFlow]])
                   : L.bMarkWeighed}
-                <ArrowRight className="size-4" aria-hidden="true" />
               </Button>
             )}
           </div>
@@ -358,7 +355,6 @@ export default function BatchActions({
             className="w-full"
           >
             {nextStageInFlow ? (nextCustomLabel || L[ACTION_LABEL[nextStageInFlow]]) : L.toBottled}
-            <ArrowRight className="size-4" aria-hidden="true" />
           </Button>
         )}
 
@@ -390,14 +386,12 @@ export default function BatchActions({
                   />
                   <Button variant="primary" onClick={() => move('macerating')} aria-busy={busy} className="flex-1">
                     {nextCustomLabel || L.toMacerating}
-                    <ArrowRight className="size-4" aria-hidden="true" />
                   </Button>
                 </div>
               </Field>
             ) : (
               <Button variant="primary" onClick={() => move(nextStageInFlow)} aria-busy={busy} className="w-full">
                 {nextCustomLabel || L[ACTION_LABEL[nextStageInFlow]]}
-                <ArrowRight className="size-4" aria-hidden="true" />
               </Button>
             )}
           </div>
@@ -427,7 +421,6 @@ export default function BatchActions({
               className="w-full"
             >
               {nextStageInFlow ? (nextCustomLabel || L[ACTION_LABEL[nextStageInFlow]]) : L.toReview}
-              <ArrowRight className="size-4" aria-hidden="true" />
             </Button>
           </div>
         )}

@@ -969,7 +969,7 @@ export default function MaterialForm({
                               }}
                               className={cx(
                                 'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[12px] transition-colors',
-                                active ? 'border-transparent bg-ink text-solid' : 'border-line text-ink hover:bg-fill',
+                                active ? 'border-transparent bg-accent font-semibold text-on-accent' : 'border-line text-ink hover:bg-fill',
                               )}
                             >
                               <span className="size-2 rounded-full" style={{ background: f.color }} aria-hidden="true" />

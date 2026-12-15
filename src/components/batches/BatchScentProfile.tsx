@@ -40,7 +40,7 @@ export default function BatchScentProfile({
         <div className="flex flex-wrap items-center gap-1.5">
           {concClass && (
             <Pill tone="accent">
-              {concClass} · {concentratePct.toLocaleString(loc, { maximumFractionDigits: 1 })}%
+              {concClass}, {concentratePct.toLocaleString(loc, { maximumFractionDigits: 1 })}%
             </Pill>
           )}
           {projection != null && (

@@ -793,7 +793,7 @@ export function SettingsForm({
           <Row
             label={nl ? 'Voorkeursmodel' : 'Preferred model'}
             htmlFor="ai_model"
-            help={nl ? 'Bij Auto kiest Lumen het beste beschikbare model en schakelt door bij limieten.' : 'Auto picks the best available model and fails over on limits.'}
+            help={nl ? 'Op automatisch kiest Lumen zelf een model en wisselt het als dat model even niet beschikbaar is.' : 'On automatic, Lumen picks a model and switches when that model is briefly unavailable.'}
           >
             <AiModelPicker id="ai_model" name="ai_model" nl={nl} value={readPreferredAiModel(p.layout)} />
           </Row>

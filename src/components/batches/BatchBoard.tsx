@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation';
 import { DEFAULT_BOARD, DB_STATUS, nextActiveStage, stageOf, type BatchStageLabelHint, type BoardStage, type Stage } from '@/lib/batches/calc';
 import { moveBatch } from '@/app/actions/batches';
 import { useToast } from '@/components/common/useToast';
-import { ArrowRight, MoreHorizontal, Scale } from 'lucide-react';
+import { MoreHorizontal, Scale } from 'lucide-react';
 import { Pill, cx } from '@/components/ui';
 
 export interface BoardItem {
@@ -33,7 +33,7 @@ const KEY: Record<string, string> = {
 };
 
 const nextBtn =
-  'mt-1.5 inline-flex h-8 w-full items-center justify-center gap-1.5 rounded-control border border-line bg-solid px-2.5 text-[12.5px] font-medium text-ink no-underline transition-colors hover:border-accent/50 hover:bg-tint hover:text-accent-ink hover:no-underline disabled:opacity-50';
+  'mt-1.5 inline-flex h-8 w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-control border border-line bg-solid px-2.5 text-[12.5px] font-medium text-ink no-underline transition-colors hover:border-accent/50 hover:bg-tint hover:text-accent-ink hover:no-underline disabled:opacity-50';
 
 /** De stap als werkwoord: wat je nu doet, niet waar de kaart belandt. */
 const VERB: Record<Stage, { nl: string; en: string }> = {
@@ -174,7 +174,7 @@ export default function BatchBoard({
                     <article
                       key={item.id}
                       className={cx(
-                        'flex animate-enter cursor-grab flex-col gap-1 rounded-card border border-line bg-solid p-3.5 text-ink shadow-soft transition-shadow hover:shadow-lift active:cursor-grabbing',
+                        'flex min-w-0 animate-enter cursor-grab flex-col gap-1 rounded-card border border-line bg-solid p-3 text-ink shadow-soft transition-shadow hover:shadow-lift active:cursor-grabbing',
                         busy === item.id && 'opacity-50',
                       )}
                       draggable
@@ -191,7 +191,7 @@ export default function BatchBoard({
                           <span className="shrink-0 rounded-full bg-fill px-1.5 text-[11.5px] leading-5 font-medium text-muted tabular-nums">v{item.version}</span>
                         ) : null}
                       </div>
-                      <span className="font-mono text-[11.5px] leading-snug break-all text-muted">{item.number}</span>
+                      <span className="truncate font-mono text-[11.5px] leading-snug whitespace-nowrap text-muted" title={item.number}>{item.number}</span>
                       {actual !== stage.key && <Pill>{stageLabel(actual)}</Pill>}
                       {item.total > 0 && (
                         <div className="mt-1 flex items-center gap-2 text-[11.5px] text-muted tabular-nums">
@@ -306,7 +306,6 @@ function NextStep({
       {next ? (
         <button type="button" className={nextBtn} disabled={busy} onClick={() => onMove(next)}>
           {stepLabel(next)}
-          <ArrowRight className="size-3.5" aria-hidden="true" />
         </button>
       ) : null}
     </>

@@ -33,6 +33,9 @@ const INK: Record<Mod, { dip: string; text: string }> = {
   C: { dip: '#cf7fae', text: '#7a2f5d' },
 };
 
+/* Letter op een gekleurd bolletje: mengt met de tekstkleur, zodat hij in licht en donker leesbaar blijft. */
+const badgeInk = (mod: Mod) => `color-mix(in srgb, ${INK[mod].dip} 50%, currentColor)`;
+
 const WORDS = {
   nl: ['fris', 'zoet', 'houtig', 'poederig', 'scherp', 'rond', 'vlak', 'warm', 'zeepachtig'],
   en: ['fresh', 'sweet', 'woody', 'powdery', 'sharp', 'round', 'flat', 'warm', 'soapy'],
@@ -146,9 +149,9 @@ export default function RoundSession({
   const reachable = (n: number) => n === 1 || (n === 2 && allWeighed) || (n >= 3 && Boolean(dippedAt));
 
   return (
-    <div className="grid gap-5">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-5">
       {/* De strips op tafel: altijd zichtbaar, ze tonen wat er al gebeurd is. */}
-      <section className="flex flex-wrap items-end justify-between gap-4 rounded-[22px] border border-line bg-solid px-5 py-4 shadow-soft">
+      <section className="flex flex-wrap items-end justify-between gap-4 rounded-card border border-line bg-solid px-5 py-4 shadow-soft">
         <div className="flex items-start gap-3 sm:gap-5">
           {order.map((strip) => (
             <div key={strip.batchId} className="flex w-24 flex-col items-center gap-2">
@@ -176,7 +179,7 @@ export default function RoundSession({
         </div>
       </section>
 
-      <ol className="-mx-4 m-0 flex list-none gap-1.5 overflow-x-auto px-4 py-0.5 [scrollbar-width:none] sm:mx-0 sm:px-0" aria-label={nl ? 'Stappen' : 'Steps'}>
+      <ol className="m-0 flex w-fit max-w-full list-none gap-0.5 overflow-x-auto rounded-full bg-fill p-1 [scrollbar-width:none]" aria-label={nl ? 'Stappen' : 'Steps'}>
         {steps.map((item) => (
           <li key={item.n}>
             <button
@@ -185,11 +188,11 @@ export default function RoundSession({
               aria-current={step === item.n ? 'step' : undefined}
               onClick={() => setStep(item.n)}
               className={cx(
-                'flex h-9 shrink-0 items-center gap-2 rounded-full px-3.5 text-[13px] font-medium whitespace-nowrap transition-colors disabled:opacity-40',
-                step === item.n ? 'bg-ink text-solid' : 'bg-fill text-ink hover:bg-fill/80',
+                'flex h-8 shrink-0 items-center gap-2 rounded-full pr-3.5 pl-2 text-[13px] font-medium whitespace-nowrap transition-[background,color,box-shadow] disabled:opacity-40',
+                step === item.n ? 'bg-seg-on text-ink shadow-[0_1px_4px_rgba(0,0,0,.12)]' : 'text-muted hover:text-ink',
               )}
             >
-              <span className={cx('grid size-5 place-items-center rounded-full text-[11px]', step === item.n ? 'bg-solid/20' : item.done ? 'bg-success/15 text-success' : 'bg-solid')}>
+              <span className={cx('grid size-5 place-items-center rounded-full text-[11px]', step === item.n ? 'bg-accent text-on-accent' : item.done ? 'bg-success/15 text-success' : 'bg-fill')}>
                 {item.done && step !== item.n ? <Check className="size-3" aria-hidden="true" /> : item.n}
               </span>
               {item.label}
@@ -199,7 +202,7 @@ export default function RoundSession({
       </ol>
 
       {step === 1 && (
-        <section className="rounded-[20px] border border-line bg-solid p-5 shadow-soft">
+        <section className="rounded-card border border-line bg-solid p-5 shadow-soft">
           <h2 className="m-0 text-[17px]">{nl ? 'Eén weegblad voor alle proefjes' : 'One weighing sheet for all samples'}</h2>
           <p className="mt-1 mb-4 max-w-[60ch] text-[13.5px] text-muted">
             {nl
@@ -229,7 +232,7 @@ export default function RoundSession({
       )}
 
       {step === 2 && (
-        <section className="rounded-[20px] border border-line bg-solid p-5 shadow-soft">
+        <section className="rounded-card border border-line bg-solid p-5 shadow-soft">
           <h2 className="m-0 text-[17px]">{nl ? 'Strips dopen' : 'Dip the blotters'}</h2>
           <p className="mt-1 mb-4 max-w-[60ch] text-[13.5px] text-muted">
             {nl
@@ -269,7 +272,7 @@ export default function RoundSession({
       )}
 
       {step === 4 && (
-        <section className="rounded-[20px] border border-line bg-solid p-5 shadow-soft">
+        <section className="rounded-card border border-line bg-solid p-5 shadow-soft">
           <h2 className="m-0 text-[17px]">{winner ? (nl ? 'De winnaar' : 'The winner') : nl ? 'Welke wordt je volgende versie?' : 'Which becomes your next version?'}</h2>
           <p className="mt-1 mb-4 max-w-[60ch] text-[13.5px] text-muted">
             {winner
@@ -284,7 +287,7 @@ export default function RoundSession({
             {order.map((strip) => {
               const isWinner = winner === strip.batchId;
               return (
-                <li key={strip.batchId} className={cx('flex flex-col gap-3 rounded-[16px] border p-4', isWinner ? 'border-[#c9a764] bg-[#c9a764]/8' : 'border-line')}>
+                <li key={strip.batchId} className={cx('flex flex-col gap-3 rounded-card border p-4', isWinner ? 'border-[#c9a764] bg-[#c9a764]/8' : 'border-line')}>
                   <div className="flex items-start gap-3">
                     <Blotter strip={strip} label={labelOf(strip)} dipped small winner={isWinner} />
                     <div className="min-w-0">
@@ -359,7 +362,7 @@ function WeighSheet({ strips, labelOf, ticked, setTicked, nl }: { strips: Strip[
             <th className="py-2 pr-3 font-medium">{nl ? 'Grondstof' : 'Material'}</th>
             {strips.map((strip) => (
               <th key={strip.batchId} className="w-24 py-2 text-right font-medium">
-                <span className="rounded-full px-2 py-0.5 font-semibold" style={{ color: INK[strip.mod].text, background: `${INK[strip.mod].dip}22` }}>
+                <span className="rounded-full px-2 py-0.5 font-semibold" style={{ color: badgeInk(strip.mod), background: `${INK[strip.mod].dip}22` }}>
                   {labelOf(strip)}
                 </span>
               </th>
@@ -485,8 +488,8 @@ function MomentPanel({
   };
 
   return (
-    <section className="rounded-[20px] border border-line bg-solid p-5 shadow-soft">
-      <div className="-mx-5 mb-4 flex gap-1.5 overflow-x-auto px-5 [scrollbar-width:none]" role="tablist" aria-label={nl ? 'Ruikmomenten' : 'Smelling moments'}>
+    <section className="rounded-card border border-line bg-solid p-5 shadow-soft">
+      <div className="mb-4 flex w-fit max-w-full gap-0.5 overflow-x-auto rounded-full bg-fill p-0.5 [scrollbar-width:none]" role="tablist" aria-label={nl ? 'Ruikmomenten' : 'Smelling moments'}>
         {MOMENTS.map((item, i) => (
           <button
             key={item.min}
@@ -495,9 +498,8 @@ function MomentPanel({
             aria-selected={i === index}
             onClick={() => setIndex(i)}
             className={cx(
-              'flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3 text-[13px] font-medium whitespace-nowrap transition-colors',
-              i === index ? 'bg-ink text-solid' : 'bg-fill text-ink hover:bg-fill/70',
-              i > dueIndex && i !== index && 'text-muted',
+              'flex h-7 shrink-0 items-center gap-1.5 rounded-full px-3 text-[13px] font-medium whitespace-nowrap transition-colors',
+              i === index ? 'bg-seg-on text-ink shadow-[0_1px_3px_rgba(0,0,0,.14)]' : 'text-muted hover:text-ink',
             )}
           >
             {momentDone(item.min) ? <Check className="size-3.5" aria-hidden="true" /> : i === dueIndex ? <span className="size-1.5 rounded-full bg-accent" aria-hidden="true" /> : null}
@@ -525,9 +527,9 @@ function MomentPanel({
           const d = draft[strip.batchId] ?? { intensity: null, notes: '' };
           const isFav = fav === strip.batchId;
           return (
-            <li key={strip.batchId} className="flex flex-col gap-3 rounded-[16px] border border-line p-3.5">
+            <li key={strip.batchId} className="flex flex-col gap-3 rounded-card border border-line p-3.5">
               <div className="flex items-center gap-2">
-                <span className="grid h-7 min-w-7 place-items-center rounded-full px-1.5 text-[12px] font-semibold" style={{ color: INK[strip.mod].text, background: `${INK[strip.mod].dip}26` }}>
+                <span className="grid h-7 min-w-7 place-items-center rounded-full px-1.5 text-[12px] font-semibold" style={{ color: badgeInk(strip.mod), background: `${INK[strip.mod].dip}26` }}>
                   {labelOf(strip)}
                 </span>
                 <span className="flex-1" />
