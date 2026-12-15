@@ -4,6 +4,9 @@ import { SiteHeader } from '@/components/layout/SiteHeader';
 import { ButtonLink } from '@/components/ui';
 import Reveal from '@/components/ui/Reveal';
 import { HeroWindow, BoardShot, LabShot, BatchShot } from '@/components/landing/Shots';
+import { SiteFooter } from '@/components/landing/Footer';
+import { Faq } from '@/components/landing/Faq';
+import { FirstSteps } from '@/components/landing/FirstSteps';
 
 export default async function Landing() {
   const { t, l } = await getT();
@@ -73,7 +76,7 @@ export default async function Landing() {
         [Trophy, 'Mijlpalen', 'Een paar badges onderweg, van je eerste idee tot je eerste goedgekeurde parfum.'],
         [SlidersHorizontal, 'Jouw werkwijze', 'Eigen fasen, standaardwaarden, startpagina en accentkleur.'],
         [FileText, 'Versiegeschiedenis', 'Elke aanpassing is een nieuwe versie. Je ziet precies wat er veranderde.'],
-        [Download, 'Je data blijft van jou', 'Exporteer alles in één bestand wanneer je wilt.'],
+        [Download, 'Je data blijft van jou', 'Download alles als JSON, en je grondstoffen als CSV, wanneer je wilt.'],
       ]
     : [
         [Sparkles, 'Lumen', 'An AI assistant that answers your questions and suggests notes, based on your own board.'],
@@ -83,7 +86,7 @@ export default async function Landing() {
         [Trophy, 'Milestones', 'A few badges along the way, from your first idea to your first approved perfume.'],
         [SlidersHorizontal, 'Your way of working', 'Your own stages, defaults, start page and accent colour.'],
         [FileText, 'Version history', 'Every change is a new version. You see exactly what changed.'],
-        [Download, 'Your data stays yours', 'Export everything in one file whenever you like.'],
+        [Download, 'Your data stays yours', 'Download everything as JSON, and your materials as CSV, whenever you like.'],
       ];
 
   const wrap = 'mx-auto w-full max-w-[1120px] px-5 sm:px-6';
@@ -110,7 +113,7 @@ export default async function Landing() {
               <ButtonLink href="/signup" variant="primary" className="h-12 rounded-full px-7 text-md">
                 {nl ? 'Begin gratis' : 'Start for free'}
               </ButtonLink>
-              <a href="#proces" className="group inline-flex items-center gap-1 text-md font-medium text-accent-ink hover:no-underline">
+              <a href="#process" className="group inline-flex items-center gap-1 text-md font-medium text-accent-ink hover:no-underline">
                 {nl ? 'Zo werkt het' : 'How it works'}
                 <ChevronRight className="size-4 transition-transform duration-300 group-hover:translate-x-0.5" aria-hidden="true" />
               </a>
@@ -121,11 +124,11 @@ export default async function Landing() {
           </div>
         </section>
 
-        <section id="proces" aria-labelledby="proces-title" className="scroll-mt-14 bg-solid py-24 md:py-32">
+        <section id="process" aria-labelledby="process-title" className="scroll-mt-14 bg-solid py-24 md:py-32">
           <div className={wrap}>
             <Reveal className="mx-auto max-w-[680px] text-center">
               <p className={eyebrow}>{nl ? 'Het proces' : 'The process'}</p>
-              <h2 id="proces-title" className={sectionTitle}>
+              <h2 id="process-title" className={sectionTitle}>
                 {nl ? 'Zo maak je een parfum.' : 'How a perfume is made.'}
               </h2>
               <p className="m-0 mt-4 text-lg leading-relaxed text-muted">
@@ -134,9 +137,14 @@ export default async function Landing() {
                   : 'Making perfume is trying, smelling and adjusting. Scent Lab follows that real process and shows how far along each idea is.'}
               </p>
             </Reveal>
-            <ol className="m-0 mt-14 grid list-none gap-4 p-0 sm:grid-cols-2 lg:grid-cols-3">
+            {/* Telefoon: een rij om horizontaal door te vegen in plaats van zes kaarten onder elkaar. */}
+            <ol
+              tabIndex={0}
+              aria-labelledby="process-title"
+              className="-mx-5 mt-14 flex list-none snap-x snap-mandatory scroll-px-5 gap-3 overflow-x-auto px-5 pb-2 [scrollbar-width:none] sm:mx-0 sm:grid sm:snap-none sm:grid-cols-2 sm:gap-4 sm:overflow-visible sm:px-0 sm:pb-0 lg:grid-cols-3"
+            >
               {process.map(([title, body], index) => (
-                <li key={title}>
+                <li key={title} className="w-[78%] max-w-[320px] shrink-0 snap-start sm:w-auto sm:max-w-none">
                   <Reveal delay={(index % 3) * 80} className="h-full rounded-shell bg-app p-7">
                     <span className="block font-mono text-xl font-semibold text-accent-ink tabular-nums" aria-hidden="true">
                       {String(index + 1).padStart(2, '0')}
@@ -156,7 +164,7 @@ export default async function Landing() {
           </div>
         </section>
 
-        <section id="functies" aria-label={nl ? 'Functies' : 'Features'} className="scroll-mt-14 py-24 md:py-32">
+        <section id="features" aria-label={nl ? 'Functies' : 'Features'} className="scroll-mt-14 py-24 md:py-32">
           <div className={`${wrap} grid gap-6`}>
             {features.map((feature, index) => (
               <Reveal key={feature.id}>
@@ -206,6 +214,10 @@ export default async function Landing() {
           </div>
         </section>
 
+        <FirstSteps nl={nl} />
+
+        <Faq nl={nl} />
+
         <section className="py-28 md:py-40">
           <Reveal className={`${wrap} text-center`}>
             <h2 className="mx-auto m-0 max-w-[16ch] text-[clamp(2.25rem,5vw,4rem)] leading-[1.04] font-bold tracking-[-.04em] text-balance text-ink">
@@ -228,12 +240,7 @@ export default async function Landing() {
         </section>
       </main>
 
-      <footer className="bg-solid py-8">
-        <div className="mx-auto flex w-full max-w-[1120px] flex-wrap items-center justify-between gap-4 border-t border-line px-5 pt-6 text-xs text-muted sm:px-6">
-          <span>{t('brand')}</span>
-          <span>{t('disclaimer')}</span>
-        </div>
-      </footer>
+      <SiteFooter />
     </>
   );
 }

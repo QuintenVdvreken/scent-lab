@@ -40,6 +40,7 @@ import {
   type ScentMaterial,
   type ScentTier,
 } from './scentIdeasModel';
+import { requestAiNotice } from '@/components/ai/AiNotice'; // WP-E
 
 export type { ScentTier, ScentIdea, ScentIdeaData, ScentMaterial } from './scentIdeasModel';
 
@@ -283,6 +284,7 @@ export default function ScentIdeas({
 
   const runAi = async (mode: 'build' | 'suggest') => {
     if (aiBusy || !own) return;
+    if (!(await requestAiNotice())) return; // WP-E
     setAiBusy(mode);
     setAiError(null);
     try {

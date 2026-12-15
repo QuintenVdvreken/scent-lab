@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { formatAiModelBadge } from '@/lib/ai/providers';
 import { Select, cx } from '@/components/ui';
+import { en as eEn, nl as eNl } from '@/lib/utils/i18n/wp/e';
 
 export interface AiConfigState {
   aiEnabled: boolean;
@@ -13,7 +14,7 @@ export interface AiConfigState {
 
 export function formatAiErrorMessage(
   status: number,
-  payload: { error?: string; tried?: string[]; retryAfterSec?: number } | null,
+  payload: { error?: string; tried?: string[]; retryAfterSec?: number; scope?: string; retryAfter?: number } | null,
   nl: boolean,
 ): string {
   const code = payload?.error ?? '';
@@ -23,6 +24,12 @@ export function formatAiErrorMessage(
 
   if (status === 403 || code === 'ai-off') {
     return nl ? 'AI staat uit in je accountinstellingen.' : 'AI is disabled in your account settings.';
+  }
+  /* WP-E: limiet per minuut of per dag (ai_take). Blijft staan in het paneel, geen toast. */
+  if (status === 429 && (payload?.scope === 'minute' || payload?.scope === 'day')) {
+    const E = nl ? eNl : eEn;
+    if (payload.scope === 'day') return E.eLimitDay;
+    return E.eLimitMinute.replace('{s}', String(Math.max(1, Math.ceil(payload.retryAfter ?? payload.retryAfterSec ?? 30))));
   }
   if (code === 'local-rate-limit') {
     return nl

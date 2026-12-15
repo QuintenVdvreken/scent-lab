@@ -3,6 +3,7 @@ import { lumenStyleRule, parseAccountPrefs } from '@/lib/prefs';
 import { Type, type Schema } from '@google/genai';
 import { z } from 'zod';
 import { createClient } from '@/lib/db/server';
+import { limitResponse, takeAi } from '@/lib/ai/limit';
 import { AiServiceError, geminiStructured } from '@/lib/ai/gemini';
 import {
   getProviderStatuses,
@@ -178,6 +179,9 @@ export async function POST(req: Request) {
   if (data.task === 'scent_tree' && !data.brief.trim() && !data.moodboardNotes.length && !data.currentTree.length && !data.instruction?.trim()) {
     return err(400, 'nothing-yet');
   }
+  const take = await takeAi(supabase, 'atelier');
+  if (!take.ok) return limitResponse(take);
+
   const preferredModel = data.model ?? readPreferredAiModel(prof?.layout);
   const nl = prof?.locale !== 'en';
   const lang = nl ? 'Nederlands' : 'English';

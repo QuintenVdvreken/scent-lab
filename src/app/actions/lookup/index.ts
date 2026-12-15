@@ -1,7 +1,8 @@
 'use server';
 
 import { extractText } from 'unpdf';
-import { getUser } from '@/lib/db/server';
+import { createClient, getUser } from '@/lib/db/server';
+import { aiAllowed } from '@/lib/ai/limit'; // WP-E
 import { getT } from '@/lib/i18n';
 import { lookupPubChem } from '@/lib/ai/pubchem';
 import {
@@ -130,7 +131,7 @@ export async function lookupMaterial(query: string): Promise<{ ok: true; hit: Ma
 
   /* Als het spul niet in onze eigen geurentabel staat, vraag evt. zachte geurkenmerken aan Gemini (nooit IFRA/allergenen!) */
   let aiScent = null;
-  if (!catalog && (pubchem || cas || ifraSearchHit)) {
+  if (!catalog && (pubchem || cas || ifraSearchHit) && (await aiAllowed(await createClient(), user.id, 'lookup')).ok) { // WP-E
     aiScent = await aiSuggestScentProfile(
       pubchem?.displayName || ifraSearchHit?.name || q,
       pubchem?.iupac ?? unified.botanicalName ?? null,
@@ -220,7 +221,8 @@ export async function parseMaterialPdfs(
 
   const combinedText = texts.join('\n\n').trim();
   const det = combinedText ? parseDocumentText(combinedText) : null;
-  const aiDoc = await aiExtractMaterialFromPdfs(pdfParts, combinedText).catch(() => null);
+  const aiGate = await aiAllowed(await createClient(), user.id, 'lookup'); // WP-E: Lumen uit of limiet bereikt = alleen eigen parser
+  const aiDoc = aiGate.ok ? await aiExtractMaterialFromPdfs(pdfParts, combinedText).catch(() => null) : null; // WP-E
 
   if (!det && !aiDoc) return { ok: false, reason: 'parse' };
 
@@ -347,7 +349,7 @@ export async function parseMaterialPdfs(
 
   let aiScent = null;
   const inferred = inferScentProfileFromMeta(name || catalog?.name || null, mergedConstituents, l);
-  if (!catalog && (resolvedCas || pubchem || (name && mergedConstituents.length > 0))) {
+  if (aiGate.ok && !catalog && (resolvedCas || pubchem || (name && mergedConstituents.length > 0))) { // WP-E
     const scentQuery = mergedConstituents.length
       ? `${name || ''} (contains: ${mergedConstituents.slice(0, 6).map((c) => c.name).join(', ')})`
       : name || pubchem?.displayName || '';
@@ -416,7 +418,8 @@ export async function analyzeMaterialDescription(
 
   const { l } = await getT();
   const det = extractFromDescription(text, l);
-  const ai = await aiExtractFromDescription(text, contextName?.trim() || det.name, l).catch(() => null);
+  const aiGate = await aiAllowed(await createClient(), user.id, 'lookup'); // WP-E
+  const ai = aiGate.ok ? await aiExtractFromDescription(text, contextName?.trim() || det.name, l).catch(() => null) : null; // WP-E
 
   const sources: MaterialLookupHit['sources'] = ['text'];
   if (ai) sources.push('ai');

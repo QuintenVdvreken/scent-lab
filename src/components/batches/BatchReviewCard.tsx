@@ -22,6 +22,7 @@ import { formatAiErrorMessage } from '@/components/ai/AiModelPicker';
 import { formatAiModelBadge } from '@/lib/ai/providers';
 import { useToast } from '@/components/common/useToast';
 import { Button, Input, Textarea, cx } from '@/components/ui';
+import { requestAiNotice } from '@/components/ai/AiNotice'; // WP-E
 
 export interface ReviewIngredient {
   id: string;
@@ -260,6 +261,7 @@ export default function BatchReviewCard({
 
   const runAiAnalyze = async () => {
     if (aiBusy) return;
+    if (!(await requestAiNotice())) return; // WP-E
     setAiBusy(true);
     setAiError(null);
     if (timerRef.current) {

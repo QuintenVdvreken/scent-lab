@@ -212,3 +212,20 @@ export async function saveDashboard(payload: z.input<typeof DashboardSchema>): P
   const ok = await patchLayout('dashboard', parseDashboard({ dashboard: parsed.data }));
   return { ok };
 }
+
+/* ---------- WP-E: eenmalige AI-melding ---------- */
+
+/** De AI-melding is gezien: komt niet meer terug. */
+export async function markAiNoticeSeen(): Promise<{ ok: boolean }> {
+  return { ok: await patchLayout('ai_notice_seen', true) };
+}
+
+/** "Lumen uitzetten" vanuit de AI-melding: zet ai_enabled uit en markeert de melding als gezien. */
+export async function turnOffLumenFromNotice(): Promise<{ ok: boolean }> {
+  const { s, user } = await me();
+  const { data: cur } = await s.from('profiles').select('layout').eq('id', user.id).single();
+  const layout = { ...((cur?.layout as Record<string, unknown> | null) ?? {}), ai_notice_seen: true };
+  const { error } = await s.from('profiles').update({ ai_enabled: false, layout }).eq('id', user.id);
+  if (!error) revalidatePath('/app', 'layout');
+  return { ok: !error };
+}
