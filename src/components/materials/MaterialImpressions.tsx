@@ -110,14 +110,14 @@ export default function MaterialImpressions({
 
   return (
     <Card title={nl ? 'Hoe ruikt het?' : 'How does it smell?'} id="impressions">
-      <p className="mt-0 text-[13px] text-muted">
+      <p className="mt-0 text-sm text-muted">
         {nl
           ? `Dip een strookje en noteer wat je ruikt, vers en terwijl het verdampt. Zo bouw je je eigen beeld van ${name} op, in jouw woorden.`
           : `Dip a blotter and note what you smell, fresh and as it dries down. This builds your own picture of ${name}, in your words.`}
       </p>
 
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[560px] table-fixed border-separate border-spacing-1 text-[12.5px]">
+        <table className="w-full min-w-[560px] table-fixed border-separate border-spacing-1 text-sm">
           <thead>
             <tr>
               <th scope="col" className="w-[72px] px-1 text-left font-medium text-muted">
@@ -147,7 +147,7 @@ export default function MaterialImpressions({
                         aria-pressed={active}
                         aria-label={`${pctLabel(pct, loc)}, ${timeLabel(minutes, nl)}${latest ? `: ${latest.words}` : nl ? ': nog niets' : ': nothing yet'}`}
                         className={cx(
-                          'flex h-full min-h-[52px] w-full flex-col items-start gap-1 rounded-[8px] border px-2 py-1.5 text-left transition-colors',
+                          'flex h-full min-h-[52px] w-full flex-col items-start gap-1 rounded-control border px-2 py-1.5 text-left transition-colors',
                           active ? 'border-accent bg-tint' : latest ? 'border-line bg-solid hover:border-accent/40' : 'border-dashed border-line text-muted hover:border-accent/40 hover:text-ink',
                         )}
                       >
@@ -170,7 +170,7 @@ export default function MaterialImpressions({
       </div>
 
       <form
-        className="mt-2 flex items-center gap-1.5 text-[12.5px] text-muted"
+        className="mt-2 flex items-center gap-1.5 text-sm text-muted"
         onSubmit={(event) => {
           event.preventDefault();
           const value = num(extraLevel);
@@ -193,7 +193,7 @@ export default function MaterialImpressions({
       {open && (
         <div className="mt-4 rounded-card border border-line bg-fill/50 p-4" role="group" aria-label={nl ? 'Nieuwe indruk' : 'New impression'}>
           <div className="mb-3 flex items-center justify-between gap-2">
-            <p className="m-0 text-[14px] font-semibold text-ink">
+            <p className="m-0 text-base font-semibold text-ink">
               {name} {nl ? 'op' : 'at'} {pctLabel(open.pct, loc)}, {timeLabel(open.minutes, nl).toLowerCase()}
             </p>
             <button type="button" className="rounded-control p-1 text-muted hover:bg-fill hover:text-ink" onClick={() => setOpen(null)} aria-label={nl ? 'Sluiten' : 'Close'}>
@@ -201,7 +201,7 @@ export default function MaterialImpressions({
             </button>
           </div>
           <fieldset className="m-0 mb-3 border-0 p-0">
-            <legend className="mb-1.5 p-0 text-[12.5px] text-muted">{nl ? 'Hoe sterk ruik je het?' : 'How strong is it?'}</legend>
+            <legend className="mb-1.5 p-0 text-sm text-muted">{nl ? 'Hoe sterk ruik je het?' : 'How strong is it?'}</legend>
             <div className="flex flex-wrap gap-1.5">
               {[1, 2, 3, 4, 5].map((n) => (
                 <button key={n} type="button" className={chipClass(intensity === n)} aria-pressed={intensity === n} onClick={() => setIntensity(intensity === n ? null : n)}>
@@ -210,7 +210,7 @@ export default function MaterialImpressions({
               ))}
             </div>
           </fieldset>
-          <label className="mb-3 grid gap-1.5 text-[12.5px] text-muted">
+          <label className="mb-3 grid gap-1.5 text-sm text-muted">
             {nl ? 'Wat ruik je? In je eigen woorden.' : 'What do you smell? In your own words.'}
             <Textarea
               value={words}
@@ -227,9 +227,9 @@ export default function MaterialImpressions({
           {history.length > 0 && (
             <ul className="m-0 mt-4 list-none divide-y divide-line border-t border-line p-0">
               {history.map((item) => (
-                <li key={item.id} className="flex items-start gap-3 py-2 text-[13px]">
+                <li key={item.id} className="flex items-start gap-3 py-2 text-sm">
                   <span className="min-w-0 flex-1">
-                    <span className="flex items-center gap-2 text-[12px] text-muted">
+                    <span className="flex items-center gap-2 text-xs text-muted">
                       {new Date(item.created_at).toLocaleDateString(loc, { day: 'numeric', month: 'short', year: 'numeric' })}
                       <Dots value={item.intensity} />
                     </span>

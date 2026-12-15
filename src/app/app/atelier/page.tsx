@@ -4,7 +4,7 @@ import { createClient } from '@/lib/db/server';
 import { accordShare } from '@/components/atelier/AccordStrip';
 import IdeaGrid, { type IdeaCard } from '@/components/atelier/IdeaGrid';
 import { NEXT_STEP_LABEL, nextIdeaStep, nextStepTab } from '@/lib/formulas/ideaProgress';
-import { buttonClass, Empty, PageHeader, cx } from '@/components/ui';
+import { buttonClass, Empty, PageHeader, cx, segBar, segItem } from '@/components/ui';
 import { NewIdeaLink } from '@/components/formulas/NewIdeaDialog';
 
 interface Formula {
@@ -133,19 +133,16 @@ export default async function Atelier({ searchParams }: { searchParams: Promise<
 
       {rows.length ? (
         <>
-          <nav aria-label={nl ? 'Filter op status' : 'Filter by status'} className="mb-5 inline-flex max-w-full overflow-x-auto rounded-[10px] bg-fill p-0.5">
+          <nav aria-label={nl ? 'Filter op status' : 'Filter by status'} className={cx(segBar, 'mb-5')}>
             {filters.map(([key, label]) => (
               <Link
                 key={key}
                 href={key === 'active' ? '/app/atelier' : `/app/atelier?s=${key}`}
                 aria-current={filter === key ? 'page' : undefined}
-                className={cx(
-                  'flex items-center gap-1.5 rounded-[8px] px-3 py-1.5 text-[13px] whitespace-nowrap no-underline transition-colors hover:no-underline',
-                  filter === key ? 'bg-solid font-medium text-ink shadow-soft' : 'text-muted hover:text-ink',
-                )}
+                className={segItem(filter === key)}
               >
                 {label}
-                <span className="text-[12px] text-muted tabular-nums">{count(key)}</span>
+                <span className="text-xs text-muted tabular-nums">{count(key)}</span>
               </Link>
             ))}
           </nav>

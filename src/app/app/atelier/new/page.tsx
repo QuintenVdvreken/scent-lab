@@ -13,7 +13,7 @@ export default async function NewIdeaPage() {
         title={t('newIdeaTitle')}
         sub={t('newIdeaSub')}
         children={
-          <p className="text-[13px] text-muted">
+          <p className="text-sm text-muted">
             <Link href="/app/atelier">{t('atTitle')}</Link>
           </p>
         }

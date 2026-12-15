@@ -6,7 +6,7 @@ import { profileFromDb, type DbPerfume } from '@/lib/formulas/profile';
 import { COLORS, type PerfumeRow } from '@/lib/types';
 import { useUnsavedChanges } from '@/lib/utils/hooks';
 import { pushToast } from '@/components/ui/ToastProvider';
-import { Button, ButtonLink, ErrorSummary, Field, Input, chipClass, cx, describedBy, fieldset, legend } from '@/components/ui';
+import { Actions, Button, ButtonLink, ErrorSummary, Field, Input, chipClass, cx, describedBy, fieldset, legend } from '@/components/ui';
 
 const API = 'https://mcp.10ml.com/api/v1/perfumes';
 
@@ -206,7 +206,7 @@ export default function PerfumeForm({
       </label>
 
       <fieldset className="mb-4 border-0 p-0">
-        <legend className="mb-1 block text-[13px] font-medium">{L.fColor}</legend>
+        <legend className="mb-1 block text-sm font-medium">{L.fColor}</legend>
         <div className="flex flex-wrap gap-2">
           {COLORS.map((value) => (
             <label key={value} className="relative">
@@ -223,7 +223,7 @@ export default function PerfumeForm({
 
       <fieldset className={fieldset}>
         <legend className={legend}>{L.fProfile}</legend>
-        <p className="mt-0 text-[12px] text-muted">{L.fProfileHelp}</p>
+        <p className="mt-0 text-xs text-muted">{L.fProfileHelp}</p>
         {axes.map((axis, index) => (
           <div key={axis} className="my-2 grid grid-cols-[96px_1fr_2ch] items-center gap-3">
             <label htmlFor={`p${index}`} className="font-normal">{axis[0].toUpperCase() + axis.slice(1)}</label>
@@ -272,7 +272,7 @@ export default function PerfumeForm({
 
       <fieldset className={fieldset}>
         <legend className={legend}>{L.fNotes}</legend>
-        <p className="mt-0 text-[12px] text-muted">{L.fNotesHelp}</p>
+        <p className="mt-0 text-xs text-muted">{L.fNotesHelp}</p>
         {(
           [
             ['top', 'fTop'],
@@ -315,10 +315,7 @@ export default function PerfumeForm({
           </div>
         </div>
       )}
-      <div className="flex gap-2">
-        <Button type="submit" variant="primary" aria-busy={pending}>
-          {pending ? L.loading : L.savePerfume}
-        </Button>
+      <Actions inDrawer={Boolean(onCancel)}>
         {dirty ? (
           <Button onClick={() => setLeaving(true)}>{L.cancel}</Button>
         ) : onCancel ? (
@@ -326,7 +323,10 @@ export default function PerfumeForm({
         ) : (
           <ButtonLink href="/app/collection">{L.cancel}</ButtonLink>
         )}
-      </div>
+        <Button type="submit" variant="primary" aria-busy={pending}>
+          {pending ? L.loading : L.savePerfume}
+        </Button>
+      </Actions>
     </form>
   );
 }

@@ -14,12 +14,12 @@ function parseTab(raw: string | null): AtelierTab {
 export function AtelierTabButton({
   targetTab,
   children,
-  variant = 'outline',
+  variant = 'secondary',
   size = 'sm',
 }: {
   targetTab: AtelierTab;
   children: ReactNode;
-  variant?: 'primary' | 'tinted' | 'quiet' | 'danger' | 'outline';
+  variant?: 'primary' | 'secondary' | 'quiet' | 'danger';
   size?: 'md' | 'sm';
 }) {
   return (
@@ -138,11 +138,11 @@ export default function IdeaWorkspace({
         title={
           <span className="flex flex-wrap items-baseline gap-2.5">
             <span>{formulaName}</span>
-            <span className="font-mono text-[13px] font-medium text-muted">{formulaCode}</span>
+            <span className="font-mono text-sm font-medium text-muted">{formulaCode}</span>
           </span>
         }
         children={
-          <p className="text-[13px] text-muted">
+          <p className="text-sm text-muted">
             <Link href="/app/atelier">{backLabel}</Link>
           </p>
         }
@@ -152,12 +152,12 @@ export default function IdeaWorkspace({
           <div className="contents max-sm:[&_button]:px-3.5 max-sm:[&_svg]:hidden">
             {closeButton}
             {roundLabel && (
-              <Button variant="tinted" onClick={openRound}>
+              <Button variant="secondary" onClick={openRound}>
                 <Split className="size-4" aria-hidden="true" />
                 {roundLabel}
               </Button>
             )}
-            <Button variant="primary" onClick={openBatch}>
+            <Button variant="secondary" onClick={openBatch}>
               <FlaskConical className="size-4" aria-hidden="true" />
               {batchNewLabel}
             </Button>

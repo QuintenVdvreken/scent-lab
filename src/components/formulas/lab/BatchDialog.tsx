@@ -247,7 +247,7 @@ export default function BatchDialog({
 
         {/* Wat maak je? */}
         <fieldset className="m-0 border-0 p-0">
-          <legend className="mb-2 p-0 text-[13px] font-semibold text-ink">{nl ? 'Wat maak je?' : 'What are you making?'}</legend>
+          <legend className="mb-2 p-0 text-sm font-semibold text-ink">{nl ? 'Wat maak je?' : 'What are you making?'}</legend>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-4" role="radiogroup">
             {MAKE.map((option) => {
               const active = make === option.key;
@@ -264,8 +264,8 @@ export default function BatchDialog({
                     active ? 'border-accent bg-tint' : 'border-line bg-solid hover:border-ink/25',
                   )}
                 >
-                  <span className={cx('text-[13px] font-semibold', active ? 'text-accent-ink' : 'text-ink')}>{title}</span>
-                  <span className="text-[11.5px] leading-snug text-muted">{help}</span>
+                  <span className={cx('text-sm font-semibold', active ? 'text-accent-ink' : 'text-ink')}>{title}</span>
+                  <span className="text-xs leading-snug text-muted">{help}</span>
                 </button>
               );
             })}
@@ -275,7 +275,7 @@ export default function BatchDialog({
         {/* Hoe sterk? */}
         {!isTrial && (
           <fieldset className="m-0 border-0 p-0">
-            <legend className="mb-2 p-0 text-[13px] font-semibold text-ink">{nl ? 'Hoe sterk?' : 'How strong?'}</legend>
+            <legend className="mb-2 p-0 text-sm font-semibold text-ink">{nl ? 'Hoe sterk?' : 'How strong?'}</legend>
             <div className="flex flex-wrap items-center gap-1.5">
               {chips.map((chip) => {
                 const active = Math.abs(chip.pct - pct) < 0.05;
@@ -289,7 +289,7 @@ export default function BatchDialog({
                     title={blocked ? (nl ? `Boven IFRA cat. ${category}` : `Over IFRA cat. ${category}`) : undefined}
                     onClick={() => setPct(chip.pct)}
                     className={cx(
-                      'h-8 rounded-control border px-3 text-[12.5px] font-medium whitespace-nowrap tabular-nums transition-colors',
+                      'h-8 rounded-control border px-3 text-sm font-medium whitespace-nowrap tabular-nums transition-colors',
                       active ? 'border-accent bg-tint text-accent-ink' : 'border-line bg-solid text-ink hover:border-ink/25',
                       blocked && 'cursor-not-allowed text-muted line-through opacity-60 hover:border-line',
                     )}
@@ -314,16 +314,16 @@ export default function BatchDialog({
                     onBlur={applyCustom}
                     placeholder={chips.some((c) => Math.abs(c.pct - pct) < 0.05) ? (nl ? 'eigen' : 'custom') : fmt(pct, 1)}
                     aria-label={nl ? 'Eigen sterkte in procent' : 'Custom strength in percent'}
-                    className="!h-8 !px-2 text-right text-[12.5px] tabular-nums"
+                    className="!h-8 !px-2 text-right text-sm tabular-nums"
                   />
                 </span>
-                <span className="text-[12.5px] text-muted">%</span>
+                <span className="text-sm text-muted">%</span>
               </form>
             </div>
 
             {formulaG > 0 && ifraCap != null && (
               <p
-                className={cx('m-0 mt-2 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[12.5px]', overIfra ? 'text-danger' : 'text-muted')}
+                className={cx('m-0 mt-2 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-sm', overIfra ? 'text-danger' : 'text-muted')}
                 role={overIfra ? 'alert' : undefined}
               >
                 {overIfra ? (
@@ -346,7 +346,7 @@ export default function BatchDialog({
               </p>
             )}
 
-            <div className="mt-3 flex flex-wrap items-center gap-2 text-[12.5px] text-muted">
+            <div className="mt-3 flex flex-wrap items-center gap-2 text-sm text-muted">
               <Droplets className="size-3.5 shrink-0 text-accent-ink" aria-hidden="true" />
               {options.length > 1 ? (
                 <>
@@ -355,7 +355,7 @@ export default function BatchDialog({
                     aria-label={nl ? 'Drager' : 'Carrier'}
                     value={carrier?.id ?? ''}
                     onChange={(event) => setCarrierId(event.target.value || null)}
-                    className="!h-8 !w-auto max-w-[260px] !px-2 text-[12.5px] text-ink"
+                    className="!h-8 !w-auto max-w-[260px] !px-2 text-sm text-ink"
                   >
                     {options.map((s) => (
                       <option key={s.id} value={s.id}>
@@ -372,7 +372,7 @@ export default function BatchDialog({
               ) : kind === 'spray' ? (
                 <span className="flex flex-1 flex-wrap items-center justify-between gap-2">
                   <span>{nl ? 'Je hebt nog geen parfumalcohol bij je grondstoffen.' : 'You have no perfumer’s alcohol in your materials yet.'}</span>
-                  <Button size="sm" variant="tinted" onClick={addAlcohol} disabled={addingAlcohol} aria-busy={addingAlcohol}>
+                  <Button size="sm" variant="secondary" onClick={addAlcohol} disabled={addingAlcohol} aria-busy={addingAlcohol}>
                     {nl ? 'Voeg parfumalcohol toe' : 'Add perfumer’s alcohol'}
                   </Button>
                 </span>
@@ -394,7 +394,7 @@ export default function BatchDialog({
         {/* Hoeveel? */}
         <fieldset className="m-0 border-0 p-0">
           <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-            <legend className="float-left p-0 text-[13px] font-semibold text-ink">{nl ? 'Hoeveel?' : 'How much?'}</legend>
+            <legend className="float-left p-0 text-sm font-semibold text-ink">{nl ? 'Hoeveel?' : 'How much?'}</legend>
             {!isTrial && (
               <Segmented
                 value={amountMode}
@@ -419,7 +419,7 @@ export default function BatchDialog({
                   className="!h-8 text-right font-mono tabular-nums"
                 />
               </span>
-              <span className="mr-2 text-[12.5px] text-muted">{nl ? 'g formule' : 'g formula'}</span>
+              <span className="mr-2 text-sm text-muted">{nl ? 'g formule' : 'g formula'}</span>
               {TRIAL_CHIPS.map((g) => (
                 <Chip key={g} active={parse(trialG) === g} onClick={() => setTrialG(String(g))}>
                   {g} g
@@ -428,7 +428,7 @@ export default function BatchDialog({
             </div>
           ) : amountMode === 'bottles' ? (
             <div className="space-y-2">
-              <div className="flex flex-wrap items-center gap-1.5 text-[12.5px] text-muted">
+              <div className="flex flex-wrap items-center gap-1.5 text-sm text-muted">
                 <span className="w-16">
                   <Input
                     type="text"
@@ -480,7 +480,7 @@ export default function BatchDialog({
                   className="!h-8 text-right font-mono tabular-nums"
                 />
               </span>
-              <span className="mr-2 text-[12.5px] text-muted">{nl ? 'g in totaal' : 'g in total'}</span>
+              <span className="mr-2 text-sm text-muted">{nl ? 'g in totaal' : 'g in total'}</span>
               {[10, 30, 50, 100].map((g) => (
                 <Chip key={g} active={parse(grams) === g} onClick={() => setGrams(String(g))}>
                   {g} g
@@ -495,15 +495,15 @@ export default function BatchDialog({
           <div
             className={cx(
               'relative w-[56px] overflow-hidden border border-line bg-solid',
-              isTrial ? 'h-[84px] rounded-b-[10px] rounded-t-[4px]' : 'h-[120px] rounded-b-[20px] rounded-t-[7px]',
+              isTrial ? 'h-[84px] rounded-b-card rounded-t-sm' : 'h-[120px] rounded-b-[20px] rounded-t-sm',
             )}
             aria-hidden="true"
           >
             <div className="absolute inset-x-0 bottom-0 bg-[#e8eef5] transition-[height] duration-300" style={{ height: totalG ? '100%' : '0%' }} />
             <div className="absolute inset-x-0 bottom-0 bg-accent/70 transition-[height] duration-300" style={{ height: totalG ? `${fillPct}%` : '0%' }} />
           </div>
-          <div className="min-w-0 text-[13px]">
-            <h3 className="m-0 mb-1.5 text-[13px] font-semibold text-ink">{nl ? 'Je weegt' : 'You weigh'}</h3>
+          <div className="min-w-0 text-sm">
+            <h3 className="m-0 mb-1.5 text-sm font-semibold text-ink">{nl ? 'Je weegt' : 'You weigh'}</h3>
             {totalG == null ? (
               <p className="m-0 text-muted">{nl ? 'Vul hierboven in hoeveel je maakt.' : 'Fill in above how much you make.'}</p>
             ) : (
@@ -530,9 +530,9 @@ export default function BatchDialog({
               </dl>
             )}
             {totalG != null && formulaG > 0 && (
-              <div className="mt-2.5 border-t border-line pt-2.5 text-[12.5px]">
+              <div className="mt-2.5 border-t border-line pt-2.5 text-sm">
                 {short.length || carrierShort ? (
-                  <div className="flex items-start gap-1.5 text-[#9A5200]">
+                  <div className="flex items-start gap-1.5 text-warn-ink">
                     <AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
                     <p className="m-0">
                       {nl ? 'Te weinig voorraad: ' : 'Not enough stock: '}
@@ -561,7 +561,7 @@ export default function BatchDialog({
         </section>
 
         {error && (
-          <p className="m-0 text-[12.5px] text-danger" role="alert">
+          <p className="m-0 text-sm text-danger" role="alert">
             {error}
           </p>
         )}
@@ -578,7 +578,7 @@ function Chip({ active, onClick, children }: { active: boolean; onClick: () => v
       aria-pressed={active}
       onClick={onClick}
       className={cx(
-        'h-8 rounded-control border px-2.5 text-[12.5px] whitespace-nowrap tabular-nums transition-colors',
+        'h-8 rounded-control border px-2.5 text-sm whitespace-nowrap tabular-nums transition-colors',
         active ? 'border-accent bg-tint font-medium text-accent-ink' : 'border-line bg-solid text-muted hover:text-ink',
       )}
     >

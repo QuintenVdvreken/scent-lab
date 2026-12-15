@@ -279,7 +279,7 @@ export default function MaterialPicker({
                         onMouseDown={(event) => event.preventDefault()}
                         onClick={() => setTier(key)}
                         className={cx(
-                          'rounded-[6px] px-2 py-1 text-[11px] font-medium whitespace-nowrap transition-colors',
+                          'rounded-sm px-2 py-1 text-2xs font-medium whitespace-nowrap transition-colors',
                           active
                             ? 'bg-solid text-ink shadow-soft'
                             : 'text-muted hover:text-ink',
@@ -305,20 +305,20 @@ export default function MaterialPicker({
                         onMouseEnter={() => setActiveIndex(idx)}
                         onClick={() => choose(option)}
                         className={cx(
-                          'block w-full rounded-[7px] px-2.5 py-2 text-left transition-colors',
+                          'block w-full rounded-sm px-2.5 py-2 text-left transition-colors',
                           idx === activeIndex ? 'bg-fill/80' : 'hover:bg-fill/60',
                         )}
                       >
                         <div className="flex items-baseline justify-between gap-2">
-                          <span className="min-w-0 truncate text-[13px] font-medium text-ink">
+                          <span className="min-w-0 truncate text-sm font-medium text-ink">
                             {option.name}
                             {option.dilutionPct < 100 && (
-                              <span className="ml-1 font-mono text-[11px] font-normal text-muted tabular-nums">
+                              <span className="ml-1 font-mono text-2xs font-normal text-muted tabular-nums">
                                 {option.dilutionPct}%
                               </span>
                             )}
                           </span>
-                          <span className="shrink-0 text-[11px] whitespace-nowrap">
+                          <span className="shrink-0 text-2xs whitespace-nowrap">
                             {alreadyUsed && <span className="mr-1.5 text-accent-ink">{labels.added}</span>}
                             {option.isSolvent ? (
                               <span className="text-muted">{labels.solvent}</span>
@@ -330,7 +330,7 @@ export default function MaterialPicker({
                           </span>
                         </div>
                         {(metaParts.length > 0 || option.odor) && (
-                          <p className="mt-0.5 mb-0 line-clamp-2 text-[11.5px] leading-snug text-muted">
+                          <p className="mt-0.5 mb-0 line-clamp-2 text-xs leading-snug text-muted">
                             {metaParts.length > 0 && (
                               <span className="text-ink/75">{metaParts.join(' · ')}</span>
                             )}
@@ -343,7 +343,7 @@ export default function MaterialPicker({
                   );
                 })
               ) : (
-                <li className="px-2.5 py-3 text-center text-[12px] text-muted">{empty}</li>
+                <li className="px-2.5 py-3 text-center text-xs text-muted">{empty}</li>
               )}
             </ul>
           </div>,

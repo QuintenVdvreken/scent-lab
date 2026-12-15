@@ -3,6 +3,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { AlertCircle, CheckCircle2, Info, X } from 'lucide-react';
 import { cx } from '@/components/ui';
+import { ConfirmHost } from './Confirm';
 
 export type ToastTone = 'ok' | 'bad' | 'warn' | 'info';
 
@@ -46,7 +47,7 @@ const ICONS: Record<ToastTone, typeof CheckCircle2> = {
 const TONE_CLS: Record<ToastTone, string> = {
   ok: 'text-success',
   bad: 'text-danger',
-  warn: 'text-[#D97706]',
+  warn: 'text-warn-ink',
   info: 'text-accent-ink',
 };
 
@@ -88,6 +89,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   return (
     <>
       {children}
+      <ConfirmHost />
       {items.length > 0 && (
         <div
           aria-live="polite"
@@ -100,14 +102,14 @@ export function ToastProvider({ children }: { children: ReactNode }) {
               <div
                 key={item.id}
                 role="status"
-                className="pointer-events-auto flex w-full animate-fade-up items-center gap-2.5 rounded-card border border-line bg-solid/95 px-3.5 py-2.5 text-[13px] text-ink shadow-lift backdrop-blur-xl"
+                className="pointer-events-auto flex w-full animate-fade-up items-center gap-2.5 rounded-card border border-line bg-solid/95 px-3.5 py-2.5 text-sm text-ink shadow-lift backdrop-blur-xl"
               >
                 <Icon className={cx('size-4 shrink-0', TONE_CLS[item.tone])} aria-hidden="true" />
                 <span className="min-w-0 flex-1 leading-snug">{item.message}</span>
                 {item.action && (
                   <button
                     type="button"
-                    className="shrink-0 rounded-control px-2 py-1 text-[12px] font-semibold text-accent-ink hover:bg-fill"
+                    className="shrink-0 rounded-control px-2 py-1 text-xs font-semibold text-accent-ink hover:bg-fill"
                     onClick={() => {
                       item.action?.run();
                       dismiss(item.id);
@@ -119,7 +121,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                 <button
                   type="button"
                   onClick={() => dismiss(item.id)}
-                  aria-label="Close"
+                  aria-label={typeof document !== 'undefined' && document.documentElement.lang === 'nl' ? 'Sluiten' : 'Close'}
                   className="grid size-6 shrink-0 place-items-center rounded-control text-muted transition-colors hover:bg-fill hover:text-ink"
                 >
                   <X className="size-3.5" aria-hidden="true" />

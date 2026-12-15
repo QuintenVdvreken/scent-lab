@@ -397,16 +397,16 @@ export default function MixLab({
                 }}
               >
                 {mix[perfume.id] ? (
-                  <span className="absolute top-0 right-2.5 min-w-5 animate-pop rounded-full bg-accent text-center text-[11px] leading-5 font-semibold text-white">
+                  <span className="absolute top-0 right-2.5 min-w-5 animate-pop rounded-full bg-accent text-center text-2xs leading-5 font-semibold text-white">
                     {mix[perfume.id]}
                   </span>
                 ) : null}
                 <span className={cx('w-[52px] [filter:drop-shadow(0_5px_4px_rgba(0,0,0,.2))]', mix[perfume.id] ? '[filter:drop-shadow(0_0_9px_var(--c))]' : undefined)}>
                   <BottleSvg color={perfume.color} seed={perfume.id} />
                 </span>
-                <span className="mt-1 line-clamp-2 max-w-[74px] text-center text-[12px] leading-tight">
+                <span className="mt-1 line-clamp-2 max-w-[74px] text-center text-xs leading-tight">
                   {perfume.name}
-                  <small className="block truncate text-[11px] text-muted">{perfume.house}</small>
+                  <small className="block truncate text-2xs text-muted">{perfume.house}</small>
                 </span>
               </button>
             ))
@@ -433,9 +433,9 @@ export default function MixLab({
           <table className="w-full border-collapse">
             <thead>
               <tr>
-                <th className="pb-2 text-left text-[12px] font-medium text-muted">{L.colIngredient}</th>
-                <th className="pb-2 text-left text-[12px] font-medium text-muted">{L.colSprays}</th>
-                <th className="pb-2 text-left text-[12px] font-medium text-muted">{L.colShare}</th>
+                <th className="pb-2 text-left text-xs font-medium text-muted">{L.colIngredient}</th>
+                <th className="pb-2 text-left text-xs font-medium text-muted">{L.colSprays}</th>
+                <th className="pb-2 text-left text-xs font-medium text-muted">{L.colShare}</th>
               </tr>
             </thead>
             <tbody>
@@ -445,11 +445,11 @@ export default function MixLab({
                     <td className="border-t border-line py-2">
                       <span className="mr-2 inline-block size-[9px] rounded-full align-middle" style={{ background: line.perfume.color }} />
                       {line.perfume.name}
-                      <small className="block text-[12px] text-muted">{line.perfume.house}</small>
+                      <small className="block text-xs text-muted">{line.perfume.house}</small>
                     </td>
                     <td className="border-t border-line py-2 whitespace-nowrap">
                       <button
-                        className="size-6 rounded-full text-[13px] transition-colors hover:bg-tint hover:text-accent-ink active:scale-90"
+                        className="size-6 rounded-full text-sm transition-colors hover:bg-tint hover:text-accent-ink active:scale-90"
                         aria-label={`- ${line.perfume.name}`}
                         onClick={() => sub(line.perfume.id)}
                       >
@@ -457,7 +457,7 @@ export default function MixLab({
                       </button>
                       <b className="inline-block min-w-[2.2ch] text-center">{line.sprays}</b>
                       <button
-                        className="size-6 rounded-full text-[13px] transition-colors hover:bg-tint hover:text-accent-ink active:scale-90 disabled:opacity-35"
+                        className="size-6 rounded-full text-sm transition-colors hover:bg-tint hover:text-accent-ink active:scale-90 disabled:opacity-35"
                         aria-label={`+ ${line.perfume.name}`}
                         onClick={() => add(line.perfume.id)}
                         disabled={total >= MAX}
@@ -491,7 +491,7 @@ export default function MixLab({
           )}
 
           <div className="mt-4 mb-3">
-            <label htmlFor="mn" className="mb-1 block text-[13px] font-medium">{L.mixName}</label>
+            <label htmlFor="mn" className="mb-1 block text-sm font-medium">{L.mixName}</label>
             <Input id="mn" type="text" value={mixName} placeholder={nameFor(mix)} onChange={(event) => setMixName(event.target.value)} />
           </div>
           <div className="flex gap-2">
@@ -516,7 +516,7 @@ export default function MixLab({
                 {blend.lines.map((line) => (
                   <button
                     key={line.perfume.id}
-                    className="mr-2 mb-2 inline-flex items-center gap-2 rounded-full bg-fill px-3 py-0.5 text-[13px] transition-colors aria-pressed:bg-solid aria-pressed:shadow-[0_0_0_1.5px_var(--c)]"
+                    className="mr-2 mb-2 inline-flex items-center gap-2 rounded-full bg-fill px-3 py-0.5 text-sm transition-colors aria-pressed:bg-solid aria-pressed:shadow-[0_0_0_1.5px_var(--c)]"
                     style={{ '--c': line.perfume.color } as CSSProperties}
                     aria-pressed={focused === line.perfume.id}
                     onClick={() => setFocus(focused === line.perfume.id ? null : line.perfume.id)}
@@ -528,7 +528,7 @@ export default function MixLab({
               </div>
               {TIERS.map(([tier, label], index) => (
                 <div key={tier} className={cx('mx-auto mb-2 rounded-card bg-fill px-3 py-2', index === 0 && 'w-2/3', index === 1 && 'w-5/6')}>
-                  <small className="block text-[12px] font-medium text-muted">{L[label]}</small>
+                  <small className="block text-xs font-medium text-muted">{L[label]}</small>
                   {blend.notes[tier].length ? (
                     blend.notes[tier].map((note) => (
                       <button
@@ -547,7 +547,7 @@ export default function MixLab({
                       </button>
                     ))
                   ) : (
-                    <span className="text-[12px] text-muted">{L.noNotes}</span>
+                    <span className="text-xs text-muted">{L.noNotes}</span>
                   )}
                 </div>
               ))}
@@ -556,17 +556,17 @@ export default function MixLab({
                 [L.projection, blend.projection],
                 [L.longevity, blend.longevity],
               ].map(([title, value]) => (
-                <div key={String(title)} className="my-2 grid grid-cols-[96px_1fr] items-center gap-3 text-[13px]">
+                <div key={String(title)} className="my-2 grid grid-cols-[96px_1fr] items-center gap-3 text-sm">
                   <span>{title}</span>
-                  <i className="relative block h-1.5 overflow-hidden rounded-[3px] bg-fill">
+                  <i className="relative block h-1.5 overflow-hidden rounded-sm bg-fill">
                     <b
-                      className="absolute inset-y-0 left-0 rounded-[3px] bg-[linear-gradient(90deg,var(--blue),#5E5CE6)] transition-[width] duration-300"
+                      className="absolute inset-y-0 left-0 rounded-sm bg-[linear-gradient(90deg,var(--blue),#5E5CE6)] transition-[width] duration-300"
                       style={{ width: `${(Number(value) / 5) * 100}%` }}
                     />
                   </i>
                 </div>
               ))}
-              <p className="text-[12px] text-muted">{L.focusHint} {L.estimateNote}</p>
+              <p className="text-xs text-muted">{L.focusHint} {L.estimateNote}</p>
             </>
           ) : (
             <p className="text-muted">{L.emptySheet}</p>
@@ -578,20 +578,20 @@ export default function MixLab({
         <div className="sticky bottom-3.5 z-20 mx-auto mt-6 max-w-[700px]">
           <section
             aria-label={L.jarvis}
-            className="overflow-hidden rounded-[22px] border border-[color-mix(in_srgb,var(--line)_95%,transparent)] bg-[color-mix(in_srgb,var(--solid)_78%,transparent)] shadow-[0_22px_54px_-16px_rgba(0,0,0,0.20),0_4px_14px_rgba(0,0,0,0.06),inset_0_1px_0_color-mix(in_srgb,var(--solid)_75%,rgba(255,255,255,0.14))] backdrop-blur-2xl backdrop-saturate-[185%] transition-all duration-200 ease-[cubic-bezier(0.32,0.72,0,1)]"
+            className="overflow-hidden rounded-shell border border-[color-mix(in_srgb,var(--line)_95%,transparent)] bg-[color-mix(in_srgb,var(--solid)_78%,transparent)] shadow-[0_22px_54px_-16px_rgba(0,0,0,0.20),0_4px_14px_rgba(0,0,0,0.06),inset_0_1px_0_color-mix(in_srgb,var(--solid)_75%,rgba(255,255,255,0.14))] backdrop-blur-2xl backdrop-saturate-[185%] transition-all duration-200 ease-[cubic-bezier(0.32,0.72,0,1)]"
           >
             {open && (
               <div className="flex items-center justify-between gap-2 border-b border-line/70 px-4 py-2.5">
                 <div className="flex items-center gap-2.5">
                   <LumenEmblem active={busy} size="sm" />
-                  <span className="text-[13.5px] font-semibold tracking-tight text-ink">{L.jarvis}</span>
-                  <span className="text-[11px] text-muted">{total} / {MAX} {L.sprays}</span>
+                  <span className="text-sm font-semibold tracking-tight text-ink">{L.jarvis}</span>
+                  <span className="text-2xs text-muted">{total} / {MAX} {L.sprays}</span>
                 </div>
                 <button
                   type="button"
                   onClick={() => setOpen(false)}
                   aria-label="Minimaliseer"
-                  className="grid size-7 place-items-center rounded-[9px] text-muted transition-colors hover:bg-fill/75 hover:text-ink"
+                  className="grid size-7 place-items-center rounded-control text-muted transition-colors hover:bg-fill/75 hover:text-ink"
                 >
                   <ChevronDown className="size-4" aria-hidden="true" />
                 </button>
@@ -608,21 +608,21 @@ export default function MixLab({
                 open ? 'max-h-[34vh] space-y-2.5 px-4 py-3' : 'max-h-0',
               )}
             >
-              {!messages.length && <p className="m-0 text-[12.5px] text-muted">{L.jarvisIntro}</p>}
+              {!messages.length && <p className="m-0 text-sm text-muted">{L.jarvisIntro}</p>}
               {messages.map((message, index) => (
                 <div
                   key={index}
                   className={cx(
-                    'text-[13px] leading-relaxed',
+                    'text-sm leading-relaxed',
                     message.r === 'u'
-                      ? 'ml-auto w-fit max-w-[82%] rounded-[18px] rounded-br-[6px] bg-accent px-3.5 py-2 text-on-accent shadow-[0_1px_3px_rgba(0,113,227,0.22)]'
-                      : 'w-fit max-w-[90%] rounded-[18px] rounded-bl-[6px] border border-line/70 bg-[color-mix(in_srgb,var(--solid)_90%,transparent)] px-3.5 py-2.5 text-ink shadow-[0_1px_3px_rgba(0,0,0,0.04)]',
+                      ? 'ml-auto w-fit max-w-[82%] rounded-shell rounded-br-sm bg-accent px-3.5 py-2 text-on-accent shadow-[0_1px_3px_rgba(0,113,227,0.22)]'
+                      : 'w-fit max-w-[90%] rounded-shell rounded-bl-sm border border-line/70 bg-[color-mix(in_srgb,var(--solid)_90%,transparent)] px-3.5 py-2.5 text-ink shadow-[0_1px_3px_rgba(0,0,0,0.04)]',
                   )}
                   style={message.err ? { color: 'var(--red)' } : undefined}
                 >
                   <div>{message.t}</div>
                   {Boolean(message.acts?.length) && (
-                    <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-line/60 pt-1.5 text-[11.5px] text-muted">
+                    <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-line/60 pt-1.5 text-xs text-muted">
                       <span>{message.acts!.join(' · ')}</span>
                       {message.undo && !message.rev ? (
                         <button
@@ -643,7 +643,7 @@ export default function MixLab({
                 </div>
               ))}
               {busy && (
-                <div className="inline-flex items-center gap-2 rounded-[18px] rounded-bl-[6px] border border-line/70 bg-[color-mix(in_srgb,var(--solid)_90%,transparent)] px-3.5 py-2 text-[12px] text-muted" role="status">
+                <div className="inline-flex items-center gap-2 rounded-shell rounded-bl-sm border border-line/70 bg-[color-mix(in_srgb,var(--solid)_90%,transparent)] px-3.5 py-2 text-xs text-muted" role="status">
                   <Loader2 className="size-3.5 animate-spin text-accent-ink" aria-hidden="true" />
                   <span>{L.jarvisBusy}…</span>
                 </div>
@@ -651,7 +651,7 @@ export default function MixLab({
             </div>
 
             {open && (
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-line/65 px-4 py-1.5 text-[11.5px]">
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-line/65 px-4 py-1.5 text-xs">
                 {chips.map((chip) => (
                   <button
                     key={chip}
@@ -675,7 +675,7 @@ export default function MixLab({
               }}
             >
               <label className="sr-only" htmlFor="jin">{L.jarvis}</label>
-              <div className="flex items-center gap-2 rounded-[16px] border border-line/85 bg-[color-mix(in_srgb,var(--solid)_92%,transparent)] px-3 py-1.5 transition-shadow focus-within:border-accent focus-within:ring-3 focus-within:ring-accent/20">
+              <div className="flex items-center gap-2 rounded-shell border border-line/85 bg-[color-mix(in_srgb,var(--solid)_92%,transparent)] px-3 py-1.5 transition-shadow focus-within:border-accent focus-within:ring-3 focus-within:ring-accent/20">
                 {!open && <LumenEmblem active={busy} size="sm" />}
                 <input
                   id="jin"
@@ -685,7 +685,7 @@ export default function MixLab({
                   onChange={(event) => setInput(event.target.value)}
                   onFocus={() => setOpen(true)}
                   autoComplete="off"
-                  className="h-8 min-w-0 flex-1 bg-transparent text-[13px] text-ink placeholder:text-muted/80 focus:outline-none"
+                  className="h-8 min-w-0 flex-1 bg-transparent text-sm text-ink placeholder:text-muted/80 focus:outline-none"
                 />
                 <button
                   type="submit"
@@ -711,7 +711,7 @@ export default function MixLab({
           </section>
         </div>
       ) : (
-        <p className="mt-6 text-[12px] text-muted">{L.jarvisOff}</p>
+        <p className="mt-6 text-xs text-muted">{L.jarvisOff}</p>
       )}
       {node}
     </>

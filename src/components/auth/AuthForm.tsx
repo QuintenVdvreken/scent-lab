@@ -234,7 +234,7 @@ function SocialButtons({ L, next, onError }: { L: L; next?: string; onError: (me
 
   return (
     <>
-      <Button variant="outline" className="w-full" onClick={go} aria-busy={busy} disabled={busy}>
+      <Button variant="secondary" className="w-full" onClick={go} aria-busy={busy} disabled={busy}>
         <GoogleIcon />
         {busy ? L.loading : L.oauthGoogle}
       </Button>

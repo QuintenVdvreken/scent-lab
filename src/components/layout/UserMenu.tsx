@@ -21,14 +21,14 @@ export default function UserMenu({ name, email, L }: UserMenuProps) {
       <Link
         href="/app/settings"
         title={L.settings}
-        className="flex min-w-0 flex-1 items-center gap-2.5 rounded-[12px] p-1.5 text-ink transition-colors hover:bg-fill hover:no-underline rail:flex-none"
+        className="flex min-w-0 flex-1 items-center gap-2.5 rounded-card p-1.5 text-ink transition-colors hover:bg-fill hover:no-underline rail:flex-none"
       >
-        <span className="grid size-8 shrink-0 place-items-center rounded-full bg-accent/14 text-[13px] font-semibold text-accent-ink" aria-hidden="true">
+        <span className="grid size-8 shrink-0 place-items-center rounded-full bg-accent/14 text-sm font-semibold text-accent-ink" aria-hidden="true">
           {initial}
         </span>
         <span className="min-w-0 flex-1 rail:sr-only">
-          <strong className="block truncate text-[13px] leading-tight font-medium">{label}</strong>
-          <small className="block truncate text-[11.5px] leading-tight text-muted">{L.settings}</small>
+          <strong className="block truncate text-sm leading-tight font-medium">{label}</strong>
+          <small className="block truncate text-xs leading-tight text-muted">{L.settings}</small>
         </span>
       </Link>
       <form action={logout}>

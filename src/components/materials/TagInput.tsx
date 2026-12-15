@@ -50,7 +50,7 @@ export default function TagInput({
         )}
       >
         {value.map((tag) => (
-          <span key={tag} className="inline-flex animate-pop-in items-center gap-1 rounded-full bg-solid py-0.5 pr-1 pl-2.5 text-[12.5px] text-ink shadow-soft">
+          <span key={tag} className="inline-flex animate-pop-in items-center gap-1 rounded-full bg-solid py-0.5 pr-1 pl-2.5 text-sm text-ink shadow-soft">
             {tag}
             <button
               type="button"
@@ -84,7 +84,7 @@ export default function TagInput({
             }
           }}
           onBlur={() => draft.trim() && add(draft)}
-          className="h-7 min-w-[8ch] flex-1 bg-transparent px-1 text-[14px] text-ink placeholder:text-muted/70 focus:outline-none"
+          className="h-7 min-w-[8ch] flex-1 bg-transparent px-1 text-base text-ink placeholder:text-muted/70 focus:outline-none"
         />
       </div>
       {open.length > 0 && !full && (
@@ -94,7 +94,7 @@ export default function TagInput({
               key={tag}
               type="button"
               onClick={() => add(tag)}
-              className="inline-flex items-center gap-1 rounded-full border border-dashed border-line px-2 py-0.5 text-[12px] text-muted transition-colors hover:border-solid hover:bg-fill hover:text-ink"
+              className="inline-flex items-center gap-1 rounded-full border border-dashed border-line px-2 py-0.5 text-xs text-muted transition-colors hover:border-solid hover:bg-fill hover:text-ink"
             >
               <Plus className="size-3" aria-hidden="true" />
               {tag}

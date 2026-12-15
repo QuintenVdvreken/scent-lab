@@ -97,7 +97,7 @@ export function BatchCardPanel({ batchId, publicPath, story, maker, feedbackOpen
         </div>
       }
     >
-      <p className="m-0 mb-4 text-[13px] text-muted">
+      <p className="m-0 mb-4 text-sm text-muted">
         {nl
           ? 'Dit is de pagina achter de QR-code op je etiket. Gewichten en percentages staan er nooit op.'
           : 'This is the page behind the QR code on your label. Weights and percentages are never shown.'}
@@ -111,7 +111,7 @@ export function BatchCardPanel({ batchId, publicPath, story, maker, feedbackOpen
         className="space-y-3"
       >
         <div>
-          <label htmlFor="card-story" className="mb-1 block text-[13px] font-medium">
+          <label htmlFor="card-story" className="mb-1 block text-sm font-medium">
             {nl ? 'Het verhaal achter deze geur' : 'The story behind this scent'}
           </label>
           <Textarea
@@ -123,7 +123,7 @@ export function BatchCardPanel({ batchId, publicPath, story, maker, feedbackOpen
             onChange={(e) => setDraft((d) => ({ ...d, story: e.target.value }))}
             aria-describedby="card-story-h"
           />
-          <p id="card-story-h" className="m-0 mt-1 text-[12px] text-muted">
+          <p id="card-story-h" className="m-0 mt-1 text-xs text-muted">
             {fallbackStory
               ? nl
                 ? 'Laat je dit leeg, dan tonen we de notities van je idee.'
@@ -134,12 +134,12 @@ export function BatchCardPanel({ batchId, publicPath, story, maker, feedbackOpen
 
         <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
           <div>
-            <label htmlFor="card-maker" className="mb-1 block text-[13px] font-medium">
+            <label htmlFor="card-maker" className="mb-1 block text-sm font-medium">
               {nl ? 'Gemaakt door' : 'Made by'} <span className="font-normal text-muted">{nl ? '(mag leeg)' : '(optional)'}</span>
             </label>
             <Input id="card-maker" maxLength={80} value={draft.maker} onChange={(e) => setDraft((d) => ({ ...d, maker: e.target.value }))} />
           </div>
-          <Button type="submit" variant={dirty ? 'primary' : 'tinted'} disabled={!dirty || saving}>
+          <Button type="submit" variant={dirty ? 'primary' : 'secondary'} disabled={!dirty || saving}>
             {saving && dirty ? (nl ? 'Bewaren…' : 'Saving…') : nl ? 'Bewaar' : 'Save'}
           </Button>
         </div>
@@ -147,7 +147,7 @@ export function BatchCardPanel({ batchId, publicPath, story, maker, feedbackOpen
 
       <div className="mt-5 border-t border-line pt-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h3 className="m-0 text-[14px] font-semibold">
+          <h3 className="m-0 text-base font-semibold">
             {nl ? 'Reacties' : 'Notes from people'}
             {feedback.length > 0 && <span className="ml-1.5 font-normal text-muted">{feedback.length}</span>}
           </h3>
@@ -164,13 +164,13 @@ export function BatchCardPanel({ batchId, publicPath, story, maker, feedbackOpen
         </div>
 
         {!canReact && open && (
-          <p className="m-0 mt-2 text-[12.5px] text-muted">
+          <p className="m-0 mt-2 text-sm text-muted">
             {nl ? 'Het formulier verschijnt zodra de batch gebotteld is.' : 'The form appears once the batch is bottled.'}
           </p>
         )}
 
         {avg != null && (
-          <p className="m-0 mt-2 flex items-center gap-2 text-[13px] text-muted">
+          <p className="m-0 mt-2 flex items-center gap-2 text-sm text-muted">
             <Stars value={Math.round(avg)} />
             <span className="tabular-nums">
               {avg.toLocaleString(locale, { maximumFractionDigits: 1 })} {nl ? 'gemiddeld' : 'average'}
@@ -179,7 +179,7 @@ export function BatchCardPanel({ batchId, publicPath, story, maker, feedbackOpen
         )}
 
         {feedback.length === 0 ? (
-          <p className="m-0 mt-3 text-[13px] text-muted">
+          <p className="m-0 mt-3 text-sm text-muted">
             {nl
               ? 'Nog geen reacties. Wie de QR-code scant, kan je hier sterren en een paar woorden geven.'
               : 'No notes yet. Anyone who scans the QR code can leave stars and a few words here.'}
@@ -189,7 +189,7 @@ export function BatchCardPanel({ batchId, publicPath, story, maker, feedbackOpen
             {feedback.map((f) => (
               <li key={f.id} className="rounded-control border border-line bg-fill/40 px-3.5 py-2.5">
                 <div className="flex items-center justify-between gap-2">
-                  <div className="flex min-w-0 items-center gap-2 text-[13px]">
+                  <div className="flex min-w-0 items-center gap-2 text-sm">
                     <Stars value={f.rating} />
                     <span className="truncate font-medium">{f.name || (nl ? 'Anoniem' : 'Anonymous')}</span>
                     <span className="text-muted">
@@ -216,7 +216,7 @@ export function BatchCardPanel({ batchId, publicPath, story, maker, feedbackOpen
                     </button>
                   )}
                 </div>
-                {f.words && <p className="m-0 mt-1 whitespace-pre-line text-[13.5px] leading-relaxed">{f.words}</p>}
+                {f.words && <p className="m-0 mt-1 whitespace-pre-line text-sm leading-relaxed">{f.words}</p>}
               </li>
             ))}
           </ul>

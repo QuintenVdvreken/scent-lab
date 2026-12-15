@@ -237,10 +237,10 @@ export default function MaterialOrgan({
       {/* Header */}
       <div className="flex items-center justify-between gap-2 border-b border-line px-3.5 py-2.5">
         <div className="flex min-w-0 items-baseline gap-2">
-          <h2 id="lab-organ-title" className="truncate text-[14px] font-semibold text-ink">
+          <h2 id="lab-organ-title" className="truncate text-base font-semibold text-ink">
             {nl ? 'Geurenorgel' : 'Scent organ'}
           </h2>
-          <span className="font-mono text-[11px] text-muted tabular-nums">
+          <span className="font-mono text-2xs text-muted tabular-nums">
             {hasActiveFilter ? `${filtered.length}/${items.length}` : items.length}
           </span>
         </div>
@@ -271,7 +271,7 @@ export default function MaterialOrgan({
             onChange={(e) => setQuery(e.target.value)}
             placeholder={nl ? 'Zoek naam, geur of familie…' : 'Search name, scent or family…'}
             aria-label={nl ? 'Zoek grondstoffen op naam of geur' : 'Search materials by name or scent'}
-            className="!h-8 !pr-7 !pl-8 text-[12.5px]"
+            className="!h-8 !pr-7 !pl-8 text-sm"
           />
           {query && (
             <button
@@ -304,7 +304,7 @@ export default function MaterialOrgan({
                 title={`${tab.label} (${tab.count})`}
                 onClick={() => onTierFilterChange(tab.key)}
                 className={cx(
-                  'rounded-[6px] px-1.5 py-1 text-[11px] font-medium whitespace-nowrap transition-colors',
+                  'rounded-sm px-1.5 py-1 text-2xs font-medium whitespace-nowrap transition-colors',
                   active ? 'bg-solid text-ink shadow-soft' : 'text-muted hover:text-ink',
                 )}
               >
@@ -322,7 +322,7 @@ export default function MaterialOrgan({
                 aria-label={L.mFamily}
                 value={familyFilter}
                 onChange={(e) => setFamilyFilter(e.target.value)}
-                className="!h-7 min-w-0 flex-1 !px-2 text-[11.5px]"
+                className="!h-7 min-w-0 flex-1 !px-2 text-xs"
               >
                 <option value="">{nl ? 'Alle families' : 'All families'}</option>
                 {familyOptions.map((fam) => (
@@ -338,7 +338,7 @@ export default function MaterialOrgan({
                 aria-pressed={onlyStock}
                 onClick={() => setOnlyStock((v) => !v)}
                 className={cx(
-                  'h-7 shrink-0 rounded-control border px-2 text-[11px] font-medium whitespace-nowrap transition-colors',
+                  'h-7 shrink-0 rounded-control border px-2 text-2xs font-medium whitespace-nowrap transition-colors',
                   onlyStock
                     ? 'border-accent bg-tint text-accent-ink'
                     : 'border-line bg-solid text-muted hover:text-ink',
@@ -359,10 +359,10 @@ export default function MaterialOrgan({
               type="button"
               onClick={() => setPairingsOpen((v) => !v)}
               aria-expanded={pairingsOpen}
-              className="flex w-full items-center justify-between gap-2 px-3.5 py-1.5 text-left text-[11px] font-semibold text-accent-ink transition-colors hover:bg-tint/35"
+              className="flex w-full items-center justify-between gap-2 px-3.5 py-1.5 text-left text-2xs font-semibold text-accent-ink transition-colors hover:bg-tint/35"
             >
               <span>{nl ? 'Past bij je formule' : 'Pairs well with blend'}</span>
-              <span className="inline-flex items-center gap-1 font-mono text-[10.5px] font-normal tabular-nums">
+              <span className="inline-flex items-center gap-1 font-mono text-2xs font-normal tabular-nums">
                 {pairings.length}
                 {pairingsOpen ? <ChevronUp className="size-3" /> : <ChevronDown className="size-3" />}
               </span>
@@ -377,22 +377,22 @@ export default function MaterialOrgan({
                       className="group block w-full px-3.5 py-2 text-left transition-colors hover:bg-tint/35"
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="min-w-0 truncate text-[12px] font-medium text-ink">
+                        <span className="min-w-0 truncate text-xs font-medium text-ink">
                           {p.name}
                           {p.dilutionPct < 100 && (
-                            <span className="ml-1 font-mono text-[10.5px] font-normal text-muted tabular-nums">
+                            <span className="ml-1 font-mono text-2xs font-normal text-muted tabular-nums">
                               {p.dilutionPct}%
                             </span>
                           )}
                         </span>
                         <span
-                          className="grid size-5 shrink-0 place-items-center rounded-[6px] text-accent-ink transition-colors group-hover:bg-accent group-hover:text-on-accent"
+                          className="grid size-5 shrink-0 place-items-center rounded-sm text-accent-ink transition-colors group-hover:bg-accent group-hover:text-on-accent"
                           aria-hidden="true"
                         >
                           <Plus className="size-3" />
                         </span>
                       </div>
-                      <div className="mt-0.5 truncate text-[10.5px] text-muted">
+                      <div className="mt-0.5 truncate text-2xs text-muted">
                         {p.position && (
                           <span className={cx('mr-1.5 font-medium', TIER_TEXT_CLS[p.position])}>
                             {p.position === 'top' ? L.noteTop : p.position === 'heart' ? L.noteHeart : L.noteBase}
@@ -412,9 +412,9 @@ export default function MaterialOrgan({
           grouped.map((group) => (
             <div key={group.key}>
               {group.label && (
-                <div className="sticky top-0 z-10 flex items-center justify-between border-y border-line bg-solid/95 px-3.5 py-1 text-[11px] font-semibold backdrop-blur-sm first:border-t-0">
+                <div className="sticky top-0 z-10 flex items-center justify-between border-y border-line bg-solid/95 px-3.5 py-1 text-2xs font-semibold backdrop-blur-sm first:border-t-0">
                   <span className={group.tone}>{group.label}</span>
-                  <span className="font-mono text-[10.5px] font-normal text-muted tabular-nums">
+                  <span className="font-mono text-2xs font-normal text-muted tabular-nums">
                     {group.list.length}
                   </span>
                 </div>
@@ -436,22 +436,22 @@ export default function MaterialOrgan({
                         )}
                       >
                         <div className="flex items-start justify-between gap-2">
-                          <span className="min-w-0 truncate text-[12.5px] leading-snug font-medium text-ink">
+                          <span className="min-w-0 truncate text-sm leading-snug font-medium text-ink">
                             {item.name}
                             {item.dilutionPct < 100 && (
-                              <span className="ml-1 font-mono text-[11px] font-normal text-muted tabular-nums">
+                              <span className="ml-1 font-mono text-2xs font-normal text-muted tabular-nums">
                                 {item.dilutionPct}%
                               </span>
                             )}
                           </span>
                           {item.inFormula ? (
-                            <span className="inline-flex shrink-0 items-center gap-1 font-mono text-[11px] font-medium text-accent-ink whitespace-nowrap tabular-nums">
+                            <span className="inline-flex shrink-0 items-center gap-1 font-mono text-2xs font-medium text-accent-ink whitespace-nowrap tabular-nums">
                               <Check className="size-3" aria-hidden="true" />
                               {item.formulaGrams > 0 ? `${fmt(item.formulaGrams, decimals)}g` : ''}
                             </span>
                           ) : (
                             <span
-                              className="grid size-5 shrink-0 place-items-center rounded-[6px] text-muted transition-colors group-hover:bg-accent group-hover:text-on-accent"
+                              className="grid size-5 shrink-0 place-items-center rounded-sm text-muted transition-colors group-hover:bg-accent group-hover:text-on-accent"
                               aria-hidden="true"
                             >
                               <Plus className="size-3.5" />
@@ -460,7 +460,7 @@ export default function MaterialOrgan({
                         </div>
 
                         {/* Metadata zonder scheidingstekens: ruimte scheidt positie, familie, sterkte, voorraad en idee. */}
-                        <div className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px] text-muted">
+                        <div className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-2xs text-muted">
                           {showTierInline && (
                             <span
                               className={cx(
@@ -495,7 +495,7 @@ export default function MaterialOrgan({
 
                         {/* Odor description directly visible */}
                         {item.odorDesc && (
-                          <p className="mt-1 mb-0 line-clamp-2 text-[11.5px] leading-snug text-muted">
+                          <p className="mt-1 mb-0 line-clamp-2 text-xs leading-snug text-muted">
                             {item.odorDesc}
                           </p>
                         )}
@@ -508,7 +508,7 @@ export default function MaterialOrgan({
           ))
         ) : (
           <div className="px-4 py-8 text-center">
-            <p className="m-0 text-[12.5px] text-muted">
+            <p className="m-0 text-sm text-muted">
               {items.length === 0
                 ? nl
                   ? 'Nog geen grondstoffen in je bibliotheek.'
@@ -521,7 +521,7 @@ export default function MaterialOrgan({
               <button
                 type="button"
                 onClick={clearFilters}
-                className="mt-2 text-[12px] font-medium text-accent-ink hover:underline"
+                className="mt-2 text-xs font-medium text-accent-ink hover:underline"
               >
                 {nl ? 'Filters wissen' : 'Clear filters'}
               </button>

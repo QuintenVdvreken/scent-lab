@@ -97,16 +97,16 @@ export default async function Landing() {
               {nl ? 'Van een herinnering naar een parfum.' : 'From a memory to a perfume.'}
             </h1>
             <div className="mt-6 flex flex-col gap-8 md:flex-row md:items-end md:justify-between">
-              <p className="m-0 max-w-[54ch] text-[17px] leading-relaxed text-muted">
+              <p className="m-0 max-w-[54ch] text-lg leading-relaxed text-muted">
                 {nl
                   ? 'Scent Lab is de werkplaats voor wie zelf parfum maakt. Je idee, je noten, je formule, het wegen, het rijpen en het oordeel van je neus: alles op één plek, en altijd weet je wat de volgende stap is.'
                   : 'Scent Lab is the workshop for people who make their own perfume. Your idea, your notes, your formula, weighing, maturing and the verdict of your nose: all in one place, and you always know the next step.'}
               </p>
               <div className="flex shrink-0 flex-wrap items-center gap-3">
-                <ButtonLink href="/signup" variant="primary" className="h-11 rounded-full px-6 text-[15px]">
+                <ButtonLink href="/signup" variant="primary" className="h-11 px-6 text-md">
                   {nl ? 'Begin gratis' : 'Start for free'}
                 </ButtonLink>
-                <ButtonLink href="#proces" variant="quiet" className="h-11 rounded-full px-5 text-[15px]">
+                <ButtonLink href="#proces" variant="quiet" className="h-11 px-5 text-md">
                   {nl ? 'Zo werkt het' : 'How it works'}
                 </ButtonLink>
               </div>
@@ -123,7 +123,7 @@ export default async function Landing() {
               <h2 id="proces-title" className="m-0 text-[clamp(1.8rem,3.4vw,2.6rem)] leading-tight font-bold tracking-[-.035em] text-ink">
                 {nl ? 'Zo maak je een parfum' : 'How a perfume is made'}
               </h2>
-              <p className="m-0 mt-3 text-[16px] leading-relaxed text-muted">
+              <p className="m-0 mt-3 text-md leading-relaxed text-muted">
                 {nl
                   ? 'Parfum maken is proberen, ruiken en bijsturen. Scent Lab volgt dat echte proces en toont bij elk idee hoe ver je staat.'
                   : 'Making perfume is trying, smelling and adjusting. Scent Lab follows that real process and shows how far along each idea is.'}
@@ -133,15 +133,15 @@ export default async function Landing() {
               {process.map(([title, body], index) => (
                 <li key={title} className="relative max-sm:grid max-sm:grid-cols-[28px_minmax(0,1fr)] max-sm:gap-x-4">
                   <div className="flex items-center gap-2 max-sm:row-span-2 max-sm:items-start" aria-hidden="true">
-                    <span className="grid size-7 shrink-0 place-items-center rounded-full bg-ink text-[12.5px] font-semibold text-solid tabular-nums">{index + 1}</span>
+                    <span className="grid size-7 shrink-0 place-items-center rounded-full bg-ink text-sm font-semibold text-solid tabular-nums">{index + 1}</span>
                     {index < process.length - 1 && <span className="hidden h-px flex-1 bg-line lg:block" />}
                   </div>
-                  <h3 className="m-0 mt-0.5 text-[16px] font-semibold text-ink sm:mt-4">{title}</h3>
-                  <p className="m-0 mt-1.5 text-[13.5px] leading-relaxed text-muted">{body}</p>
+                  <h3 className="m-0 mt-0.5 text-md font-semibold text-ink sm:mt-4">{title}</h3>
+                  <p className="m-0 mt-1.5 text-sm leading-relaxed text-muted">{body}</p>
                 </li>
               ))}
             </ol>
-            <p className="m-0 mt-12 max-w-[640px] rounded-card border border-line bg-solid px-5 py-4 text-[14px] leading-relaxed text-muted shadow-soft">
+            <p className="m-0 mt-12 max-w-[640px] rounded-card border border-line bg-solid px-5 py-4 text-base leading-relaxed text-muted shadow-soft">
               <span className="font-semibold text-ink">{nl ? 'En dan is het klaar. ' : 'And then it is done. '}</span>
               {nl
                 ? 'Je drukt een etiket af, het flesje krijgt een QR-code naar zijn geurkaart, en het parfum staat in je collectie.'
@@ -156,10 +156,10 @@ export default async function Landing() {
               <article key={feature.id} className="grid items-center gap-10 lg:grid-cols-2 lg:gap-16">
                 <div className={index % 2 === 1 ? 'lg:order-2' : undefined}>
                   <h2 className="m-0 text-[clamp(1.6rem,2.8vw,2.2rem)] leading-tight font-bold tracking-[-.03em] text-ink">{feature.title}</h2>
-                  <p className="m-0 mt-3 max-w-[48ch] text-[16px] leading-relaxed text-muted">{feature.body}</p>
+                  <p className="m-0 mt-3 max-w-[48ch] text-md leading-relaxed text-muted">{feature.body}</p>
                   <ul className="m-0 mt-6 grid list-none gap-2.5 p-0">
                     {feature.points.map((point) => (
-                      <li key={point} className="flex items-center gap-2.5 text-[14.5px] text-ink">
+                      <li key={point} className="flex items-center gap-2.5 text-base text-ink">
                         <span className="size-1.5 shrink-0 rounded-full bg-accent" aria-hidden="true" />
                         {point}
                       </li>
@@ -183,8 +183,8 @@ export default async function Landing() {
                 return (
                   <li key={title as string}>
                     <I className="size-5 text-accent" aria-hidden="true" />
-                    <h3 className="m-0 mt-3 text-[15px] font-semibold text-ink">{title as string}</h3>
-                    <p className="m-0 mt-1 text-[13.5px] leading-relaxed text-muted">{body as string}</p>
+                    <h3 className="m-0 mt-3 text-md font-semibold text-ink">{title as string}</h3>
+                    <p className="m-0 mt-1 text-sm leading-relaxed text-muted">{body as string}</p>
                   </li>
                 );
               })}
@@ -197,24 +197,24 @@ export default async function Landing() {
             <h2 className="mx-auto m-0 max-w-[18ch] text-[clamp(2rem,4.4vw,3.4rem)] leading-[1.05] font-bold tracking-[-.04em] text-balance text-ink">
               {nl ? 'Je eerste parfum begint met één zin.' : 'Your first perfume starts with one sentence.'}
             </h2>
-            <p className="mx-auto m-0 mt-4 max-w-[46ch] text-[16px] leading-relaxed text-muted">
+            <p className="mx-auto m-0 mt-4 max-w-[46ch] text-md leading-relaxed text-muted">
               {nl ? 'Schrijf op wat je wilt ruiken. Scent Lab helpt je de rest van de weg.' : 'Write down what you want to smell. Scent Lab helps you with the rest of the way.'}
             </p>
             <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
-              <ButtonLink href="/signup" variant="primary" className="h-11 rounded-full px-7 text-[15px]">
+              <ButtonLink href="/signup" variant="primary" className="h-11 px-7 text-md">
                 {nl ? 'Maak een gratis account' : 'Create a free account'}
               </ButtonLink>
-              <ButtonLink href="/login" variant="quiet" className="h-11 rounded-full px-5 text-[15px]">
+              <ButtonLink href="/login" variant="quiet" className="h-11 px-5 text-md">
                 {t('navLogin')}
               </ButtonLink>
             </div>
-            <p className="m-0 mt-4 text-[12.5px] text-muted">{nl ? 'Geen creditcard nodig.' : 'No credit card needed.'}</p>
+            <p className="m-0 mt-4 text-sm text-muted">{nl ? 'Geen creditcard nodig.' : 'No credit card needed.'}</p>
           </div>
         </section>
       </main>
 
       <footer className="border-t border-line/70 py-8">
-        <div className="mx-auto flex w-full max-w-[1160px] flex-wrap items-center justify-between gap-4 px-4 text-[12px] text-muted sm:px-6">
+        <div className="mx-auto flex w-full max-w-[1160px] flex-wrap items-center justify-between gap-4 px-4 text-xs text-muted sm:px-6">
           <span>{t('brand')}</span>
           <span>{t('disclaimer')}</span>
         </div>

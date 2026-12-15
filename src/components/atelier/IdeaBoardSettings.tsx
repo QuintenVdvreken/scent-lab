@@ -16,7 +16,7 @@ const STAGE_LABEL: Record<Stage, string> = {
   finished: 'bsFinished',
 };
 
-const checkbox = 'mb-0 flex items-center gap-2 text-[13px]';
+const checkbox = 'mb-0 flex items-center gap-2 text-sm';
 
 /** Het productiebord hoort bij dit idee: eigen volgorde, labels en zichtbare fasen. */
 export default function IdeaBoardSettings({
@@ -72,8 +72,8 @@ export default function IdeaBoardSettings({
 
   return (
     <details className="mt-4 rounded-card border border-line bg-fill/50 px-4 py-3">
-      <summary className="cursor-pointer text-[13px] font-semibold">{L.boardPerIdea}</summary>
-      <p className="mt-2 mb-3 text-[12px] text-muted">{inherited ? L.boardInherited : L.boardPerIdeaHelp}</p>
+      <summary className="cursor-pointer text-sm font-semibold">{L.boardPerIdea}</summary>
+      <p className="mt-2 mb-3 text-xs text-muted">{inherited ? L.boardInherited : L.boardPerIdeaHelp}</p>
 
       <div className="flex flex-col gap-2">
         {board.map((stage, index) => (
@@ -112,7 +112,7 @@ export default function IdeaBoardSettings({
         ))}
       </div>
 
-      <p className="mt-2 text-[12px] text-muted">{L.sBoardHideHelp} {L.sBoardOrderHelp}</p>
+      <p className="mt-2 text-xs text-muted">{L.sBoardHideHelp} {L.sBoardOrderHelp}</p>
       <div className="flex flex-wrap items-center gap-2">
         <Button size="sm" variant="primary" onClick={() => save(board)} disabled={!dirty || pending} aria-busy={pending}>
           {L.save}

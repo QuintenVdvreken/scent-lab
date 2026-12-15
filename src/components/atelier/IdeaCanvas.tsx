@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { Bookmark, BookmarkCheck, Check, ExternalLink, GripHorizontal, ImagePlus, Link2, MessageCircleQuestion, Music, Palette, Pencil, Plus, Shuffle, Sparkles, SplitSquareHorizontal, X } from 'lucide-react';
-import { AutoTextarea, cx } from '@/components/ui';
+import { AutoTextarea, buttonClass, cx } from '@/components/ui';
 import { QUESTIONS, QUESTION_KEYS, cleanUrl, drawSpark, isMusicUrl, pickPairs, type BoardQuestionPrefs, type CustomQuestion, type IdeaBoardData, type IdeaNote, type QuestionKey } from '@/lib/formulas/ideaBoard';
 import { removeBoardImage, signBoardImages, uploadBoardImage } from '@/app/actions/formulas';
 import { shrinkPhoto } from '@/lib/media/shrink';
@@ -289,7 +289,7 @@ export default function IdeaCanvas({
           type="button"
           onClick={addFree}
           disabled={full}
-          className="inline-flex h-8 items-center gap-1.5 rounded-full bg-accent px-3.5 text-[13px] font-medium text-on-accent transition-[filter,transform] hover:brightness-110 active:scale-95 disabled:opacity-40"
+          className={buttonClass('secondary', 'sm')}
         >
           <Plus className="size-3.5" aria-hidden="true" />
           {nl ? 'Kaartje toevoegen' : 'Add card'}
@@ -298,7 +298,7 @@ export default function IdeaCanvas({
           type="button"
           onClick={addSpark}
           disabled={full}
-          className="inline-flex h-8 items-center gap-1.5 rounded-full border border-line bg-solid px-3.5 text-[13px] font-medium text-ink transition-[transform,background] hover:bg-fill active:scale-95 disabled:opacity-40"
+          className={buttonClass('secondary', 'sm')}
         >
           <Shuffle className="size-3.5" aria-hidden="true" />
           {nl ? 'Trek een kaartje' : 'Draw a card'}
@@ -308,7 +308,7 @@ export default function IdeaCanvas({
           onClick={() => setPlaying(true)}
           disabled={full || playing}
           aria-expanded={playing}
-          className="inline-flex h-8 items-center gap-1.5 rounded-full border border-line bg-solid px-3.5 text-[13px] font-medium text-ink transition-[transform,background] hover:bg-fill active:scale-95 disabled:opacity-40"
+          className={buttonClass('secondary', 'sm')}
         >
           <SplitSquareHorizontal className="size-3.5" aria-hidden="true" />
           {nl ? 'Dit of dat' : 'This or that'}
@@ -317,7 +317,7 @@ export default function IdeaCanvas({
           type="button"
           onClick={() => addAsk()}
           disabled={full}
-          className="inline-flex h-8 items-center gap-1.5 rounded-full border border-line bg-solid px-3.5 text-[13px] font-medium text-ink transition-[transform,background] hover:bg-fill active:scale-95 disabled:opacity-40"
+          className={buttonClass('secondary', 'sm')}
         >
           <MessageCircleQuestion className="size-3.5" aria-hidden="true" />
           {nl ? 'Eigen vraag' : 'Own question'}
@@ -328,7 +328,7 @@ export default function IdeaCanvas({
           onClick={() => fileInput.current?.click()}
           disabled={full || uploading > 0}
           aria-busy={uploading > 0}
-          className="inline-flex h-8 items-center gap-1.5 rounded-full border border-line bg-solid px-3.5 text-[13px] font-medium text-ink transition-[transform,background] hover:bg-fill active:scale-95 disabled:opacity-40"
+          className={buttonClass('secondary', 'sm')}
         >
           <ImagePlus className="size-3.5" aria-hidden="true" />
           {uploading > 0 ? (nl ? 'Foto laden…' : 'Adding photo…') : nl ? 'Foto' : 'Photo'}
@@ -348,7 +348,7 @@ export default function IdeaCanvas({
           type="button"
           onClick={addSwatch}
           disabled={full}
-          className="inline-flex h-8 items-center gap-1.5 rounded-full border border-line bg-solid px-3.5 text-[13px] font-medium text-ink transition-[transform,background] hover:bg-fill active:scale-95 disabled:opacity-40"
+          className={buttonClass('secondary', 'sm')}
         >
           <Palette className="size-3.5" aria-hidden="true" />
           {nl ? 'Kleur' : 'Colour'}
@@ -357,7 +357,7 @@ export default function IdeaCanvas({
           type="button"
           onClick={addLink}
           disabled={full}
-          className="inline-flex h-8 items-center gap-1.5 rounded-full border border-line bg-solid px-3.5 text-[13px] font-medium text-ink transition-[transform,background] hover:bg-fill active:scale-95 disabled:opacity-40"
+          className={buttonClass('secondary', 'sm')}
         >
           <Link2 className="size-3.5" aria-hidden="true" />
           {nl ? 'Link of muziek' : 'Link or music'}
@@ -365,14 +365,14 @@ export default function IdeaCanvas({
         {open.length + openCustom.length > 0 && (
           <>
             <span className="mx-1 h-5 w-px bg-line" aria-hidden="true" />
-            <span className="text-[12.5px] text-muted">{nl ? 'Vraag erbij:' : 'Add a question:'}</span>
+            <span className="text-sm text-muted">{nl ? 'Vraag erbij:' : 'Add a question:'}</span>
             {open.map((key) => (
               <button
                 key={key}
                 type="button"
                 onClick={() => addQuestion(key)}
                 disabled={full}
-                className="inline-flex h-8 animate-pop-in items-center gap-1.5 rounded-full border border-line bg-solid px-3 text-[12.5px] text-ink transition-[transform,background] hover:bg-fill active:scale-95"
+                className="inline-flex h-8 animate-pop-in items-center gap-1.5 rounded-full border border-line bg-solid px-3 text-sm text-ink transition-[transform,background] hover:bg-fill active:scale-95"
               >
                 <span className="size-2 rounded-full" style={{ background: tone(QUESTION_COLOR[key]).edge }} aria-hidden="true" />
                 {QUESTIONS[key][lang].label}
@@ -385,7 +385,7 @@ export default function IdeaCanvas({
                 onClick={() => addAsk(custom)}
                 disabled={full}
                 title={custom.question}
-                className="inline-flex h-8 animate-pop-in items-center gap-1.5 rounded-full border border-dashed border-line bg-solid px-3 text-[12.5px] text-ink transition-[transform,background] hover:bg-fill active:scale-95"
+                className="inline-flex h-8 animate-pop-in items-center gap-1.5 rounded-full border border-dashed border-line bg-solid px-3 text-sm text-ink transition-[transform,background] hover:bg-fill active:scale-95"
               >
                 <span className="size-2 rounded-full" style={{ background: tone('lilac').edge }} aria-hidden="true" />
                 {custom.label}
@@ -421,10 +421,10 @@ export default function IdeaCanvas({
       >
         {!notes.length && !playing && (
           <div className="grid place-items-center px-1 py-4 text-center sm:absolute sm:inset-0 sm:px-4">
-            <div className="relative w-full max-w-[480px] rounded-[8px] bg-[#fffdf9] px-5 pt-7 pb-5 text-[#2b2620] shadow-[0_8px_22px_rgba(20,18,15,.12)]">
+            <div className="relative w-full max-w-[480px] rounded-control bg-[#fffdf9] px-5 pt-7 pb-5 text-[#2b2620] shadow-[0_8px_22px_rgba(20,18,15,.12)]">
               <span className="pushpin" style={{ '--pin': '#c8564f' } as CSSProperties} aria-hidden="true" />
-              <p className="m-0 text-[15px] font-semibold">{nl ? 'Het bord is nog leeg' : 'The board is still empty'}</p>
-              <p className="mt-1 mb-0 text-[12.5px] leading-relaxed text-[#2b2620]/65">
+              <p className="m-0 text-md font-semibold">{nl ? 'Het bord is nog leeg' : 'The board is still empty'}</p>
+              <p className="mt-1 mb-0 text-sm leading-relaxed text-[#2b2620]/65">
                 {nl ? 'Schrijf een herinnering, een plek of een geur op. Lumen reageert pas als er iets van jou op staat.' : 'Write down a memory, a place or a scent. Lumen responds once something of yours is on it.'}
               </p>
               <div className="mt-5 grid gap-3 text-left sm:grid-cols-2">
@@ -434,8 +434,8 @@ export default function IdeaCanvas({
                   className="group rounded-card border border-[#EFD98C] bg-[#FFF4C9] p-4 text-left text-[#2b2620] shadow-[0_8px_20px_rgba(20,18,15,.10)] transition-transform hover:-rotate-1 active:scale-[.98]"
                 >
                   <Shuffle className="size-5 text-[#2b2620]/60 transition-transform group-hover:rotate-12" aria-hidden="true" />
-                  <span className="mt-2 block text-[14px] font-semibold">{nl ? 'Trek een kaartje' : 'Draw a card'}</span>
-                  <span className="mt-0.5 block text-[12.5px] leading-snug text-[#2b2620]/65">
+                  <span className="mt-2 block text-base font-semibold">{nl ? 'Trek een kaartje' : 'Draw a card'}</span>
+                  <span className="mt-0.5 block text-sm leading-snug text-[#2b2620]/65">
                     {nl ? 'Een prikkel om op te reageren: een plek, een kleur, een moment.' : 'A prompt to respond to: a place, a colour, a moment.'}
                   </span>
                 </button>
@@ -445,13 +445,13 @@ export default function IdeaCanvas({
                   className="group rounded-card border border-[#AFCFEC] bg-[#DDEDFB] p-4 text-left text-[#2b2620] shadow-[0_8px_20px_rgba(20,18,15,.10)] transition-transform hover:rotate-1 active:scale-[.98]"
                 >
                   <SplitSquareHorizontal className="size-5 text-[#2b2620]/60" aria-hidden="true" />
-                  <span className="mt-2 block text-[14px] font-semibold">{nl ? 'Dit of dat' : 'This or that'}</span>
-                  <span className="mt-0.5 block text-[12.5px] leading-snug text-[#2b2620]/65">
+                  <span className="mt-2 block text-base font-semibold">{nl ? 'Dit of dat' : 'This or that'}</span>
+                  <span className="mt-0.5 block text-sm leading-snug text-[#2b2620]/65">
                     {nl ? 'Vijf snelle keuzes. Licht of donker, warm of koel…' : 'Five quick choices. Light or dark, warm or cool…'}
                   </span>
                 </button>
               </div>
-              <button type="button" onClick={() => addQuestion('goal')} className="mt-4 text-[12.5px] font-medium text-[#1d5fbf] hover:underline">
+              <button type="button" onClick={() => addQuestion('goal')} className="mt-4 text-sm font-medium text-[#1d5fbf] hover:underline">
                 {nl ? 'Of begin meteen met het doel' : 'Or start right away with the purpose'}
               </button>
             </div>
@@ -494,7 +494,7 @@ export default function IdeaCanvas({
               onPointerDown={() => setFront(note.id)}
               style={{ '--x': `${note.x}%`, '--y': `${clamp(note.y, 14, 80)}%`, '--tilt': tiltOf(note.id), background: color.bg, borderColor: color.edge } as CSSProperties}
               className={cx(
-                'group relative w-full animate-pop-in rounded-[12px] border text-[#2b2620]',
+                'group relative w-full animate-pop-in rounded-card border text-[#2b2620]',
                 'sm:absolute sm:top-[var(--y)] sm:left-[var(--x)] sm:w-[208px] sm:-translate-x-1/2 sm:-translate-y-1/2',
                 dragging === note.id
                   ? 'z-30 rotate-[-1deg] shadow-[0_16px_32px_rgba(20,18,15,.22)]'
@@ -514,7 +514,7 @@ export default function IdeaCanvas({
               >
                 {question ? (
                   <div className="min-w-0 flex-1">
-                    <span className="flex items-center gap-1.5 text-[11.5px] font-medium text-[#2b2620]/60">
+                    <span className="flex items-center gap-1.5 text-xs font-medium text-[#2b2620]/60">
                       {question.label}
                       <span
                         className={cx(
@@ -526,11 +526,11 @@ export default function IdeaCanvas({
                         <Check className="size-2.5" strokeWidth={3} />
                       </span>
                     </span>
-                    <p className="m-0 mt-0.5 text-[13px] leading-snug font-semibold">{question.question}</p>
+                    <p className="m-0 mt-0.5 text-sm leading-snug font-semibold">{question.question}</p>
                   </div>
                 ) : isAsk ? (
                   <div className="min-w-0 flex-1">
-                    <span className="flex items-center gap-1.5 text-[11.5px] font-medium text-[#2b2620]/60">
+                    <span className="flex items-center gap-1.5 text-xs font-medium text-[#2b2620]/60">
                       {note.src === 'lumen' && <Sparkles className="size-3" aria-hidden="true" />}
                       {note.src === 'spark' && <Shuffle className="size-3" aria-hidden="true" />}
                       {note.src === 'lumen'
@@ -551,7 +551,7 @@ export default function IdeaCanvas({
                       </span>
                     </span>
                     {note.src === 'spark' || note.src === 'lumen' ? (
-                      <p className="m-0 mt-0.5 text-[13px] leading-snug font-semibold">{note.ask}</p>
+                      <p className="m-0 mt-0.5 text-sm leading-snug font-semibold">{note.ask}</p>
                     ) : note.src === 'pick' ? null : (
                     <AutoTextarea
                       data-ask={note.id}
@@ -563,7 +563,7 @@ export default function IdeaCanvas({
                       onPointerDown={(event) => event.stopPropagation()}
                       onChange={(event) => patch(note.id, { ask: event.target.value.replace(/\n/g, ' ').slice(0, 160) })}
                       onFocus={() => setFront(note.id)}
-                      className="m-0 mt-0.5 block w-full bg-transparent p-0 text-[13px] leading-snug font-semibold text-[#2b2620] placeholder:font-normal placeholder:text-[#2b2620]/40 focus:outline-none"
+                      className="m-0 mt-0.5 block w-full bg-transparent p-0 text-sm leading-snug font-semibold text-[#2b2620] placeholder:font-normal placeholder:text-[#2b2620]/40 focus:outline-none"
                     />
                     )}
                   </div>
@@ -629,7 +629,7 @@ export default function IdeaCanvas({
                     : patch(note.id, { text: event.target.value.slice(0, 600) })
                 }
                 onFocus={() => setFront(note.id)}
-                className="block w-full bg-transparent px-3 pt-1 pb-2.5 text-[13px] leading-snug text-[#2b2620] placeholder:text-[#2b2620]/40 focus:outline-none"
+                className="block w-full bg-transparent px-3 pt-1 pb-2.5 text-sm leading-snug text-[#2b2620] placeholder:text-[#2b2620]/40 focus:outline-none"
               />
 
               {!note.q && !isAsk && (
@@ -654,7 +654,7 @@ export default function IdeaCanvas({
           );
         })}
       </div>
-      <p className="mt-2 mb-0 text-[12px] text-muted max-sm:hidden">
+      <p className="mt-2 mb-0 text-xs text-muted max-sm:hidden">
         {nl
           ? 'Sleep een kaartje aan zijn bovenrand, of sleep foto’s van je computer op het bord. Alles wordt vanzelf bewaard.'
           : 'Drag a card by its top edge, or drop photos from your computer onto the board. Everything saves automatically.'}
@@ -727,7 +727,7 @@ function MediaNote({
       onPointerDown={onFront}
       style={{ '--x': `${note.x}%`, '--y': `${clamp(note.y, 14, 80)}%`, '--tilt': tiltOf(note.id), ...paper } as CSSProperties}
       className={cx(
-        'group relative w-full animate-pop-in rounded-[12px] border text-[#2b2620]',
+        'group relative w-full animate-pop-in rounded-card border text-[#2b2620]',
         'sm:absolute sm:top-[var(--y)] sm:left-[var(--x)] sm:w-[208px] sm:-translate-x-1/2 sm:-translate-y-1/2',
         dragging
           ? 'z-30 rotate-[-1deg] shadow-[0_16px_32px_rgba(20,18,15,.22)]'
@@ -737,7 +737,7 @@ function MediaNote({
     >
       <span className="pushpin" style={{ '--pin': pinOf(note.id) } as CSSProperties} aria-hidden="true" />
       <header {...drag} className="flex items-center gap-1.5 px-3 pt-2.5 pb-1.5 sm:cursor-grab sm:touch-none sm:active:cursor-grabbing">
-        <span className="flex flex-1 items-center gap-1.5 text-[11.5px] font-medium text-[#2b2620]/60">
+        <span className="flex flex-1 items-center gap-1.5 text-xs font-medium text-[#2b2620]/60">
           {note.kind === 'image' ? <ImagePlus className="size-3" aria-hidden="true" /> : note.kind === 'swatch' ? <Palette className="size-3" aria-hidden="true" /> : music ? <Music className="size-3" aria-hidden="true" /> : <Link2 className="size-3" aria-hidden="true" />}
           {label}
         </span>
@@ -767,7 +767,7 @@ function MediaNote({
       </header>
 
       {note.kind === 'image' && (
-        <div className="mx-2.5 overflow-hidden rounded-[6px] bg-[#efe9df]">
+        <div className="mx-2.5 overflow-hidden rounded-sm bg-[#efe9df]">
           {src ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img src={src} alt={note.text || (nl ? 'Foto op het bord' : 'Photo on the board')} draggable={false} className="block max-h-[150px] w-full object-cover" />
@@ -778,8 +778,8 @@ function MediaNote({
       )}
 
       {note.kind === 'swatch' && (
-        <label className="relative mx-2.5 block h-[84px] cursor-pointer overflow-hidden rounded-[6px] border border-black/10" style={{ background: note.hex }}>
-          <span className="absolute bottom-1.5 left-2 rounded-full bg-white/85 px-2 py-0.5 font-mono text-[11px] text-[#2b2620]">{note.hex}</span>
+        <label className="relative mx-2.5 block h-[84px] cursor-pointer overflow-hidden rounded-sm border border-black/10" style={{ background: note.hex }}>
+          <span className="absolute bottom-1.5 left-2 rounded-full bg-white/85 px-2 py-0.5 font-mono text-2xs text-[#2b2620]">{note.hex}</span>
           <input
             type="color"
             value={note.hex ?? '#c9a27e'}
@@ -812,9 +812,9 @@ function MediaNote({
               placeholder={nl ? 'Plak een link: liedje, beeld, plek…' : 'Paste a link: song, image, place…'}
               aria-label={nl ? 'Webadres' : 'Web address'}
               aria-invalid={bad}
-              className="block w-full rounded-[6px] border border-black/10 bg-white/70 px-2 py-1.5 text-[12.5px] text-[#2b2620] placeholder:text-[#2b2620]/40 focus:border-black/25 focus:outline-none"
+              className="block w-full rounded-sm border border-black/10 bg-white/70 px-2 py-1.5 text-sm text-[#2b2620] placeholder:text-[#2b2620]/40 focus:border-black/25 focus:outline-none"
             />
-            {bad && <p className="m-0 mt-1 text-[11.5px] text-[#a1302a]">{nl ? 'Dit is geen geldig webadres.' : 'That isn’t a valid web address.'}</p>}
+            {bad && <p className="m-0 mt-1 text-xs text-[#a1302a]">{nl ? 'Dit is geen geldig webadres.' : 'That isn’t a valid web address.'}</p>}
           </form>
         ) : (
           <a
@@ -822,7 +822,7 @@ function MediaNote({
             target="_blank"
             rel="noreferrer noopener"
             onPointerDown={(event) => event.stopPropagation()}
-            className="mx-3 flex items-center gap-1.5 truncate rounded-[6px] bg-white/60 px-2 py-1.5 text-[12.5px] font-medium text-[#2b2620] hover:bg-white/90"
+            className="mx-3 flex items-center gap-1.5 truncate rounded-sm bg-white/60 px-2 py-1.5 text-sm font-medium text-[#2b2620] hover:bg-white/90"
           >
             <span className="truncate">{host}</span>
             <ExternalLink className="size-3 shrink-0 opacity-60" aria-hidden="true" />
@@ -838,7 +838,7 @@ function MediaNote({
         aria-label={nl ? 'Onderschrift' : 'Caption'}
         onChange={(event) => patch({ text: event.target.value.slice(0, 600) })}
         onFocus={onFront}
-        className="block w-full bg-transparent px-3 pt-2 pb-2.5 text-[13px] leading-snug text-[#2b2620] placeholder:text-[#2b2620]/40 focus:outline-none"
+        className="block w-full bg-transparent px-3 pt-2 pb-2.5 text-sm leading-snug text-[#2b2620] placeholder:text-[#2b2620]/40 focus:outline-none"
       />
     </article>
   );
@@ -874,7 +874,7 @@ function ThisOrThat({ nl, onDone, onCancel }: { nl: boolean; onDone: (picks: str
       className="mb-3 animate-pop-in rounded-card border border-line bg-solid p-4 shadow-soft"
     >
       <div className="flex items-center gap-3">
-        <p className="m-0 flex-1 text-[12.5px] text-muted" aria-live="polite">
+        <p className="m-0 flex-1 text-sm text-muted" aria-live="polite">
           {nl ? `Ronde ${round + 1} van ${pairs.length}` : `Round ${round + 1} of ${pairs.length}`}
         </p>
         <div className="flex gap-1" aria-hidden="true">
@@ -894,7 +894,7 @@ function ThisOrThat({ nl, onDone, onCancel }: { nl: boolean; onDone: (picks: str
             type="button"
             onClick={() => choose(option)}
             className={cx(
-              'h-20 rounded-card border text-[18px] font-semibold tracking-tight text-[#2b2620] shadow-[0_6px_16px_rgba(20,18,15,.08)] transition-transform hover:-translate-y-0.5 active:scale-[.97] focus-visible:ring-3 focus-visible:ring-accent/40 focus-visible:outline-none',
+              'h-20 rounded-card border text-lg font-semibold tracking-tight text-[#2b2620] shadow-[0_6px_16px_rgba(20,18,15,.08)] transition-transform hover:-translate-y-0.5 active:scale-[.97] focus-visible:ring-3 focus-visible:ring-accent/40 focus-visible:outline-none',
               i === 0 ? 'border-[#EFD98C] bg-[#FFF4C9]' : 'border-[#C9B7EA] bg-[#EBE3FA]',
             )}
           >
@@ -903,8 +903,8 @@ function ThisOrThat({ nl, onDone, onCancel }: { nl: boolean; onDone: (picks: str
         ))}
       </div>
       <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-        <p className="m-0 min-h-5 text-[12.5px] text-muted">{picks.length ? picks.join(', ') : nl ? 'Kies op gevoel, niet te lang nadenken.' : 'Go with your gut, don’t overthink it.'}</p>
-        <button type="button" onClick={() => choose(null)} className="text-[12.5px] font-medium text-muted hover:text-ink">
+        <p className="m-0 min-h-5 text-sm text-muted">{picks.length ? picks.join(', ') : nl ? 'Kies op gevoel, niet te lang nadenken.' : 'Go with your gut, don’t overthink it.'}</p>
+        <button type="button" onClick={() => choose(null)} className="text-sm font-medium text-muted hover:text-ink">
           {nl ? 'Maakt niet uit' : 'Don’t mind'}
         </button>
       </div>

@@ -14,9 +14,9 @@ export default function TelemetryBar({
   color?: string;
 }) {
   return (
-    <div className="my-2 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 text-[12px]">
+    <div className="my-2 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 text-xs">
       <span className="truncate font-medium text-ink">{label}</span>
-      <span className="font-mono text-[11px] text-muted tabular-nums">{suffix}</span>
+      <span className="font-mono text-2xs text-muted tabular-nums">{suffix}</span>
       <div className="col-span-2 mt-1 h-1.5 overflow-hidden rounded-full bg-fill">
         <div
           className="h-full rounded-full transition-all duration-200"

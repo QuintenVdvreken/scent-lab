@@ -142,7 +142,7 @@ export default function IdeaSettingsPanel({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="m-0 text-lg font-semibold">{L.ideaSettingsTitle}</h2>
-          <p className="m-0 mt-0.5 text-[13px] text-muted">{L.ideaSettingsHelp}</p>
+          <p className="m-0 mt-0.5 text-sm text-muted">{L.ideaSettingsHelp}</p>
         </div>
         <Button variant="primary" onClick={save} aria-busy={pending}>
           <Check className="size-4" aria-hidden="true" />
@@ -153,7 +153,7 @@ export default function IdeaSettingsPanel({
       {/* Kaart 1: Naam, code & status */}
       <Card
         title={
-          <span className="inline-flex items-center gap-2 text-[15px] font-semibold">
+          <span className="inline-flex items-center gap-2 text-md font-semibold">
             <Tag className="size-4 text-accent-ink" aria-hidden="true" />
             {L.ideaIdentityTitle}
           </span>
@@ -195,13 +195,13 @@ export default function IdeaSettingsPanel({
       {/* Kaart 2: Standaardwaarden voor lab & nieuwe batches */}
       <Card
         title={
-          <span className="inline-flex items-center gap-2 text-[15px] font-semibold">
+          <span className="inline-flex items-center gap-2 text-md font-semibold">
             <FlaskConical className="size-4 text-accent-ink" aria-hidden="true" />
             {L.ideaDefaultsTitle}
           </span>
         }
       >
-        <p className="mt-0 mb-4 text-[12px] text-muted">{L.ideaDefaultsHelp}</p>
+        <p className="mt-0 mb-4 text-xs text-muted">{L.ideaDefaultsHelp}</p>
 
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
           <Field label={L.ideaDefaultTargetG} htmlFor="def-target" error={errors.defaultTargetG} className="mb-0">
@@ -334,13 +334,13 @@ export default function IdeaSettingsPanel({
       {/* Kaart 3: Batchproces & pagina-indeling voor dit idee */}
       <Card
         title={
-          <span className="inline-flex items-center gap-2 text-[15px] font-semibold">
+          <span className="inline-flex items-center gap-2 text-md font-semibold">
             <SlidersHorizontal className="size-4 text-accent-ink" aria-hidden="true" />
             {L.ideaWorkflowTitle}
           </span>
         }
       >
-        <p className="mt-0 mb-3 text-[12px] text-muted">{L.ideaWorkflowHelp}</p>
+        <p className="mt-0 mb-3 text-xs text-muted">{L.ideaWorkflowHelp}</p>
 
         <label className="mb-4 flex cursor-pointer items-start gap-3 rounded-control border border-line bg-fill/35 px-3.5 py-3">
           <input
@@ -350,13 +350,13 @@ export default function IdeaSettingsPanel({
             className="mt-0.5 size-4 shrink-0 accent-[var(--blue)]"
           />
           <span>
-            <span className="block text-[13px] font-semibold text-ink">{L.ideaInheritAccount}</span>
-            <small className="block text-[12px] text-muted">{L.ideaInheritHint}</small>
+            <span className="block text-sm font-semibold text-ink">{L.ideaInheritAccount}</span>
+            <small className="block text-xs text-muted">{L.ideaInheritHint}</small>
           </span>
         </label>
 
         {inheritWorkflow ? (
-          <div className="flex flex-wrap items-center gap-2 rounded-control border border-line bg-solid px-3.5 py-2.5 text-[13px] text-muted">
+          <div className="flex flex-wrap items-center gap-2 rounded-control border border-line bg-solid px-3.5 py-2.5 text-sm text-muted">
             <span>{L.boardInherited}</span>
             <div className="flex flex-wrap gap-1.5">
               {accountStages

@@ -145,7 +145,7 @@ export default function WorkflowLayoutEditor({
             <Button
               key={preset.id}
               size="sm"
-              variant="outline"
+              variant="secondary"
               onClick={() => applyPreset(preset.id)}
             >
               {L[PRESET_LABEL_KEY[preset.id]]}
@@ -326,7 +326,7 @@ export default function WorkflowLayoutEditor({
                         <span
                           className={cx(
                             'rounded px-1.5 py-px text-[8px] font-medium',
-                            i === 0 ? 'bg-[#FF9F0A]/15 text-[#9A5200]' : 'bg-success/15 text-success',
+                            i === 0 ? 'bg-warn/15 text-warn-ink' : 'bg-success/15 text-success',
                           )}
                         >
                           {tag}
@@ -401,7 +401,7 @@ export default function WorkflowLayoutEditor({
                     </span>
                   </div>
                   <div className="grid grid-cols-3 gap-1.5">
-                    <div className="rounded bg-[#FF9F0A]/12 px-1.5 py-1 text-[9px] font-medium text-[#9A5200] dark:text-[#FFB340]">
+                    <div className="rounded bg-warn/12 px-1.5 py-1 text-[9px] font-medium text-warn-ink">
                       {L.fTop}
                     </div>
                     <div className="rounded bg-[#FF2D55]/12 px-1.5 py-1 text-[9px] font-medium text-[#B81D3D] dark:text-[#FF6482]">

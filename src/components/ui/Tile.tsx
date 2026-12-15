@@ -16,7 +16,7 @@ export const ICONS: Record<string, string> = {
 export function Tile({ icon, from, to }: { icon: string; from: string; to: string }) {
   return (
     <span
-      className="grid size-[30px] place-items-center rounded-[8px] text-white [&_svg]:size-[17px] [&_svg]:fill-none [&_svg]:stroke-current [&_svg]:stroke-[1.8] [&_svg]:stroke-linecap-round [&_svg]:stroke-linejoin-round"
+      className="grid size-[30px] place-items-center rounded-control text-white [&_svg]:size-[17px] [&_svg]:fill-none [&_svg]:stroke-current [&_svg]:stroke-[1.8] [&_svg]:stroke-linecap-round [&_svg]:stroke-linejoin-round"
       style={{ background: `linear-gradient(160deg,${from},${to})` }}
       aria-hidden="true"
     >

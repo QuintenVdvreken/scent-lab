@@ -17,7 +17,7 @@ export function AiNote({ note, nl, onDismiss, className }: { note: AiNoteData; n
   const [open, setOpen] = useState(false);
   const hasWhy = Boolean(note.reasoning || note.contextUsed?.length);
   return (
-    <div className={cx('animate-pop-in rounded-control bg-tint/50 px-3 py-2 text-[12.5px]', className)} role="status">
+    <div className={cx('animate-pop-in rounded-control bg-tint/50 px-3 py-2 text-sm', className)} role="status">
       <div className="flex items-start gap-2">
         <p className="m-0 min-w-0 flex-1 text-ink">{note.say}</p>
         {onDismiss && (
@@ -32,7 +32,7 @@ export function AiNote({ note, nl, onDismiss, className }: { note: AiNoteData; n
         )}
       </div>
       {(note.model || hasWhy) && (
-        <div className="mt-1 flex flex-wrap items-center gap-x-3 text-[11px] text-muted">
+        <div className="mt-1 flex flex-wrap items-center gap-x-3 text-2xs text-muted">
           {note.model && <span>{formatAiModelBadge(note.model)}</span>}
           {hasWhy && (
             <button type="button" onClick={() => setOpen((value) => !value)} aria-expanded={open} className="font-medium text-accent-ink hover:underline">
@@ -42,10 +42,10 @@ export function AiNote({ note, nl, onDismiss, className }: { note: AiNoteData; n
         </div>
       )}
       {open && hasWhy && (
-        <div className="mt-1.5 animate-fade-in space-y-1 text-[12px] leading-relaxed text-muted">
+        <div className="mt-1.5 animate-fade-in space-y-1 text-xs leading-relaxed text-muted">
           {note.reasoning && <p className="m-0 text-ink/85">{note.reasoning}</p>}
           {note.contextUsed && note.contextUsed.length > 0 && (
-            <p className="m-0 text-[11px]">
+            <p className="m-0 text-2xs">
               {nl ? 'Gebruikt: ' : 'Used: '}
               {note.contextUsed.join(' · ')}
             </p>

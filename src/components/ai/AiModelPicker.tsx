@@ -128,7 +128,7 @@ export default function AiModelPicker({
         disabled={saving}
         aria-label={nl ? 'AI-model kiezen' : 'Choose AI model'}
         onChange={(e) => void handleSelect(e.target.value)}
-        className={compact ? '!h-7 max-w-[9.5rem] truncate px-2 text-[11.5px]' : undefined}
+        className={compact ? '!h-7 max-w-[9.5rem] truncate px-2 text-xs' : undefined}
       >
         <option value="auto">
           {compact
@@ -158,7 +158,7 @@ export default function AiModelPicker({
       </Select>
 
       {!compact && cfg && (
-        <p className="m-0 text-[11.5px] leading-snug text-muted">
+        <p className="m-0 text-xs leading-snug text-muted">
           {cfg.providers.some((p) => p.configured)
             ? `${nl ? 'Beschikbaar op de server' : 'Available on the server'}: ${cfg.providers
                 .filter((p) => p.configured)

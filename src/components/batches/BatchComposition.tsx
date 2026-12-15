@@ -6,7 +6,7 @@ export default function BatchComposition({
   items,
   showLotNumbers = false,
   decimals = 3,
-  locale = 'nl',
+  locale = 'en',
   L,
 }: {
   items: WeighItem[];
@@ -39,11 +39,11 @@ export default function BatchComposition({
     >
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-3">
         <div>
-          <h2 id="comp-title" className="m-0 flex items-center gap-2 text-[15px] font-semibold">
+          <h2 id="comp-title" className="m-0 flex items-center gap-2 text-md font-semibold">
             <FlaskConical className="size-4 text-accent-ink" aria-hidden="true" />
             {L.compTitle}
           </h2>
-          <p className="m-0 mt-0.5 text-[12px] text-muted">{L.compSub}</p>
+          <p className="m-0 mt-0.5 text-xs text-muted">{L.compSub}</p>
         </div>
         <div className="flex items-center gap-2">
           <Pill>{items.length} {L.ingredients.toLowerCase()}</Pill>
@@ -73,19 +73,19 @@ export default function BatchComposition({
                   <td className={td}>
                     <span className="font-medium text-ink">{item.name}</span>
                     {item.dilution < 100 && (
-                      <small className="ml-1.5 font-mono text-[11px] text-muted tabular-nums">
+                      <small className="ml-1.5 font-mono text-2xs text-muted tabular-nums">
                         {item.dilution}%
                       </small>
                     )}
                   </td>
-                  <td className={cx(td, 'text-right font-mono text-[13px] text-ink tabular-nums')}>
+                  <td className={cx(td, 'text-right font-mono text-sm text-ink tabular-nums')}>
                     {fmt(item.grams)}
                   </td>
-                  <td className={cx(td, 'text-right font-mono text-[12px] text-muted tabular-nums')}>
+                  <td className={cx(td, 'text-right font-mono text-xs text-muted tabular-nums')}>
                     {pct.toLocaleString(loc, { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%
                   </td>
                   {showLotNumbers && (
-                    <td className={cx(td, 'font-mono text-[12px] text-muted')}>
+                    <td className={cx(td, 'font-mono text-xs text-muted')}>
                       {item.lot?.trim() || '—'}
                     </td>
                   )}
@@ -99,7 +99,7 @@ export default function BatchComposition({
               <td className={cx(td, 'border-b-0 text-right font-mono tabular-nums')}>
                 {fmt(totalGrams)}
               </td>
-              <td className={cx(td, 'border-b-0 text-right font-mono text-[12px] text-muted tabular-nums')}>
+              <td className={cx(td, 'border-b-0 text-right font-mono text-xs text-muted tabular-nums')}>
                 100%
               </td>
               {showLotNumbers && <td className={cx(td, 'border-b-0')} />}

@@ -34,12 +34,12 @@ export function Panel({
         <header className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2 px-5 pt-5 pb-4">
           <div className="min-w-0">
             {title && (
-              <h2 id={headingId} className="m-0 flex flex-wrap items-baseline gap-x-2 text-[16px] font-semibold tracking-tight text-ink">
+              <h2 id={headingId} className="m-0 flex flex-wrap items-baseline gap-x-2 text-md font-semibold tracking-tight text-ink">
                 {title}
-                {meta && <span className="text-[12.5px] font-normal tracking-normal text-muted">{meta}</span>}
+                {meta && <span className="text-sm font-normal tracking-normal text-muted">{meta}</span>}
               </h2>
             )}
-            {description && <p className="mt-1 mb-0 text-[12.5px] leading-relaxed text-muted">{description}</p>}
+            {description && <p className="mt-1 mb-0 text-sm leading-relaxed text-muted">{description}</p>}
           </div>
           {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
         </header>
@@ -60,7 +60,7 @@ export function SaveIndicator({ state, nl, onRetry }: { state: SaveState; nl: bo
     <span
       role="status"
       className={cx(
-        'inline-flex animate-fade-in items-center gap-1 text-[11.5px] font-normal',
+        'inline-flex animate-fade-in items-center gap-1 text-xs font-normal',
         state === 'error' ? 'text-danger' : state === 'saved' ? 'text-muted' : 'text-muted',
       )}
     >

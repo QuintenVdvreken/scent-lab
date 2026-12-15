@@ -77,13 +77,13 @@ export default function DuplicatesPanel({
       >
         <Layers className="size-4 shrink-0 text-accent-ink" aria-hidden="true" />
         <div className="min-w-0 flex-1">
-          <h2 id="dup-title" className="m-0 text-[13px] font-semibold text-ink">
+          <h2 id="dup-title" className="m-0 text-sm font-semibold text-ink">
             {nl
               ? `${groups.length} mogelijke dubbele ${groups.length === 1 ? 'grondstof' : 'grondstoffen'}`
               : `${groups.length} possible duplicate ${groups.length === 1 ? 'material' : 'materials'}`}
           </h2>
         </div>
-        <span className="inline-flex shrink-0 items-center gap-1 text-[12px] font-medium text-accent-ink">
+        <span className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-accent-ink">
           {open ? (nl ? 'Verbergen' : 'Hide') : nl ? 'Samenvoegen' : 'Review'}
           <ChevronDown
             className={cx('size-3.5 transition-transform duration-150', open && 'rotate-180')}
@@ -94,7 +94,7 @@ export default function DuplicatesPanel({
 
       {open && (
         <div className="mt-3 space-y-3 border-t border-line pt-3">
-          <p className="m-0 text-[12px] leading-relaxed text-muted">
+          <p className="m-0 text-xs leading-relaxed text-muted">
             {nl
               ? 'Kies welke naam je wilt bewaren. Voorraadloten, formules, batches, documenten en ontbrekende velden (inclusief de sterkste IFRA-limiet) worden automatisch samengevoegd.'
               : 'Choose which entry to keep. Stock lots, formulas, batches, documents, and missing fields (including the strongest IFRA limit) merge automatically.'}
@@ -113,7 +113,7 @@ export default function DuplicatesPanel({
 
               return (
                 <div key={group.key} className="py-2.5 first:pt-2 last:pb-2">
-                  <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted">
+                  <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2 text-2xs text-muted">
                     <span className="font-mono tabular-nums">{reasonText}</span>
                     {hasAnyStock && (
                       <span className="font-mono tabular-nums">
@@ -142,17 +142,17 @@ export default function DuplicatesPanel({
                             <div className="flex flex-wrap items-baseline gap-2">
                               <Link
                                 href={`/app/materials/edit/${item.id}`}
-                                className="truncate text-[13px] font-semibold text-ink hover:text-accent-ink hover:underline"
+                                className="truncate text-sm font-semibold text-ink hover:text-accent-ink hover:underline"
                               >
                                 {item.name}
                               </Link>
                               {item.recommended && (
-                                <span className="text-[11px] font-medium text-accent-ink">
+                                <span className="text-2xs font-medium text-accent-ink">
                                   {nl ? 'Aanbevolen' : 'Recommended'}
                                 </span>
                               )}
                             </div>
-                            <p className="m-0 mt-0.5 text-[12px] text-muted tabular-nums">
+                            <p className="m-0 mt-0.5 text-xs text-muted tabular-nums">
                               {meta.join(' · ')}
                             </p>
                           </div>
@@ -180,7 +180,7 @@ export default function DuplicatesPanel({
                           ) : (
                             <Button
                               size="sm"
-                              variant={item.recommended ? 'tinted' : 'outline'}
+                              variant={item.recommended ? 'primary' : 'secondary'}
                               disabled={busy === group.key}
                               onClick={() => setArmed(`${group.key}:${item.id}`)}
                             >
@@ -197,7 +197,7 @@ export default function DuplicatesPanel({
           </div>
 
           {error && (
-            <p role="alert" className="m-0 text-[12px] font-medium text-danger">
+            <p role="alert" className="m-0 text-xs font-medium text-danger">
               {error}
             </p>
           )}

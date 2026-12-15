@@ -30,8 +30,8 @@ export function NavLink({ href, label, exact, icon, onNavigate }: NavLinkProps) 
       title={label}
       aria-current={active ? 'page' : undefined}
       className={cx(
-        'flex h-9 items-center gap-2.5 rounded-[12px] px-2.5 text-[13px] whitespace-nowrap text-ink/75 transition-colors hover:bg-fill hover:text-ink hover:no-underline',
-        'aria-[current=page]:bg-accent/12 aria-[current=page]:font-medium aria-[current=page]:text-accent-ink',
+        'flex h-8 items-center gap-2.5 rounded-control px-2.5 text-sm whitespace-nowrap text-ink/80 transition-colors hover:bg-fill hover:text-ink hover:no-underline [&_svg]:text-muted',
+        'aria-[current=page]:bg-fill aria-[current=page]:font-medium aria-[current=page]:text-ink aria-[current=page]:[&_svg]:text-accent-ink',
         'rail:h-11 rail:justify-center rail:px-0',
       )}
     >

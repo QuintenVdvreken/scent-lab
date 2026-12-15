@@ -12,7 +12,7 @@ import type { OwnFamily } from '@/lib/materials/tags';
 import type { PerfumeRow } from '@/lib/types';
 import PerfumeForm from '@/components/perfumes/PerfumeForm';
 import { pushToast } from '@/components/ui/ToastProvider';
-import { Button, Check, Dialog, Field, Input, Notice, Segmented } from '@/components/ui';
+import { Button, Check, Dialog, DrawerActions, Field, Input, Notice, Segmented } from '@/components/ui';
 
 type Tier = 'top' | 'heart' | 'base';
 type MaterialPrefill = { name?: string; pos?: Tier; family?: string; solvent?: boolean; lookup?: boolean; returnTo?: string };
@@ -135,7 +135,7 @@ function NewPerfume({ L, axes, fromBatch, onDone }: { L: Record<string, string>;
 
   if (draft === undefined) {
     return (
-      <p className="flex items-center gap-2 py-6 text-[13px] text-muted">
+      <p className="flex items-center gap-2 py-6 text-sm text-muted">
         <Loader2 className="size-4 animate-spin" aria-hidden="true" />
         {L.loading}
       </p>
@@ -292,14 +292,14 @@ function NewMaterialForm({
       </Field>
 
       {found && (
-        <div className="rounded-control bg-fill px-3 py-2.5 text-[13px]" role="status">
+        <div className="rounded-control bg-fill px-3 py-2.5 text-sm" role="status">
           <p className="m-0 font-medium text-ink">{hit?.name ?? name}</p>
           {found.length > 0 && <p className="m-0 mt-0.5 text-muted">{found.join(', ')}</p>}
           {hit?.odor_desc && <p className="m-0 mt-1 text-muted">{hit.odor_desc}</p>}
         </div>
       )}
       {missed && (
-        <p className="m-0 text-[13px] text-muted" role="status">
+        <p className="m-0 text-sm text-muted" role="status">
           {nl ? 'Niet gevonden. Je kunt hem gewoon met je eigen naam toevoegen.' : 'Not found. You can still add it under your own name.'}
         </p>
       )}
@@ -357,12 +357,12 @@ function NewMaterialForm({
       )}
       {state.error && <Notice tone="bad" role="alert">{state.error}</Notice>}
 
-      <div className="flex justify-end gap-2 pt-1">
+      <DrawerActions>
         <Button onClick={onDone}>{L.cancel}</Button>
         <Button type="submit" variant="primary" disabled={pending || !name.trim()} aria-busy={pending}>
           {pending ? L.loading : nl ? 'Toevoegen' : 'Add'}
         </Button>
-      </div>
+      </DrawerActions>
     </form>
   );
 }

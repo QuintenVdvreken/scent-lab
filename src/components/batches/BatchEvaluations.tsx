@@ -103,11 +103,11 @@ export default function BatchEvaluations({
   return (
     <section className="rounded-card border border-line bg-surface p-5 shadow-soft backdrop-blur-xl" aria-labelledby="ev">
       <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
-        <h2 id="ev" className="m-0 text-[15px] font-semibold">
+        <h2 id="ev" className="m-0 text-md font-semibold">
           {L.evalTitle}
         </h2>
         {rows.length > 0 && (
-          <span className="font-mono text-[12px] text-muted tabular-nums">
+          <span className="font-mono text-xs text-muted tabular-nums">
             {L.evalCount.replace('{n}', String(rows.length))}
             {avgIntensity ? `, ${L.evalAvg.replace('{n}', avgIntensity)}` : ''}
           </span>
@@ -129,15 +129,15 @@ export default function BatchEvaluations({
               {rows.map((evaluation) => (
                 <tr key={evaluation.id} className="hover:bg-fill/25">
                   <td className={cx(td, 'whitespace-nowrap')}>
-                    <strong className="font-mono text-[13px] tabular-nums">{when(evaluation.timepoint_min)}</strong>
-                    <small className="block text-[11px] text-muted">
+                    <strong className="font-mono text-sm tabular-nums">{when(evaluation.timepoint_min)}</strong>
+                    <small className="block text-2xs text-muted">
                       {new Date(evaluation.created_at).toLocaleDateString(loc)}
                     </small>
                   </td>
-                  <td className={cx(td, 'whitespace-nowrap font-mono text-[13px] tabular-nums')}>
+                  <td className={cx(td, 'whitespace-nowrap font-mono text-sm tabular-nums')}>
                     {evaluation.intensity != null ? `${evaluation.intensity} / 5` : <span className="text-muted">—</span>}
                   </td>
-                  <td className={cx(td, 'min-w-[160px] text-[13px]')}>
+                  <td className={cx(td, 'min-w-[160px] text-sm')}>
                     {evaluation.notes || <span className="text-muted">—</span>}
                   </td>
                   <td className={cx(td, 'text-right')}>
@@ -211,7 +211,7 @@ export default function BatchEvaluations({
                     aria-pressed={active}
                     onClick={() => setIntensity(value)}
                     className={cx(
-                      'h-full rounded-[6px] px-2.5 font-mono text-[12px] font-medium tabular-nums transition-colors',
+                      'h-full rounded-sm px-2.5 font-mono text-xs font-medium tabular-nums transition-colors',
                       active ? 'bg-accent font-semibold text-on-accent' : 'text-muted hover:text-ink',
                     )}
                   >

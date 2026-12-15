@@ -8,7 +8,7 @@ import { cx } from '@/components/ui';
 const KIND_DOT: Record<SearchKind, string> = {
   material: 'bg-accent',
   formula: 'bg-success',
-  batch: 'bg-[#E2A23B]',
+  batch: 'bg-warn',
 };
 
 /** ⌘K / Ctrl+K: van elke pagina direct naar een grondstof, formule of batch. */
@@ -122,22 +122,22 @@ export default function CommandPalette({ L }: { L: Record<string, string> }) {
             }}
             placeholder={L.searchPlaceholder}
             aria-label={L.searchPlaceholder}
-            className="h-12 w-full bg-transparent text-[15px] text-ink placeholder:text-muted focus:outline-none"
+            className="h-12 w-full bg-transparent text-md text-ink placeholder:text-muted focus:outline-none"
           />
-          <kbd className="hidden shrink-0 rounded border border-line bg-fill px-1.5 py-0.5 font-sans text-[10px] text-muted sm:block">esc</kbd>
+          <kbd className="hidden shrink-0 rounded border border-line bg-fill px-1.5 py-0.5 font-sans text-2xs text-muted sm:block">esc</kbd>
         </div>
 
         <div className="max-h-[min(58vh,420px)] overflow-y-auto p-1.5">
           {query.trim().length < 2 ? (
-            <p className="m-0 px-3 py-6 text-center text-[13px] text-muted">{L.searchEmpty}</p>
+            <p className="m-0 px-3 py-6 text-center text-sm text-muted">{L.searchEmpty}</p>
           ) : busy && !hits.length ? (
-            <p className="m-0 px-3 py-6 text-center text-[13px] text-muted">{L.loading}</p>
+            <p className="m-0 px-3 py-6 text-center text-sm text-muted">{L.loading}</p>
           ) : !hits.length ? (
-            <p className="m-0 px-3 py-6 text-center text-[13px] text-muted">{L.searchNoResults.replace('{q}', query.trim())}</p>
+            <p className="m-0 px-3 py-6 text-center text-sm text-muted">{L.searchNoResults.replace('{q}', query.trim())}</p>
           ) : (
             groups.map((group) => (
               <div key={group.kind} className="mb-1 last:mb-0">
-                <p className="mb-1 mt-2 px-3 text-[12px] font-medium text-muted">{group.label}</p>
+                <p className="mb-1 mt-2 px-3 text-xs font-medium text-muted">{group.label}</p>
                 {group.items.map((hit) => {
                   const index = hits.indexOf(hit);
                   return (
@@ -154,10 +154,10 @@ export default function CommandPalette({ L }: { L: Record<string, string> }) {
                     >
                       <span className={cx('size-1.5 shrink-0 rounded-full', KIND_DOT[hit.kind])} aria-hidden="true" />
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate text-[14px] font-medium text-ink">{hit.title}</span>
-                        {hit.sub && <span className="block truncate font-mono text-[11px] text-muted">{hit.sub}</span>}
+                        <span className="block truncate text-base font-medium text-ink">{hit.title}</span>
+                        {hit.sub && <span className="block truncate font-mono text-2xs text-muted">{hit.sub}</span>}
                       </span>
-                      <span className="shrink-0 text-[11px] text-muted/80">{group.label}</span>
+                      <span className="shrink-0 text-2xs text-muted/80">{group.label}</span>
                     </button>
                   );
                 })}
@@ -166,7 +166,7 @@ export default function CommandPalette({ L }: { L: Record<string, string> }) {
           )}
         </div>
 
-        <p className="m-0 border-t border-line px-3.5 py-2 text-[11px] text-muted">{L.searchHint}</p>
+        <p className="m-0 border-t border-line px-3.5 py-2 text-2xs text-muted">{L.searchHint}</p>
       </div>
     </div>
   );

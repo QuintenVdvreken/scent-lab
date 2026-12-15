@@ -6,7 +6,7 @@ import { Check, Eye, EyeOff, Heart, Trophy } from 'lucide-react';
 import { dipRound, pickWinner, saveMoment, weighRound } from '@/app/actions/rounds';
 import { MOMENTS, momentState, type Mod } from '@/lib/rounds';
 import { pushToast } from '@/components/ui/ToastProvider';
-import { Button, ButtonLink, Input, chipClass, cx } from '@/components/ui';
+import { Button, ButtonLink, Input, chipClass, cx, segBar, segItem } from '@/components/ui';
 
 export interface Strip {
   batchId: string;
@@ -54,12 +54,12 @@ function Blotter({ strip, label, dipped, fav, winner, small }: { strip: Strip; l
     <div className={cx('relative flex flex-col items-center', small ? 'w-9' : 'w-12')} aria-hidden="true">
       <div
         className={cx(
-          'relative overflow-hidden rounded-t-[3px] rounded-b-[10px] bg-[#fbfaf6] shadow-[0_1px_0_rgba(0,0,0,.06),0_6px_14px_rgba(40,30,10,.12)] ring-1 ring-black/5 dark:bg-[#efece4]',
+          'relative overflow-hidden rounded-t-sm rounded-b-card bg-[#fbfaf6] shadow-[0_1px_0_rgba(0,0,0,.06),0_6px_14px_rgba(40,30,10,.12)] ring-1 ring-black/5 dark:bg-[#efece4]',
           small ? 'h-16 w-7' : 'h-32 w-10',
           winner && 'ring-2 ring-[#c9a764]',
         )}
       >
-        <span className={cx('absolute inset-x-0 top-1.5 text-center font-semibold', small ? 'text-[10px]' : 'text-[12px]')} style={{ color: ink.text }}>
+        <span className={cx('absolute inset-x-0 top-1.5 text-center font-semibold', small ? 'text-2xs' : 'text-xs')} style={{ color: ink.text }}>
           {label}
         </span>
         <span
@@ -156,7 +156,7 @@ export default function RoundSession({
           {order.map((strip) => (
             <div key={strip.batchId} className="flex w-24 flex-col items-center gap-2">
               <Blotter strip={strip} label={labelOf(strip)} dipped={Boolean(dippedAt)} winner={winner === strip.batchId} fav={!winner && favAt(MOMENTS[momentIndex].min) === strip.batchId} />
-              <span className="max-w-[120px] text-center text-[12px] leading-tight text-muted">
+              <span className="max-w-[120px] text-center text-xs leading-tight text-muted">
                 {revealed ? strip.change || (nl ? `Versie ${strip.version}` : `Version ${strip.version}`) : nl ? 'Verborgen' : 'Hidden'}
               </span>
             </div>
@@ -164,14 +164,14 @@ export default function RoundSession({
         </div>
         <div className="flex flex-col items-start gap-2 sm:items-end">
         {dippedAt && !winner && (
-          <p className="m-0 max-w-[34ch] text-[13px] text-muted sm:text-right">
+          <p className="m-0 max-w-[34ch] text-sm text-muted sm:text-right">
             {nl
               ? `Gedoopt om ${new Date(dippedAt).toLocaleTimeString('nl-BE', { hour: '2-digit', minute: '2-digit' })}. ${moment.next ? `${MOMENTS.find((x) => x.min === moment.next!.min)?.nl} is het volgende moment.` : 'Alle momenten zijn voorbij.'}`
               : `Dipped at ${new Date(dippedAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}. ${moment.next ? `${MOMENTS.find((x) => x.min === moment.next!.min)?.en} is the next moment.` : 'All moments have passed.'}`}
           </p>
         )}
         {!winner && (
-          <Button size="sm" variant={blind ? 'tinted' : 'outline'} onClick={toggleBlind} aria-pressed={blind}>
+          <Button size="sm" variant="secondary" className={blind ? 'border-accent text-accent-ink' : undefined} onClick={toggleBlind} aria-pressed={blind}>
             {blind ? <EyeOff className="size-4" aria-hidden="true" /> : <Eye className="size-4" aria-hidden="true" />}
             {blind ? (nl ? 'Blind: aan' : 'Blind: on') : nl ? 'Blind ruiken' : 'Smell blind'}
           </Button>
@@ -179,7 +179,7 @@ export default function RoundSession({
         </div>
       </section>
 
-      <ol className="m-0 flex w-fit max-w-full list-none gap-0.5 overflow-x-auto rounded-full bg-fill p-1 [scrollbar-width:none]" aria-label={nl ? 'Stappen' : 'Steps'}>
+      <ol className={cx(segBar, 'm-0 list-none')} aria-label={nl ? 'Stappen' : 'Steps'}>
         {steps.map((item) => (
           <li key={item.n}>
             <button
@@ -187,12 +187,9 @@ export default function RoundSession({
               disabled={!reachable(item.n)}
               aria-current={step === item.n ? 'step' : undefined}
               onClick={() => setStep(item.n)}
-              className={cx(
-                'flex h-8 shrink-0 items-center gap-2 rounded-full pr-3.5 pl-2 text-[13px] font-medium whitespace-nowrap transition-[background,color,box-shadow] disabled:opacity-40',
-                step === item.n ? 'bg-seg-on text-ink shadow-[0_1px_4px_rgba(0,0,0,.12)]' : 'text-muted hover:text-ink',
-              )}
+              className={cx(segItem(step === item.n), 'pl-1.5 disabled:opacity-40')}
             >
-              <span className={cx('grid size-5 place-items-center rounded-full text-[11px]', step === item.n ? 'bg-accent text-on-accent' : item.done ? 'bg-success/15 text-success' : 'bg-fill')}>
+              <span className={cx('grid size-5 place-items-center rounded-full text-2xs', step === item.n ? 'bg-accent text-on-accent' : item.done ? 'bg-success/15 text-success' : 'bg-fill')}>
                 {item.done && step !== item.n ? <Check className="size-3" aria-hidden="true" /> : item.n}
               </span>
               {item.label}
@@ -203,8 +200,8 @@ export default function RoundSession({
 
       {step === 1 && (
         <section className="rounded-card border border-line bg-solid p-5 shadow-soft">
-          <h2 className="m-0 text-[17px]">{nl ? 'Eén weegblad voor alle proefjes' : 'One weighing sheet for all samples'}</h2>
-          <p className="mt-1 mb-4 max-w-[60ch] text-[13.5px] text-muted">
+          <h2 className="m-0 text-lg">{nl ? 'Eén weegblad voor alle proefjes' : 'One weighing sheet for all samples'}</h2>
+          <p className="mt-1 mb-4 max-w-[60ch] text-sm text-muted">
             {nl
               ? 'Zet een flesje per letter klaar en weeg rij per rij. De vetgedrukte grammen zijn waar een variant afwijkt van A.'
               : 'Put out one vial per letter and weigh row by row. Bold grams are where a variant differs from A.'}
@@ -224,7 +221,7 @@ export default function RoundSession({
             >
               {allWeighed ? (nl ? 'Alles is afgewogen' : 'Everything is weighed') : nl ? 'Alles afgewogen' : 'All weighed'}
             </Button>
-            <span className="text-[12.5px] text-muted">
+            <span className="text-sm text-muted">
               {nl ? 'Wijkt een gewicht af? Pas het aan op de pagina van die batch.' : 'Off by a bit? Adjust it on that batch’s page.'}
             </span>
           </div>
@@ -233,8 +230,8 @@ export default function RoundSession({
 
       {step === 2 && (
         <section className="rounded-card border border-line bg-solid p-5 shadow-soft">
-          <h2 className="m-0 text-[17px]">{nl ? 'Strips dopen' : 'Dip the blotters'}</h2>
-          <p className="mt-1 mb-4 max-w-[60ch] text-[13.5px] text-muted">
+          <h2 className="m-0 text-lg">{nl ? 'Strips dopen' : 'Dip the blotters'}</h2>
+          <p className="mt-1 mb-4 max-w-[60ch] text-sm text-muted">
             {nl
               ? `Schrijf ${blind ? 'de code' : 'de letter'} op elke strip en doop ze tegelijk, elk in zijn eigen proefje. Vanaf dan lopen de ruikmomenten: meteen, na een uur, na vier uur en de volgende dag.`
               : `Write ${blind ? 'the code' : 'the letter'} on each blotter and dip them together, each in its own sample. From then on the smelling moments run: right away, after an hour, after four hours and the next day.`}
@@ -273,8 +270,8 @@ export default function RoundSession({
 
       {step === 4 && (
         <section className="rounded-card border border-line bg-solid p-5 shadow-soft">
-          <h2 className="m-0 text-[17px]">{winner ? (nl ? 'De winnaar' : 'The winner') : nl ? 'Welke wordt je volgende versie?' : 'Which becomes your next version?'}</h2>
-          <p className="mt-1 mb-4 max-w-[60ch] text-[13.5px] text-muted">
+          <h2 className="m-0 text-lg">{winner ? (nl ? 'De winnaar' : 'The winner') : nl ? 'Welke wordt je volgende versie?' : 'Which becomes your next version?'}</h2>
+          <p className="mt-1 mb-4 max-w-[60ch] text-sm text-muted">
             {winner
               ? nl
                 ? 'De winnaar staat als nieuwe versie bovenaan in The Lab. De andere proefjes staan op afgekeurd; hun notities blijven bewaard.'
@@ -291,15 +288,15 @@ export default function RoundSession({
                   <div className="flex items-start gap-3">
                     <Blotter strip={strip} label={labelOf(strip)} dipped small winner={isWinner} />
                     <div className="min-w-0">
-                      <strong className="block text-[14px] text-ink">{revealed ? strip.change || (nl ? 'Zoals ze was' : 'As it was') : nl ? `Strip ${labelOf(strip)}` : `Blotter ${labelOf(strip)}`}</strong>
-                      <span className="flex items-center gap-1 text-[12.5px] text-muted">
+                      <strong className="block text-base text-ink">{revealed ? strip.change || (nl ? 'Zoals ze was' : 'As it was') : nl ? `Strip ${labelOf(strip)}` : `Blotter ${labelOf(strip)}`}</strong>
+                      <span className="flex items-center gap-1 text-sm text-muted">
                         <Heart className="size-3.5 fill-current text-[#d0507f]" aria-hidden="true" />
                         {hearts(strip.batchId)} {nl ? 'keer favoriet' : 'times favourite'}
                       </span>
                     </div>
                   </div>
                   <Curve values={MOMENTS.map((m) => evalsAt(strip.batchId, m.min).at(-1)?.intensity ?? null)} color={INK[strip.mod].dip} nl={nl} />
-                  <ul className="m-0 grid list-none gap-1 p-0 text-[12.5px] text-ink/80">
+                  <ul className="m-0 grid list-none gap-1 p-0 text-sm text-ink/80">
                     {MOMENTS.map((m) => {
                       const note = evalsAt(strip.batchId, m.min).map((e) => (e.notes ?? '').replace(/^♥\s*/, '')).filter(Boolean).join(', ');
                       return note ? (
@@ -312,7 +309,7 @@ export default function RoundSession({
                   {!winner && (
                     <Button
                       className="mt-auto"
-                      variant="outline"
+                      variant="secondary"
                       disabled={busy}
                       onClick={async () => {
                         setBusy(true);
@@ -339,7 +336,7 @@ export default function RoundSession({
               <ButtonLink href={`/app/atelier/${formulaId}?tab=lab${won?.version ? `&v=${won.version}` : ''}`} variant="primary">
                 {nl ? 'Verder in The Lab' : 'Continue in The Lab'}
               </ButtonLink>
-              {won?.version && <span className="text-[13px] text-muted">{nl ? `Dat is nu versie ${won.version}.` : `That is now version ${won.version}.`}</span>}
+              {won?.version && <span className="text-sm text-muted">{nl ? `Dat is nu versie ${won.version}.` : `That is now version ${won.version}.`}</span>}
             </div>
           )}
         </section>
@@ -356,9 +353,9 @@ function WeighSheet({ strips, labelOf, ticked, setTicked, nl }: { strips: Strip[
   const gramsOf = (strip: Strip, id: string) => strip.items.find((i) => i.material_id === id)?.planned_g ?? 0;
   return (
     <div className="-mx-5 overflow-x-auto px-5">
-      <table className="w-full min-w-[420px] border-collapse text-[13.5px]">
+      <table className="w-full min-w-[420px] border-collapse text-sm">
         <thead>
-          <tr className="text-left text-[12px] text-muted">
+          <tr className="text-left text-xs text-muted">
             <th className="py-2 pr-3 font-medium">{nl ? 'Grondstof' : 'Material'}</th>
             {strips.map((strip) => (
               <th key={strip.batchId} className="w-24 py-2 text-right font-medium">
@@ -489,7 +486,7 @@ function MomentPanel({
 
   return (
     <section className="rounded-card border border-line bg-solid p-5 shadow-soft">
-      <div className="mb-4 flex w-fit max-w-full gap-0.5 overflow-x-auto rounded-full bg-fill p-0.5 [scrollbar-width:none]" role="tablist" aria-label={nl ? 'Ruikmomenten' : 'Smelling moments'}>
+      <div className={cx(segBar, 'mb-4')} role="tablist" aria-label={nl ? 'Ruikmomenten' : 'Smelling moments'}>
         {MOMENTS.map((item, i) => (
           <button
             key={item.min}
@@ -497,10 +494,7 @@ function MomentPanel({
             role="tab"
             aria-selected={i === index}
             onClick={() => setIndex(i)}
-            className={cx(
-              'flex h-7 shrink-0 items-center gap-1.5 rounded-full px-3 text-[13px] font-medium whitespace-nowrap transition-colors',
-              i === index ? 'bg-seg-on text-ink shadow-[0_1px_3px_rgba(0,0,0,.14)]' : 'text-muted hover:text-ink',
-            )}
+            className={segItem(i === index)}
           >
             {momentDone(item.min) ? <Check className="size-3.5" aria-hidden="true" /> : i === dueIndex ? <span className="size-1.5 rounded-full bg-accent" aria-hidden="true" /> : null}
             {item[lang]}
@@ -508,8 +502,8 @@ function MomentPanel({
         ))}
       </div>
 
-      <p className="m-0 text-[13.5px] text-ink">{m.hint[lang]}</p>
-      <p className="mt-0.5 mb-4 text-[12.5px] text-muted">
+      <p className="m-0 text-sm text-ink">{m.hint[lang]}</p>
+      <p className="mt-0.5 mb-4 text-sm text-muted">
         {early
           ? nl
             ? `Dit moment is over ${wait(dueAt - now)}. Je kunt al noteren als je wilt.`
@@ -529,7 +523,7 @@ function MomentPanel({
           return (
             <li key={strip.batchId} className="flex flex-col gap-3 rounded-card border border-line p-3.5">
               <div className="flex items-center gap-2">
-                <span className="grid h-7 min-w-7 place-items-center rounded-full px-1.5 text-[12px] font-semibold" style={{ color: badgeInk(strip.mod), background: `${INK[strip.mod].dip}26` }}>
+                <span className="grid h-7 min-w-7 place-items-center rounded-full px-1.5 text-xs font-semibold" style={{ color: badgeInk(strip.mod), background: `${INK[strip.mod].dip}26` }}>
                   {labelOf(strip)}
                 </span>
                 <span className="flex-1" />
@@ -538,7 +532,7 @@ function MomentPanel({
                     type="button"
                     onClick={() => setFav(isFav ? null : strip.batchId)}
                     aria-pressed={isFav}
-                    className={cx('flex h-7 items-center gap-1 rounded-full px-2.5 text-[12px] font-medium transition-colors', isFav ? 'bg-[#d0507f]/12 text-[#b03a68]' : 'text-muted hover:bg-fill')}
+                    className={cx('flex h-7 items-center gap-1 rounded-full px-2.5 text-xs font-medium transition-colors', isFav ? 'bg-[#d0507f]/12 text-[#b03a68]' : 'text-muted hover:bg-fill')}
                   >
                     <Heart className={cx('size-3.5', isFav && 'fill-current')} aria-hidden="true" />
                     {nl ? 'Favoriet' : 'Favourite'}
@@ -549,18 +543,18 @@ function MomentPanel({
               {done ? (
                 saved.length ? (
                   saved.map((e, k) => (
-                    <div key={k} className="text-[13px]">
+                    <div key={k} className="text-sm">
                       {e.intensity != null && <Dots value={e.intensity} />}
                       {e.notes && <p className="m-0 mt-1 text-ink/85">{e.notes.startsWith('♥') ? <><Heart className="mr-1 inline size-3 fill-current text-[#d0507f]" aria-hidden="true" />{e.notes.slice(1).trim()}</> : e.notes}</p>}
                     </div>
                   ))
                 ) : (
-                  <p className="m-0 text-[13px] text-muted">{nl ? 'Niets genoteerd.' : 'Nothing noted.'}</p>
+                  <p className="m-0 text-sm text-muted">{nl ? 'Niets genoteerd.' : 'Nothing noted.'}</p>
                 )
               ) : (
                 <>
                   <div>
-                    <p className="m-0 mb-1 text-[12px] text-muted">{nl ? 'Hoe sterk' : 'How strong'}</p>
+                    <p className="m-0 mb-1 text-xs text-muted">{nl ? 'Hoe sterk' : 'How strong'}</p>
                     <div className="flex gap-1" role="radiogroup" aria-label={nl ? 'Sterkte' : 'Strength'}>
                       {[1, 2, 3, 4, 5].map((v) => (
                         <button
@@ -584,7 +578,7 @@ function MomentPanel({
                           key={word}
                           type="button"
                           aria-pressed={on}
-                          className={cx(chipClass(on), 'px-2.5 py-0.5 text-[12px]')}
+                          className={cx(chipClass(on), 'px-2.5 py-0.5 text-xs')}
                           onClick={() => {
                             const parts = d.notes.split(/,\s*/).filter(Boolean);
                             edit(strip.batchId, { notes: (on ? parts.filter((p) => p !== word) : [...parts, word]).join(', ') });

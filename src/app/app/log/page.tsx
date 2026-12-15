@@ -4,7 +4,7 @@ import { BookmarkPlus, Droplet, FlaskConical, GitBranch, Lightbulb, PackageCheck
 import { getT } from '@/lib/i18n';
 import { createClient } from '@/lib/db/server';
 import { GROUP_OF, activityDays, bestStreak, buildActivity, streak, type ActivityGroup, type ActivityKind, type ActivitySource } from '@/lib/activity';
-import { PageHeader, cx, tabBar, tabItem } from '@/components/ui';
+import { PageHeader, cx, segBar, segItem } from '@/components/ui';
 import { dayIn, isDateOnly, userTimeZone } from '@/lib/utils/tz';
 
 const ICON: Record<ActivityKind, typeof Lightbulb> = {
@@ -108,47 +108,47 @@ export default async function LogPage({ searchParams }: { searchParams: Promise<
             className="grid grid-flow-col grid-rows-7 gap-[3px]"
           >
             {grid.map((entry) => (
-              <span key={entry.date} title={`${entry.date}: ${entry.count}`} className={cx('size-[11px] rounded-[3px]', shade(entry.count))} />
+              <span key={entry.date} title={`${entry.date}: ${entry.count}`} className={cx('size-[11px] rounded-sm', shade(entry.count))} />
             ))}
           </div>
-          <p className="m-0 mt-2 text-[12px] text-muted">{nl ? 'Laatste 12 weken' : 'Last 12 weeks'}</p>
+          <p className="m-0 mt-2 text-xs text-muted">{nl ? 'Laatste 12 weken' : 'Last 12 weeks'}</p>
         </div>
         <dl className="m-0 grid grid-cols-3 gap-4">
           <div>
             {/* Een lege reeks motiveert niet: toon dan je beste reeks, en dat je vandaag een nieuwe begint. */}
-            <dt className="text-[12.5px] text-muted">{run > 0 ? (nl ? 'Reeks' : 'Streak') : nl ? 'Beste reeks' : 'Best streak'}</dt>
-            <dd className="m-0 text-[26px] leading-tight font-semibold tracking-tight text-ink tabular-nums">
+            <dt className="text-sm text-muted">{run > 0 ? (nl ? 'Reeks' : 'Streak') : nl ? 'Beste reeks' : 'Best streak'}</dt>
+            <dd className="m-0 text-2xl leading-tight font-semibold tracking-tight text-ink tabular-nums">
               {run > 0 ? run : best}
-              <span className="ml-1 text-[13px] font-normal text-muted">
+              <span className="ml-1 text-sm font-normal text-muted">
                 {(run > 0 ? run : best) === 1 ? (nl ? 'dag' : 'day') : nl ? 'dagen' : 'days'}
               </span>
             </dd>
-            {run === 0 && <dd className="m-0 mt-0.5 text-[12px] text-muted">{nl ? 'Eén actie vandaag start een nieuwe reeks.' : 'One action today starts a new streak.'}</dd>}
+            {run === 0 && <dd className="m-0 mt-0.5 text-xs text-muted">{nl ? 'Eén actie vandaag start een nieuwe reeks.' : 'One action today starts a new streak.'}</dd>}
           </div>
           <div>
-            <dt className="text-[12.5px] text-muted">{nl ? 'Deze maand' : 'This month'}</dt>
-            <dd className="m-0 text-[26px] leading-tight font-semibold tracking-tight text-ink tabular-nums">
+            <dt className="text-sm text-muted">{nl ? 'Deze maand' : 'This month'}</dt>
+            <dd className="m-0 text-2xl leading-tight font-semibold tracking-tight text-ink tabular-nums">
               {thisMonth}
-              <span className="ml-1 text-[13px] font-normal text-muted">{nl ? 'acties' : 'actions'}</span>
+              <span className="ml-1 text-sm font-normal text-muted">{nl ? 'acties' : 'actions'}</span>
             </dd>
           </div>
           <div>
-            <dt className="text-[12.5px] text-muted">{nl ? 'Actieve dagen' : 'Active days'}</dt>
-            <dd className="m-0 text-[26px] leading-tight font-semibold tracking-tight text-ink tabular-nums">
+            <dt className="text-sm text-muted">{nl ? 'Actieve dagen' : 'Active days'}</dt>
+            <dd className="m-0 text-2xl leading-tight font-semibold tracking-tight text-ink tabular-nums">
               {activeDays}
-              <span className="ml-1 text-[13px] font-normal text-muted">/ 84</span>
+              <span className="ml-1 text-sm font-normal text-muted">/ 84</span>
             </dd>
           </div>
         </dl>
       </section>
 
-      <nav aria-label={nl ? 'Filter' : 'Filter'} className={tabBar}>
+      <nav aria-label={nl ? 'Filter' : 'Filter'} className={cx(segBar, 'mb-5')}>
         {filters.map(([key, label]) => (
           <Link
             key={key}
             href={key === 'all' ? '/app/log' : `/app/log?f=${key}`}
             aria-current={filter === key ? 'page' : undefined}
-            className={cx(tabItem(filter === key), 'inline-flex items-center')}
+            className={cx(segItem(filter === key), 'inline-flex items-center')}
           >
             {label}
           </Link>
@@ -159,7 +159,7 @@ export default async function LogPage({ searchParams }: { searchParams: Promise<
         <div className="flex max-w-[760px] flex-col gap-6">
           {days.map(({ date, events }) => (
             <section key={date} aria-label={dayLabel(date)}>
-              <h2 className="m-0 mb-2 text-[13px] font-semibold text-muted first-letter:uppercase">{dayLabel(date)}</h2>
+              <h2 className="m-0 mb-2 text-sm font-semibold text-muted first-letter:uppercase">{dayLabel(date)}</h2>
               <ol className="m-0 list-none overflow-hidden rounded-card border border-line bg-solid p-0 shadow-soft">
                 {events.map((event) => {
                   const Icon = ICON[event.kind];
@@ -169,11 +169,11 @@ export default async function LogPage({ searchParams }: { searchParams: Promise<
                         <Icon className="size-4" />
                       </span>
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate text-[14px] font-medium text-ink">{event.title}</span>
-                        {event.detail && <span className="mt-0.5 block truncate text-[12.5px] text-muted">{event.detail}</span>}
+                        <span className="block truncate text-base font-medium text-ink">{event.title}</span>
+                        {event.detail && <span className="mt-0.5 block truncate text-sm text-muted">{event.detail}</span>}
                       </span>
                       {!isDateOnly(event.at) && (
-                        <time dateTime={event.at} className="shrink-0 text-[12px] text-muted tabular-nums">
+                        <time dateTime={event.at} className="shrink-0 text-xs text-muted tabular-nums">
                           {new Date(event.at).toLocaleTimeString(loc, { hour: '2-digit', minute: '2-digit', timeZone: tz })}
                         </time>
                       )}

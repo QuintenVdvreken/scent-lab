@@ -73,11 +73,11 @@ export default function LogList({
             <Link href={`/app/mixlab?mix=${row.id}`} className="min-w-0 text-ink no-underline hover:no-underline">
               <span className="flex items-baseline justify-between gap-3">
                 <strong className="font-semibold group-hover:text-accent-ink">{row.name}</strong>
-                <time className="shrink-0 text-[12px] text-muted tabular-nums">
+                <time className="shrink-0 text-xs text-muted tabular-nums">
                   {new Date(row.created_at).toLocaleDateString(locale === 'nl' ? 'nl-BE' : 'en-GB', { day: 'numeric', month: 'short' })}
                 </time>
               </span>
-              <small className="mt-0.5 block truncate text-[12.5px] text-muted">
+              <small className="mt-0.5 block truncate text-sm text-muted">
                 {row.items.map((item) => `${item.sprays}× ${names[item.perfume_id] ?? '?'}`).join(' + ')}
               </small>
             </Link>

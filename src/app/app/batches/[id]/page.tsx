@@ -264,7 +264,7 @@ export default async function BatchPage({ params }: { params: Promise<{ id: stri
       <PageHeader
         title={<span className="font-mono text-[1.7rem]">{batch.number}</span>}
         children={
-          <p className="text-[13px] text-muted">
+          <p className="text-sm text-muted">
             <Link href="/app/batches">{t('batchesTitle')}</Link>
             {ideaHref && (
               <>
@@ -278,7 +278,7 @@ export default async function BatchPage({ params }: { params: Promise<{ id: stri
           <>
             {t('bSnapshot')
               .replace('{name}', snapshot.formula_name ?? batch.product_name ?? '')
-              .replace('{v}', String(snapshot.version ?? ''))
+              .replace('{v}', String(snapshot.version ?? formulaVersion?.version ?? '–'))
               .replace('{cat}', String(batch.ifra_category))}
             {batch.target_g != null && (
               <span className="font-mono tabular-nums">
@@ -293,7 +293,7 @@ export default async function BatchPage({ params }: { params: Promise<{ id: stri
         actions={
           <>
             {roundOf && (
-              <ButtonLink href={`/app/rounds/${roundOf.id}`} variant="tinted">
+              <ButtonLink href={`/app/rounds/${roundOf.id}`} variant="secondary">
                 {l === 'nl' ? `Proefronde, strip ${roundOf.mod}` : `Trial round, blotter ${roundOf.mod}`}
               </ButtonLink>
             )}

@@ -1,5 +1,6 @@
 'use client';
 
+import { confirmAction } from '@/components/ui/Confirm';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -7,7 +8,7 @@ import { Camera, Lightbulb, MapPin, Mic, MicOff, Pencil, Plus, Search, Trash2, X
 import { deleteJournalEntry, journalToIdea, saveJournalEntry } from '@/app/actions/journal';
 import { shrinkPhoto } from '@/lib/media/shrink';
 import { pushToast } from '@/components/ui/ToastProvider';
-import { Button, Dialog, Input, Textarea, chipClass, cx } from '@/components/ui';
+import { Button, Dialog, DrawerActions, Input, Textarea, chipClass, cx } from '@/components/ui';
 
 const NEW_EVENT = 'scent:journal-new';
 
@@ -203,7 +204,7 @@ export default function JournalBoard({ entries, nl }: { entries: JournalEntry[];
   };
 
   const remove = async (entry: JournalEntry) => {
-    if (!window.confirm(nl ? `“${entry.title}” verwijderen? De foto gaat mee.` : `Delete “${entry.title}”? The photo goes too.`)) return;
+    if (!(await confirmAction({ title: nl ? `“${entry.title}” verwijderen?` : `Delete “${entry.title}”?`, body: nl ? 'De foto gaat mee. Dit kan niet ongedaan worden gemaakt.' : 'The photo goes too. This can’t be undone.', confirmLabel: nl ? 'Verwijderen' : 'Delete', danger: true }))) return;
     const result = await deleteJournalEntry(entry.id).catch(() => ({ ok: false }));
     pushToast({ message: result.ok ? (nl ? 'Verwijderd.' : 'Deleted.') : nl ? 'Verwijderen lukte niet.' : 'Could not delete.', tone: result.ok ? 'ok' : 'bad' });
     if (editing?.id === entry.id) reset();
@@ -237,13 +238,13 @@ export default function JournalBoard({ entries, nl }: { entries: JournalEntry[];
       <Dialog open={formOpen} onClose={closeForm} title={editing ? (nl ? 'Notitie bewerken' : 'Edit note') : nl ? 'Wat rook je?' : 'What did you smell?'} size="sm">
       <form ref={formRef} onSubmit={submit}>
         <div className="grid gap-3">
-          <label className="grid gap-1.5 text-[13px] font-medium text-ink">
+          <label className="grid gap-1.5 text-sm font-medium text-ink">
             {nl ? 'Kort, in je eigen woorden' : 'Briefly, in your own words'}
             <Input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={140} required placeholder={nl ? 'bv. natte stoep na de eerste zomerregen' : 'e.g. wet pavement after the first summer rain'} />
           </label>
           <div className="grid gap-1.5">
             <div className="flex items-center justify-between gap-2">
-              <label htmlFor="journal-body" className="text-[13px] font-medium text-ink">
+              <label htmlFor="journal-body" className="text-sm font-medium text-ink">
                 {nl ? 'Wat maakte het bijzonder?' : 'What made it special?'}
               </label>
               {dictation.supported && (
@@ -252,7 +253,7 @@ export default function JournalBoard({ entries, nl }: { entries: JournalEntry[];
                   onClick={dictation.toggle}
                   aria-pressed={dictation.listening}
                   className={cx(
-                    'inline-flex h-7 items-center gap-1.5 rounded-full px-2.5 text-[12px] transition-colors',
+                    'inline-flex h-7 items-center gap-1.5 rounded-full px-2.5 text-xs transition-colors',
                     dictation.listening ? 'bg-danger/10 text-danger' : 'text-muted hover:bg-fill hover:text-ink',
                   )}
                 >
@@ -271,17 +272,17 @@ export default function JournalBoard({ entries, nl }: { entries: JournalEntry[];
             />
           </div>
           <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-3">
-            <label className="grid gap-1.5 text-[13px] font-medium text-ink">
+            <label className="grid gap-1.5 text-sm font-medium text-ink">
               {nl ? 'Waar' : 'Where'}
               <Input value={place} onChange={(e) => setPlace(e.target.value)} maxLength={120} placeholder={nl ? 'bv. de markt in Gent' : 'e.g. the market in Ghent'} />
             </label>
-            <label className="grid gap-1.5 text-[13px] font-medium text-ink">
+            <label className="grid gap-1.5 text-sm font-medium text-ink">
               {nl ? 'Wanneer' : 'When'}
               <Input type="date" value={date} onChange={(e) => setDate(e.target.value)} max={today()} required />
             </label>
           </div>
           <fieldset className="m-0 border-0 p-0">
-            <legend className="mb-1.5 p-0 text-[13px] font-medium text-ink">{nl ? 'Sfeer' : 'Mood'}</legend>
+            <legend className="mb-1.5 p-0 text-sm font-medium text-ink">{nl ? 'Sfeer' : 'Mood'}</legend>
             <div className="flex flex-wrap gap-1.5">
               {[...new Set([...suggestions, ...moods])].map((word) => (
                 <button
@@ -307,7 +308,7 @@ export default function JournalBoard({ entries, nl }: { entries: JournalEntry[];
                 }}
                 placeholder={nl ? '+ eigen woord' : '+ own word'}
                 aria-label={nl ? 'Eigen sfeerwoord, druk op Enter' : 'Own mood word, press Enter'}
-                className="h-[30px] w-28 rounded-full border border-dashed border-line bg-transparent px-3 text-[13px] outline-none focus:border-accent"
+                className="h-[30px] w-28 rounded-full border border-dashed border-line bg-transparent px-3 text-sm outline-none focus:border-accent"
               />
             </div>
           </fieldset>
@@ -334,19 +335,19 @@ export default function JournalBoard({ entries, nl }: { entries: JournalEntry[];
               <button
                 type="button"
                 onClick={() => fileRef.current?.click()}
-                className="flex w-full items-center justify-center gap-2 rounded-card border border-dashed border-line px-3 py-4 text-[13px] text-muted transition-colors hover:border-accent/50 hover:text-ink"
+                className="flex w-full items-center justify-center gap-2 rounded-card border border-dashed border-line px-3 py-4 text-sm text-muted transition-colors hover:border-accent/50 hover:text-ink"
               >
                 <Camera className="size-4" aria-hidden="true" />
                 {nl ? 'Foto toevoegen' : 'Add a photo'}
               </button>
             )}
           </div>
-          <div className="flex justify-end gap-2 pt-1">
+          <DrawerActions>
             <Button onClick={closeForm}>{nl ? 'Annuleren' : 'Cancel'}</Button>
             <Button type="submit" variant="primary" disabled={busy || !title.trim()} aria-busy={busy}>
               {editing ? (nl ? 'Wijzigingen bewaren' : 'Save changes') : nl ? 'Vastleggen' : 'Capture'}
             </Button>
-          </div>
+          </DrawerActions>
         </div>
       </form>
       </Dialog>
@@ -380,7 +381,7 @@ export default function JournalBoard({ entries, nl }: { entries: JournalEntry[];
                   <img src={entry.photo_url} alt="" loading="lazy" className="aspect-[4/3] w-full object-cover" />
                 )}
                 <div className="flex flex-1 flex-col gap-2 p-4">
-                  <p className="m-0 flex items-center gap-2 text-[12px] text-muted">
+                  <p className="m-0 flex items-center gap-2 text-xs text-muted">
                     <time dateTime={entry.smelled_on}>{new Date(`${entry.smelled_on}T12:00:00`).toLocaleDateString(loc, { day: 'numeric', month: 'long', year: 'numeric' })}</time>
                     {entry.place && (
                       <span className="inline-flex min-w-0 items-center gap-1">
@@ -389,12 +390,12 @@ export default function JournalBoard({ entries, nl }: { entries: JournalEntry[];
                       </span>
                     )}
                   </p>
-                  <h3 className="m-0 text-[15px] leading-snug font-semibold text-ink">{entry.title}</h3>
-                  {entry.body && <p className="m-0 line-clamp-4 text-[13.5px] leading-relaxed whitespace-pre-line text-ink/85">{entry.body}</p>}
+                  <h3 className="m-0 text-md leading-snug font-semibold text-ink">{entry.title}</h3>
+                  {entry.body && <p className="m-0 line-clamp-4 text-sm leading-relaxed whitespace-pre-line text-ink/85">{entry.body}</p>}
                   {entry.moods.length > 0 && (
                     <p className="m-0 flex flex-wrap gap-1">
                       {entry.moods.map((word) => (
-                        <span key={word} className="rounded-full bg-fill px-2 py-0.5 text-[11.5px] text-muted">
+                        <span key={word} className="rounded-full bg-fill px-2 py-0.5 text-xs text-muted">
                           {word}
                         </span>
                       ))}
@@ -402,12 +403,12 @@ export default function JournalBoard({ entries, nl }: { entries: JournalEntry[];
                   )}
                   <div className="mt-auto flex items-center gap-1 border-t border-line pt-2.5">
                     {entry.formula_id ? (
-                      <Link href={`/app/atelier/${entry.formula_id}`} className="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-accent-ink no-underline hover:underline">
+                      <Link href={`/app/atelier/${entry.formula_id}`} className="inline-flex items-center gap-1.5 text-sm font-medium text-accent-ink no-underline hover:underline">
                         <Lightbulb className="size-3.5" aria-hidden="true" />
                         {nl ? 'Naar het idee' : 'Open the idea'}
                       </Link>
                     ) : (
-                      <button type="button" onClick={() => toIdea(entry)} className="inline-flex items-center gap-1.5 rounded-control px-1.5 py-1 text-[12.5px] font-medium text-accent-ink hover:bg-tint">
+                      <button type="button" onClick={() => toIdea(entry)} className="inline-flex items-center gap-1.5 rounded-control px-1.5 py-1 text-sm font-medium text-accent-ink hover:bg-tint">
                         <Lightbulb className="size-3.5" aria-hidden="true" />
                         {nl ? 'Maak er een idee van' : 'Turn into an idea'}
                       </button>
@@ -427,8 +428,8 @@ export default function JournalBoard({ entries, nl }: { entries: JournalEntry[];
           <p className="text-muted">{nl ? 'Niets gevonden. Probeer een ander woord.' : 'Nothing found. Try another word.'}</p>
         ) : (
           <div className="rounded-card border border-dashed border-line p-8 text-center">
-            <p className="m-0 text-[15px] font-medium text-ink">{nl ? 'Je dagboek is nog leeg.' : 'Your journal is still empty.'}</p>
-            <p className="mx-auto mt-1.5 mb-0 max-w-[420px] text-[13.5px] text-muted">
+            <p className="m-0 text-md font-medium text-ink">{nl ? 'Je dagboek is nog leeg.' : 'Your journal is still empty.'}</p>
+            <p className="mx-auto mt-1.5 mb-0 max-w-[420px] text-sm text-muted">
               {nl
                 ? 'Leg geuren vast die je onderweg tegenkomt: een markt, regen, een kast van vroeger. Later worden ze het begin van een idee.'
                 : 'Capture scents you come across: a market, rain, an old cupboard. Later they become the start of an idea.'}

@@ -63,7 +63,7 @@ function LumenEmblem({ active = false, size = 'md' }: { active?: boolean; size?:
     <span
       className={cx(
         'relative grid shrink-0 place-items-center border border-[color-mix(in_srgb,var(--blue)_28%,var(--line))] bg-[radial-gradient(120%_120%_at_25%_20%,rgba(10,132,255,0.22),rgba(94,92,230,0.15)_55%,rgba(191,90,242,0.10)_100%)] text-accent-ink shadow-[inset_0_1px_0_rgba(255,255,255,0.55)]',
-        size === 'sm' ? 'size-7 rounded-[9px]' : 'size-8 rounded-[10px]',
+        size === 'sm' ? 'size-7 rounded-control' : 'size-8 rounded-card',
         active && 'ring-2 ring-accent/35',
       )}
       aria-hidden="true"
@@ -190,7 +190,7 @@ export default function LabJarvisView({
         'pointer-events-auto flex flex-col overflow-hidden border border-[color-mix(in_srgb,var(--line)_95%,transparent)] bg-[color-mix(in_srgb,var(--solid)_82%,transparent)] text-ink backdrop-blur-2xl backdrop-saturate-[185%]',
         'shadow-[0_22px_54px_-16px_rgba(0,0,0,0.20),0_4px_14px_rgba(0,0,0,0.06),inset_0_1px_0_color-mix(in_srgb,var(--solid)_75%,rgba(255,255,255,0.14))]',
         'transition-[width,max-height,border-radius,box-shadow,transform,opacity] duration-[380ms] ease-[cubic-bezier(0.32,0.72,0,1)]',
-        open ? 'rounded-[22px]' : 'rounded-[18px]',
+        open ? 'rounded-shell' : 'rounded-shell',
         !docked && open && 'max-h-[min(64dvh,560px)] w-full',
         docked && open && 'max-h-[540px] w-full',
         !open && !docked && 'max-h-[52px]',
@@ -203,8 +203,8 @@ export default function LabJarvisView({
           <div className="flex min-w-0 flex-1 items-center gap-2.5">
             <LumenEmblem active={busy} size="md" />
             <div className="min-w-0">
-              <h2 className="m-0 text-[14px] font-semibold tracking-tight text-ink">Lumen</h2>
-              <p className="m-0 truncate text-[11.5px] text-muted tabular-nums">
+              <h2 className="m-0 text-base font-semibold tracking-tight text-ink">Lumen</h2>
+              <p className="m-0 truncate text-xs text-muted tabular-nums">
                 {currentItemsCount} {nl ? 'stoffen' : 'materials'} · {fmt(liveTotalG, decimals)}g
                 {targetGrams ? ` / ${fmt(targetGrams, 1)}g` : ''} · IFRA {category}
               </p>
@@ -223,7 +223,7 @@ export default function LabJarvisView({
               onClick={() => onDockedChange(!docked)}
               title={docked ? (nl ? 'Zwevend in de hoek' : 'Float in the corner') : nl ? 'Vastzetten onder de formule' : 'Dock below formula'}
               aria-label={docked ? (nl ? 'Zwevend in de hoek' : 'Float in the corner') : nl ? 'Vastzetten onder de formule' : 'Dock below formula'}
-              className="grid size-7 place-items-center rounded-[9px] text-muted transition-colors hover:bg-fill/75 hover:text-ink"
+              className="grid size-7 place-items-center rounded-control text-muted transition-colors hover:bg-fill/75 hover:text-ink"
             >
               {docked ? <ArrowUpRight className="size-3.5" aria-hidden="true" /> : <PanelBottom className="size-3.5" aria-hidden="true" />}
             </button>
@@ -234,7 +234,7 @@ export default function LabJarvisView({
                 onClick={clearMessages}
                 title={nl ? 'Gesprek wissen' : 'Clear chat'}
                 aria-label={nl ? 'Gesprek wissen' : 'Clear chat'}
-                className="grid size-7 place-items-center rounded-[9px] text-muted transition-colors hover:bg-fill/75 hover:text-ink"
+                className="grid size-7 place-items-center rounded-control text-muted transition-colors hover:bg-fill/75 hover:text-ink"
               >
                 <Trash2 className="size-3.5" aria-hidden="true" />
               </button>
@@ -245,7 +245,7 @@ export default function LabJarvisView({
               onClick={() => onOpenChange(false)}
               title={nl ? 'Minimaliseer chat' : 'Minimize chat'}
               aria-label={nl ? 'Minimaliseer chat' : 'Minimize chat'}
-              className="grid size-7 place-items-center rounded-[9px] text-muted transition-colors hover:bg-fill/75 hover:text-ink"
+              className="grid size-7 place-items-center rounded-control text-muted transition-colors hover:bg-fill/75 hover:text-ink"
             >
               <ChevronDown className="size-4" aria-hidden="true" />
             </button>
@@ -259,9 +259,9 @@ export default function LabJarvisView({
             className="flex min-w-0 flex-1 items-center gap-2 rounded-[14px] px-1.5 py-1 text-left transition-colors hover:bg-fill/40"
           >
             <LumenEmblem active={busy} size="sm" />
-            <span className="truncate text-[13px] font-semibold tracking-tight text-ink">Lumen</span>
+            <span className="truncate text-sm font-semibold tracking-tight text-ink">Lumen</span>
             {messages.length > 0 && (
-              <span className="shrink-0 rounded-full bg-accent/15 px-1.5 py-0.5 font-mono text-[10.5px] font-medium text-accent-ink tabular-nums">
+              <span className="shrink-0 rounded-full bg-accent/15 px-1.5 py-0.5 font-mono text-2xs font-medium text-accent-ink tabular-nums">
                 {messages.length}
               </span>
             )}
@@ -275,7 +275,7 @@ export default function LabJarvisView({
                 ? nl ? 'Zwevend in de hoek' : 'Float in the corner'
                 : nl ? 'Vastzetten onder de formule' : 'Dock below formula'
             }
-            className="grid size-8 shrink-0 place-items-center rounded-[10px] text-muted transition-colors hover:bg-fill/70 hover:text-ink"
+            className="grid size-8 shrink-0 place-items-center rounded-card text-muted transition-colors hover:bg-fill/70 hover:text-ink"
           >
             {docked ? (
               <ArrowUpRight className="size-3.5" aria-hidden="true" />
@@ -288,7 +288,7 @@ export default function LabJarvisView({
             onClick={() => onOpenChange(true)}
             title={nl ? 'Chat openen' : 'Open chat'}
             aria-label={nl ? 'Chat openen' : 'Open chat'}
-            className="grid size-8 shrink-0 place-items-center rounded-[10px] bg-accent text-on-accent shadow-[0_2px_8px_rgba(0,113,227,0.28)] transition-transform active:scale-95"
+            className="grid size-8 shrink-0 place-items-center rounded-card bg-accent text-on-accent shadow-[0_2px_8px_rgba(0,113,227,0.28)] transition-transform active:scale-95"
           >
             <ChevronUp className="size-4" aria-hidden="true" />
           </button>
@@ -298,7 +298,7 @@ export default function LabJarvisView({
       {open && (
         <div className="flex min-h-0 flex-1 flex-col animate-[panel-in_0.32s_cubic-bezier(0.32,0.72,0,1)_both]">
           {!aiEnabled ? (
-            <div className="flex flex-col items-start gap-2.5 px-5 py-6 text-[13px] text-muted">
+            <div className="flex flex-col items-start gap-2.5 px-5 py-6 text-sm text-muted">
               <p className="m-0 text-ink">
                 {nl
                   ? 'Lumen staat momenteel uit in je accountinstellingen.'
@@ -313,7 +313,7 @@ export default function LabJarvisView({
               <div ref={listRef} className="min-h-0 flex-1 space-y-3.5 overflow-y-auto px-4 py-3.5">
                 {messages.length === 0 && !busy && (
                   <div className="flex flex-col gap-1 py-2">
-                    <p className="m-0 text-[12.5px] text-muted">
+                    <p className="m-0 text-sm text-muted">
                       {nl
                         ? 'Vraag om toe te voegen, te verwijderen, te herbalanceren of IFRA te checken. Alleen je eigen voorraad.'
                         : 'Ask to add, remove, rebalance, or check IFRA. Every suggestion strictly uses your own stock.'}
@@ -324,7 +324,7 @@ export default function LabJarvisView({
                           key={promptText}
                           type="button"
                           onClick={() => send(promptText)}
-                          className="group flex w-full items-center justify-between gap-3 py-2.5 text-left text-[13px] text-ink transition-colors hover:text-accent-ink"
+                          className="group flex w-full items-center justify-between gap-3 py-2.5 text-left text-sm text-ink transition-colors hover:text-accent-ink"
                         >
                           <span className="min-w-0 flex-1">{promptText}</span>
                           <ArrowUpRight
@@ -346,13 +346,13 @@ export default function LabJarvisView({
                     )}
                   >
                     {msg.role === 'user' ? (
-                      <div className="max-w-[82%] rounded-[18px] rounded-br-[6px] bg-accent px-3.5 py-2 text-[13px] leading-relaxed whitespace-pre-wrap text-on-accent shadow-[0_1px_3px_rgba(0,113,227,0.22)] transition-transform duration-200">
+                      <div className="max-w-[82%] rounded-shell rounded-br-sm bg-accent px-3.5 py-2 text-sm leading-relaxed whitespace-pre-wrap text-on-accent shadow-[0_1px_3px_rgba(0,113,227,0.22)] transition-transform duration-200">
                         {msg.content}
                       </div>
                     ) : (
                       <div
                         className={cx(
-                          'max-w-[94%] rounded-[18px] rounded-bl-[6px] border px-3.5 py-2.5 text-[13px] leading-relaxed shadow-[0_1px_3px_rgba(0,0,0,0.04)] sm:max-w-[88%]',
+                          'max-w-[94%] rounded-shell rounded-bl-sm border px-3.5 py-2.5 text-sm leading-relaxed shadow-[0_1px_3px_rgba(0,0,0,0.04)] sm:max-w-[88%]',
                           msg.error
                             ? 'border-danger/35 bg-danger/10 text-danger'
                             : 'border-line/70 bg-[color-mix(in_srgb,var(--solid)_90%,transparent)] text-ink',
@@ -365,7 +365,7 @@ export default function LabJarvisView({
                             {msg.actionsList.map((act, idx) => (
                               <li
                                 key={idx}
-                                className="flex items-baseline gap-2 py-1.5 font-mono text-[11.5px] tabular-nums"
+                                className="flex items-baseline gap-2 py-1.5 font-mono text-xs tabular-nums"
                               >
                                 <span
                                   className={cx(
@@ -389,7 +389,7 @@ export default function LabJarvisView({
                         {msg.warnings && msg.warnings.length > 0 && (
                           <div className="mt-2 flex flex-col gap-1">
                             {msg.warnings.map((w, i) => (
-                              <p key={i} className="m-0 flex items-start gap-1.5 text-[11.5px] text-warn-ink">
+                              <p key={i} className="m-0 flex items-start gap-1.5 text-xs text-warn-ink">
                                 <AlertTriangle className="mt-0.5 size-3 shrink-0" aria-hidden="true" />
                                 <span>{w}</span>
                               </p>
@@ -398,7 +398,7 @@ export default function LabJarvisView({
                         )}
 
                         {(msg.model || msg.undo) && (
-                          <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px]">
+                          <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-2xs">
                             {msg.model && (
                               <span className="font-mono text-muted tabular-nums">{formatAiModelBadge(msg.model)}</span>
                             )}
@@ -424,7 +424,7 @@ export default function LabJarvisView({
                 ))}
 
                 {busy && (
-                  <div className="flex items-center gap-2 text-[12px] text-muted" role="status">
+                  <div className="flex items-center gap-2 text-xs text-muted" role="status">
                     <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
                     <span>{nl ? 'Lumen denkt…' : 'Lumen is thinking…'}</span>
                   </div>
@@ -443,7 +443,7 @@ export default function LabJarvisView({
           }}
           className="shrink-0 border-t border-line/60 px-3 pt-2.5 pb-3"
         >
-          <div className="flex items-end gap-2 rounded-[16px] border border-line/85 bg-[color-mix(in_srgb,var(--solid)_92%,transparent)] px-3 py-1.5 shadow-[inset_0_1px_1px_rgba(0,0,0,0.03)] transition-shadow focus-within:border-accent focus-within:ring-3 focus-within:ring-accent/20">
+          <div className="flex items-end gap-2 rounded-shell border border-line/85 bg-[color-mix(in_srgb,var(--solid)_92%,transparent)] px-3 py-1.5 shadow-[inset_0_1px_1px_rgba(0,0,0,0.03)] transition-shadow focus-within:border-accent focus-within:ring-3 focus-within:ring-accent/20">
             <textarea
               ref={inputRef}
               rows={1}
@@ -471,7 +471,7 @@ export default function LabJarvisView({
               }
               disabled={!aiEnabled || busy}
               aria-label={nl ? 'Bericht aan Lumen' : 'Message Lumen'}
-              className="max-h-28 min-h-[30px] flex-1 resize-none bg-transparent py-1 text-[13px] leading-snug text-ink placeholder:text-muted/80 focus:outline-none"
+              className="max-h-28 min-h-[30px] flex-1 resize-none bg-transparent py-1 text-sm leading-snug text-ink placeholder:text-muted/80 focus:outline-none"
             />
             {micButton('sm')}
             {!open && (
@@ -507,12 +507,12 @@ export default function LabJarvisView({
           </div>
 
           {voice?.error && (
-            <p className="mt-1.5 mb-0 px-1 text-[11.5px] text-danger" role="alert">
+            <p className="mt-1.5 mb-0 px-1 text-xs text-danger" role="alert">
               {voice.error}
             </p>
           )}
           {open && (
-            <p className="mt-1.5 mb-0 px-1 text-[10.5px] text-muted">
+            <p className="mt-1.5 mb-0 px-1 text-2xs text-muted">
               {nl
                 ? 'Alleen eigen collectie · Richtlijn, controleer altijd IFRA-certificaten.'
                 : 'Collection only · Guidance only, verify IFRA certificates.'}

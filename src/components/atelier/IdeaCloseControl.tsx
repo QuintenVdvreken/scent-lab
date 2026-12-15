@@ -37,7 +37,7 @@ export function IdeaCloseButton({
   return (
     <>
       <Button
-        variant={closed ? 'outline' : 'tinted'}
+        variant="secondary"
         onClick={() => void toggle()}
         aria-busy={busy}
       >
@@ -65,7 +65,7 @@ export function IdeaClosedBanner({
   L: Record<string, string>;
 }) {
   return (
-    <div className="mb-4 flex items-center gap-2 rounded-control border border-success/25 bg-success/8 px-3.5 py-2 text-[13px] font-medium text-ink" role="status">
+    <div className="mb-4 flex items-center gap-2 rounded-control border border-success/25 bg-success/8 px-3.5 py-2 text-sm font-medium text-ink" role="status">
       <CheckCircle2 className="size-4 shrink-0 text-success" aria-hidden="true" />
       <span>{L.ideaClosedBanner}</span>
     </div>

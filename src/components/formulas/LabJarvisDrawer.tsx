@@ -56,7 +56,7 @@ export function LumenEmblem({ active = false, size = 'md' }: { active?: boolean;
     <span
       className={cx(
         'relative grid shrink-0 place-items-center border border-[color-mix(in_srgb,var(--blue)_28%,var(--line))] bg-[radial-gradient(120%_120%_at_25%_20%,rgba(10,132,255,0.22),rgba(94,92,230,0.15)_55%,rgba(191,90,242,0.10)_100%)] text-accent-ink shadow-[inset_0_1px_0_rgba(255,255,255,0.55)]',
-        size === 'sm' ? 'size-7 rounded-[9px]' : 'size-8 rounded-[10px]',
+        size === 'sm' ? 'size-7 rounded-control' : 'size-8 rounded-card',
         active && 'ring-2 ring-accent/35',
       )}
       aria-hidden="true"

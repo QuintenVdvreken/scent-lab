@@ -103,7 +103,7 @@ export function SettingsNav({ nl }: { nl: boolean }) {
               aria-current={active === section.id ? 'true' : undefined}
               onClick={() => setActive(section.id)}
               className={cx(
-                'block rounded-control px-3 py-1.5 text-[13.5px] whitespace-nowrap no-underline transition-colors',
+                'block rounded-control px-3 py-1.5 text-sm whitespace-nowrap no-underline transition-colors',
                 active === section.id ? 'bg-fill font-semibold text-ink' : 'text-muted hover:bg-fill/60 hover:text-ink',
               )}
             >
@@ -120,10 +120,10 @@ export function Section({ id, title, description, children, tone }: { id: string
   return (
     <section id={id} aria-labelledby={`${id}-title`} className="scroll-mt-28 lg:scroll-mt-7">
       <div className="mb-2.5 px-1">
-        <h2 id={`${id}-title`} className="m-0 text-[17px] font-semibold tracking-tight text-ink">
+        <h2 id={`${id}-title`} className="m-0 text-lg font-semibold tracking-tight text-ink">
           {title}
         </h2>
-        {description && <p className="m-0 mt-0.5 text-[13px] text-muted">{description}</p>}
+        {description && <p className="m-0 mt-0.5 text-sm text-muted">{description}</p>}
       </div>
       <div className={cx('rounded-card border bg-solid shadow-soft', tone === 'danger' ? 'border-danger/30' : 'border-line')}>{children}</div>
     </section>
@@ -157,15 +157,15 @@ export function Row({
     >
       <div className="min-w-0">
         {htmlFor ? (
-          <label htmlFor={htmlFor} className="text-[14px] font-medium text-ink">
+          <label htmlFor={htmlFor} className="text-base font-medium text-ink">
             {label}
           </label>
         ) : (
-          <p id={labelId} className="m-0 text-[14px] font-medium text-ink">
+          <p id={labelId} className="m-0 text-base font-medium text-ink">
             {label}
           </p>
         )}
-        {help && <p className="m-0 mt-0.5 text-[12.5px] leading-snug text-muted">{help}</p>}
+        {help && <p className="m-0 mt-0.5 text-sm leading-snug text-muted">{help}</p>}
       </div>
       <div className={cx('min-w-0', end && 'justify-self-end')}>{children}</div>
     </div>
@@ -222,7 +222,7 @@ function RadioSegment({
   onPick?: (value: string) => void;
 }) {
   return (
-    <div role="radiogroup" aria-labelledby={labelledBy} className="flex w-full rounded-[10px] bg-fill p-0.5">
+    <div role="radiogroup" aria-labelledby={labelledBy} className="flex w-full rounded-card bg-fill p-0.5">
       {options.map((option) => (
         <label key={option.value} className="relative flex-1">
           <input
@@ -233,7 +233,7 @@ function RadioSegment({
             onChange={() => onPick?.(option.value)}
             className="peer sr-only"
           />
-          <span className="flex h-[30px] cursor-pointer items-center justify-center rounded-[8px] px-2 text-[13px] font-medium whitespace-nowrap text-muted transition-colors peer-checked:bg-solid peer-checked:text-ink peer-checked:shadow-[0_1px_3px_rgba(0,0,0,.14)] peer-focus-visible:ring-3 peer-focus-visible:ring-accent/35">
+          <span className="flex h-[30px] cursor-pointer items-center justify-center rounded-control px-2 text-sm font-medium whitespace-nowrap text-muted transition-colors peer-checked:bg-solid peer-checked:text-ink peer-checked:shadow-soft peer-focus-visible:ring-3 peer-focus-visible:ring-accent/35">
             {option.label}
           </span>
         </label>
@@ -246,7 +246,7 @@ function UnitInput({ unit, className, ...rest }: React.ComponentProps<'input'> &
   return (
     <div className="relative">
       <Input {...rest} className={cx('pr-12 tabular-nums user-invalid:border-danger user-invalid:ring-3 user-invalid:ring-danger/20', className)} />
-      <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-[12.5px] text-muted">{unit}</span>
+      <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-sm text-muted">{unit}</span>
     </div>
   );
 }
@@ -263,24 +263,24 @@ const ACCENT_SWATCH: Record<Accent, { color: string; nl: string; en: string }> =
 function ThemeTile({ value, label, current, onPick }: { value: string; label: string; current: string; onPick: (v: string) => void }) {
   const light = (
     <span className="absolute inset-0 bg-[#f5f5f7]">
-      <span className="absolute top-2 left-2 h-[calc(100%-16px)] w-6 rounded-[4px] bg-white" />
-      <span className="absolute top-2 right-2 left-10 h-3 rounded-[3px] bg-white" />
-      <span className="absolute top-7 right-2 left-10 h-6 rounded-[3px] bg-white" />
+      <span className="absolute top-2 left-2 h-[calc(100%-16px)] w-6 rounded-sm bg-white" />
+      <span className="absolute top-2 right-2 left-10 h-3 rounded-sm bg-white" />
+      <span className="absolute top-7 right-2 left-10 h-6 rounded-sm bg-white" />
       <span className="absolute top-3 left-3 h-1 w-4 rounded-full bg-accent" />
     </span>
   );
   const dark = (
     <span className="absolute inset-0 bg-[#1c1c1e]">
-      <span className="absolute top-2 left-2 h-[calc(100%-16px)] w-6 rounded-[4px] bg-[#2c2c2e]" />
-      <span className="absolute top-2 right-2 left-10 h-3 rounded-[3px] bg-[#2c2c2e]" />
-      <span className="absolute top-7 right-2 left-10 h-6 rounded-[3px] bg-[#2c2c2e]" />
+      <span className="absolute top-2 left-2 h-[calc(100%-16px)] w-6 rounded-sm bg-[#2c2c2e]" />
+      <span className="absolute top-2 right-2 left-10 h-3 rounded-sm bg-[#2c2c2e]" />
+      <span className="absolute top-7 right-2 left-10 h-6 rounded-sm bg-[#2c2c2e]" />
       <span className="absolute top-3 left-3 h-1 w-4 rounded-full bg-accent" />
     </span>
   );
   return (
     <label className="group flex cursor-pointer flex-col items-center gap-1.5">
       <input type="radio" name="theme" value={value} defaultChecked={current === value} onChange={() => onPick(value)} className="peer sr-only" />
-      <span className="relative block h-[58px] w-full overflow-hidden rounded-[10px] border border-line ring-accent ring-offset-2 ring-offset-solid transition-shadow peer-checked:ring-2 peer-focus-visible:ring-2">
+      <span className="relative block h-[58px] w-full overflow-hidden rounded-card border border-line ring-accent ring-offset-2 ring-offset-solid transition-shadow peer-checked:ring-2 peer-focus-visible:ring-2">
         {value === 'dark' ? dark : value === 'light' ? light : (
           <>
             {light}
@@ -288,7 +288,7 @@ function ThemeTile({ value, label, current, onPick }: { value: string; label: st
           </>
         )}
       </span>
-      <span className="text-[12.5px] text-muted peer-checked:font-semibold peer-checked:text-ink">{label}</span>
+      <span className="text-sm text-muted peer-checked:font-semibold peer-checked:text-ink">{label}</span>
     </label>
   );
 }
@@ -461,8 +461,8 @@ export function SettingsForm({
           </Row>
           <Row label={L.sLang} htmlFor="locale">
             <Select id="locale" name="locale" defaultValue={p.locale}>
-              <option value="nl">Nederlands</option>
               <option value="en">English</option>
+              <option value="nl">Nederlands</option>
             </Select>
           </Row>
           <Row label={L.sLevel} htmlFor="experience" help={L.sLevelHelp}>
@@ -540,7 +540,7 @@ export function SettingsForm({
             help={nl ? 'Kies welke blokken je ziet en in welke volgorde.' : 'Choose which blocks you see and in what order.'}
             end
           >
-            <ButtonLink href="/app?edit=1" size="sm" variant="tinted">
+            <ButtonLink href="/app?edit=1" size="sm" variant="secondary">
               <LayoutGrid className="size-3.5" aria-hidden="true" />
               {nl ? 'Dashboard aanpassen' : 'Customize dashboard'}
             </ButtonLink>
@@ -602,8 +602,8 @@ export function SettingsForm({
               onChange={(event) => setFormat(event.target.value)}
               className="tabular-nums"
             />
-            <p className="m-0 mt-1.5 text-[12.5px] text-muted">
-              {L.sBatchPreview}: <span className="rounded-md bg-fill px-1.5 py-0.5 font-medium text-ink tabular-nums">{batchPreview}</span>
+            <p className="m-0 mt-1.5 text-sm text-muted">
+              {L.sBatchPreview}: <span className="rounded-control bg-fill px-1.5 py-0.5 font-medium text-ink tabular-nums">{batchPreview}</span>
             </p>
           </Row>
           <Row label={nl ? 'Standaard batchgrootte' : 'Default batch size'} htmlFor="default_target_g" help={nl ? 'Staat al ingevuld als je een batch start.' : 'Prefilled when you start a batch.'}>
@@ -629,7 +629,7 @@ export function SettingsForm({
           >
             <ul className="m-0 grid list-none gap-1.5 p-0">
               {conc.map((c, index) => (
-                <li key={c.key} className="flex items-center gap-2 rounded-[10px] bg-fill py-1.5 pr-1.5 pl-3">
+                <li key={c.key} className="flex items-center gap-2 rounded-card bg-fill py-1.5 pr-1.5 pl-3">
                   <Input
                     name={`conc_${index}_label`}
                     type="text"
@@ -668,7 +668,7 @@ export function SettingsForm({
               ))}
             </ul>
             {conc.length === 0 && (
-              <p className="m-0 text-[12.5px] text-muted">
+              <p className="m-0 text-sm text-muted">
                 {nl ? 'Zonder eigen concentraties toont The Lab EDT 10%, EDP 18% en Extrait 25%.' : 'Without your own concentrations, The Lab shows EDT 10%, EDP 18% and Extrait 25%.'}
               </p>
             )}
@@ -682,16 +682,16 @@ export function SettingsForm({
                 {nl ? 'EDT, EDP en Extrait terugzetten' : 'Restore EDT, EDP and Extrait'}
               </Button>
               {conc.length >= MAX_CONCENTRATIONS && (
-                <span className="text-[12px] text-muted">{nl ? `Hoogstens ${MAX_CONCENTRATIONS}.` : `At most ${MAX_CONCENTRATIONS}.`}</span>
+                <span className="text-xs text-muted">{nl ? `Hoogstens ${MAX_CONCENTRATIONS}.` : `At most ${MAX_CONCENTRATIONS}.`}</span>
               )}
             </div>
           </Row>
           <Row label={L.sBoard} help={L.sBoardHelp} wide>
             <ol className="m-0 grid list-none gap-1.5 p-0">
               {board.map((stage, index) => (
-                <li key={stage.key} className="flex items-center gap-2 rounded-[10px] bg-fill py-1.5 pr-1.5 pl-3">
+                <li key={stage.key} className="flex items-center gap-2 rounded-card bg-fill py-1.5 pr-1.5 pl-3">
                   <input type="hidden" name={`board_${index}_key`} value={stage.key} />
-                  <span className="w-4 shrink-0 text-[12px] text-muted tabular-nums">{index + 1}</span>
+                  <span className="w-4 shrink-0 text-xs text-muted tabular-nums">{index + 1}</span>
                   <Input
                     id={`board_${index}_label`}
                     name={`board_${index}_label`}
@@ -703,7 +703,7 @@ export function SettingsForm({
                     onChange={(event) => updateStage(index, { label: event.target.value })}
                     className={cx('h-[30px] min-w-0 flex-1 bg-solid', stage.hidden && 'opacity-55')}
                   />
-                  <label className="flex shrink-0 cursor-pointer items-center gap-1.5 px-1 text-[12.5px] text-muted">
+                  <label className="flex shrink-0 cursor-pointer items-center gap-1.5 px-1 text-sm text-muted">
                     <input
                       type="checkbox"
                       name={`board_${index}_show`}
@@ -867,7 +867,7 @@ export function SettingsForm({
           )}
           <Row label={L.sCalendar} help={L.sCalendarHelp} wide>
             <div className="flex gap-2">
-              <Input readOnly value={calendarUrl} aria-label={L.sCalendar} onFocus={(event) => event.target.select()} className="min-w-0 flex-1 text-[12.5px] text-muted" />
+              <Input readOnly value={calendarUrl} aria-label={L.sCalendar} onFocus={(event) => event.target.select()} className="min-w-0 flex-1 text-sm text-muted" />
               <Button size="sm" onClick={copyCalendar} className="h-[34px] shrink-0">
                 {copied ? <Check className="size-3.5 text-success" aria-hidden="true" /> : <Copy className="size-3.5" aria-hidden="true" />}
                 {copied ? (nl ? 'Gekopieerd' : 'Copied') : nl ? 'Kopieer' : 'Copy'}
@@ -891,7 +891,7 @@ function SaveStatus({ status, problem, nl, onRetry }: { status: SaveState; probl
       <div
         role="status"
         className={cx(
-          'pointer-events-auto flex max-w-[min(440px,100%)] animate-pop-in items-center gap-2 rounded-full border px-4 py-2 text-[13px] shadow-lift backdrop-blur-xl',
+          'pointer-events-auto flex max-w-[min(440px,100%)] animate-pop-in items-center gap-2 rounded-full border px-4 py-2 text-sm shadow-lift backdrop-blur-xl',
           status === 'error' ? 'border-danger/30 bg-solid text-danger' : 'border-line bg-solid/90 text-ink',
         )}
       >
@@ -943,12 +943,12 @@ function ImportRow({ L, nl }: { L: L; nl: boolean }) {
   return (
     <Row label={L.sImport} help={L.sImportHelp} wide>
       <details className="group">
-        <summary className="inline-flex cursor-pointer list-none items-center gap-1 text-[13px] font-medium text-accent-ink [&::-webkit-details-marker]:hidden">
+        <summary className="inline-flex cursor-pointer list-none items-center gap-1 text-sm font-medium text-accent-ink [&::-webkit-details-marker]:hidden">
           {nl ? 'Gegevens plakken' : 'Paste data'}
         </summary>
         <form action={action} className="mt-3 grid gap-2">
           <Textarea id="json" name="json" spellCheck={false} aria-label={L.sImport} mono />
-          {state.error && <p className="m-0 text-[12.5px] text-danger">{state.error}</p>}
+          {state.error && <p className="m-0 text-sm text-danger">{state.error}</p>}
           <Button type="submit" size="sm" disabled={pending} className="justify-self-start">
             {L.importBtn}
           </Button>

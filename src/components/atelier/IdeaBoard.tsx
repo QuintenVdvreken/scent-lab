@@ -35,7 +35,7 @@ export default function IdeaBoard({
   L,
   formulaName = '',
   aiEnabled = true,
-  locale = 'nl',
+  locale = 'en',
   questions: initialQuestions = { hidden: [], custom: [] },
 }: {
   formulaId: string;
@@ -200,7 +200,7 @@ export default function IdeaBoard({
           {effectiveAi && (
             <Button
               size="sm"
-              variant="tinted"
+              variant="secondary"
               onClick={() => void followUp()}
               disabled={aiBusy}
               aria-busy={aiBusy}
@@ -215,7 +215,7 @@ export default function IdeaBoard({
       }
     >
       {aiError && (
-        <p role="alert" className="mt-0 mb-4 animate-pop-in rounded-control bg-danger/10 px-3 py-2 text-[12.5px] text-danger">
+        <p role="alert" className="mt-0 mb-4 animate-pop-in rounded-control bg-danger/10 px-3 py-2 text-sm text-danger">
           {aiError}
         </p>
       )}
@@ -297,7 +297,7 @@ function IdeaSentence({ versionId, initial, nl, aiEnabled }: { versionId: string
   return (
     <div className="mb-4">
       <div className="flex flex-wrap items-start gap-2 rounded-card border border-line bg-fill/40 px-3.5 py-2.5 focus-within:border-accent/50 focus-within:ring-3 focus-within:ring-accent/15">
-        <label htmlFor={`sentence-${versionId}`} className="shrink-0 pt-[3px] text-[12.5px] font-semibold text-muted">
+        <label htmlFor={`sentence-${versionId}`} className="shrink-0 pt-[3px] text-sm font-semibold text-muted">
           {nl ? 'In één zin' : 'In one line'}
         </label>
         <AutoTextarea
@@ -308,7 +308,7 @@ function IdeaSentence({ versionId, initial, nl, aiEnabled }: { versionId: string
           onChange={(event) => setText(event.target.value)}
           onBlur={() => void persist(text)}
           placeholder={nl ? 'Wat wil je maken? Mag later, als het bord je op weg heeft geholpen.' : 'What do you want to make? Can wait until the board has helped you.'}
-          className="min-w-[200px] flex-1 bg-transparent p-0 text-[14px] leading-relaxed text-ink placeholder:text-muted/70 focus:outline-none"
+          className="min-w-[200px] flex-1 bg-transparent p-0 text-base leading-relaxed text-ink placeholder:text-muted/70 focus:outline-none"
         />
         <span className="flex shrink-0 items-center gap-1.5">
           <SaveIndicator state={status} nl={nl} onRetry={() => void persist(text)} />
@@ -334,7 +334,7 @@ function IdeaSentence({ versionId, initial, nl, aiEnabled }: { versionId: string
         </span>
       </div>
       {error && (
-        <p role="alert" className="mt-1.5 mb-0 text-[12.5px] text-danger">
+        <p role="alert" className="mt-1.5 mb-0 text-sm text-danger">
           {error}
         </p>
       )}
@@ -352,7 +352,7 @@ const ROLE_WORDS: Record<(typeof TIERS)[number], { nl: string[]; en: string[] }>
 };
 
 /** Waarom deze noten? Per geur uit je piramide schrijf je waarvoor hij dient. */
-export function NoteReasons({ L, locale = 'nl', materials = [] }: { L: Record<string, string>; locale?: string; materials?: ScentMaterial[] }) {
+export function NoteReasons({ L, locale = 'en', materials = [] }: { L: Record<string, string>; locale?: string; materials?: ScentMaterial[] }) {
   const ctx = useInspirationContext();
   const nl = locale === 'nl';
   const tree = ctx?.tree ?? [];
@@ -395,13 +395,13 @@ export function NoteReasons({ L, locale = 'nl', materials = [] }: { L: Record<st
             .filter((group) => group.items.length)
             .map(({ tier, items }) => (
               <div key={tier} className="px-4 pt-2.5 pb-1.5">
-                <span className={cx('text-[12px] font-semibold', TIER_TEXT[tier])}>{tierCopy(tier, L, nl).label}</span>
+                <span className={cx('text-xs font-semibold', TIER_TEXT[tier])}>{tierCopy(tier, L, nl).label}</span>
                 <WhyRows items={items} tier={tier} board={board} filled={NO_FILLED} nl={nl} onChange={setWhy} smellOf={smellOf} />
               </div>
             ))}
         </div>
       ) : (
-        <p className="m-0 rounded-card border border-dashed border-line px-4 py-5 text-center text-[12.5px] text-muted">
+        <p className="m-0 rounded-card border border-dashed border-line px-4 py-5 text-center text-sm text-muted">
           {nl ? 'Kies eerst geuren in je piramide. Dan noteer je hier per noot waarvoor hij dient.' : 'Pick scents in your pyramid first. Then note here what each one is for.'}
         </p>
       )}
@@ -436,7 +436,7 @@ function WhyRows({
         return (
           <li
             key={item.id}
-            className={cx('group py-1.5 text-[13px]', leaving ? 'pointer-events-none animate-leave' : 'animate-enter')}
+            className={cx('group py-1.5 text-sm', leaving ? 'pointer-events-none animate-leave' : 'animate-enter')}
           >
             <div className="flex flex-wrap items-baseline gap-x-2">
             <span className={cx('size-1.5 shrink-0 translate-y-[-2px] rounded-full', TIER_BG[tier])} aria-hidden="true" />
@@ -450,7 +450,7 @@ function WhyRows({
               aria-label={`${nl ? 'Waarom' : 'Why'} ${item.name}`}
               maxLength={240}
               className={cx(
-                'min-w-[180px] flex-1 rounded-[6px] bg-transparent px-1.5 py-0.5 text-ink placeholder:text-muted/60 hover:bg-fill/50 focus:bg-fill/60 focus:outline-none',
+                'min-w-[180px] flex-1 rounded-sm bg-transparent px-1.5 py-0.5 text-ink placeholder:text-muted/60 hover:bg-fill/50 focus:bg-fill/60 focus:outline-none',
                 ai && 'animate-pop-in',
               )}
             />
@@ -458,7 +458,7 @@ function WhyRows({
             {(() => {
               const smell = smellOf?.(item.name);
               return smell ? (
-                <p className="m-0 mt-0.5 pl-3.5 text-[12px] text-muted">
+                <p className="m-0 mt-0.5 pl-3.5 text-xs text-muted">
                   {nl ? 'Ruikt naar ' : 'Smells of '}
                   {smell}
                 </p>
@@ -471,7 +471,7 @@ function WhyRows({
                   type="button"
                   onMouseDown={(event) => event.preventDefault()}
                   onClick={() => onChange(item.name, value.trim() ? `${value.trim().replace(/[,.]$/, '')}, ${word}` : word)}
-                  className="h-6 rounded-pill border border-line bg-solid px-2 text-[11.5px] text-muted transition-colors hover:border-accent hover:text-accent-ink"
+                  className="h-6 rounded-pill border border-line bg-solid px-2 text-xs text-muted transition-colors hover:border-accent hover:text-accent-ink"
                 >
                   {word}
                 </button>

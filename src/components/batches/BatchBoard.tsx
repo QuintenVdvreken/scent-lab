@@ -33,13 +33,13 @@ const KEY: Record<string, string> = {
 };
 
 const nextBtn =
-  'mt-1.5 inline-flex h-8 w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-control border border-line bg-solid px-2.5 text-[12.5px] font-medium text-ink no-underline transition-colors hover:border-accent/50 hover:bg-tint hover:text-accent-ink hover:no-underline disabled:opacity-50';
+  'mt-1.5 inline-flex h-8 w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-control border border-line bg-solid px-2.5 text-sm font-medium text-ink no-underline transition-colors hover:border-accent/50 hover:bg-tint hover:text-accent-ink hover:no-underline disabled:opacity-50';
 
 /** De stap als werkwoord: wat je nu doet, niet waar de kaart belandt. */
 const VERB: Record<Stage, { nl: string; en: string }> = {
   planned: { nl: 'Terug naar gepland', en: 'Back to planned' },
   weighed: { nl: 'Klaar met wegen', en: 'Done weighing' },
-  bottled: { nl: 'Afvullen', en: 'Bottle it' },
+  bottled: { nl: 'Afvullen', en: 'Bottle' },
   macerating: { nl: 'Laten rijpen', en: 'Start maturing' },
   review: { nl: 'Beoordelen', en: 'Evaluate' },
   finished: { nl: 'Afronden', en: 'Finish' },
@@ -162,9 +162,9 @@ export default function BatchBoard({
                 over === stage.key && 'border-accent bg-tint',
               )}
             >
-              <div className="flex items-baseline justify-between gap-2 px-1 pb-2.5 text-[13px]">
+              <div className="flex items-baseline justify-between gap-2 px-1 pb-2.5 text-sm">
                 <span className="font-semibold text-ink">{label(stage)}</span>
-                <span className="text-[12px] text-muted tabular-nums">{columnItems.length}</span>
+                <span className="text-xs text-muted tabular-nums">{columnItems.length}</span>
               </div>
               <div className="flex flex-col gap-2">
                 {columnItems.map((item) => {
@@ -184,17 +184,17 @@ export default function BatchBoard({
                       }}
                     >
                       <div className="flex items-start justify-between gap-2">
-                        <Link href={`/app/batches/${item.id}`} className="min-w-0 text-[14.5px] leading-snug font-semibold text-ink hover:text-accent-ink hover:no-underline">
+                        <Link href={`/app/batches/${item.id}`} className="min-w-0 text-base leading-snug font-semibold text-ink hover:text-accent-ink hover:no-underline">
                           {variant === 'idea' ? `${L.version} ${item.version ?? 1}` : item.name}
                         </Link>
                         {item.version && variant !== 'idea' ? (
-                          <span className="shrink-0 rounded-full bg-fill px-1.5 text-[11.5px] leading-5 font-medium text-muted tabular-nums">v{item.version}</span>
+                          <span className="shrink-0 rounded-full bg-fill px-1.5 text-xs leading-5 font-medium text-muted tabular-nums">v{item.version}</span>
                         ) : null}
                       </div>
-                      <span className="truncate font-mono text-[11.5px] leading-snug whitespace-nowrap text-muted" title={item.number}>{item.number}</span>
+                      <span className="truncate font-mono text-xs leading-snug whitespace-nowrap text-muted" title={item.number}>{item.number}</span>
                       {actual !== stage.key && <Pill>{stageLabel(actual)}</Pill>}
                       {item.total > 0 && (
-                        <div className="mt-1 flex items-center gap-2 text-[11.5px] text-muted tabular-nums">
+                        <div className="mt-1 flex items-center gap-2 text-xs text-muted tabular-nums">
                           <span className="h-1 flex-1 overflow-hidden rounded-full bg-fill" aria-hidden="true">
                             <span
                               className={cx('block h-full rounded-full transition-[width] duration-500', item.done === item.total ? 'bg-success' : 'bg-accent')}
@@ -204,7 +204,7 @@ export default function BatchBoard({
                           {item.done}/{item.total}
                         </div>
                       )}
-                      <span className="text-[12px] text-muted tabular-nums">{item.target ? `${item.target.toLocaleString(loc)} g` : ''}</span>
+                      <span className="text-xs text-muted tabular-nums">{item.target ? `${item.target.toLocaleString(loc)} g` : ''}</span>
                       <NextStep
                         item={item}
                         actual={actual}
@@ -220,7 +220,7 @@ export default function BatchBoard({
                       <div className="relative -mb-1 flex justify-end" data-stage-menu>
                         <button
                           type="button"
-                          className="inline-flex h-6 items-center gap-1 rounded-control px-1.5 text-[11.5px] text-muted hover:bg-fill hover:text-ink"
+                          className="inline-flex h-6 items-center gap-1 rounded-control px-1.5 text-xs text-muted hover:bg-fill hover:text-ink"
                           aria-haspopup="menu"
                           aria-expanded={menu === item.id}
                           aria-label={`${L.moveTo} ${item.number}`}
@@ -238,7 +238,7 @@ export default function BatchBoard({
                                   role="menuitemradio"
                                   aria-checked={entry.key === actual}
                                   className={cx(
-                                    'flex w-full items-center rounded-[6px] px-2.5 py-1.5 text-left text-[12.5px] hover:bg-fill',
+                                    'flex w-full items-center rounded-sm px-2.5 py-1.5 text-left text-sm hover:bg-fill',
                                     entry.key === actual ? 'font-medium text-accent-ink' : 'text-ink',
                                   )}
                                   onClick={() => {
@@ -258,7 +258,7 @@ export default function BatchBoard({
                 })}
               </div>
               {!columnItems.length && (
-                <p className="m-0 rounded-[10px] border border-dashed border-line px-3 py-5 text-center text-[12px] text-muted">
+                <p className="m-0 rounded-card border border-dashed border-line px-3 py-5 text-center text-xs text-muted">
                   {L.boardDropHere}
                 </p>
               )}
@@ -301,7 +301,7 @@ function NextStep({
   return (
     <>
       {rest != null && rest > 0 && (
-        <span className="text-[12px] text-muted">{nl ? `Rijpt nog ${rest} ${rest === 1 ? 'dag' : 'dagen'}` : `Matures ${rest} more ${rest === 1 ? 'day' : 'days'}`}</span>
+        <span className="text-xs text-muted">{nl ? `Rijpt nog ${rest} ${rest === 1 ? 'dag' : 'dagen'}` : `Matures ${rest} more ${rest === 1 ? 'day' : 'days'}`}</span>
       )}
       {next ? (
         <button type="button" className={nextBtn} disabled={busy} onClick={() => onMove(next)}>
