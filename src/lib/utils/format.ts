@@ -1,0 +1,85 @@
+import type { Locale } from '@/lib/utils/i18n/dict';
+
+/**
+ * Eén manier om getallen, gewichten, geld en datums te tonen, per taal.
+ * Engels: 2400.5 g, 12,400 g, €3.84, 27 Dec 2026. Nederlands: 2400,5 g, 12.400 g, € 3,84, 27 dec 2026.
+ * Gebruik dit in plaats van toFixed, toLocaleString of toLocaleDateString in schermen.
+ */
+export interface Fmt {
+  locale: Locale;
+  /** Gewoon getal met hoogstens `maxDp` decimalen. */
+  num(v: number, maxDp?: number): string;
+  /** Gewicht met eenheid. Zonder `dp`: onder 10 g tot 3 decimalen, onder 1000 g tot 2, anders tot 1. `fixed` toont altijd `dp` decimalen. */
+  g(v: number, opts?: { dp?: number; fixed?: boolean }): string;
+  /** Percentage met eenheid, standaard tot 2 decimalen. */
+  pct(v: number, dp?: number): string;
+  /** Met teken (+/−), voor afwijkingen. */
+  signed(v: number, unit: 'g' | '%', dp?: number): string;
+  /** Geld in euro; null wordt een liggend streepje. */
+  money(v: number | null | undefined): string;
+  /** 27 Dec 2026 */
+  date(d: string | Date): string;
+  /** 27 Dec 2026, 14:05 */
+  dateTime(d: string | Date): string;
+  /** 27 Dec (zonder jaar) */
+  dayMonth(d: string | Date): string;
+}
+
+const TAG: Record<Locale, string> = { en: 'en-GB', nl: 'nl-BE' };
+const cache = new Map<Locale, Fmt>();
+
+function toDate(d: string | Date): Date {
+  if (d instanceof Date) return d;
+  /* Een kale datum (2026-12-27) is een kalenderdag: niet laten verschuiven door de tijdzone. */
+  return /^\d{4}-\d{2}-\d{2}$/.test(d) ? new Date(`${d}T12:00:00`) : new Date(d);
+}
+
+export function makeFormat(locale: Locale): Fmt {
+  const hit = cache.get(locale);
+  if (hit) return hit;
+  const tag = TAG[locale] ?? 'en-GB';
+  const nf = new Map<string, Intl.NumberFormat>();
+  const number = (min: number, max: number) => {
+    const key = `${min}:${max}`;
+    let f = nf.get(key);
+    if (!f) {
+      f = new Intl.NumberFormat(tag, {
+        minimumFractionDigits: min,
+        maximumFractionDigits: max,
+        useGrouping: 'min2',
+      } as Intl.NumberFormatOptions);
+      nf.set(key, f);
+    }
+    return f;
+  };
+  const safe = (v: number) => (Number.isFinite(v) ? v : 0);
+  const autoDp = (v: number) => (Math.abs(v) < 10 ? 3 : Math.abs(v) < 1000 ? 2 : 1);
+  const money = new Intl.NumberFormat(tag, { style: 'currency', currency: 'EUR' });
+  const date = new Intl.DateTimeFormat(tag, { day: 'numeric', month: 'short', year: 'numeric' });
+  const dateTime = new Intl.DateTimeFormat(tag, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  const dayMonth = new Intl.DateTimeFormat(tag, { day: 'numeric', month: 'short' });
+  const clean = (s: string) => s.replace(/\.$/, '');
+
+  const fmt: Fmt = {
+    locale,
+    num: (v, maxDp = 2) => number(0, maxDp).format(safe(v)),
+    g: (v, opts) => {
+      const dp = opts?.dp ?? autoDp(safe(v));
+      return `${number(opts?.fixed ? dp : 0, dp).format(safe(v))} g`;
+    },
+    pct: (v, dp = 2) => `${number(0, dp).format(safe(v))}%`,
+    signed: (v, unit, dp) => {
+      const n = safe(v);
+      const d = dp ?? (unit === 'g' ? autoDp(n) : 2);
+      const body = number(0, d).format(Math.abs(n));
+      const sign = n > 0 ? '+' : n < 0 ? '−' : '±';
+      return unit === 'g' ? `${sign}${body} g` : `${sign}${body}%`;
+    },
+    money: (v) => (v == null || !Number.isFinite(v) ? '–' : money.format(v)),
+    date: (d) => clean(date.format(toDate(d))),
+    dateTime: (d) => dateTime.format(toDate(d)),
+    dayMonth: (d) => clean(dayMonth.format(toDate(d))),
+  };
+  cache.set(locale, fmt);
+  return fmt;
+}

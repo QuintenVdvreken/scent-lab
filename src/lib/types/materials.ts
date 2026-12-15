@@ -1,3 +1,5 @@
+import type { EffectiveIfra } from '@/lib/ifra/effectiveTypes';
+
 /** Tier in de geurpiramide. */
 export type Tier = 'top' | 'heart' | 'base';
 
@@ -25,6 +27,8 @@ export interface MaterialRow {
   allergens: { cas: string; name: string; pct: number }[] | null;
   /** Eigen drempel voor “bijna op”; leeg = de drempel uit de instellingen. */
   low_stock_g?: number | null;
+  /** Effectieve IFRA, op de server berekend (withEffectiveIfra). */
+  eff_ifra?: EffectiveIfra;
 }
 
 /** Domein-object voor een grondstof, met vererfde eigenschappen van het moedermateriaal. */
@@ -42,6 +46,8 @@ export interface Mat {
   tenacityHours: number | null;
   ifra: Record<string, number> | null;
   noStandard: boolean;
+  /** Effectieve IFRA van de server, als die er is. */
+  eff?: EffectiveIfra;
   allergens: { cas: string; name: string; pct: number }[] | null;
 }
 

@@ -1,3 +1,4 @@
+import { AiNoticeHost } from '@/components/ai/AiNotice';
 import { redirect } from 'next/navigation';
 import { getT } from '@/lib/i18n';
 import { dict, AXES_NAMES } from '@/lib/i18n/dict';
@@ -19,7 +20,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
 
   const { t, l } = await getT();
   const supabase = await createClient();
-  const { data: profile } = await supabase.from('profiles').select('layout,display_name').single();
+  const { data: profile } = await supabase.from('profiles').select('layout,display_name,ai_enabled').single();
 
   /* Na social login of e-mailbevestiging vult de accountmetadata de profielnaam aan. */
   const meta = (user.user_metadata ?? {}) as { display_name?: unknown; full_name?: unknown; name?: unknown };
@@ -73,6 +74,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         notifications={notifications}
       />
       <CommandPalette L={dict[l]} />
+      <AiNoticeHost seen={Boolean((profile?.layout as { ai_notice_seen?: boolean } | null)?.ai_notice_seen)} aiEnabled={profile?.ai_enabled ?? true} />
       <NewIdeaDialog L={dict[l]} locale={l} />
       <CreateDrawers L={dict[l]} locale={l} axes={AXES_NAMES[l]} ownFamilies={parseFamilies(profile?.layout)} />
       <div className="min-w-0 max-w-[1560px] px-[clamp(16px,3.5vw,32px)] pt-5 pb-[calc(var(--dock)+40px)] md:pt-7">{children}</div>
