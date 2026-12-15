@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { ideaSteps, type IdeaStep } from '@/lib/formulas/ideaProgress';
+import { currentStepIndex, ideaSteps, type IdeaStep } from '@/lib/formulas/ideaProgress';
 import { parseAccountPrefs, withAccountDefaults } from '@/lib/prefs';
 import { parseBoardQuestions } from '@/lib/formulas/ideaBoard';
 import { notFound } from 'next/navigation';
@@ -254,7 +254,8 @@ export default async function IdeaPage({ params, searchParams }: { params: Promi
     { id: 'evaluate', label: nl ? 'Beoordelen' : 'Evaluate', done: stepDone.evaluate },
     { id: 'done', label: nl ? 'Afgerond' : 'Finished', done: stepDone.done },
   ];
-  const nextKey = journeySteps.find((step) => !step.done)?.id ?? 'all';
+  const currentIndex = currentStepIndex(journeySteps);
+  const nextKey = currentIndex === -1 ? 'all' : journeySteps[currentIndex].id;
   const firstBatch = liveBatches[0];
   const journeyNext: Parameters<typeof IdeaJourney>[0]['next'] = (() => {
     switch (nextKey) {

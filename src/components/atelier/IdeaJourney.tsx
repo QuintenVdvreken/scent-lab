@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
+import { currentStepIndex } from '@/lib/formulas/ideaProgress';
 import { Check, PartyPopper } from 'lucide-react';
 import { cx } from '@/components/ui';
 
@@ -32,7 +33,7 @@ export default function IdeaJourney({
   nl: boolean;
 }) {
   const doneCount = steps.filter((step) => step.done).length;
-  const current = steps.findIndex((step) => !step.done);
+  const current = currentStepIndex(steps);
   const finished = current === -1;
   const [fresh, setFresh] = useState<number | null>(null);
 

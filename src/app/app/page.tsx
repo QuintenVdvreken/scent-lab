@@ -29,6 +29,7 @@ interface Formula {
   name: string;
   status: string;
   created_at: string;
+  updated_at?: string | null;
   formula_versions?: { id: string; version: number; created_at: string }[];
 }
 
@@ -84,11 +85,11 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
     supabase.from('profiles').select('display_name,layout,low_stock_g').single(),
     supabase
       .from('formulas')
-      .select('id,code,name,status,created_at,formula_versions(id,version,created_at)')
+      .select('id,code,name,status,created_at,updated_at,formula_versions(id,version,created_at)')
       .order('created_at', { ascending: false }),
     supabase
       .from('batches')
-      .select('id,number,product_name,status,target_g,maturation_until,created_at,label')
+      .select('id,number,product_name,status,target_g,maturation_until,created_at,label,formula_version_id')
       .order('created_at', { ascending: false }),
     supabase
       .from('evaluations')
@@ -183,7 +184,19 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const ifraMissing = Math.max(0, materials.length - ifraCovered);
   const ifraPct = materials.length ? Math.round((ifraCovered / materials.length) * 100) : 0;
 
-  const latestFormula = formulaRows.find((f) => f.status !== 'archived') ?? null;
+  /* "Verder werken": het idee dat je het laatst aanraakte (versie, batch of bewerking) en dat nog niet af is.
+     Is alles af, dan het laatst aangeraakte idee dat niet gearchiveerd is. */
+  const batchTouched = new Map<string, string>();
+  for (const batch of rows as unknown as { formula_version_id?: string | null; created_at: string }[]) {
+    const versionId = batch.formula_version_id;
+    if (versionId && (batchTouched.get(versionId) ?? '') < batch.created_at) batchTouched.set(versionId, batch.created_at);
+  }
+  const touched = (formula: Formula) =>
+    [formula.updated_at ?? '', formula.created_at, ...(formula.formula_versions ?? []).flatMap((v) => [v.created_at, batchTouched.get(v.id) ?? ''])].reduce((a, b) =>
+      a > b ? a : b,
+    );
+  const byTouch = formulaRows.filter((f) => f.status !== 'archived').sort((a, b) => touched(b).localeCompare(touched(a)));
+  const latestFormula = byTouch.find((f) => f.status !== 'approved') ?? byTouch[0] ?? null;
   const latestVersion = latestFormula?.formula_versions?.slice().sort((a, b) => b.version - a.version)[0];
   const recentFormulas = latestFormula ? formulaRows.filter((f) => f.id !== latestFormula.id).slice(0, 5) : [];
   const outCount = alerts.filter((a) => a.reason === 'out').length;
@@ -204,10 +217,10 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
     {
       href: '/app/batches',
       value: reviewOrReady.length,
-      label: nl ? 'Klaar voor review' : 'Ready for review',
+      label: nl ? 'Klaar om te beoordelen' : 'Ready for review',
       detail: reviewOrReady.length
         ? nl ? 'Beoordeel geur en sluit af' : 'Evaluate and finish'
-        : nl ? 'Niets wacht op review' : 'Nothing awaiting review',
+        : nl ? 'Niets om te beoordelen' : 'Nothing awaiting review',
       icon: PackageCheck,
     },
     {
@@ -249,7 +262,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         sub: left != null && left <= 0 ? (nl ? 'Rijping voltooid' : 'Maturation complete') : `${nl ? 'Nog' : ''} ${left}d`,
       };
     }
-    return { cta: nl ? 'Reviewen' : 'Review', sub: t('bsReview') };
+    return { cta: nl ? 'Beoordelen' : 'Review', sub: t('bsReview') };
   };
 
   return (
@@ -380,7 +393,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
                             </span>
                             <span className={cx('shrink-0 font-mono text-[12px] tabular-nums', ready ? 'font-semibold text-success' : 'text-muted')}>
                               {ready
-                                ? nl ? 'Klaar voor review' : 'Ready for review'
+                                ? nl ? 'Klaar om te beoordelen' : 'Ready for review'
                                 : left != null
                                   ? nl ? `Nog ${left} d` : `${left}d left`
                                   : `${elapsed}d`}

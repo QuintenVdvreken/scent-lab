@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { lowStock, stockOverview, stockStatus } from '../formulas/stock';
-import { nextIdeaStep } from '../formulas/ideaProgress';
+import { currentStepIndex, nextIdeaStep } from '../formulas/ideaProgress';
 import { activityDays, bestStreak, type ActivityEvent } from '../activity';
 import { dayIn, isDateOnly } from '../utils/tz';
 
@@ -51,6 +51,15 @@ test('idee: volgende stap volgt de reis', () => {
   assert.equal(nextIdeaStep({ ...base, hasIdea: true, notes: 3, lines: 4, batchStatuses: ['released'] }), 'evaluate');
   assert.equal(nextIdeaStep({ ...base, hasIdea: true, notes: 3, lines: 4, batchStatuses: ['released'], evaluations: 1 }), 'done');
   assert.equal(nextIdeaStep({ ...base, status: 'approved' }), null);
+});
+
+test('idee: een overgeslagen stap trekt je niet terug', () => {
+  const base = { hasIdea: false, notes: 0, lines: 0, batchStatuses: [] as string[], evaluations: 0, status: 'testing' };
+  /* Geen zin geschreven, maar al een batch die rijpt: dan is beoordelen aan de beurt. */
+  assert.equal(nextIdeaStep({ ...base, notes: 4, lines: 4, batchStatuses: ['maturing'] }), 'evaluate');
+  /* Formule zonder gekozen noten: de proefbatch is aan de beurt, niet "beschrijf je idee". */
+  assert.equal(nextIdeaStep({ ...base, lines: 3 }), 'batch');
+  assert.equal(currentStepIndex([{ done: false }, { done: true }, { done: true }]), -1);
 });
 
 /* ---------- Logboek: tijdzone en reeks ---------- */

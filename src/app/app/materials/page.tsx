@@ -73,22 +73,20 @@ export default async function MaterialsPage({
         { href: '/app/materials', label: t('matTab') },
         { href: '/app/stock', label: t('stockTab') },
       ]}
-    >
-      <SavedToast message={sp.saved ? t('perfumeSaved').replace('{name}', sp.saved) : null} />
-
-      <PageHeader
-        title={t('matTitle')}
-        actions={
-          <>
-            {rows.length > 0 && <ButtonLink href="/api/materials/export">{t('csvExport')}</ButtonLink>}
-            <ButtonLink href="/app/materials/edit/new" variant="primary">
-              {t('matNew')}
-            </ButtonLink>
-          </>
-        }
-      >
-        {rows.length > 0 && (
-          <p className="mt-0.5 text-[13px] text-muted tabular-nums">
+      header={
+        <PageHeader
+          title={t('matTitle')}
+          actions={
+            <>
+              {rows.length > 0 && <ButtonLink href="/api/materials/export">{t('csvExport')}</ButtonLink>}
+              <ButtonLink href="/app/materials/edit/new" variant="primary">
+                {t('matNew')}
+              </ButtonLink>
+            </>
+          }
+          sub={
+            rows.length > 0 && (
+              <span className="tabular-nums">
             {nl ? `${rows.length} grondstoffen` : `${rows.length} materials`}
             <span aria-hidden="true"> · </span>
             {nl
@@ -102,9 +100,13 @@ export default async function MaterialsPage({
                 </span>
               </>
             )}
-          </p>
-        )}
-      </PageHeader>
+              </span>
+            )
+          }
+        />
+      }
+    >
+      <SavedToast message={sp.saved ? t('perfumeSaved').replace('{name}', sp.saved) : null} />
 
       {!error && !rows.length ? (
         <CsvImport L={dict[l]} locale={l} kind="materials" help={t('csvFlexHelp')} prominent />

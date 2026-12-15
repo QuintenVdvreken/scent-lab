@@ -81,13 +81,8 @@ export default async function StockPage() {
         { href: '/app/materials', label: t('matTab') },
         { href: '/app/stock', label: t('stockTab') },
       ]}
+      header={<PageHeader title={t('matTitle')} sub={t('stockPageHelp')} />}
     >
-
-      <PageHeader
-        title={t('stock')}
-        sub={t('stockPageHelp')}
-        actions={(lots ?? []).length > 0 ? <ButtonLink href="/app/materials">{t('stockGoMaterials')}</ButtonLink> : undefined}
-      />
 
       {!(lots ?? []).length ? (
         <Empty>

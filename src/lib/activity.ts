@@ -72,7 +72,7 @@ export function buildActivity(src: ActivitySource, nl: boolean): ActivityEvent[]
         id: `r${batch.id}`,
         kind: 'release',
         at: batch.released_at,
-        title: nl ? `Klaar voor review: ${name}` : `Ready for review: ${name}`,
+        title: nl ? `Klaar om te beoordelen: ${name}` : `Ready for review: ${name}`,
         detail: batch.number,
         href: `/app/batches/${batch.id}`,
       });

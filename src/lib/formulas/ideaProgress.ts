@@ -28,10 +28,25 @@ export function ideaSteps(input: IdeaProgressInput): { id: IdeaStep; done: boole
   ];
 }
 
-/** De eerste stap die nog open staat; null = afgerond. */
+/**
+ * Waar je nu staat: de stap na de verste stap die al klaar is. Een overgeslagen
+ * stap vroeger in de reis (geen zin geschreven, toch al een batch) trekt je niet terug.
+ * -1 = alles af.
+ */
+export function currentStepIndex(steps: { done: boolean }[]): number {
+  let furthest = -1;
+  steps.forEach((step, index) => {
+    if (step.done) furthest = index;
+  });
+  return furthest + 1 >= steps.length ? -1 : furthest + 1;
+}
+
+/** De stap die nu aan de beurt is; null = afgerond. */
 export function nextIdeaStep(input: IdeaProgressInput): IdeaStep | null {
   if (input.status === 'approved') return null;
-  return ideaSteps(input).find((step) => !step.done)?.id ?? null;
+  const steps = ideaSteps(input);
+  const index = currentStepIndex(steps);
+  return index === -1 ? null : steps[index].id;
 }
 
 /** Korte zin voor op een kaart. */

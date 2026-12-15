@@ -3,6 +3,7 @@ import { getT } from '@/lib/i18n';
 import { dict } from '@/lib/i18n/dict';
 import { createClient } from '@/lib/db/server';
 import BatchBoard, { type BoardItem } from '@/components/batches/BatchBoard';
+import NewBatchButton, { type BatchIdea } from '@/components/batches/NewBatchButton';
 import { BatchWorkflowButton } from '@/components/batches/BatchWorkflowDialog';
 import { parseBoard, parseStageModules, type BatchStageLabelHint } from '@/lib/batches/calc';
 import { ButtonLink, Empty, PageHeader, Pill, listCard } from '@/components/ui';
@@ -28,10 +29,35 @@ export default async function BatchesPage() {
   const { t, l } = await getT();
   const supabase = await createClient();
 
-  const [{ data }, { data: profile }] = await Promise.all([
+  const [{ data }, { data: profile }, { data: formulaRows }, { data: itemRows }] = await Promise.all([
     supabase.from('batches').select('id,number,product_name,status,target_g,snapshot,label,maturation_until').order('created_at', { ascending: false }),
     supabase.from('profiles').select('layout').single(),
+    supabase.from('formulas').select('id,code,name,status,created_at,updated_at,formula_versions(id,version)').neq('status', 'archived'),
+    supabase.from('formula_items').select('version_id,grams'),
   ]);
+
+  /* Voor "Nieuwe batch": elk lopend idee met zijn laatste versie, laatst aangeraakt bovenaan. */
+  const linesPer = new Map<string, number>();
+  for (const item of (itemRows ?? []) as { version_id: string; grams: number | null }[]) {
+    if (Number(item.grams ?? 0) > 0) linesPer.set(item.version_id, (linesPer.get(item.version_id) ?? 0) + 1);
+  }
+  const ideas: BatchIdea[] = ((formulaRows ?? []) as unknown as {
+    id: string;
+    code: string;
+    name: string;
+    status: string;
+    created_at: string;
+    updated_at: string | null;
+    formula_versions: { id: string; version: number }[];
+  }[])
+    .filter((formula) => formula.status !== 'archived')
+    .sort((a, b) => (b.updated_at ?? b.created_at).localeCompare(a.updated_at ?? a.created_at))
+    .flatMap((formula) => {
+      const latest = formula.formula_versions.slice().sort((a, b) => b.version - a.version)[0];
+      return latest
+        ? [{ id: formula.id, code: formula.code, name: formula.name, status: formula.status, version: latest.version, lines: linesPer.get(latest.id) ?? 0 }]
+        : [];
+    });
 
   const rows = (data ?? []) as unknown as Batch[];
   const ids = rows.map((batch) => batch.id);
@@ -77,9 +103,7 @@ export default async function BatchesPage() {
           <>
             <BatchWorkflowButton stages={board} modules={stageModules} L={dict[l]} />
             {items.length > 0 && (
-              <ButtonLink href="/app/atelier" variant="primary">
-                {t('newBatch')}
-              </ButtonLink>
+              <NewBatchButton ideas={ideas} label={t('newBatch')} nl={l === 'nl'} />
             )}
           </>
         }

@@ -12,7 +12,8 @@ export interface RouteTabItem {
   label: string;
 }
 
-export default function RouteTabs({ items, children }: { items: RouteTabItem[]; children?: ReactNode }) {
+/** Tabbladen tussen verwante pagina's. `header` staat erboven: eerst de titel, dan de keuze. */
+export default function RouteTabs({ items, header, children }: { items: RouteTabItem[]; header?: ReactNode; children?: ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
@@ -31,6 +32,7 @@ export default function RouteTabs({ items, children }: { items: RouteTabItem[]; 
 
   return (
     <>
+      {header}
       <div className={tabBar} role="tablist">
         {items.map((item) => {
           const active = activeHref === item.href;

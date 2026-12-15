@@ -13,9 +13,12 @@ interface NavLinkProps {
   onNavigate?: () => void;
 }
 
+/** Pagina's die onder hetzelfde menu-item vallen (Voorraad is een tabblad van Grondstoffen). */
+const ALSO: Record<string, string[]> = { '/app/materials': ['/app/stock'] };
+
 export function NavLink({ href, label, exact, icon, onNavigate }: NavLinkProps) {
   const pathname = usePathname();
-  const active = exact ? pathname === href : pathname.startsWith(href);
+  const active = exact ? pathname === href : [href, ...(ALSO[href] ?? [])].some((path) => pathname.startsWith(path));
   return (
     <Link
       href={href}
