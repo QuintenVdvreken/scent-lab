@@ -6,7 +6,7 @@ import { AlertTriangle, Check, Droplets, ShieldAlert, ShieldCheck } from 'lucide
 import { createBatch, type BatchChoice } from '@/app/actions/batches';
 import { carrierOptions, clampPct, DEFAULT_PCT, PCT_RANGE, round1, type ProductKind, type ProductSpec } from '@/lib/formulas/product';
 import { concLabel, type ConcPreset } from '@/lib/prefs';
-import { Button, Dialog, Input, Segmented, Select, cx } from '@/components/ui';
+import { Button, Drawer, Input, Segmented, Select, cx } from '@/components/ui';
 
 type Make = 'trial' | ProductKind;
 
@@ -226,11 +226,24 @@ export default function BatchDialog({
   const fillPct = isTrial ? 100 : Math.max(pct, 3);
 
   return (
-    <Dialog open={open} onClose={onClose} title={nl ? 'Batch maken' : 'Make a batch'} className="!max-w-2xl">
+    <Drawer
+      open={open}
+      onClose={onClose}
+      title={nl ? 'Batch maken' : 'Make a batch'}
+      description={`${formulaName}, ${nl ? 'versie' : 'version'} ${versionNumber}`}
+      size="lg"
+      footer={
+        <>
+          <Button variant="quiet" onClick={onClose}>
+            {nl ? 'Annuleren' : 'Cancel'}
+          </Button>
+          <Button variant="primary" onClick={create} disabled={busy || formulaG <= 0} aria-busy={busy}>
+            {busy ? (nl ? 'Even geduld…' : 'One moment…') : nl ? 'Maak batch en begin met wegen' : 'Make batch and start weighing'}
+          </Button>
+        </>
+      }
+    >
       <div className="flex flex-col gap-5">
-        <p className="m-0 -mt-1 text-[12.5px] text-muted">
-          {formulaName}, {nl ? 'versie' : 'version'} {versionNumber}
-        </p>
 
         {/* Wat maak je? */}
         <fieldset className="m-0 border-0 p-0">
@@ -554,15 +567,7 @@ export default function BatchDialog({
         )}
       </div>
 
-      <div className="-mx-5 -mb-5 mt-5 flex flex-wrap items-center justify-end gap-2 border-t border-line px-5 py-3.5">
-        <Button variant="quiet" onClick={onClose}>
-          {nl ? 'Annuleren' : 'Cancel'}
-        </Button>
-        <Button variant="primary" onClick={create} disabled={busy || formulaG <= 0} aria-busy={busy}>
-          {busy ? (nl ? 'Even geduld…' : 'One moment…') : nl ? 'Maak batch en begin met wegen' : 'Make batch and start weighing'}
-        </Button>
-      </div>
-    </Dialog>
+    </Drawer>
   );
 }
 

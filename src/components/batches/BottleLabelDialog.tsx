@@ -1,16 +1,16 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
-import { createPortal } from 'react-dom';
+import { Drawer } from '@/components/ui';
 import BottleLabelStudio, { type BottleLabelStudioProps } from '@/components/batches/BottleLabelStudio';
 
 /**
- * De etiketeditor als werkvenster over de batch heen. Escape sluit (de editor wist eerst een selectie);
- * de focus keert terug naar de knop waarmee je opende.
+ * De etiketeditor als werkvenster dat over de batch inschuift. Escape regelt de editor zelf
+ * (eerst een selectie wissen, dan sluiten); vegen in het werkvlak sluit niets.
  */
 export default function BottleLabelDialog({
   open,
   onClose,
+  title,
   studio,
 }: {
   open: boolean;
@@ -18,33 +18,21 @@ export default function BottleLabelDialog({
   title?: string;
   studio: Omit<BottleLabelStudioProps, 'embedded' | 'onClose'>;
 }) {
-  const panel = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    const back = document.activeElement as HTMLElement | null;
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    panel.current?.focus();
-    return () => {
-      document.body.style.overflow = prevOverflow;
-      back?.focus?.();
-    };
-  }, [open]);
-
-  if (!open || typeof document === 'undefined') return null;
-
-  return createPortal(
-    <div data-label-dialog="1" className="fixed inset-0 z-[60]" role="dialog" aria-modal="true" aria-labelledby="label-dialog-title">
-      <div className="absolute inset-0 bg-black/45 backdrop-blur-[2px]" onClick={onClose} aria-hidden="true" />
-      <div
-        ref={panel}
-        tabIndex={-1}
-        className="absolute inset-0 overflow-hidden bg-solid outline-none sm:inset-4 sm:rounded-shell sm:border sm:border-line sm:shadow-lift lg:inset-6"
-      >
+  return (
+    <Drawer
+      open={open}
+      onClose={onClose}
+      title={title ?? 'Etiket'}
+      size="full"
+      phone="side"
+      hideHeader
+      swipeInContent={false}
+      escapeCloses={false}
+      bodyClassName="flex min-h-0 flex-col overflow-hidden p-0"
+    >
+      <div data-label-dialog="1" className="flex min-h-0 flex-1 flex-col">
         <BottleLabelStudio {...studio} embedded onClose={onClose} />
       </div>
-    </div>,
-    document.body,
+    </Drawer>
   );
 }

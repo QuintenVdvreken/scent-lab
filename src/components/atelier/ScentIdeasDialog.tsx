@@ -1,11 +1,10 @@
 'use client';
 
 import { useEffect, useId, useMemo, useRef, useState, type DragEvent, type KeyboardEvent } from 'react';
-import { createPortal } from 'react-dom';
 import { Check, GripVertical, Plus, Search, X } from 'lucide-react';
 import { scentKey, scentLabel } from '@/lib/materials/families';
 import type { Locale } from '@/lib/utils/i18n/dict';
-import { Button, cx } from '@/components/ui';
+import { Button, Drawer, cx } from '@/components/ui';
 import {
   MAX_IDEAS,
   TIERS,
@@ -85,34 +84,13 @@ export default function ScentIdeasDialog({
 
   useEffect(() => setMounted(true), []);
 
-  /* Bij openen: zoekterm overnemen, focus op zoeken, pagina niet laten scrollen, focus terug bij sluiten. */
+  /* Bij openen: zoekterm overnemen. Focus, Escape en scrollen regelt de drawer. */
   useEffect(() => {
     if (!open) return;
-    const previous = document.activeElement as HTMLElement | null;
     setQuery(initialQuery);
     setActive(0);
     setPane('library');
-    const overflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    const frame = requestAnimationFrame(() => searchRef.current?.focus());
-    return () => {
-      cancelAnimationFrame(frame);
-      document.body.style.overflow = overflow;
-      previous?.focus?.();
-    };
   }, [open, initialQuery]);
-
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (event: globalThis.KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [open, onClose]);
 
   const placedByName = useMemo(() => {
     const map = new Map<string, ScentIdea>();
@@ -209,7 +187,7 @@ export default function ScentIdeasDialog({
     if (entry) choose(entry, tier);
   };
 
-  if (!mounted || !open) return null;
+  if (!mounted) return null;
 
   const tierButtons = (entry: LibraryEntry, placed: ScentIdea | undefined) => (
     <div className="flex shrink-0 items-center gap-0.5 rounded-[9px] bg-fill p-0.5" role="group" aria-label={`${nl ? 'Laag voor' : 'Layer for'} ${entry.name}`}>
@@ -533,33 +511,26 @@ export default function ScentIdeasDialog({
     </div>
   );
 
-  return createPortal(
-    <div className="fixed inset-0 z-[80] flex items-end justify-center sm:items-center sm:p-6">
-      <div className="absolute inset-0 animate-[fade-in_0.2s_ease-out_both] bg-black/40 backdrop-blur-[2px]" onClick={onClose} aria-hidden="true" />
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        className="animate-rise relative flex h-[94dvh] w-full flex-col overflow-hidden rounded-t-shell border border-line bg-solid shadow-lift sm:h-[min(88dvh,780px)] sm:max-w-[1080px] sm:rounded-shell"
-      >
-        <header className="flex shrink-0 items-start justify-between gap-3 border-b border-line px-5 py-4">
-          <div className="min-w-0">
-            <h2 id={titleId} className="m-0 text-[17px] font-semibold tracking-tight text-ink">
-              {L.scentIdeasDialogTitle}
-            </h2>
-            <p className="mt-0.5 mb-0 text-[12.5px] text-muted">
-              {nl
-                ? 'Kies per geur de laag waar hij thuishoort. Alles wordt meteen bewaard.'
-                : 'Pick the layer each scent belongs to. Everything saves instantly.'}
-            </p>
-          </div>
-          <div className="flex shrink-0 items-center gap-2">
-            <Button variant="primary" size="sm" onClick={onClose}>
-              {L.scentIdeasDone}
-            </Button>
-          </div>
-        </header>
-
+  return (
+    <Drawer
+      open={open}
+      onClose={onClose}
+      title={L.scentIdeasDialogTitle}
+      description={
+        nl
+          ? 'Kies per geur de laag waar hij thuishoort. Alles wordt meteen bewaard.'
+          : 'Pick the layer each scent belongs to. Everything saves instantly.'
+      }
+      size="xl"
+      initialFocus={searchRef}
+      bodyClassName="flex min-h-0 flex-col overflow-hidden p-0"
+      className="max-sm:h-[94dvh]"
+      footer={
+        <Button variant="primary" onClick={onClose}>
+          {L.scentIdeasDone}
+        </Button>
+      }
+    >
         {/* Op smalle schermen wisselen bibliotheek en piramide via tabs. */}
         <div className="flex shrink-0 gap-1 border-b border-line px-3 py-2 md:hidden" role="tablist">
           {(
@@ -585,8 +556,6 @@ export default function ScentIdeasDialog({
           {libraryPane}
           {pyramidPane}
         </div>
-      </div>
-    </div>,
-    document.body,
+    </Drawer>
   );
 }

@@ -1,7 +1,6 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from 'react';
-import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -80,7 +79,7 @@ import MaterialOrgan, {
 import EvaporationTimeline from '@/components/formulas/EvaporationTimeline';
 import AccordsDialog from '@/components/formulas/AccordsDialog';
 import LabJarvisDrawer, { LumenEmblem, type JarvisUndoToken } from '@/components/formulas/LabJarvisDrawer';
-import { Button, Dialog, Field, Input, Segmented, Select, chipClass, cx } from '@/components/ui';
+import { Button, Drawer, Input, Select, cx } from '@/components/ui';
 
 interface Row {
   key: string;
@@ -2756,36 +2755,34 @@ export default function LabEditor({
         </aside>
       </div>
 
-      {/* Left Slide-Over Scent Organ Drawer */}
-      {organOpen &&
-        typeof document !== 'undefined' &&
-        createPortal(
-          <div className="fixed inset-0 z-[60] flex" role="dialog" aria-modal="true" aria-label={nl ? 'Geurenorgel' : 'Scent organ'}>
-            <div
-              className="fixed inset-0 bg-black/35 backdrop-blur-[1px]"
-              onClick={() => setOrganOpen(false)}
-              aria-hidden="true"
-            />
-            <div className="relative z-10 h-full w-full max-w-[380px] border-r border-line bg-solid shadow-2xl">
-              <MaterialOrgan
-                items={organItems}
-                pairings={pairings}
-                tierFilter={organTier}
-                onTierFilterChange={setOrganTier}
-                searchInputRef={organSearchRef}
-                onAdd={addMaterial}
-                onFocusExisting={focusMaterialInFormula}
-                onCollapse={() => setOrganOpen(false)}
-                locale={locale}
-                L={L}
-                decimals={decimals}
-                fmt={fmt}
-                className="!static !max-h-none h-full !rounded-none !border-0 !shadow-none"
-              />
-            </div>
-          </div>,
-          document.body,
-        )}
+      {/* Geurenorgel: schuift in van links (op een telefoon van onder) */}
+      <Drawer
+        open={organOpen}
+        onClose={() => setOrganOpen(false)}
+        title={nl ? 'Geurenorgel' : 'Scent organ'}
+        side="left"
+        size="sm"
+        hideHeader
+        initialFocus={organSearchRef}
+        bodyClassName="flex min-h-0 flex-col overflow-hidden p-0"
+        className="max-sm:h-[85dvh]"
+      >
+        <MaterialOrgan
+          items={organItems}
+          pairings={pairings}
+          tierFilter={organTier}
+          onTierFilterChange={setOrganTier}
+          searchInputRef={organSearchRef}
+          onAdd={addMaterial}
+          onFocusExisting={focusMaterialInFormula}
+          onCollapse={() => setOrganOpen(false)}
+          locale={locale}
+          L={L}
+          decimals={decimals}
+          fmt={fmt}
+          className="!static !max-h-none min-h-0 flex-1 !rounded-none !border-0 !shadow-none"
+        />
+      </Drawer>
 
       {/* Unified On-Screen Apple Glass Lumen Chat (Floats bottom-center or docks inline) */}
       <LabJarvisDrawer

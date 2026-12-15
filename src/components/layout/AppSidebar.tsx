@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import Link from 'next/link';
 import { LogoMark } from '@/components/ui/Logo';
 import { ICONS } from '@/components/ui/Tile';
@@ -9,7 +9,7 @@ import UserMenu from '@/components/layout/UserMenu';
 import NotificationBell from '@/components/layout/NotificationBell';
 import { NewIdeaLink } from '@/components/formulas/NewIdeaDialog';
 import type { NotifyItem } from '@/lib/notifications';
-import { cx } from '@/components/ui';
+import { Drawer, cx } from '@/components/ui';
 
 export interface NavItem {
   href: string;
@@ -90,14 +90,6 @@ export default function AppSidebar({ brand, groups, account, newLabel, searchLab
   const [open, setOpen] = useState(false);
   const openSearch = () => window.dispatchEvent(new Event('scentlab:search'));
 
-  useEffect(() => {
-    if (!open) return;
-    const close = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setOpen(false);
-    };
-    document.addEventListener('keydown', close);
-    return () => document.removeEventListener('keydown', close);
-  }, [open]);
 
   return (
     <>
@@ -134,11 +126,18 @@ export default function AppSidebar({ brand, groups, account, newLabel, searchLab
         </button>
       </header>
 
-      {/* Mobiele drawer */}
-      {open && (
-        <div className="fixed inset-0 z-[60] lg:hidden">
-          <button type="button" className="absolute inset-0 bg-black/30 backdrop-blur-sm" aria-label="Sluiten" onClick={() => setOpen(false)} />
-                      <div className="animate-rise absolute inset-y-0 left-0 flex w-[280px] max-w-[86vw] flex-col border-r border-line bg-solid/95 p-3 pb-5 shadow-lift backdrop-blur-xl">
+      {/* Mobiel menu: schuift in van links, ook op een telefoon */}
+      <Drawer
+        open={open}
+        onClose={() => setOpen(false)}
+        title="Menu"
+        side="left"
+        phone="side"
+        size="xs"
+        hideHeader
+        bodyClassName="flex flex-col p-3 pb-5"
+        className="bg-solid/95 backdrop-blur-xl lg:hidden"
+      >
             <div className="mb-4 flex items-center justify-between px-1 py-1">
               <Link href="/app" className="flex items-center gap-2 text-[15px] font-semibold tracking-[-.02em] text-ink hover:no-underline" onClick={() => setOpen(false)}>
                 <LogoMark size={22} />
@@ -170,9 +169,7 @@ export default function AppSidebar({ brand, groups, account, newLabel, searchLab
             <div className="mt-4">
               <UserMenu name={account.name} email={account.email} locale={account.locale} L={account.L} />
             </div>
-          </div>
-        </div>
-      )}
+      </Drawer>
 
       {/* Desktop sidebar */}
       <aside className="sticky top-0 z-30 hidden h-dvh flex-col border-r border-line bg-solid lg:flex">

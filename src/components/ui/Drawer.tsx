@@ -1,0 +1,157 @@
+'use client';
+
+import { useEffect, useState, type ReactNode, type RefObject } from 'react';
+import { Drawer as D } from '@animate-ui/react/primitives/base-ui/drawer';
+import { X } from 'lucide-react';
+import { cx } from './cx';
+
+/**
+ * Het paneel van de app: schuift in vanaf de rand (Animate UI op Base UI's Drawer).
+ * Op een computer van rechts (of links), op een telefoon van onder en wegvegen naar beneden.
+ * Focus, Escape, klikken buiten het paneel en scrollen van de pagina regelt Base UI.
+ */
+export interface DrawerProps {
+  open: boolean;
+  onClose: () => void;
+  title: ReactNode;
+  /** Korte uitleg onder de titel. */
+  description?: ReactNode;
+  children: ReactNode;
+  /** Knoppen die onderaan blijven staan terwijl de inhoud scrolt. */
+  footer?: ReactNode;
+  /** Breedte op een computer. */
+  size?: DrawerSize;
+  /** Waar het paneel vandaan komt op een computer; op een telefoon altijd van onder. */
+  side?: 'right' | 'left';
+  /** Extra klassen voor het paneel zelf. */
+  className?: string;
+  /** Extra klassen voor de scrollende inhoud (standaard met binnenmarge). */
+  bodyClassName?: string;
+  /** Verberg de kop (titel blijft voor schermlezers); zet dan zelf een sluitknop in de inhoud. */
+  hideHeader?: boolean;
+  /** Op een telefoon: een blad van onder (standaard) of ook van de zijkant, zoals een menu. */
+  phone?: 'sheet' | 'side';
+  /** Wat focus krijgt bij openen, bv. een zoekveld. Standaard het eerste veld of de eerste knop. */
+  initialFocus?: RefObject<HTMLElement | null>;
+  /** Uit voor een werkvlak waar je zelf sleept: dan sluit vegen in de inhoud het paneel niet. */
+  swipeInContent?: boolean;
+  /** Uit als de inhoud Escape zelf afhandelt (bv. eerst een selectie wissen). */
+  escapeCloses?: boolean;
+}
+
+export type DrawerSize = 'xs' | 'sm' | 'md' | 'lg' | 'xl' | 'full';
+
+const WIDTH: Record<DrawerSize, string> = {
+  xs: 'w-[min(300px,calc(100vw-3rem))]',
+  sm: 'w-[min(400px,calc(100vw-1rem))]',
+  md: 'w-[min(480px,calc(100vw-1rem))]',
+  lg: 'w-[min(680px,calc(100vw-1rem))]',
+  xl: 'w-[min(960px,calc(100vw-1rem))]',
+  full: 'w-[calc(100vw-1rem)]',
+};
+
+const PHONE = '(max-width: 639.98px)';
+
+/** Op een telefoon komt het paneel van onder. */
+export function useIsPhone() {
+  const [phone, setPhone] = useState(false);
+  useEffect(() => {
+    const query = window.matchMedia(PHONE);
+    const update = () => setPhone(query.matches);
+    update();
+    query.addEventListener('change', update);
+    return () => query.removeEventListener('change', update);
+  }, []);
+  return phone;
+}
+
+export function Drawer({
+  open,
+  onClose,
+  title,
+  description,
+  children,
+  footer,
+  size = 'md',
+  side = 'right',
+  className,
+  bodyClassName,
+  hideHeader = false,
+  phone: phoneMode = 'sheet',
+  initialFocus,
+  swipeInContent = true,
+  escapeCloses = true,
+}: DrawerProps) {
+  const isPhone = useIsPhone();
+  const sheet = isPhone && phoneMode === 'sheet';
+  const direction = sheet ? 'down' : side;
+
+  return (
+    <D.Root
+      open={open}
+      onOpenChange={(next, details) => {
+        if (next) return;
+        if (!escapeCloses && details.reason === 'escape-key') {
+          details.cancel();
+          return;
+        }
+        onClose();
+      }}
+      swipeDirection={direction}
+      modal
+    >
+      <D.Portal>
+        <D.Backdrop className="fixed inset-0 z-[70] bg-black/35 backdrop-blur-[3px]" />
+        <D.Viewport className="pointer-events-auto fixed inset-0 z-[70]">
+          <D.Popup
+            initialFocus={initialFocus}
+            className={cx(
+              'pointer-events-auto fixed z-[70] flex min-h-0 flex-col border border-line bg-solid text-ink shadow-lift outline-none',
+              sheet
+                ? // Telefoon: een blad van onder, tot net onder de bovenrand.
+                  'inset-x-0 bottom-0 max-h-[calc(100dvh-2.5rem)] rounded-t-[22px] border-b-0'
+                : // Een paneel over de volle hoogte, los van de rand.
+                  cx('top-2 bottom-2 rounded-shell', side === 'left' ? 'left-2' : 'right-2', WIDTH[size]),
+              className,
+            )}
+          >
+            {sheet && (
+              <div className="flex shrink-0 justify-center pt-2.5 pb-1" aria-hidden="true">
+                <span className="h-1.5 w-10 rounded-full bg-line" />
+              </div>
+            )}
+            <D.Content className="flex min-h-0 flex-1 flex-col">
+              {hideHeader ? (
+                <D.Title className="sr-only">{title}</D.Title>
+              ) : (
+                <div className="flex shrink-0 items-start justify-between gap-3 border-b border-line px-5 py-3.5">
+                  <div className="min-w-0">
+                    <D.Title className="m-0 text-base font-semibold text-ink">{title}</D.Title>
+                    {description && <D.Description className="m-0 mt-0.5 text-[12.5px] text-muted">{description}</D.Description>}
+                  </div>
+                  <D.Close
+                    aria-label="Sluiten"
+                    className="-mr-1.5 grid size-8 shrink-0 place-items-center rounded-full text-muted transition-colors hover:bg-fill hover:text-ink"
+                  >
+                    <X className="size-4" aria-hidden="true" />
+                  </D.Close>
+                </div>
+              )}
+              <div
+                className={cx('min-h-0 flex-1 overflow-y-auto overscroll-contain', bodyClassName ?? 'p-5')}
+                data-base-ui-swipe-ignore={swipeInContent ? undefined : ''}
+              >
+                {children}
+              </div>
+              {footer && (
+                <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-line px-5 py-3.5 pb-[max(0.875rem,env(safe-area-inset-bottom))]">
+                  {footer}
+                </div>
+              )}
+            </D.Content>
+          </D.Popup>
+        </D.Viewport>
+      </D.Portal>
+    </D.Root>
+  );
+}

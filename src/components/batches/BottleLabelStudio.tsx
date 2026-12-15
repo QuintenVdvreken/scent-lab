@@ -848,8 +848,9 @@ export default function BottleLabelStudio({
         );
       }
     };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    /* In de capture-fase: het paneel eromheen mag Escape niet eerst opeten. */
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
   }, [selected, undo, redo, removeEl, duplicateEl, commit, onClose]);
 
   /* ---------- Afdrukken en downloaden ---------- */

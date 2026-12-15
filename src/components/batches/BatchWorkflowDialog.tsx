@@ -1,9 +1,8 @@
 'use client';
 
 import { useEffect, useState, useTransition } from 'react';
-import { createPortal } from 'react-dom';
 import { useRouter } from 'next/navigation';
-import { Check, RotateCcw, SlidersHorizontal, X } from 'lucide-react';
+import { Check, RotateCcw, SlidersHorizontal } from 'lucide-react';
 import { saveBatchWorkflow } from '@/app/actions/prefs';
 import { saveBatchWorkflowOverride } from '@/app/actions/batches';
 import {
@@ -14,7 +13,7 @@ import {
 } from '@/lib/batches/calc';
 import { useToast } from '@/components/common/useToast';
 import WorkflowLayoutEditor, { cloneStageModules } from '@/components/batches/WorkflowLayoutEditor';
-import { Button } from '@/components/ui';
+import { Button, Drawer } from '@/components/ui';
 
 export function BatchWorkflowDialog({
   open,
@@ -51,16 +50,6 @@ export function BatchWorkflowDialog({
     setSelectedStage(activeStage ?? initialStages[0]?.key ?? 'planned');
   }, [open, initialStages, initialModules, activeStage]);
 
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [open, onClose]);
-
-  if (!open || typeof document === 'undefined') return <>{node}</>;
 
   const save = () => {
     start(async () => {
@@ -107,33 +96,35 @@ export function BatchWorkflowDialog({
 
   return (
     <>
-      {createPortal(
-        <div
-          className="fixed inset-0 z-[60] flex items-center justify-center p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="wf-dialog-title"
-        >
-          <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={onClose} aria-hidden="true" />
-          <div className="relative z-10 max-h-[90vh] w-full max-w-4xl overflow-y-auto rounded-shell border border-line bg-solid shadow-lift">
-            <div className="flex items-center justify-between gap-3 border-b border-line px-5 py-3.5">
-              <div>
-                <h2 id="wf-dialog-title" className="m-0 text-base font-semibold">
-                  {L.wfTitle}
-                </h2>
-                <p className="m-0 mt-0.5 text-[12px] text-muted">{L.wfHelp}</p>
-              </div>
-              <button
-                type="button"
-                onClick={onClose}
-                className="grid size-8 place-items-center rounded-full text-muted transition-colors hover:bg-fill hover:text-ink"
-                aria-label="Close"
-              >
-                <X className="size-4" aria-hidden="true" />
-              </button>
+      <Drawer
+        open={open}
+        onClose={onClose}
+        title={L.wfTitle}
+        description={L.wfHelp}
+        size="xl"
+        footer={
+          <div className="flex w-full flex-wrap items-center justify-between gap-2">
+            <div>
+              {scope === 'batch' && hasOverride && (
+                <Button variant="quiet" onClick={resetBatchOverride} disabled={pending}>
+                  <RotateCcw className="size-4" aria-hidden="true" />
+                  {L.wfResetToInherited}
+                </Button>
+              )}
             </div>
-
-            <div className="space-y-4 p-5">
+            <div className="flex items-center gap-2">
+              <Button variant="quiet" onClick={onClose} disabled={pending}>
+                {L.cancel}
+              </Button>
+              <Button variant="primary" onClick={save} aria-busy={pending}>
+                <Check className="size-4" aria-hidden="true" />
+                {L.save}
+              </Button>
+            </div>
+          </div>
+        }
+      >
+            <div className="space-y-4">
               {scope === 'batch' && (
                 <p className="m-0 text-[12px] text-muted">{L.wfBatchScopeHelp}</p>
               )}
@@ -148,30 +139,8 @@ export function BatchWorkflowDialog({
                 L={L}
               />
 
-              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-4">
-                <div>
-                  {scope === 'batch' && hasOverride && (
-                    <Button variant="quiet" onClick={resetBatchOverride} disabled={pending}>
-                      <RotateCcw className="size-4" aria-hidden="true" />
-                      {L.wfResetToInherited}
-                    </Button>
-                  )}
-                </div>
-                <div className="flex items-center gap-2">
-                  <Button variant="quiet" onClick={onClose} disabled={pending}>
-                    {L.cancel}
-                  </Button>
-                  <Button variant="primary" onClick={save} aria-busy={pending}>
-                    <Check className="size-4" aria-hidden="true" />
-                    {L.save}
-                  </Button>
-                </div>
-              </div>
             </div>
-          </div>
-        </div>,
-        document.body,
-      )}
+      </Drawer>
       {node}
     </>
   );

@@ -45,7 +45,7 @@ export default function NewIdeaDialog({ L, locale }: { L: Record<string, string>
   }, []);
 
   return (
-    <Dialog open={open} onClose={() => setOpen(false)} title={nl ? 'Nieuw idee' : 'New idea'} className="max-w-md">
+    <Dialog open={open} onClose={() => setOpen(false)} title={nl ? 'Nieuw idee' : 'New idea'} size="sm">
       <NewFormulaForm key={round} L={L} locale={locale} bare />
     </Dialog>
   );
