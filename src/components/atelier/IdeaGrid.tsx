@@ -103,7 +103,7 @@ export default function IdeaGrid({ cards, nl, emptyLabel }: { cards: IdeaCard[];
           {shown.map((card) => (
             <li key={card.id} className="card relative flex flex-col rounded-card card-press">
               <Link
-                href={`/app/atelier/${card.id}?v=${card.version}`}
+                href={`/app/atelier/${card.id}`}
                 className="group flex flex-1 flex-col gap-3 rounded-card p-4 pb-3 text-ink no-underline hover:no-underline focus-visible:outline-2 focus-visible:outline-accent"
               >
                 <AccordStrip share={card.share} />
