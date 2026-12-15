@@ -36,7 +36,7 @@ export default async function Settings() {
       <PageHeader title={t('sTitle')} sub={nl ? 'Alles wordt meteen bewaard.' : 'Everything saves as you go.'} />
       <div className="lg:grid lg:grid-cols-[176px_minmax(0,1fr)] lg:gap-10">
         <SettingsNav nl={nl} />
-        <div className="grid min-w-0 gap-9 pb-24">
+        <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-9 pb-24">
           <SettingsForm
             L={dict[l]}
             p={profile}
