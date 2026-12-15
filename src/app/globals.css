@@ -16,7 +16,7 @@
   --line: light-dark(rgba(60, 60, 67, 0.14), rgba(235, 235, 245, 0.12));
   --fill: light-dark(rgba(118, 118, 128, 0.1), rgba(118, 118, 128, 0.22));
   --ink: light-dark(#1d1d1f, #f5f5f7);
-  --slate: light-dark(#6e6e73, #a1a1a6);
+  --slate: light-dark(#5e5e63, #a1a1a6);
   --blue: light-dark(var(--acc, #0071e3), var(--acc-d, #2997ff));
   --blue-ink: light-dark(var(--acc-ink, #0066cc), var(--acc-d-ink, #6cb4ff));
   --on-blue: light-dark(var(--acc-on, #fff), var(--acc-d-on, #050a14));
@@ -388,7 +388,7 @@ html[data-look="liquid"] .sidebar {
  * de inhoudslaag (card) is bijna dekkend glas met een lichtrand en glans. Alles hangt aan data-look op <html>.
  */
 html[data-look="liquid"] {
-  --solid: light-dark(rgba(255, 255, 255, 0.74), rgba(40, 40, 44, 0.72));
+  --solid: light-dark(rgba(255, 255, 255, 0.82), rgba(40, 40, 44, 0.8));
   --surface: var(--solid);
   --raised: light-dark(rgba(255, 255, 255, 0.9), rgba(255, 255, 255, 0.14));
   --line: light-dark(rgba(60, 60, 67, 0.12), rgba(235, 235, 245, 0.1));
@@ -396,7 +396,8 @@ html[data-look="liquid"] {
   --glass: light-dark(rgba(255, 255, 255, 0.48), rgba(36, 36, 40, 0.52));
   --glass-thick: light-dark(rgba(255, 255, 255, 0.8), rgba(30, 30, 32, 0.82));
   --card-rim: light-dark(rgba(255, 255, 255, 0.9), rgba(255, 255, 255, 0.12));
-  --card-blur: blur(14px) saturate(1.7);
+  /* Kaarten zonder vervaging: gemeten te duur bij scrollen; echte vervaging blijft voor de zwevende laag. */
+  --card-blur: none;
   --card-shadow: 0 0 0 0.5px light-dark(rgba(0, 0, 0, 0.06), rgba(0, 0, 0, 0.5)), 0 2px 6px light-dark(rgba(0, 0, 0, 0.04), rgba(0, 0, 0, 0.2)),
     0 12px 32px light-dark(rgba(20, 20, 60, 0.08), rgba(0, 0, 0, 0.3));
   --card-shadow-hover: 0 0 0 0.5px light-dark(rgba(0, 0, 0, 0.07), rgba(0, 0, 0, 0.5)), 0 4px 10px light-dark(rgba(0, 0, 0, 0.06), rgba(0, 0, 0, 0.25)),
@@ -465,7 +466,7 @@ html[data-look="liquid"] .press:active:not(:disabled, [aria-busy="true"]) {
   html[data-look="liquid"] :where(a, button).card:hover,
   html[data-look="liquid"] .card-press:hover {
     transform: translateY(-2px) scale(1.005);
-    --card-bg: light-dark(rgba(255, 255, 255, 0.86), rgba(52, 52, 56, 0.8));
+    --card-bg: light-dark(rgba(255, 255, 255, 0.92), rgba(52, 52, 56, 0.88));
   }
 }
 

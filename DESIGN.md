@@ -13,7 +13,7 @@ Elke kleur staat één keer als `light-dark(licht, donker)`. `data-theme` op `<h
 | Achtergrond | `bg-app` | #F5F5F7 | #161617 |
 | Kaart | `card` (of `bg-solid`) | #FFF | #1E1E20 |
 | Verhoogd (segment, menu-item) | `bg-raised` / `bg-seg-on` | #FFF | #2A2A2D |
-| Inkt / secundair | `text-ink` / `text-muted` | #1D1D1F / #6E6E73 | #F5F5F7 / #A1A1A6 |
+| Inkt / secundair | `text-ink` / `text-muted` | #1D1D1F / #5E5E63 | #F5F5F7 / #A1A1A6 |
 | Accent | `bg-accent` / `text-accent-ink` | #0071E3 / #0066CC | #2997FF / #6CB4FF |
 | Invulling (velden, grijze knop) | `bg-fill` | systeemgrijs 10 % | 22 % |
 | Lijn (alleen in lijsten en tabellen) | `border-line` | | |
@@ -43,7 +43,7 @@ Elke kleur staat één keer als `light-dark(licht, donker)`. `data-theme` op `<h
 In Instellingen > Weergave kiest elke gebruiker een stijl (`prefs.look`, cookie `look`, `data-look` op `<html>`). Liquid glass verandert alleen tokens en de lagen in `globals.css`, in twee lagen zoals Apple:
 
 - **Zwevende laag** (`glass`, zijbalk, dock, menu's, panelen): echt glas met vervaging en een lichtrand.
-- **Inhoudslaag** (`card`): bijna dekkend glas (~74 %) met lichte vervaging, een lichtrand die bovenaan helder is en onderaan wegvalt, en een binnenglans. Geen glas op glas.
+- **Inhoudslaag** (`card`): bijna dekkend glas (~82 %) zonder vervaging (gemeten te duur bij scrollen), een lichtrand die bovenaan helder is en onderaan wegvalt, en een binnenglans. Geen glas op glas.
 - Knoppen en velden worden capsules (control 18), kaarten 20, panelen 28. Primary is getint glas, secondary helder glas (`btn-gray`), velden ingezonken glas (`field`), het gekozen segment een glazen lens (`seg-lens`) die met de smooth-veer meeschuift.
 - De gloed op de achtergrond staat stil: alles wat achter glas beweegt laat de vervaging elk frame opnieuw rekenen.
 - Bij `prefers-reduced-transparency` wordt alles dekkend, ook glas en zijbalk.

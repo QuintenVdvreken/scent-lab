@@ -424,7 +424,7 @@ export default function IdeaCanvas({
             <div className="relative w-full max-w-[480px] rounded-control bg-[#fffdf9] px-5 pt-7 pb-5 text-[#2b2620] shadow-[0_8px_22px_rgba(20,18,15,.12)] dark:bg-[#2b2925] dark:text-[#f2eee6]">
               <span className="pushpin" style={{ '--pin': '#c8564f' } as CSSProperties} aria-hidden="true" />
               <p className="m-0 text-md font-semibold">{nl ? 'Het bord is nog leeg' : 'The board is still empty'}</p>
-              <p className="mt-1 mb-0 text-sm leading-relaxed text-[#2b2620]/65">
+              <p className="mt-1 mb-0 text-sm leading-relaxed text-[#2b2620]/65 dark:text-[#f2eee6]/75">
                 {nl ? 'Schrijf een herinnering, een plek of een geur op. Lumen reageert pas als er iets van jou op staat.' : 'Write down a memory, a place or a scent. Lumen responds once something of yours is on it.'}
               </p>
               <div className="mt-5 grid gap-3 text-left sm:grid-cols-2">

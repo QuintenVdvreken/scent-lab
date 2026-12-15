@@ -74,7 +74,7 @@ export default function NotificationBell({ items, nl, align = 'left' }: { items:
       >
         <Bell className="size-[18px]" strokeWidth={1.8} aria-hidden="true" />
         {count > 0 && (
-          <span className="absolute top-1 right-1 grid h-4 min-w-4 animate-pop-in place-items-center rounded-full bg-danger px-1 text-2xs leading-none font-semibold text-white tabular-nums">
+          <span className="absolute top-1 right-1 grid h-4 min-w-4 animate-pop-in place-items-center rounded-full bg-danger px-1 text-2xs leading-none font-semibold text-white tabular-nums dark:text-[#1d1d1f]">
             {count > 9 ? '9+' : count}
           </span>
         )}
