@@ -27,7 +27,7 @@ const round3 = (n: number) => Math.round(n * 1000) / 1000;
  * Maakt een batch met automatisch batchnummer, met een onveranderlijke kopie van de formule.
  * Bewust zonder databasefunctie: die ontbrak op omgevingen waar migratie 0003 niet was toegepast.
  */
-export async function createBatch(versionId: string, targetG: number, pack?: { bottles?: number; bottle_ml?: number }, choiceInput?: BatchChoice): Promise<CreateBatchResult> {
+export async function createBatch(versionId: string, targetG: number, pack?: { bottles?: number; bottle_ml?: number }, choiceInput?: BatchChoice, extra?: Record<string, unknown>): Promise<CreateBatchResult> {
   try {
   const s = await auth();
   if (!uuid.safeParse(versionId).success || !(targetG > 0 && targetG <= 1_000_000)) return { ok: false, reason: 'db', detail: 'ongeldige invoer' };
@@ -84,6 +84,7 @@ export async function createBatch(versionId: string, targetG: number, pack?: { b
     formula_code: f.code, formula_name: f.name, version: v.version, ifra_category: v.ifra_category, notes: v.notes, factor: fac,
     ...(carrier && product ? { product: { kind: product.kind, pct: product.pct, carrier_id: carrier.id } } : {}),
     ...(choice?.kind === 'trial' ? { trial: true } : {}),
+    ...(extra && typeof extra.round === 'object' ? { round: extra.round } : {}),
     items: items.map((i) => { const m = byId.get(i.material_id); return { material_id: i.material_id, name: m?.name ?? '', inci: m?.inci ?? null, cas: m?.cas ?? null, dilution_pct: m?.dilution_pct ?? 100, is_solvent: m?.is_solvent ?? false, grams: i.grams, planned_g: plannedOf(i) }; }),
   };
   const schema = await batchSchema(s);

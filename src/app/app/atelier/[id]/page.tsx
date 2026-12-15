@@ -20,6 +20,8 @@ import IdeaJourney from '@/components/atelier/IdeaJourney';
 import LabEditor from '@/components/formulas/LabEditor';
 import IdeaSettingsPanel from '@/components/atelier/IdeaSettingsPanel';
 import IdeaWorkspace from '@/components/atelier/IdeaWorkspace';
+import { readRound } from '@/lib/rounds';
+import { ButtonLink } from '@/components/ui';
 import { IdeaCloseButton } from '@/components/atelier/IdeaCloseControl';
 import { parseBoard, parseIdeaConfig, parseStageModules, type BatchStageLabelHint } from '@/lib/batches/calc';
 import { parseSavedAccords } from '@/lib/formulas/accords';
@@ -274,12 +276,27 @@ export default async function IdeaPage({ params, searchParams }: { params: Promi
       case 'evaluate':
         return { text: nl ? 'ruik op een strip of op de huid en noteer wat je ruikt.' : 'smell on a blotter or on skin and note what you smell.', cta: nl ? 'Beoordelen' : 'Evaluate', action: { kind: 'href', href: `/app/batches/${(maturingBatch ?? firstBatch)?.id}` } };
       case 'done':
-        return { text: nl ? 'tevreden? Rond het idee af. Nog niet? Maak een nieuwe versie in The Lab.' : 'happy with it? Finish the idea. Not yet? Make a new version in The Lab.', cta: nl ? 'Nieuwe versie' : 'New version', action: { kind: 'tab', tab: 'lab' } };
+        return { text: nl ? 'tevreden? Rond het idee af. Nog niet? Zet in een proefronde een of twee varianten naast deze versie en ruik welke beter is.' : 'happy with it? Finish the idea. Not yet? Put one or two variants next to this version in a trial round and smell which is better.', cta: nl ? 'Proefronde' : 'Trial round', action: { kind: 'round' } };
       default:
         return { text: nl ? 'Deze geur is af. Mooi werk.' : 'This scent is finished. Nice work.', action: { kind: 'none' } };
     }
   })();
   const journey = <IdeaJourney formulaId={formula.id as string} steps={journeySteps} next={journeyNext} nl={nl} celebrate={accountPrefs.playful} />;
+
+  /* Een proefronde zonder winnaar loopt nog: toon de weg terug naar de ruiksessie. */
+  const openRound = batches.map((batch) => readRound(batch.snapshot)).find((round) => round && !round.winner) ?? null;
+  const roundBanner = openRound ? (
+    <div key="round-banner" className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-[18px] border border-line bg-solid px-4 py-3 shadow-soft">
+      <p className="m-0 text-[13.5px] text-ink">
+        {openRound.dipped_at
+          ? nl ? 'Er loopt een proefronde. Je strips wachten op je neus.' : 'A trial round is running. Your blotters are waiting.'
+          : nl ? 'Er loopt een proefronde. De proefjes moeten nog afgewogen of gedoopt worden.' : 'A trial round is running. The samples still need weighing or dipping.'}
+      </p>
+      <ButtonLink href={`/app/rounds/${openRound.id}`} variant="primary" size="sm">
+        {nl ? 'Naar de ruiksessie' : 'Open the session'}
+      </ButtonLink>
+    </div>
+  ) : null;
 
   const iterationsPanel = (
     <IterationList items={boardItems} evaluations={evaluations} board={ideaBoard} L={dict[l]} loc={loc} nl={nl} />
@@ -313,6 +330,7 @@ export default async function IdeaPage({ params, searchParams }: { params: Promi
         navLabel={t('atelier')}
         backLabel={t('atTitle')}
         batchNewLabel={t('batchNew')}
+        roundLabel={nl ? 'Proefronde' : 'Trial round'}
         tabs={[
           { key: 'inspiration', label: t('ideaTitle') },
           { key: 'lab', label: t('tabLab') },
@@ -324,6 +342,7 @@ export default async function IdeaPage({ params, searchParams }: { params: Promi
         labPanel={labPanel}
         iterationsPanel={iterationsPanel}
         journey={journey}
+        roundBanner={roundBanner}
         settingsPanel={settingsPanel}
       />
     </>

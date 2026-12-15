@@ -6,7 +6,7 @@ import { currentStepIndex } from '@/lib/formulas/ideaProgress';
 import { Check, PartyPopper } from 'lucide-react';
 import { cx } from '@/components/ui';
 
-export type JourneyAction = { kind: 'tab'; tab: 'inspiration' | 'lab' | 'iterations' } | { kind: 'batch' } | { kind: 'href'; href: string } | { kind: 'none' };
+export type JourneyAction = { kind: 'tab'; tab: 'inspiration' | 'lab' | 'iterations' } | { kind: 'batch' } | { kind: 'round' } | { kind: 'href'; href: string } | { kind: 'none' };
 
 export interface JourneyStep {
   id: string;
@@ -55,6 +55,10 @@ export default function IdeaJourney({
     if (action.kind === 'batch') {
       window.dispatchEvent(new CustomEvent('scentlab:atelier-tab', { detail: 'lab' }));
       window.dispatchEvent(new CustomEvent('scentlab:open-batch'));
+    }
+    if (action.kind === 'round') {
+      window.dispatchEvent(new CustomEvent('scentlab:atelier-tab', { detail: 'lab' }));
+      window.dispatchEvent(new CustomEvent('scentlab:open-round'));
     }
   };
 

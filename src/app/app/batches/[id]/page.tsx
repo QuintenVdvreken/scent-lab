@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { readRound } from '@/lib/rounds';
 import { parseAccountPrefs, withAccountDefaults } from '@/lib/prefs';
 import { notFound } from 'next/navigation';
 import { headers } from 'next/headers';
@@ -36,7 +37,7 @@ import { BatchWorkflowButton } from '@/components/batches/BatchWorkflowDialog';
 import PrintButton from '@/components/ui/PrintButton';
 import { batchSchema } from '@/lib/batches/schema';
 import BatchStepper from '@/components/batches/BatchStepper';
-import { PageHeader } from '@/components/ui';
+import { ButtonLink, PageHeader } from '@/components/ui';
 
 interface Item {
   id: string;
@@ -152,6 +153,7 @@ export default async function BatchPage({ params }: { params: Promise<{ id: stri
     : null;
 
   const snapshot = (batch.snapshot ?? {}) as { formula_name?: string; version?: number; notes?: string | null };
+  const roundOf = readRound(batch.snapshot);
   const weighed = items.filter((item) => item.actual_g != null).length;
 
   const ideaHref = formulaVersion?.formula_id ? `/app/atelier/${formulaVersion.formula_id as string}` : null;
@@ -290,6 +292,11 @@ export default async function BatchPage({ params }: { params: Promise<{ id: stri
         }
         actions={
           <>
+            {roundOf && (
+              <ButtonLink href={`/app/rounds/${roundOf.id}`} variant="tinted">
+                {l === 'nl' ? `Proefronde, strip ${roundOf.mod}` : `Trial round, blotter ${roundOf.mod}`}
+              </ButtonLink>
+            )}
             <BatchWorkflowButton
               stages={board}
               modules={stageModules}

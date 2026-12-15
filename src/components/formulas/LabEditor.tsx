@@ -111,6 +111,7 @@ const nextKey = () => `l${++seq}`;
 import NotesPyramid from '@/components/formulas/lab/NotesPyramid';
 import TelemetryBar, { IFRA_STATUS_CLS, IFRA_STATUS_ICON } from '@/components/formulas/lab/TelemetryBar';
 import BatchDialog from '@/components/formulas/lab/BatchDialog';
+import RoundDialog from '@/components/rounds/RoundDialog';
 import { parseVoice, type VoiceUnit } from '@/lib/lab/voice';
 
 export default function LabEditor({
@@ -236,6 +237,7 @@ export default function LabEditor({
 
   // Batch creation dialog
   const [batchDialogOpen, setBatchDialogOpen] = useState(false);
+  const [roundOpen, setRoundOpen] = useState(false);
   const [navPending, startNav] = useTransition();
 
   useUnsavedChanges(dirty);
@@ -327,9 +329,12 @@ export default function LabEditor({
     const onHash = () => {
       if (window.location.hash === '#make-batch') setBatchDialogOpen(true);
     };
+    const openRound = () => setRoundOpen(true);
     window.addEventListener('scentlab:open-batch', openBatch);
+    window.addEventListener('scentlab:open-round', openRound);
     window.addEventListener('hashchange', onHash);
     return () => {
+      window.removeEventListener('scentlab:open-round', openRound);
       window.removeEventListener('scentlab:open-batch', openBatch);
       window.removeEventListener('hashchange', onHash);
     };
@@ -1215,6 +1220,20 @@ export default function LabEditor({
     }
     return [...byMat.values()];
   }, [rows, by, stock]);
+
+  /* Voor een proefronde: de grondstoffen met hun plek in de piramide, en wat je nog zou kunnen toevoegen. */
+  const roundLines = useMemo(
+    () =>
+      batchLines.map((line) => {
+        const tier = by.get(line.id)?.notePosition;
+        return { material_id: line.id, name: line.name, grams: line.grams, tier: tier === 'top' || tier === 'heart' || tier === 'base' ? tier : null };
+      }),
+    [batchLines, by],
+  );
+  const roundLibrary = useMemo(
+    () => materialsById.filter((m) => !m.isSolvent).map((m) => ({ id: m.id, name: m.name })).sort((a, b) => a.name.localeCompare(b.name)),
+    [materialsById],
+  );
 
   const cumulativeIssues = [
     ...cumulative.rows
@@ -2831,6 +2850,17 @@ export default function LabEditor({
         onInsertAccord={handleInsertAccord}
         onDeleteAccord={handleDeleteAccord}
         busy={accordsBusy}
+        nl={nl}
+      />
+
+      <RoundDialog
+        open={roundOpen}
+        onClose={() => setRoundOpen(false)}
+        versionId={version.id}
+        versionNumber={version.version}
+        lines={roundLines}
+        library={roundLibrary}
+        beforeCreate={async () => (dirty || convertNote ? save(true) : true)}
         nl={nl}
       />
 

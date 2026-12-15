@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
-import { FlaskConical } from 'lucide-react';
+import { FlaskConical, Split } from 'lucide-react';
 import { Button, PageHeader, tabBar, tabItem } from '@/components/ui';
 
 export type AtelierTab = 'inspiration' | 'lab' | 'iterations' | 'settings';
@@ -43,9 +43,11 @@ export default function IdeaWorkspace({
   navLabel,
   backLabel,
   batchNewLabel,
+  roundLabel,
   tabs,
   closeButton,
   closedBanner,
+  roundBanner,
   journey,
   inspirationPanel,
   labPanel,
@@ -61,9 +63,12 @@ export default function IdeaWorkspace({
   navLabel: string;
   backLabel: string;
   batchNewLabel: string;
+  roundLabel?: string;
   tabs: { key: AtelierTab; label: string }[];
   closeButton: ReactNode;
   closedBanner?: ReactNode;
+  /** Een lopende proefronde: terug naar de ruiksessie. */
+  roundBanner?: ReactNode;
   /** Voortgang van idee tot afgeronde geur, met de volgende stap. */
   journey?: ReactNode;
   inspirationPanel: ReactNode;
@@ -125,6 +130,10 @@ export default function IdeaWorkspace({
     }
     window.dispatchEvent(new CustomEvent('scentlab:open-batch'));
   };
+  const openRound = () => {
+    if (tab !== 'lab') switchTab('lab');
+    window.dispatchEvent(new CustomEvent('scentlab:open-round'));
+  };
 
   return (
     <>
@@ -146,6 +155,12 @@ export default function IdeaWorkspace({
         actions={
           <>
             {closeButton}
+            {roundLabel && (
+              <Button variant="tinted" onClick={openRound}>
+                <Split className="size-4" aria-hidden="true" />
+                {roundLabel}
+              </Button>
+            )}
             <Button variant="primary" onClick={openBatch}>
               <FlaskConical className="size-4" aria-hidden="true" />
               {batchNewLabel}
@@ -155,6 +170,7 @@ export default function IdeaWorkspace({
       />
 
       {closedBanner}
+      {roundBanner}
       {journey ? <div>{journey}</div> : null}
 
       <nav className={tabBar} role="tablist" aria-label={navLabel}>
