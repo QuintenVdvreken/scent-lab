@@ -33,7 +33,7 @@ export function Stepper({
   className?: string;
 }) {
   return (
-    <section aria-label={label} className={cx('mb-6 rounded-card border border-line bg-solid shadow-soft', className)}>
+    <section aria-label={label} className={cx('card mb-6 rounded-card', className)}>
       <ol className="m-0 flex list-none items-center gap-1 p-0 px-4 py-3.5 sm:gap-2">
         {steps.map((step, index) => (
           <Fragment key={step.key}>

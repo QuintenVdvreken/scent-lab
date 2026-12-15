@@ -153,7 +153,7 @@ export default function RoundDialog({
       }
     >
       <ol className="m-0 grid list-none gap-3 p-0">
-        <li className="flex items-center gap-3 rounded-shell border border-line bg-solid p-3">
+        <li className="card flex items-center gap-3 rounded-shell p-3">
           <span className={cx('grid h-12 w-8 shrink-0 place-items-center rounded-sm text-md font-semibold', STRIP_TONE.A)} aria-hidden="true">
             A
           </span>
@@ -167,7 +167,7 @@ export default function RoundDialog({
           const mod = index === 0 ? 'B' : 'C';
           const other = picks[index === 0 ? 1 : 0] ?? null;
           return (
-            <li key={mod} className="rounded-shell border border-line bg-solid p-3">
+            <li key={mod} className="card rounded-shell p-3">
               <div className="flex items-start gap-3">
                 <span className={cx('grid h-12 w-8 shrink-0 place-items-center rounded-sm text-md font-semibold', STRIP_TONE[mod])} aria-hidden="true">
                   {mod}

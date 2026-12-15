@@ -53,7 +53,7 @@ export function AuthShell({ l, wide = false, children }: AuthShellProps) {
           </ul>
         </aside>
 
-        <div className="rounded-[22px] border border-line bg-solid p-[clamp(24px,4vw,38px)] shadow-[0_24px_60px_rgba(0,0,0,.12),0_2px_6px_rgba(0,0,0,.05)]">
+        <div className="card rounded-shell p-[clamp(24px,4vw,38px)] shadow-lift">
           {children}
         </div>
       </main>

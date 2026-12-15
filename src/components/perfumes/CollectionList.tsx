@@ -80,7 +80,7 @@ export default function CollectionList({ rows, L }: { rows: PerfumeRow[]; L: Rec
               <li key={row.id} className="group relative animate-enter">
                 <Link
                   href={`/app/collection/edit/${row.id}`}
-                  className="flex h-full flex-col items-center gap-3 rounded-card border border-line bg-solid px-4 pt-6 pb-4 text-center text-ink no-underline shadow-soft transition-[box-shadow,border-color] duration-300 hover:border-accent/30 hover:no-underline hover:shadow-lift focus-visible:outline-2 focus-visible:outline-accent"
+                  className="card flex h-full flex-col items-center gap-3 rounded-card px-4 pt-6 pb-4 text-center text-ink no-underline card-press hover:no-underline focus-visible:outline-2 focus-visible:outline-accent"
                 >
                   <span
                     className="grid h-[92px] w-full place-items-center rounded-card"

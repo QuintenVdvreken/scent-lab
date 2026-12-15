@@ -11,6 +11,7 @@ import { loadNotifications } from '@/lib/notifications';
 import { loadModules } from '@/lib/modules-server';
 import { parseAccountPrefs } from '@/lib/prefs';
 import LookSync from '@/components/layout/LookSync';
+import NavProgress from '@/components/ui/NavProgress';
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const user = await getUser();
@@ -61,6 +62,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   return (
     <div className="app-shell relative isolate">
       <div className="app-backdrop pointer-events-none fixed inset-0 -z-10 bg-app/70" aria-hidden="true" />
+      <NavProgress />
       <LookSync look={parseAccountPrefs(profile?.layout).look} />
       <AppSidebar
         brand={t('brand')}

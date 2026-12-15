@@ -129,7 +129,7 @@ export default async function BatchesPage() {
       )}
 
       {rejected.length > 0 && (
-        <section className="mt-6 rounded-card border border-line bg-surface p-5 backdrop-blur-xl">
+        <section className="card mt-6 rounded-card p-5">
           <div className="mb-3 flex items-center justify-between gap-2">
             <h2>{t('bsRejected')}</h2>
             <Pill>{rejected.length}</Pill>

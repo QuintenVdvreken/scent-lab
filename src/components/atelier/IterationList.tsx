@@ -104,7 +104,7 @@ export default function IterationList({
 
   return (
     <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,8fr)_minmax(0,4fr)]">
-      <section aria-labelledby="iter-title" className="rounded-card border border-line bg-solid shadow-soft">
+      <section aria-labelledby="iter-title" className="card rounded-card">
         <header className="flex flex-wrap items-start justify-between gap-3 px-5 pt-5 pb-4">
           <div className="min-w-0">
             <h2 id="iter-title" className="m-0 text-md font-semibold tracking-tight text-ink">
@@ -240,7 +240,7 @@ export default function IterationList({
         )}
       </section>
 
-      <section aria-labelledby="eval-title" className="rounded-card border border-line bg-solid shadow-soft">
+      <section aria-labelledby="eval-title" className="card rounded-card">
         <header className="px-5 pt-5 pb-3">
           <h2 id="eval-title" className="m-0 text-md font-semibold tracking-tight text-ink">
             {L.evalTitle}

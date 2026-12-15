@@ -56,7 +56,7 @@ const dots = 'bg-[radial-gradient(var(--line)_1px,transparent_1px)] [background-
 
 export function JourneyBar({ nl, steps, current, animate }: { nl: boolean; steps: string[]; current: number; animate?: boolean }) {
   return (
-    <div className="rounded-card border border-line bg-solid px-4 py-3 shadow-soft">
+    <div className="card rounded-card px-4 py-3">
       <ol className="m-0 flex list-none items-center gap-1 p-0">
         {steps.map((label, index) => {
           const state = index < current ? 'done' : index === current ? 'now' : 'todo';
@@ -111,7 +111,7 @@ const TIERS = [
 
 export function PyramidCard({ nl }: { nl: boolean }) {
   return (
-    <div className="rounded-card border border-line bg-solid p-4 shadow-soft">
+    <div className="card rounded-card p-4">
       <p className="m-0 text-[13px] font-semibold text-ink">{nl ? 'Geurpiramide' : 'Scent pyramid'}</p>
       <div className="mt-3 flex h-2 overflow-hidden rounded-full" aria-hidden="true">
         {TIERS.map((tier) => (
@@ -225,7 +225,7 @@ export function HeroWindow({ nl }: { nl: boolean }) {
             </div>
             <div className="max-md:hidden">
               <PyramidCard nl={nl} />
-              <div className="mt-3 flex items-start gap-2 rounded-card border border-line bg-solid p-3 text-[12px] leading-snug text-muted shadow-soft">
+              <div className="card mt-3 flex items-start gap-2 rounded-card p-3 text-[12px] leading-snug text-muted">
                 <Sparkles className="mt-0.5 size-3.5 shrink-0 text-accent" aria-hidden="true" />
                 <span>
                   <span className="font-semibold text-ink">Lumen: </span>
@@ -285,7 +285,7 @@ export function LabShot({ nl }: { nl: boolean }) {
   const tierColor = { top: 'var(--tier-top)', heart: 'var(--tier-heart)', base: 'var(--tier-base)' };
   return (
     <Frame>
-      <div className="overflow-hidden rounded-card border border-line bg-solid shadow-soft">
+      <div className="card overflow-hidden rounded-card">
         <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-3">
           <p className="m-0 text-[13.5px] font-semibold text-ink">{nl ? 'Formule, versie 3' : 'Formula, version 3'}</p>
           <span className="text-[12px] text-muted tabular-nums">20,000 g</span>
@@ -302,7 +302,7 @@ export function LabShot({ nl }: { nl: boolean }) {
         </ul>
       </div>
       <div className="mt-3 grid gap-3 sm:grid-cols-2">
-        <div className="flex items-center gap-2.5 rounded-card border border-line bg-solid px-3.5 py-3 shadow-soft">
+        <div className="card flex items-center gap-2.5 rounded-card px-3.5 py-3">
           <span className="grid size-6 place-items-center rounded-full bg-success/15 text-success">
             <Check className="size-3.5" strokeWidth={3} aria-hidden="true" />
           </span>
@@ -311,7 +311,7 @@ export function LabShot({ nl }: { nl: boolean }) {
             <span className="text-muted">{nl ? 'Alles binnen de limieten' : 'Everything within limits'}</span>
           </span>
         </div>
-        <div className="rounded-card border border-line bg-solid px-3.5 py-3 shadow-soft">
+        <div className="card rounded-card px-3.5 py-3">
           <span className="block text-[12.5px] text-muted">{nl ? 'Kostprijs per batch' : 'Cost per batch'}</span>
           <span className="block text-[17px] font-semibold text-ink tabular-nums">€ 3,84</span>
         </div>
@@ -329,7 +329,7 @@ export function BatchShot({ nl }: { nl: boolean }) {
   ];
   return (
     <Frame>
-      <div className="overflow-hidden rounded-card border border-line bg-solid shadow-soft">
+      <div className="card overflow-hidden rounded-card">
         <div className="border-b border-line px-4 py-3">
           <div className="flex items-center justify-between gap-3">
             <p className="m-0 text-[13.5px] font-semibold text-ink tabular-nums">GL-261211-ZOMER-01</p>
@@ -364,7 +364,7 @@ export function BatchShot({ nl }: { nl: boolean }) {
           ))}
         </ul>
       </div>
-      <div className="mt-3 rounded-card border border-line bg-solid px-4 py-3 shadow-soft">
+      <div className="card mt-3 rounded-card px-4 py-3">
         <div className="flex items-center justify-between text-[12.5px]">
           <span className="font-semibold text-ink">{nl ? 'Rijpt nog 12 dagen' : 'Matures for 12 more days'}</span>
           <span className="text-muted">{nl ? 'Filteren op 23 dec' : 'Filter on 23 Dec'}</span>

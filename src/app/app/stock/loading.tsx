@@ -1,5 +1,5 @@
-import { Skeleton } from '@/components/Skeleton';
+import LoadingPage from '@/components/ui/LoadingPage';
 
 export default function Loading() {
-  return <Skeleton />;
+  return <LoadingPage kind="table" tabs={2} />;
 }

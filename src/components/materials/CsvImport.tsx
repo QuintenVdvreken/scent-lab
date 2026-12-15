@@ -344,7 +344,7 @@ export default function CsvImport({ L, locale = 'en', kind, help, prominent }: P
 
   if (kind === 'allergens') {
     return (
-      <details className="rounded-card border border-line bg-surface p-4 backdrop-blur-xl">
+      <details className="card rounded-card p-4">
         <summary className="font-semibold">{L.csvImport}</summary>
         {help && <p className="mt-1.5 text-xs text-muted">{help}</p>}
         <Field label={<span className="sr-only">{L.csvPaste}</span>} htmlFor={`csv-${kind}`}>
@@ -698,7 +698,7 @@ export default function CsvImport({ L, locale = 'en', kind, help, prominent }: P
 
   if (prominent) {
     return (
-      <section className="rounded-shell border border-line bg-surface p-6 backdrop-blur-xl" aria-labelledby="csv-import-h">
+      <section className="card rounded-shell p-6" aria-labelledby="csv-import-h">
         <h2 id="csv-import-h" className="mb-1.5 text-md font-semibold">
           {L.csvImport}
         </h2>
@@ -708,7 +708,7 @@ export default function CsvImport({ L, locale = 'en', kind, help, prominent }: P
   }
 
   return (
-    <details className="rounded-card border border-line bg-surface p-4 backdrop-blur-xl">
+    <details className="card rounded-card p-4">
       <summary className="cursor-pointer font-semibold">{L.csvImport}</summary>
       <div className="mt-3">{content}</div>
     </details>

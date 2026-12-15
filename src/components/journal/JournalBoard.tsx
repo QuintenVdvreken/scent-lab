@@ -375,7 +375,7 @@ export default function JournalBoard({ entries, nl }: { entries: JournalEntry[];
         {shown.length ? (
           <ul className="m-0 grid list-none gap-3 p-0 [grid-template-columns:repeat(auto-fill,minmax(260px,1fr))]">
             {shown.map((entry) => (
-              <li key={entry.id} className="flex flex-col overflow-hidden rounded-card border border-line bg-solid shadow-soft">
+              <li key={entry.id} className="card flex flex-col overflow-hidden rounded-card">
                 {entry.photo_url && (
                   /* eslint-disable-next-line @next/next/no-img-element */
                   <img src={entry.photo_url} alt="" loading="lazy" className="aspect-[4/3] w-full object-cover" />

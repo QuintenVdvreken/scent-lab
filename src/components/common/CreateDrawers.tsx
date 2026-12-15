@@ -1,8 +1,9 @@
 'use client';
+import { Spinner } from '@/components/ui/Spinner';
 
 import { useActionState, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
-import { Loader2, Search } from 'lucide-react';
+import { Search } from 'lucide-react';
 import { saveMaterial, type MatState } from '@/app/actions/formulas';
 import { lookupMaterial, type MaterialLookupHit } from '@/app/actions/lookup';
 import { perfumeDraft } from '@/app/actions/perfumes';
@@ -136,7 +137,7 @@ function NewPerfume({ L, axes, fromBatch, onDone }: { L: Record<string, string>;
   if (draft === undefined) {
     return (
       <p className="flex items-center gap-2 py-6 text-sm text-muted">
-        <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+        <Spinner size={16} />
         {L.loading}
       </p>
     );
@@ -285,7 +286,7 @@ function NewMaterialForm({
             }}
           />
           <Button onClick={() => void runLookup()} disabled={busy || !query.trim()} aria-busy={busy}>
-            {busy ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : <Search className="size-4" aria-hidden="true" />}
+            {busy ? <Spinner size={16} /> : <Search className="size-4" aria-hidden="true" />}
             {L.lookupBtn}
           </Button>
         </div>

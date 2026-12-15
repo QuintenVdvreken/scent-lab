@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { cookies } from 'next/headers';
 import { getT } from '@/lib/i18n';
 import { ToastProvider } from '@/components/ui/ToastProvider';
+import { MotionProvider } from '@/components/ui/MotionProvider';
 import { isAccent, isDensity, isLook } from '@/lib/prefs';
 import './globals.css';
 
@@ -32,7 +33,9 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" />
       </head>
       <body>
-        <ToastProvider>{children}</ToastProvider>
+        <MotionProvider>
+          <ToastProvider>{children}</ToastProvider>
+        </MotionProvider>
       </body>
     </html>
   );

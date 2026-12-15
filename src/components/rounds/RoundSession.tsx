@@ -151,7 +151,7 @@ export default function RoundSession({
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-5">
       {/* De strips op tafel: altijd zichtbaar, ze tonen wat er al gebeurd is. */}
-      <section className="flex flex-wrap items-end justify-between gap-4 rounded-card border border-line bg-solid px-5 py-4 shadow-soft">
+      <section className="card flex flex-wrap items-end justify-between gap-4 rounded-card px-5 py-4">
         <div className="flex items-start gap-3 sm:gap-5">
           {order.map((strip) => (
             <div key={strip.batchId} className="flex w-24 flex-col items-center gap-2">
@@ -199,7 +199,7 @@ export default function RoundSession({
       </ol>
 
       {step === 1 && (
-        <section className="rounded-card border border-line bg-solid p-5 shadow-soft">
+        <section className="card rounded-card p-5">
           <h2 className="m-0 text-lg">{nl ? 'Eén weegblad voor alle proefjes' : 'One weighing sheet for all samples'}</h2>
           <p className="mt-1 mb-4 max-w-[60ch] text-sm text-muted">
             {nl
@@ -229,7 +229,7 @@ export default function RoundSession({
       )}
 
       {step === 2 && (
-        <section className="rounded-card border border-line bg-solid p-5 shadow-soft">
+        <section className="card rounded-card p-5">
           <h2 className="m-0 text-lg">{nl ? 'Strips dopen' : 'Dip the blotters'}</h2>
           <p className="mt-1 mb-4 max-w-[60ch] text-sm text-muted">
             {nl
@@ -269,7 +269,7 @@ export default function RoundSession({
       )}
 
       {step === 4 && (
-        <section className="rounded-card border border-line bg-solid p-5 shadow-soft">
+        <section className="card rounded-card p-5">
           <h2 className="m-0 text-lg">{winner ? (nl ? 'De winnaar' : 'The winner') : nl ? 'Welke wordt je volgende versie?' : 'Which becomes your next version?'}</h2>
           <p className="mt-1 mb-4 max-w-[60ch] text-sm text-muted">
             {winner
@@ -485,7 +485,7 @@ function MomentPanel({
   };
 
   return (
-    <section className="rounded-card border border-line bg-solid p-5 shadow-soft">
+    <section className="card rounded-card p-5">
       <div className={cx(segBar, 'mb-4')} role="tablist" aria-label={nl ? 'Ruikmomenten' : 'Smelling moments'}>
         {MOMENTS.map((item, i) => (
           <button

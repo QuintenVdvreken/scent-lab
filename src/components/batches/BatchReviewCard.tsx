@@ -320,7 +320,7 @@ export default function BatchReviewCard({
   return (
     <section
       aria-labelledby="batch-review-title"
-      className="rounded-card border border-line bg-solid p-4 shadow-soft sm:p-5"
+      className="card rounded-card p-4 sm:p-5"
     >
       {/* Header */}
       <div className="mb-4 flex flex-wrap items-start justify-between gap-2">

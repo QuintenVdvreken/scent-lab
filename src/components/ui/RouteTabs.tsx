@@ -1,12 +1,13 @@
 'use client';
+import { Spinner } from '@/components/ui/Spinner';
 
 import type { ReactNode } from 'react';
 import { useState, useTransition } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
-import { Loader2 } from 'lucide-react';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { cx, tabBar, tabItem } from '@/components/ui';
 import { Glide, GlideItem } from '@/components/ui/Glide';
+import { startNavigation } from '@/components/ui/NavProgress';
 
 export interface RouteTabItem {
   href: string;
@@ -26,6 +27,7 @@ export default function RouteTabs({ items, header, children }: { items: RouteTab
   const navigate = (href: string) => {
     if (href === pathname || (isPending && pendingHref === href)) return;
     setPendingHref(href);
+    startNavigation(href);
     startTransition(() => {
       router.push(href);
     });
@@ -50,7 +52,7 @@ export default function RouteTabs({ items, header, children }: { items: RouteTab
                   className={cx(tabItem(active, true), 'inline-flex items-center gap-1.5')}
                 >
                   <span>{item.label}</span>
-                  {loadingThis && <Loader2 className="size-3.5 animate-spin text-accent-ink" aria-hidden="true" />}
+                  {loadingThis && <Spinner size={14} className="text-accent-ink" />}
                 </button>
               </GlideItem>
             );

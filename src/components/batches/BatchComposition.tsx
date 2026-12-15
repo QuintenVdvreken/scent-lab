@@ -35,7 +35,7 @@ export default function BatchComposition({
   return (
     <section
       aria-labelledby="comp-title"
-      className="overflow-hidden rounded-card border border-line bg-solid shadow-soft"
+      className="card overflow-hidden rounded-card"
     >
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-3">
         <div>

@@ -76,7 +76,7 @@ export default function BatchNotesCard({
   return (
     <section
       aria-labelledby="bn-card-title"
-      className="rounded-card border border-line bg-solid p-4 shadow-soft"
+      className="card rounded-card p-4"
     >
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
         <label htmlFor="bn-standalone" id="bn-card-title" className="flex items-center gap-2 text-base font-semibold">

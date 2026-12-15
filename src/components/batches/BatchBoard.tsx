@@ -174,7 +174,7 @@ export default function BatchBoard({
                     <article
                       key={item.id}
                       className={cx(
-                        'flex min-w-0 animate-enter cursor-grab flex-col gap-1 rounded-card border border-line bg-solid p-3 text-ink shadow-soft transition-shadow hover:shadow-lift active:cursor-grabbing',
+                        'card flex min-w-0 animate-enter cursor-grab flex-col gap-1 rounded-card p-3 text-ink transition-shadow hover:shadow-lift active:cursor-grabbing',
                         busy === item.id && 'opacity-50',
                       )}
                       draggable

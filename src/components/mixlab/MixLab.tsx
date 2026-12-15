@@ -1,8 +1,9 @@
 'use client';
+import { Spinner } from '@/components/ui/Spinner';
 
 import { useEffect, useMemo, useRef, useState, useTransition, type CSSProperties } from 'react';
 import { useRouter } from 'next/navigation';
-import { ArrowUp, ChevronDown, ChevronUp, Loader2, RotateCcw } from 'lucide-react';
+import { ArrowUp, ChevronDown, ChevronUp, RotateCcw } from 'lucide-react';
 import { blendMix, type Perfume } from '@/lib/perfumes/blend';
 import { Beaker, BottleSvg } from '@/components/ui/Beaker';
 import { useToast } from '@/components/common/useToast';
@@ -353,7 +354,7 @@ export default function MixLab({
 
   return (
     <>
-      <div className="rounded-shell border border-line bg-surface px-5 pt-4 pb-2 shadow-lift backdrop-blur-xl">
+      <div className="card rounded-shell px-5 pt-4 pb-2 shadow-lift">
         <div className="mb-2 flex flex-wrap items-center justify-between gap-3">
           <Segmented
             value={tab}
@@ -417,7 +418,7 @@ export default function MixLab({
       </div>
 
       <div className="mt-5 grid items-start gap-5 lg:grid-cols-[minmax(230px,285px)_minmax(200px,1fr)_minmax(230px,300px)] max-[1060px]:grid-cols-1">
-        <section className="rounded-card border border-line bg-solid p-4 shadow-soft" aria-labelledby="sh">
+        <section className="card rounded-card p-4" aria-labelledby="sh">
           <div className="mb-2 flex items-center justify-between gap-2">
             <h2 id="sh">{L.sheetTitle}</h2>
             <div className="flex gap-1">
@@ -644,7 +645,7 @@ export default function MixLab({
               ))}
               {busy && (
                 <div className="inline-flex items-center gap-2 rounded-shell rounded-bl-sm border border-line/70 bg-[color-mix(in_srgb,var(--solid)_90%,transparent)] px-3.5 py-2 text-xs text-muted" role="status">
-                  <Loader2 className="size-3.5 animate-spin text-accent-ink" aria-hidden="true" />
+                  <Spinner size={14} className="text-accent-ink" />
                   <span>{L.jarvisBusy}…</span>
                 </div>
               )}
@@ -699,7 +700,7 @@ export default function MixLab({
                   )}
                 >
                   {busy ? (
-                    <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
+                    <Spinner size={14} />
                   ) : input.trim() ? (
                     <ArrowUp className="size-4" aria-hidden="true" />
                   ) : (

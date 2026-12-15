@@ -126,8 +126,8 @@ export default function DashboardGrid({
       {top.map((slot) => render(slot, top))}
 
       <div className={cx('grid items-start gap-5', visibleIn(main) && visibleIn(side) && 'lg:grid-cols-[minmax(0,1.45fr)_minmax(310px,1fr)]')}>
-        {visibleIn(main) && <div className="space-y-5">{main.map((slot) => render(slot, main))}</div>}
-        {visibleIn(side) && <div className="space-y-5">{side.map((slot) => render(slot, side))}</div>}
+        {visibleIn(main) && <div className="stagger space-y-5">{main.map((slot) => render(slot, main))}</div>}
+        {visibleIn(side) && <div className="stagger space-y-5">{side.map((slot) => render(slot, side))}</div>}
       </div>
 
       {/* Aanpassen doe je zelden: onderaan, zodat het de inhoud niet wegduwt. */}

@@ -1,7 +1,8 @@
 'use client';
+import { Spinner } from '@/components/ui/Spinner';
 
 import { useActionState, useCallback, useEffect, useRef, useState, useTransition, type ChangeEvent, type ReactNode } from 'react';
-import { ArrowDown, ArrowUp, Check, Copy, Download, LayoutGrid, Loader2, Plus, RotateCcw, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, Check, Copy, Download, LayoutGrid, Plus, RotateCcw, X } from 'lucide-react';
 import { saveSettings, updatePassword, importLegacy, deleteAccount } from '@/app/actions/prefs';
 import type { FormState } from '@/app/actions/auth';
 import { DEFAULT_BOARD, parseBoard, type BoardStage, type Stage } from '@/lib/batches/calc';
@@ -125,7 +126,7 @@ export function Section({ id, title, description, children, tone }: { id: string
         </h2>
         {description && <p className="m-0 mt-0.5 text-sm text-muted">{description}</p>}
       </div>
-      <div className={cx('rounded-card border bg-solid shadow-soft', tone === 'danger' ? 'border-danger/30' : 'border-line')}>{children}</div>
+      <div className={cx('card rounded-card', tone === 'danger' ? 'border-danger/30' : 'border-line')}>{children}</div>
     </section>
   );
 }
@@ -934,7 +935,7 @@ function SaveStatus({ status, problem, nl, onRetry }: { status: SaveState; probl
           status === 'error' ? 'border-danger/30 bg-solid text-danger' : 'border-line bg-solid/90 text-ink',
         )}
       >
-        {busy && <Loader2 className="size-3.5 animate-spin text-muted" aria-hidden="true" />}
+        {busy && <Spinner size={14} className="text-muted" />}
         {status === 'saved' && <Check className="size-3.5 text-success" aria-hidden="true" />}
         <span className="min-w-0 truncate">
           {busy ? (nl ? 'Bewaren…' : 'Saving…') : status === 'saved' ? (nl ? 'Bewaard' : 'Saved') : problem || (nl ? 'Niet bewaard' : 'Not saved')}
@@ -968,7 +969,7 @@ function PasswordRow({ L }: { L: L }) {
       <form action={action} className="flex gap-2">
         <Input id="pw" name="password" type="password" minLength={8} autoComplete="new-password" required className="min-w-0 flex-1" />
         <Button type="submit" size="sm" disabled={pending} className="h-[34px] shrink-0">
-          {pending ? <Loader2 className="size-3.5 animate-spin" aria-hidden="true" /> : null}
+          {pending ? <Spinner size={14} /> : null}
           {L.save}
         </Button>
       </form>

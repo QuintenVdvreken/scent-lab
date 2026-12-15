@@ -1,6 +1,7 @@
 'use client';
 
 import type { ReactElement } from 'react';
+import { SPRING_SMOOTH } from './motion';
 import { Highlight, HighlightItem } from '@animate-ui/react/primitives/effects/highlight';
 
 /**
@@ -14,7 +15,8 @@ export function Glide({ value, kind, children }: { value: string; kind: 'segment
       controlledItems
       value={value}
       click={false}
-      className={kind === 'segment' ? 'inset-0 rounded-sm bg-seg-on shadow-soft' : 'inset-x-0 bottom-0 h-0.5 rounded-full bg-accent'}
+      transition={SPRING_SMOOTH}
+      className={kind === 'segment' ? 'seg-lens inset-0 rounded-inner bg-seg-on shadow-soft' : 'inset-x-0 bottom-0 h-0.5 rounded-full bg-accent'}
     >
       {children}
     </Highlight>

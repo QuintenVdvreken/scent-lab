@@ -63,7 +63,7 @@ function Round({
   const question = mode === 'family' ? (nl ? 'Welke familie ruik je?' : 'Which family do you smell?') : nl ? 'Welke grondstof is het?' : 'Which material is it?';
 
   return (
-    <section className="max-w-[640px] rounded-card border border-line bg-solid p-6 shadow-soft" aria-live="polite">
+    <section className="card max-w-[640px] rounded-card p-6" aria-live="polite">
       <p className="m-0 text-sm text-muted tabular-nums">
         {nl ? `Flesje ${index + 1} van ${round.length}` : `Bottle ${index + 1} of ${round.length}`}
       </p>
@@ -230,7 +230,7 @@ export default function NoseTraining({
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(280px,360px)] lg:items-start">
       <div className="grid gap-4">
         {last && (
-          <section className="rounded-card border border-line bg-solid p-5 shadow-soft" aria-live="polite">
+          <section className="card rounded-card p-5" aria-live="polite">
             <h2 className="m-0 text-md font-semibold">
               {nl ? `${last.filter((r) => r.correct).length} van ${last.length} goed` : `${last.filter((r) => r.correct).length} of ${last.length} right`}
             </h2>
@@ -251,7 +251,7 @@ export default function NoseTraining({
           </section>
         )}
 
-        <section className="rounded-card border border-line bg-solid p-5 shadow-soft" aria-labelledby="train-start">
+        <section className="card rounded-card p-5" aria-labelledby="train-start">
           <h2 id="train-start" className="m-0 text-md font-semibold tracking-tight">
             {nl ? 'Een ronde van vijf flesjes' : 'A round of five bottles'}
           </h2>
@@ -303,7 +303,7 @@ export default function NoseTraining({
         </section>
 
         {scores.length > 0 && (
-          <section className="rounded-card border border-line bg-solid p-5 shadow-soft" aria-labelledby="train-scores">
+          <section className="card rounded-card p-5" aria-labelledby="train-scores">
             <h2 id="train-scores" className="m-0 mb-3 text-md font-semibold tracking-tight">
               {nl ? 'Waar is je neus sterk in?' : 'What is your nose good at?'}
             </h2>
@@ -328,7 +328,7 @@ export default function NoseTraining({
       </div>
 
       <aside className="grid gap-4">
-        <section className="rounded-card border border-line bg-solid p-5 shadow-soft" aria-labelledby="train-codes">
+        <section className="card rounded-card p-5" aria-labelledby="train-codes">
           <h2 id="train-codes" className="m-0 text-md font-semibold tracking-tight">
             {nl ? 'Codes op je flesjes' : 'Codes on your bottles'}
           </h2>
@@ -358,7 +358,7 @@ export default function NoseTraining({
           </div>
         </section>
         {accuracy != null && (
-          <section className="rounded-card border border-line bg-solid p-5 shadow-soft">
+          <section className="card rounded-card p-5">
             <p className="m-0 text-sm text-muted">{nl ? 'Je laatste 50 antwoorden' : 'Your last 50 answers'}</p>
             <p className="m-0 mt-1 text-2xl font-semibold tracking-tight text-ink tabular-nums">
               {accuracy}%<span className="ml-1.5 text-sm font-normal text-muted">{nl ? 'goed' : 'right'}</span>

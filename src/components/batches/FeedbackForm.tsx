@@ -45,7 +45,7 @@ export function FeedbackForm({ token, maker, nl }: { token: string; maker: strin
 
   if (state === 'sent') {
     return (
-      <section className="rounded-shell border border-line bg-surface p-6 backdrop-blur-xl" aria-live="polite">
+      <section className="card rounded-shell p-6" aria-live="polite">
         <div className="flex items-start gap-3">
           <span className="mt-0.5 grid size-8 shrink-0 place-items-center rounded-full bg-tint text-accent-ink">
             <Check className="size-4" aria-hidden="true" />
@@ -67,7 +67,7 @@ export function FeedbackForm({ token, maker, nl }: { token: string; maker: strin
     : ['Not for me', 'It’s okay', 'Nice', 'Really lovely', 'My favourite'];
 
   return (
-    <section className="rounded-shell border border-line bg-surface p-6 backdrop-blur-xl">
+    <section className="card rounded-shell p-6">
       <h2 className="m-0 flex items-center gap-2 text-md font-semibold text-ink">
         <MessageCircle className="size-4 text-accent-ink" aria-hidden="true" />
         {nl ? `Laat ${who} weten wat je ervan vindt` : `Tell ${who} what you think`}

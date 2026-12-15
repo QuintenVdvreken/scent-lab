@@ -292,7 +292,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
           initial={parseDashboard(profile?.layout)}
           blocks={[
             { key: 'kpis', label: nl ? 'Kerncijfers' : 'Key figures', node: (
-          <div className="grid grid-cols-2 overflow-hidden rounded-shell border border-line bg-solid shadow-soft lg:grid-cols-4">
+          <div className="card grid grid-cols-2 overflow-hidden rounded-shell lg:grid-cols-4">
             {kpis.map((kpi) => (
               <Link
                 key={kpi.label}

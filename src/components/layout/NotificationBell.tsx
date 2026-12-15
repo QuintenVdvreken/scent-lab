@@ -85,7 +85,7 @@ export default function NotificationBell({ items, nl, align = 'left' }: { items:
           role="dialog"
           aria-label={nl ? 'Meldingen' : 'Notifications'}
           className={cx(
-            'z-[70] w-auto animate-pop-in overflow-hidden rounded-card border border-line bg-solid shadow-lift max-lg:fixed max-lg:inset-x-3 max-lg:top-14',
+            'card z-[70] w-auto animate-pop-in overflow-hidden rounded-card shadow-lift max-lg:fixed max-lg:inset-x-3 max-lg:top-14',
             'lg:absolute lg:top-full lg:mt-1.5 lg:w-[340px]',
             align === 'left' ? 'lg:left-0' : 'lg:right-0',
           )}

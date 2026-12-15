@@ -269,7 +269,7 @@ export default function WorkflowLayoutEditor({
           </span>
         </div>
 
-        <div className="rounded-card border border-line bg-solid p-3 shadow-soft">
+        <div className="card rounded-card p-3">
           {/* Mini Stepper */}
           <div className="mb-3 flex flex-wrap items-center gap-1.5 rounded-control border border-line/70 bg-fill/35 px-2.5 py-1.5">
             {visibleStages.map((step, idx) => {

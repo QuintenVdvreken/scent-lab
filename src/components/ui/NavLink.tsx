@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import type { ReactNode } from 'react';
 import { cx } from '@/components/ui';
+import { usePendingPath } from '@/components/ui/NavProgress';
 
 interface NavLinkProps {
   href: string;
@@ -22,7 +23,9 @@ export function isActive(pathname: string, href: string, exact?: boolean) {
 
 export function NavLink({ href, label, exact, icon, onNavigate }: NavLinkProps) {
   const pathname = usePathname();
-  const active = isActive(pathname, href, exact);
+  /* Meteen actief bij een klik, nog voor de nieuwe pagina er is. */
+  const pending = usePendingPath();
+  const active = isActive(pending ?? pathname, href, exact);
   return (
     <Link
       href={href}
@@ -30,8 +33,8 @@ export function NavLink({ href, label, exact, icon, onNavigate }: NavLinkProps) 
       title={label}
       aria-current={active ? 'page' : undefined}
       className={cx(
-        'flex h-8 items-center gap-2.5 rounded-control px-2.5 text-sm whitespace-nowrap text-ink/80 transition-colors hover:bg-fill hover:text-ink hover:no-underline [&_svg]:text-muted',
-        'aria-[current=page]:bg-fill aria-[current=page]:font-medium aria-[current=page]:text-ink aria-[current=page]:[&_svg]:text-accent-ink',
+        'press flex h-8 items-center gap-2.5 rounded-control px-2.5 text-sm whitespace-nowrap text-ink/85 hover:bg-fill hover:text-ink hover:no-underline [&_svg]:text-accent-ink',
+        'aria-[current=page]:bg-tint aria-[current=page]:font-medium aria-[current=page]:text-ink',
         'rail:h-11 rail:justify-center rail:px-0',
       )}
     >
