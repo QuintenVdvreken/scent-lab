@@ -9,6 +9,8 @@ import CreateDrawers from '@/components/common/CreateDrawers';
 import { parseFamilies } from '@/lib/materials/tags';
 import { loadNotifications } from '@/lib/notifications';
 import { loadModules } from '@/lib/modules-server';
+import { parseAccountPrefs } from '@/lib/prefs';
+import LookSync from '@/components/layout/LookSync';
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const user = await getUser();
@@ -58,7 +60,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
 
   return (
     <div className="app-shell relative isolate">
-      <div className="pointer-events-none fixed inset-0 -z-10 bg-app/70" aria-hidden="true" />
+      <div className="app-backdrop pointer-events-none fixed inset-0 -z-10 bg-app/70" aria-hidden="true" />
+      <LookSync look={parseAccountPrefs(profile?.layout).look} />
       <AppSidebar
         brand={t('brand')}
         groups={groups}

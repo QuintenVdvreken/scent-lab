@@ -4,13 +4,14 @@ import { DEFAULT_PREFS, parseAccountPrefs, prefsFromForm, withAccountDefaults } 
 
 test('leeg of ongeldig profiel valt terug op de standaard', () => {
   assert.deepEqual(parseAccountPrefs(null), DEFAULT_PREFS);
-  assert.deepEqual(parseAccountPrefs({ prefs: { accent: 'neon', density: 'tiny', startPage: 'x', defaultTargetG: -4 } }), DEFAULT_PREFS);
+  assert.deepEqual(parseAccountPrefs({ prefs: { accent: 'neon', density: 'tiny', look: 'chrome', startPage: 'x', defaultTargetG: -4 } }), DEFAULT_PREFS);
 });
 
 test('formulier: lege getallen worden "geen standaard", schakelaar uit wordt false', () => {
   const fd = new FormData();
   fd.set('accent', 'rose');
   fd.set('density', 'compact');
+  fd.set('look', 'liquid');
   fd.set('start_page', 'atelier');
   fd.set('default_target_g', '50');
   fd.set('default_bottle_ml', '');
@@ -18,6 +19,7 @@ test('formulier: lege getallen worden "geen standaard", schakelaar uit wordt fal
   const prefs = prefsFromForm(fd);
   assert.equal(prefs.accent, 'rose');
   assert.equal(prefs.density, 'compact');
+  assert.equal(prefs.look, 'liquid');
   assert.equal(prefs.startPage, 'atelier');
   assert.equal(prefs.playful, false);
   assert.equal(prefs.defaultTargetG, 50);

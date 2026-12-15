@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import type { ComponentPropsWithRef, ReactNode } from 'react';
 import { cx } from './cx';
+import { Glide, GlideItem } from './Glide';
 
 export { cx } from './cx';
 
@@ -284,17 +285,20 @@ interface SegmentedProps<T extends string> {
 export function Segmented<T extends string>({ value, options, onChange, label }: SegmentedProps<T>) {
   return (
     <div role="group" aria-label={label} className={segBar}>
-      {options.map((option) => (
-        <button
-          key={option.value}
-          type="button"
-          aria-pressed={value === option.value}
-          onClick={() => onChange(option.value)}
-          className={segItem(value === option.value)}
-        >
-          {option.label}
-        </button>
-      ))}
+      <Glide value={value} kind="segment">
+        {options.map((option) => (
+          <GlideItem key={option.value} value={option.value}>
+            <button
+              type="button"
+              aria-pressed={value === option.value}
+              onClick={() => onChange(option.value)}
+              className={segItem(value === option.value, true)}
+            >
+              {option.label}
+            </button>
+          </GlideItem>
+        ))}
+      </Glide>
     </div>
   );
 }
@@ -319,16 +323,18 @@ export const toolbar = 'mb-3 flex flex-wrap items-end gap-3';
 /* Twee soorten tabs. Paginatabs (tabBar) wisselen tussen delen van een scherm: een lijn met een streep onder het actieve deel.
    Een segment (segBar) filtert of wisselt de weergave van dezelfde inhoud. */
 export const tabBar = 'mb-6 flex max-w-full gap-6 overflow-x-auto border-b border-line [scrollbar-width:none]';
-export const tabItem = (active: boolean) =>
+/** `glide`: de streep of het gekozen vlak tekent Glide en schuift mee; de knop zelf kleurt dan enkel de tekst. */
+export const tabItem = (active: boolean, glide = false) =>
   cx(
-    '-mb-px flex h-10 shrink-0 items-center gap-1.5 border-b-2 text-base font-medium whitespace-nowrap no-underline transition-colors hover:no-underline',
-    active ? 'border-accent text-ink' : 'border-transparent text-muted hover:text-ink',
+    'flex h-10 shrink-0 items-center gap-1.5 border-b-2 text-base font-medium whitespace-nowrap no-underline transition-colors hover:no-underline',
+    !glide && '-mb-px',
+    active ? cx('text-ink', glide ? 'border-transparent' : 'border-accent') : 'border-transparent text-muted hover:text-ink',
   );
 export const segBar = 'inline-flex max-w-full gap-0.5 overflow-x-auto rounded-control bg-fill p-0.5 [scrollbar-width:none]';
-export const segItem = (active: boolean) =>
+export const segItem = (active: boolean, glide = false) =>
   cx(
     'flex h-7 shrink-0 items-center gap-1.5 rounded-sm px-3 text-sm font-medium whitespace-nowrap no-underline transition-[background,color,box-shadow] hover:no-underline',
-    active ? 'bg-seg-on text-ink shadow-soft' : 'text-muted hover:text-ink',
+    active ? cx('text-ink', !glide && 'bg-seg-on shadow-soft') : 'text-muted hover:text-ink',
   );
 export const stepList = 'mb-4 flex list-none flex-wrap gap-x-3 gap-y-1 p-0';
 export const stepItem = (state: 'done' | 'now' | 'todo') =>
