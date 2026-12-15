@@ -48,6 +48,8 @@ export type CsvIfraPreviewStatus =
   | 'check_fcr'
   | 'check_natural'
   | 'check_schiff'
+  | 'specification'
+  | 'invalid_cas'
   | 'unknown';
 
 export interface CsvIfraPreviewItem {
@@ -98,7 +100,7 @@ async function enrichRowsWithIfra<
     if (res.source === 'no_restriction') {
       return { ...r, cas: r.cas || res.matchedCas, ifra: null, ifra_amendment: 'none', allergens: nextAllergens };
     }
-    if (res.source === 'check_fcr' || res.source === 'check_natural' || res.source === 'check_schiff' || res.source === 'unknown') {
+    if (res.source === 'check_fcr' || res.source === 'check_natural' || res.source === 'check_schiff' || res.source === 'invalid_cas' || res.source === 'unknown') {
       needsReview += 1;
       return { ...r, ifra_amendment: r.ifra_amendment ?? null, allergens: nextAllergens };
     }
@@ -169,6 +171,8 @@ export async function previewCsvIfra(
       check_fcr: 'check_fcr',
       check_schiff: 'check_schiff',
       check_natural: 'check_natural',
+      specification: 'specification',
+      invalid_cas: 'invalid_cas',
       unknown: 'unknown',
     };
     const limitingLabel = res.limitingCat4
@@ -548,8 +552,11 @@ export async function setFormulaStatus(formulaId: string, status: string): Promi
 export async function loadStarterMaterials(): Promise<{ n: number; s: number; ok: boolean }> {
   const s = await auth(); const { data } = await s.from('materials').select('cas,name');
   const have = new Set((data ?? []).flatMap((r) => [String(r.cas ?? ''), String(r.name).toLowerCase()]));
-  const rawRows = starterRows().filter((r) => !have.has(r.cas ?? '-') && !have.has(r.name.toLowerCase()));
-  const { rows } = await enrichRowsWithIfra(rawRows);
+  const { l } = await getT();
+  const rawRows = starterRows(l === 'nl' ? 'nl' : 'en').filter((r) => !have.has(r.cas ?? '-') && !have.has(r.name.toLowerCase()));
+  /* IFRA komt uit de ingebouwde referentie (effectiveIfra), dus niet naar de rij kopiëren: alleen annex-allergenen aanvullen. */
+  const { rows: enriched } = await enrichRowsWithIfra(rawRows);
+  const rows = enriched.map((r, i) => ({ ...r, ifra: rawRows[i].ifra, ifra_amendment: rawRows[i].ifra_amendment ?? null }));
   for (let i = 0; i < rows.length; i += 50) { const { error } = await s.from('materials').insert(rows.slice(i, i + 50)); if (error) return { n: i, s: STARTER.length - rows.length, ok: false }; }
   refresh(); return { n: rows.length, s: STARTER.length - rows.length, ok: true };
 }

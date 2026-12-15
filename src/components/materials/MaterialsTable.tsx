@@ -10,6 +10,9 @@ import { deleteMaterial, makeDilution, mergeMaterials, restoreMaterial } from '@
 import { tagCounts, type OwnFamily } from '@/lib/materials/tags';
 import { SCENT_FAMILIES, scentKey, scentLabel } from '@/lib/materials/families';
 import { hasIfraLimits } from '@/lib/materials/duplicates';
+import { STARTER } from '@/lib/materials/starter';
+import { ifraNotes, ifraPct, ifraSourceChip, ifraStatusCopy, ifraStatusFor, ifraStrings, type EffectiveIfra, type IfraStatus } from '@/lib/ifra/effectiveTypes';
+import { makeFormat } from '@/lib/utils/format';
 import type { Locale } from '@/lib/utils/i18n/dict';
 import type { MaterialRow } from '@/lib/types/materials';
 import { Button, Dialog, Empty, Input, Select, cx, listCard, table, td, th } from '@/components/ui';
@@ -31,6 +34,8 @@ const HIDE_MD = 'max-md:hidden';
 /* Op een tablet staand past niet alles: prijs en familie wijken, naam, voorraad en IFRA blijven. */
 const HIDE_LG = 'max-lg:hidden';
 const HIDE_SM = 'max-sm:hidden';
+/* Oude Nederlandse startnamen blijven vindbaar nadat de startset Engels werd. */
+const STARTER_NL = new Map(STARTER.map((s) => [s.cas, s.nl]));
 const menuLink = 'flex w-full items-center rounded-control px-2.5 py-1.5 text-left text-sm transition-colors hover:bg-fill';
 
 /** Compacte 4-balkjes indicator voor geursterkte: direct scanbaar zonder ruis. */
@@ -112,16 +117,24 @@ export default function MaterialsTable({
     return parentPrice != null ? (parentPrice * row.dilution_pct) / 100 : null;
   };
 
+  const A = ifraStrings(locale);
+  const fmtA = makeFormat(locale);
+  /** IFRA in referentiemodus (geen formule, dus geen werkelijk %): status, tekst en bron uit de gedeelde helpers. */
   const ifraMeta = (row: MaterialRow) => {
     const parent = row.parent_id ? byId.get(row.parent_id) : undefined;
-    const effectiveIfra = row.ifra ?? parent?.ifra ?? null;
-    const effectiveAmendment = row.ifra_amendment ?? parent?.ifra_amendment ?? null;
-    const limit = effectiveIfra?.[category];
-    const hasAny = hasIfraLimits(effectiveIfra);
-    const isNoLimit = !hasAny && (effectiveAmendment === 'none' || row.is_solvent);
-    const isAnnex = effectiveAmendment === '51-annex';
-    const isUnknown = limit == null && !isNoLimit;
-    return { limit, isNoLimit, isAnnex, isUnknown };
+    /* Zonder `eff_ifra` (oude data): het oude gedrag als niet-gecontroleerd of eigen waarde. */
+    const eff: EffectiveIfra = row.eff_ifra ?? {
+      basis: hasIfraLimits(row.ifra ?? parent?.ifra ?? null) ? 'yours' : 'not_verified',
+      limits: row.ifra ?? parent?.ifra ?? null,
+      indicative: (row.ifra_amendment ?? parent?.ifra_amendment) === '51-annex',
+      prohibited: false, specification: false, matchedName: null, matchedCas: row.cas, fcfHint: false, constituents: [], reason: null,
+    };
+    const { status, limitPct } = ifraStatusFor(eff, category, null);
+    const copy = ifraStatusCopy({ status, limitPct, actualPct: null, indicative: eff.indicative, prohibited: eff.prohibited, reason: eff.reason }, category, fmtA, locale);
+    const source = ifraSourceChip(eff, locale);
+    const title = [copy.label, copy.detail, source, ...ifraNotes(eff, locale)].filter(Boolean).join(' · ');
+    const isUnknown = eff.basis === 'not_verified' || status === 'unknown';
+    return { eff, status: status as IfraStatus, limit: limitPct, isAnnex: eff.indicative, isUnknown, title, copy };
   };
 
   const isLowStock = (row: MaterialRow) => {
@@ -162,7 +175,7 @@ export default function MaterialsTable({
   const shown = useMemo(() => {
     const term = q.trim().toLowerCase();
     const matches = (row: MaterialRow) =>
-      `${row.name} ${row.cas ?? ''} ${row.inci ?? ''} ${row.odor_desc ?? ''} ${row.supplier_name ?? ''} ${scentLabel(
+      `${row.name} ${STARTER_NL.get(row.cas ?? '') ?? ''} ${row.cas ?? ''} ${row.inci ?? ''} ${row.odor_desc ?? ''} ${row.supplier_name ?? ''} ${scentLabel(
         row.family ?? (row.parent_id ? byId.get(row.parent_id)?.family : ''),
         locale,
       )} ${tagsOf(row).join(' ')}`
@@ -190,7 +203,8 @@ export default function MaterialsTable({
       if (sort === 'stock') return stock[row.id] ?? -1;
       const meta = ifraMeta(row);
       if (meta.limit != null) return meta.limit;
-      if (meta.isNoLimit) return 101;
+      if (meta.status === 'spec') return 100.5;
+      if (meta.status === 'none') return 101;
       return -1;
     };
 
@@ -549,7 +563,7 @@ export default function MaterialsTable({
                   statusFilter === 'missing_ifra' ? 'bg-solid text-ink shadow-xs' : 'text-muted hover:text-ink',
                 )}
               >
-                {nl ? 'IFRA onbekend' : 'IFRA unknown'}{' '}
+                {A.aFilterNotVerified}{' '}
                 <span className="font-mono text-2xs opacity-70 tabular-nums">{counts.missingIfra}</span>
               </button>
             )}
@@ -582,7 +596,7 @@ export default function MaterialsTable({
           <button
             type="button"
             onClick={wipeFilters}
-            className="cursor-pointer font-medium text-accent-ink hover:underline"
+            className="inline-flex min-h-6 cursor-pointer items-center font-medium text-accent-ink hover:underline"
           >
             {L.matReset}
           </button>
@@ -598,29 +612,29 @@ export default function MaterialsTable({
             <thead className="bg-fill/40">
               <tr>
                 <th scope="col" aria-sort={ariaSort('name')} className={cx(th, 'py-2.5')}>
-                  <button type="button" className="cursor-pointer hover:text-ink" onClick={() => toggleSort('name')}>
+                  <button type="button" className="inline-flex min-h-6 cursor-pointer items-center hover:text-ink" onClick={() => toggleSort('name')}>
                     {L.colName}{arrow('name')}
                   </button>
                 </th>
                 <th scope="col" className={cx(th, HIDE_MD, 'py-2.5')}>{L.colPos}</th>
                 <th scope="col" className={cx(th, HIDE_LG, 'py-2.5')}>{L.colFamily}</th>
                 <th scope="col" aria-sort={ariaSort('strength')} className={cx(th, HIDE_SM, 'py-2.5')}>
-                  <button type="button" className="cursor-pointer hover:text-ink" onClick={() => toggleSort('strength')}>
+                  <button type="button" className="inline-flex min-h-6 cursor-pointer items-center hover:text-ink" onClick={() => toggleSort('strength')}>
                     {L.colStrength}{arrow('strength')}
                   </button>
                 </th>
                 <th scope="col" aria-sort={ariaSort('price')} className={cx(th, HIDE_LG, 'py-2.5 text-right')}>
-                  <button type="button" className="cursor-pointer hover:text-ink" onClick={() => toggleSort('price')}>
+                  <button type="button" className="inline-flex min-h-6 cursor-pointer items-center hover:text-ink" onClick={() => toggleSort('price')}>
                     {L.colPriceG}{arrow('price')}
                   </button>
                 </th>
                 <th scope="col" aria-sort={ariaSort('stock')} className={cx(th, HIDE_SM, 'py-2.5 text-right')}>
-                  <button type="button" className="cursor-pointer hover:text-ink" onClick={() => toggleSort('stock')}>
+                  <button type="button" className="inline-flex min-h-6 cursor-pointer items-center hover:text-ink" onClick={() => toggleSort('stock')}>
                     {L.colStock}{arrow('stock')}
                   </button>
                 </th>
                 <th scope="col" aria-sort={ariaSort('ifra')} className={cx(th, HIDE_MD, 'py-2.5 text-right')}>
-                  <button type="button" className="cursor-pointer hover:text-ink" onClick={() => toggleSort('ifra')}>
+                  <button type="button" className="inline-flex min-h-6 cursor-pointer items-center hover:text-ink" onClick={() => toggleSort('ifra')}>
                     {L.colIfra} {category}{arrow('ifra')}
                   </button>
                 </th>
@@ -632,7 +646,7 @@ export default function MaterialsTable({
             <tbody>
               {shown.map((row, rowIndex) => {
                 const parent = row.parent_id ? byId.get(row.parent_id) : undefined;
-                const { limit, isNoLimit, isAnnex } = ifraMeta(row);
+                const ifra = ifraMeta(row);
                 const perGram = pricePerGram(row);
                 const family = familyOf(row);
                 const position = row.note_position ?? parent?.note_position;
@@ -674,7 +688,7 @@ export default function MaterialsTable({
                                 syncUrl({ tag: next });
                               }}
                               className={cx(
-                                'rounded-full px-1.5 py-px text-2xs transition-colors',
+                                'inline-flex min-h-6 items-center rounded-full px-2 text-2xs transition-colors',
                                 tag.toLowerCase() === t.toLowerCase() ? 'bg-accent text-on-accent' : 'bg-fill text-muted hover:text-ink',
                               )}
                             >
@@ -749,37 +763,32 @@ export default function MaterialsTable({
                     </td>
 
                     <td className={cx(cell, HIDE_MD, 'text-right whitespace-nowrap')}>
-                      {limit != null ? (
-                        <span
-                          className={cx(
-                            'font-mono text-xs tabular-nums',
-                            isAnnex ? 'text-muted' : 'font-medium text-ink',
-                          )}
-                          title={
-                            isAnnex
-                              ? nl
-                                ? 'Indicatief berekend uit de IFRA 51-annex (typische bestanddelen). Upload een eigen certificaat om vast te zetten.'
-                                : 'Indicative estimate derived from the IFRA 51 Annex (typical constituents). Upload a supplier certificate to override.'
-                              : undefined
-                          }
-                        >
-                          {isAnnex ? `~${formatNum(limit, 2)}%` : `${formatNum(limit, 2)}%`}
+                      {ifra.status === 'over' ? (
+                        <span className="text-xs font-medium text-danger" title={ifra.title}>
+                          {A.aColProhibited}
                         </span>
-                      ) : isNoLimit ? (
-                        <span className="text-xs text-muted" title={L.ifraNoStandard}>
-                          {nl ? 'Geen limiet' : 'No limit'}
+                      ) : ifra.limit != null ? (
+                        <span
+                          className={cx('font-mono text-xs tabular-nums', ifra.isAnnex ? 'text-muted' : 'font-medium text-ink')}
+                          title={ifra.title}
+                        >
+                          {ifra.limit >= 100 ? <span className="font-sans">{A.aIfraNoLimit}</span> : `${ifra.isAnnex ? '~' : ''}${ifraPct(fmtA, ifra.limit)}`}
+                        </span>
+                      ) : ifra.status === 'spec' ? (
+                        <span className="text-xs text-ink" title={ifra.title}>
+                          {A.aColSpec}
+                        </span>
+                      ) : ifra.status === 'none' ? (
+                        <span className="text-xs text-muted" title={ifra.title}>
+                          {A.aColNone}
                         </span>
                       ) : (
                         <Link
                           href={`/app/materials/edit/${row.id}#m-ifra`}
-                          className="text-xs font-medium text-warn-ink hover:underline"
-                          title={
-                            nl
-                              ? 'Klik om een IFRA-limiet of certificaat toe te voegen'
-                              : 'Click to add an IFRA limit or certificate'
-                          }
+                          className="inline-flex min-h-6 items-center text-xs font-medium text-warn-ink hover:underline"
+                          title={ifra.title}
                         >
-                          {L.unknown}
+                          {A.aIfraUnknown}
                         </Link>
                       )}
                     </td>
@@ -820,9 +829,7 @@ export default function MaterialsTable({
                   : pos
                     ? L[pos === 'top' ? 'noteTop' : pos === 'heart' ? 'noteHeart' : 'noteBase']
                     : statusFilter === 'missing_ifra'
-                      ? nl
-                        ? 'IFRA onbekend'
-                        : 'IFRA unknown'
+                      ? A.aFilterNotVerified.toLowerCase()
                       : nl
                         ? 'lage voorraad'
                         : 'low stock'),
@@ -879,11 +886,11 @@ export default function MaterialsTable({
                           {[
                             cand.cas,
                             stock[cand.id] != null ? formatGrams(stock[cand.id]) : null,
-                            meta.limit != null
-                              ? `IFRA ${category}: ${meta.isAnnex ? '~' : ''}${meta.limit}%`
-                              : meta.isNoLimit
-                                ? `IFRA ${category}: ${nl ? 'geen limiet' : 'no limit'}`
-                                : null,
+                            meta.isUnknown
+                              ? null
+                              : meta.limit != null && meta.status !== 'over'
+                                ? `IFRA ${category}: ${meta.isAnnex ? '~' : ''}${meta.limit >= 100 ? A.aIfraNoLimit : ifraPct(fmtA, meta.limit)}`
+                                : meta.copy.label,
                           ]
                             .filter(Boolean)
                             .join(' · ')}

@@ -81,8 +81,15 @@ export const DEFAULT_ALLERGEN_REF_ROWS: AllergenRefRow[] = EU_ALLERGENS.map(([in
   threshold_rinse_off: 0.01,
 }));
 
+/**
+ * Eigen referentierijen (bv. een geïmporteerde allergenenlijst) liggen óver de standaardlijst, per CAS.
+ * Ze vervangen die lijst nooit: één eigen rij mag de ~80 standaardallergenen niet laten verdwijnen.
+ */
 export function withDefaultAllergenRefs<T extends { cas: string | null }>(rows: T[] | null | undefined): (T | AllergenRefRow)[] {
-  return rows && rows.length > 0 ? rows : DEFAULT_ALLERGEN_REF_ROWS;
+  const own = (rows ?? []).filter((r) => (r.cas ?? '').trim());
+  if (!own.length) return DEFAULT_ALLERGEN_REF_ROWS;
+  const ownCas = new Set(own.map((r) => (r.cas ?? '').trim()));
+  return [...DEFAULT_ALLERGEN_REF_ROWS.filter((d) => !ownCas.has(d.cas)), ...own];
 }
 
 /** Curated parfum-databank met veelgebruikte aromachemicaliën, harsen en etherische oliën. */
@@ -237,7 +244,8 @@ export const FULL_CATALOG: CatalogEntry[] = [
       odor: s.odor,
       solvent: s.solvent,
       allergen: s.allergen,
-      aliases: meta?.aliases,
+      /* De oude Nederlandse naam blijft vindbaar. */
+      aliases: s.nl !== s.name ? [...(meta?.aliases ?? []), s.nl] : meta?.aliases,
     };
   }),
   ...EXTRA_CATALOG,
@@ -305,7 +313,9 @@ export function isComplexNaturalOrSpecialty(
   materialType?: string | null,
 ): boolean {
   const cleanCas = (cas ?? '').trim();
-  if (/^(?:8\d{3}|9\d{3,4})-\d{2}-\d$/.test(cleanCas)) return true;
+  /* NCS-nummers: 8xxx, 9xxx en 90xxx–94xxx, plus de EINECS-reeksen 68xxx, 84xxx, 85xxx en 89xxx.
+     68xxx bevat ook synthetische stoffen (bv. 68039-49-6): een directe IFRA-standaard op CAS gaat daarom altijd voor. */
+  if (/^(?:8\d{3}|9\d{3,4}|68\d{3}|8[459]\d{3})-\d{2}-\d$/.test(cleanCas)) return true;
   const typeStr = (materialType ?? '').trim();
   if (/(?:etherische\s*olie|essential\s*oil|\bolie\b|\boil\b|absolue|absolute|\bhars\b|resin|resino|extract|co2|geurolie|fragrance|base|specialty|tinctu|natuurlijk|natural)/i.test(typeStr)) {
     return true;

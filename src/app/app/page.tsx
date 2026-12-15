@@ -10,6 +10,7 @@ import { stageOf } from '@/lib/batches/calc';
 import { milestones, nextMilestone } from '@/lib/milestones';
 import { loadModules } from '@/lib/modules-server';
 import { lowStock } from '@/lib/formulas/stock';
+import { ifraCoverage, withEffectiveIfra } from '@/lib/ifra/effective';
 import { ButtonLink, Card, Empty, PageHeader, cx, flatList, flatRow, listCard, listRow } from '@/components/ui';
 
 interface Batch {
@@ -97,7 +98,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
       .select('id,timepoint_min,intensity,notes,created_at,batches(id,number,product_name)')
       .order('created_at', { ascending: false })
       .limit(4),
-    supabase.from('materials').select('id,name,ifra,ifra_amendment,low_stock_g').order('name'),
+    supabase.from('materials').select('id,name,cas,is_solvent,parent_id,family,ifra,ifra_amendment,low_stock_g').order('name'),
     supabase.from('material_lots').select('material_id,qty_g'),
     supabase.from('evaluations').select('id', { count: 'exact', head: true }),
     supabase.from('perfumes').select('id', { count: 'exact', head: true }),
@@ -105,7 +106,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
 
   const rows = (batches ?? []) as unknown as Batch[];
   const formulaRows = (formulas ?? []) as unknown as Formula[];
-  const materials = (matRows ?? []) as { id: string; name: string; ifra: Record<string, number> | null; ifra_amendment: string | null; low_stock_g: number | null }[];
+  const materials = (matRows ?? []) as { id: string; name: string; cas: string | null; is_solvent: boolean; parent_id: string | null; family: string | null; ifra: Record<string, number> | null; ifra_amendment: string | null; low_stock_g: number | null }[];
   const isEmpty = !materials.length && !formulaRows.length && !rows.length;
 
   /* Voorraad & geplande batch-regels */
@@ -181,9 +182,11 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
     })
     .slice(0, 6);
 
-  const ifraCovered = materials.filter((m) => (m.ifra && Object.keys(m.ifra).length > 0) || m.ifra_amendment === 'none').length;
-  const ifraMissing = Math.max(0, materials.length - ifraCovered);
-  const ifraPct = materials.length ? Math.round((ifraCovered / materials.length) * 100) : 0;
+  /* Hetzelfde getal als op de grondstoffenpagina: één functie op de effectieve IFRA (IFRA 51-referentie + jouw waarden). */
+  const coverage = ifraCoverage(withEffectiveIfra(materials));
+  const ifraCovered = coverage.verified;
+  const ifraMissing = coverage.notVerified;
+  const ifraPct = coverage.pct;
 
   /* "Verder werken": het idee dat je het laatst aanraakte (versie, batch of bewerking) en dat nog niet af is.
      Is alles af, dan het laatst aangeraakte idee dat niet gearchiveerd is. */

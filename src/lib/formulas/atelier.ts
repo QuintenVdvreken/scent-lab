@@ -10,7 +10,9 @@ export function resolveMaterials(rows: MaterialRow[]): Mat[] {
   return rows.map((r) => {
     const p = r.parent_id ? by.get(r.parent_id) : undefined;
     const parentPpg = p ? ppg(p) : null;
-    const effIfra = r.ifra ?? p?.ifra ?? null;
+    /* Met `eff_ifra` van de server (withEffectiveIfra) is die de bron; anders het oude gedrag: eigen of moederwaarde. */
+    const eff = r.eff_ifra;
+    const effIfra = eff ? eff.limits : r.ifra ?? p?.ifra ?? null;
     const hasLimits = effIfra != null && Object.keys(effIfra).length > 0;
     return {
       id: r.id, name: r.name, dilutionPct: r.dilution_pct, isSolvent: r.is_solvent, pricePerG: ppg(r) ?? (parentPpg != null ? (parentPpg * r.dilution_pct) / 100 : null), density: r.density ?? p?.density ?? null,
@@ -19,7 +21,8 @@ export function resolveMaterials(rows: MaterialRow[]): Mat[] {
       odorDesc: r.odor_desc || p?.odor_desc || null,
       strength: r.strength ?? p?.strength ?? null, tenacityHours: r.tenacity_hours ?? p?.tenacity_hours ?? null,
       ifra: hasLimits ? effIfra : null, allergens: r.allergens ?? p?.allergens ?? null,
-      noStandard: !hasLimits && (r.ifra_amendment ?? p?.ifra_amendment) === 'none',
+      noStandard: eff ? eff.basis === 'no_standard' : !hasLimits && (r.ifra_amendment ?? p?.ifra_amendment) === 'none',
+      ...(eff ? { eff } : {}),
     };
   });
 }
@@ -62,7 +65,7 @@ export function analyse(lines: Line[], category: string, refs: AllergenRef[]) {
   const influence = infl.map((x) => ({ ...x, share: sum ? x.score / sum : 0 })).sort((a, b) => b.share - a.share);
   const projection = pg ? 1 + ((ps / pg - 1) / 3) * 4 : null;
   const longevityHours = lg ? estimateSkinLongevity(lh / lg, t.concentratePct) : null;
-  const ifra = checkIfra(lines.map((l): IfraLine => ({ id: l.key, grams: l.grams, dilutionPct: l.material.dilutionPct, isSolvent: l.material.isSolvent, name: l.material.name, limits: l.material.ifra, noStandard: l.material.noStandard })), category);
+  const ifra = checkIfra(lines.map((l): IfraLine => ({ id: l.key, grams: l.grams, dilutionPct: l.material.dilutionPct, isSolvent: l.material.isSolvent, name: l.material.name, limits: l.material.ifra, noStandard: l.material.noStandard, eff: l.material.eff })), category);
   const allergens = allergenDeclaration(lines.map((l): AllergenLine => ({ id: l.key, grams: l.grams, dilutionPct: l.material.dilutionPct, isSolvent: l.material.isSolvent, name: l.material.name, composition: l.material.allergens ? l.material.allergens.map((a) => ({ cas: a.cas, pct: a.pct })) : null })), refs);
   let cost = 0; const missingPrice: string[] = [];
   for (const l of lines) { if (l.grams <= 0) continue; const p = l.material.pricePerG; if (p == null) { if (!l.material.isSolvent) missingPrice.push(l.material.name); continue; } cost += l.grams * p; }

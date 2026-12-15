@@ -240,3 +240,6 @@ test('no_restriction krijgt altijd amendment "none" en CSV "No limit" wordt niet
   );
   assert.equal(check.results[0].status, 'none');
 });
+
+/* WP-A: de tests voor effectieve IFRA draaien mee tot effective.test.ts in package.json staat (dan deze regel weghalen). */
+import './effective.test';

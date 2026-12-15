@@ -21,6 +21,7 @@ import {
   maxSafeGrams,
 } from '@/lib/formulas/knowledge';
 import { buildFormulaIfraMaps } from '@/lib/ifra';
+import { withEffectiveIfra } from '@/lib/ifra/effective';
 import { checkIfra } from '@/lib/ifra/check';
 import { IFRA_CATS } from '@/lib/materials';
 import { SCENT_FAMILIES } from '@/lib/materials/families';
@@ -201,7 +202,8 @@ export async function POST(req: Request) {
     : { data: [] };
 
   const rawMaterials = (materialRows ?? []) as unknown as MaterialRow[];
-  const resolved = resolveMaterials(rawMaterials);
+  /* Effectieve IFRA (IFRA 51-referentie + eigen waarden), zodat de assistent dezelfde limieten ziet als de editor. */
+  const resolved = resolveMaterials(withEffectiveIfra(rawMaterials));
   const byId = new Map(resolved.map((m) => [m.id, m]));
   const rawById = new Map(rawMaterials.map((m) => [m.id, m]));
   const validIds = new Set(resolved.map((m) => m.id));
@@ -436,6 +438,7 @@ ${historyText ? `Eerder gesprek:\n${historyText}\n` : ''}Gebruiker: ${message}`;
             isSolvent: m.isSolvent,
             limits: m.ifra,
             noStandard: m.noStandard,
+            eff: m.eff,
           };
         });
 

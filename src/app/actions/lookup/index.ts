@@ -24,7 +24,8 @@ import {
 import { extractFromDescription, inferScentProfileFromMeta } from '@/lib/materials/textExtract';
 import type { Tier } from '@/lib/types/materials';
 
-export type IfraLookupStatus = 'parsed' | 'from_ifra_db' | 'from_ifra_annex' | 'no_restriction' | 'missing_cert';
+/** specification = IFRA-kwaliteitseis zonder limiet (limoneen); invalid_cas = controlecijfer klopt niet. */
+export type IfraLookupStatus = 'parsed' | 'from_ifra_db' | 'from_ifra_annex' | 'no_restriction' | 'missing_cert' | 'specification' | 'invalid_cas';
 
 export interface MaterialLookupHit {
   sources: ('catalog' | 'ifra' | 'allergen' | 'pubchem' | 'pdf' | 'ai' | 'text')[];
@@ -105,6 +106,12 @@ export async function lookupMaterial(query: string): Promise<{ ok: true; hit: Ma
     ifraStatus = 'no_restriction';
     ifraAmendment = 'none';
     sources.push('ifra');
+  } else if (unified.source === 'specification') {
+    ifraStatus = 'specification';
+    ifraAmendment = unified.amendment;
+    sources.push('ifra');
+  } else if (unified.source === 'invalid_cas') {
+    ifraStatus = 'invalid_cas';
   }
 
   /* EU-allergeen checken op CAS + aanvullen met officiële Annex EU-allergenen */
@@ -326,6 +333,12 @@ export async function parseMaterialPdfs(
       ifraAmendment = 'none';
       ifraStatus = 'no_restriction';
       sources.push('ifra');
+    } else if (unified.source === 'specification') {
+      ifraStatus = 'specification';
+      ifraAmendment = unified.amendment;
+      sources.push('ifra');
+    } else if (unified.source === 'invalid_cas') {
+      ifraStatus = 'invalid_cas';
     }
   } else if (ifra) {
     sources.push('ifra');
@@ -457,6 +470,12 @@ export async function analyzeMaterialDescription(
       ifraAmendment = 'none';
       ifraStatus = 'no_restriction';
       sources.push('ifra');
+    } else if (unified.source === 'specification') {
+      ifraStatus = 'specification';
+      ifraAmendment = unified.amendment;
+      sources.push('ifra');
+    } else if (unified.source === 'invalid_cas') {
+      ifraStatus = 'invalid_cas';
     }
   } else if (ifra) {
     sources.push('ifra');
