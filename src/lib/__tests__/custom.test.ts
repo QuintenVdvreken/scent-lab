@@ -22,7 +22,7 @@ test('meldingen: klaar, bijna klaar en te ver weg', () => {
   const items = buildNotifications({
     batches: [batch('a', '2026-12-10'), batch('b', '2026-12-13'), batch('c', '2026-12-30'), batch('d', '2026-12-10', 'planned')],
     alerts: [],
-    prefs: DEFAULT_PREFS.notify,
+    prefs: { ...DEFAULT_PREFS.notify, smell: false }, // WP-F: ruikschema getest in smell.test.ts
     today,
     nl: true,
   });
@@ -47,7 +47,7 @@ test('meldingen: voorraad eerst bij "op", uitgeschakeld = niets', () => {
   const none = buildNotifications({
     batches: [batch('a', '2026-12-10')],
     alerts,
-    prefs: { ...DEFAULT_PREFS.notify, mature: false, stock: false },
+    prefs: { ...DEFAULT_PREFS.notify, mature: false, stock: false, smell: false }, // WP-F
     today,
     nl: true,
   });
@@ -146,7 +146,7 @@ test('voorkeuren: Lumen-stijl en meldingen uit het formulier', () => {
   fd.set('notify_soon_days', '7');
   const prefs = prefsFromForm(fd);
   assert.deepEqual(prefs.lumen, { length: 'detailed', style: 'evocative', initiative: 'quiet' });
-  assert.deepEqual(prefs.notify, { mature: false, stock: true, soonDays: 7, email: false });
+  assert.deepEqual(prefs.notify, { mature: false, stock: true, soonDays: 7, email: false, smell: false }); // WP-F
   assert.deepEqual(parseAccountPrefs({ prefs: { lumen: { length: 'x' }, notify: { soonDays: 99 } } }).lumen, DEFAULT_PREFS.lumen);
   assert.equal(parseAccountPrefs({ prefs: { notify: { soonDays: 99 } } }).notify.soonDays, DEFAULT_PREFS.notify.soonDays);
   const rule = lumenStyleRule({ length: 'short', style: 'technical', initiative: 'quiet' });

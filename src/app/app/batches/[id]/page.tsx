@@ -31,6 +31,7 @@ import { BatchCardPanel, type CardFeedback } from '@/components/batches/BatchCar
 import BatchNotesCard from '@/components/batches/BatchNotesCard';
 import BatchActions from '@/components/batches/BatchActions';
 import BatchEvaluations from '@/components/batches/BatchEvaluations';
+import { loadSmellData } from '@/lib/smell'; // WP-F
 import { loadModules } from '@/lib/modules-server';
 import BatchLabelButton from '@/components/batches/BatchLabelButton';
 import { BatchWorkflowButton } from '@/components/batches/BatchWorkflowDialog';
@@ -97,6 +98,7 @@ export default async function BatchPage({ params }: { params: Promise<{ id: stri
     supabase.from('profiles').select('weigh_mode,layout,ai_enabled').single(),
     supabase.from('evaluations').select('id,timepoint_min,intensity,notes,created_at').eq('batch_id', id).order('timepoint_min'),
   ]);
+  const smell = await loadSmellData(supabase, id); // WP-F
 
   const items = (itemRows ?? []) as unknown as Item[];
   const weigh: WeighItem[] = items.map((item) => ({
@@ -428,7 +430,7 @@ export default async function BatchPage({ params }: { params: Promise<{ id: stri
         />
       </div>
 
-      {showEvaluations && (
+      {(showEvaluations || stage === 'bottled' || stage === 'macerating') /* WP-F: ruikschema tijdens het rijpen */ && (
         <div className="mt-6 print:hidden">
           <BatchEvaluations
             batchId={batch.id}
@@ -442,6 +444,8 @@ export default async function BatchPage({ params }: { params: Promise<{ id: stri
             stageNum={stageNum}
             L={dict[l]}
             locale={l}
+            drydowns={smell.drydowns} // WP-F
+            schedule={stageNum >= 2 ? { maturationUntil: batch.maturation_until, maturationDays: smell.maturationDays, defaultDays: ideaConfig.prefs.defaultMaturationDays ?? null, items: items.filter((i) => !i.materials.is_solvent).map((i) => ({ id: i.material_id, name: i.materials.name })), nextVersion: batch.formula_version_id ? (formulaVersion?.version ?? snapshot.version ?? 0) + 1 : null } : undefined} // WP-F
           />
         </div>
       )}

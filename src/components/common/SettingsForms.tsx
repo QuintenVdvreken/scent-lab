@@ -793,6 +793,10 @@ export function SettingsForm({
           <Row label={nl ? 'Batch klaar om te filteren' : 'Batch ready to filter'} htmlFor="notify_mature" help={nl ? 'Als de maceratie van een batch erop zit of bijna.' : 'When a batch has finished macerating, or nearly.'} end>
             <Switch id="notify_mature" name="notify_mature" defaultChecked={prefs.notify.mature} />
           </Row>
+          {/* WP-F: ruikschema */}
+          <Row label={L.fNotifySmell} htmlFor="notify_smell" help={L.fNotifySmellHelp} end>
+            <Switch id="notify_smell" name="notify_smell" defaultChecked={prefs.notify.smell} />
+          </Row>
           <Row label={nl ? 'Bijna op' : 'Running low'} htmlFor="notify_stock" help={nl ? 'Als een grondstof onder je voorraadgrens zakt of niet genoeg is voor een geplande batch.' : 'When a material drops below your stock limit or is short for a planned batch.'} end>
             <Switch id="notify_stock" name="notify_stock" defaultChecked={prefs.notify.stock} />
           </Row>
