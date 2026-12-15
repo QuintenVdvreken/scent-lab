@@ -13,6 +13,7 @@ import { usePresence } from '@/lib/utils/presence';
 import { QUESTION_KEYS, hasOwnWords, whyKey, type BoardQuestionPrefs, type IdeaBoardData, type IdeaNote } from '@/lib/formulas/ideaBoard';
 import { saveBoardQuestions } from '@/app/actions/prefs';
 import { saveVersionNotes } from '@/app/actions/formulas';
+import { requestAiNotice } from '@/components/ai/AiNotice'; // WP-E
 
 export type { IdeaBoardData, IdeaNote } from '@/lib/formulas/ideaBoard';
 
@@ -101,6 +102,7 @@ export default function IdeaBoard({
       setAiNote({ say: nl ? 'Je bord is vol. Haal eerst een kaartje weg.' : 'Your board is full. Remove a card first.' });
       return;
     }
+    if (!(await requestAiNotice())) return; // WP-E
     setAiBusy(true);
     try {
       const res = await fetch('/api/ai/atelier', {
@@ -272,6 +274,7 @@ function IdeaSentence({ versionId, initial, nl, aiEnabled }: { versionId: string
 
   const summarise = async () => {
     if (busy || !boardHasWords) return;
+    if (!(await requestAiNotice())) return; // WP-E
     setBusy(true);
     setError(null);
     try {

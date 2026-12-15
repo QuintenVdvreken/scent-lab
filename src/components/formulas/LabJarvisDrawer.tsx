@@ -20,6 +20,7 @@ import { formatAiModelBadge } from '@/lib/ai/providers';
 import AiModelPicker, { formatAiErrorMessage } from '@/components/ai/AiModelPicker';
 import { cx } from '@/components/ui';
 import LabJarvisView from './LabJarvisView';
+import { requestAiNotice } from '@/components/ai/AiNotice'; // WP-E
 
 export interface JarvisUndoToken {
   label?: string;
@@ -272,6 +273,7 @@ export default function LabJarvisDrawer({
       if (!text || busy) return;
       if (!open) onOpenChange(true);
       if (!aiEnabled) return;
+      if (!(await requestAiNotice())) return; // WP-E
       if (textOverride === undefined) setDraft('');
 
       const userMsg: ChatMessage = { id: `m${++msgSeq}`, role: 'user', content: text };

@@ -2,6 +2,10 @@ import type { CSSProperties, ReactNode } from 'react';
 import { Beaker, Check, FlaskConical, LayoutGrid, NotebookText, Scale, Sparkles, Wine } from 'lucide-react';
 import { cx } from '@/components/ui';
 import { LogoMark } from '@/components/ui/Logo';
+import { makeFormat } from '@/lib/utils/format';
+
+/* Mockups tonen getallen zoals de app ze toont: via makeFormat, per taal (en: 2.400 g, €3.84; nl: 2,400 g, € 3,84). */
+const fmtFor = (nl: boolean) => makeFormat(nl ? 'nl' : 'en');
 
 /*
  * Productbeelden voor de homepagina, opgebouwd uit dezelfde tokens en vormen als de app zelf.
@@ -104,9 +108,9 @@ export function JourneyBar({ nl, steps, current, animate }: { nl: boolean; steps
 }
 
 const TIERS = [
-  { key: 'top', color: 'var(--tier-top)', nl: 'Top', en: 'Top', items: ['Bergamot', 'Neroli'], share: 22 },
-  { key: 'heart', color: 'var(--tier-heart)', nl: 'Hart', en: 'Heart', items: ['Vijgenblad', 'Jasmijn'], share: 38 },
-  { key: 'base', color: 'var(--tier-base)', nl: 'Basis', en: 'Base', items: ['Ambroxan', 'Ceder'], share: 40 },
+  { key: 'top', color: 'var(--tier-top)', nl: 'Top', en: 'Top', items: ['Bergamot', 'Neroli'], itemsEn: ['Bergamot', 'Neroli'], share: 22 },
+  { key: 'heart', color: 'var(--tier-heart)', nl: 'Hart', en: 'Heart', items: ['Vijgenblad', 'Jasmijn'], itemsEn: ['Fig leaf', 'Jasmine'], share: 38 },
+  { key: 'base', color: 'var(--tier-base)', nl: 'Basis', en: 'Base', items: ['Ambroxan', 'Ceder'], itemsEn: ['Ambroxan', 'Cedar'], share: 40 },
 ];
 
 export function PyramidCard({ nl }: { nl: boolean }) {
@@ -124,9 +128,9 @@ export function PyramidCard({ nl }: { nl: boolean }) {
             <p className="m-0 flex items-center gap-1.5 text-[11.5px] font-medium text-muted">
               <span className="size-2 rounded-full" style={{ background: tier.color }} />
               {nl ? tier.nl : tier.en}
-              <span className="ml-auto tabular-nums">{tier.share}%</span>
+              <span className="ml-auto tabular-nums">{fmtFor(nl).pct(tier.share, 0)}</span>
             </p>
-            <p className="m-0 mt-0.5 text-[12.5px] text-ink">{tier.items.join(', ')}</p>
+            <p className="m-0 mt-0.5 text-[12.5px] text-ink">{(nl ? tier.items : tier.itemsEn).join(', ')}</p>
           </li>
         ))}
       </ul>
@@ -173,14 +177,14 @@ export function HeroWindow({ nl }: { nl: boolean }) {
         <span className="size-2.5 rounded-full bg-[#ff5f57]" />
         <span className="size-2.5 rounded-full bg-[#febc2e]" />
         <span className="size-2.5 rounded-full bg-[#28c840]" />
-        <span className="mx-auto rounded-md bg-fill px-3 py-0.5 text-[11px] text-muted">scent-lab.app/atelier/zomeravond</span>
+        <span className="mx-auto rounded-md bg-fill px-3 py-0.5 text-[11px] text-muted">scent-lab.app/atelier/{nl ? 'zomeravond' : 'summer-evening'}</span>
       </div>
       <div className="grid lg:grid-cols-[176px_minmax(0,1fr)]">
         <SideNav nl={nl} />
         <div className="min-w-0 p-4 sm:p-6">
           <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-            <p className="m-0 text-[22px] font-bold tracking-tight text-ink">Zomeravond</p>
-            <span className="text-[12px] text-muted tabular-nums">F-0007</span>
+            <p className="m-0 text-[22px] font-bold tracking-tight text-ink">{nl ? 'Zomeravond' : 'Summer evening'}</p>
+            <span className="text-[12px] text-muted tabular-nums">{nl ? 'ZOMER' : 'SUMME'}</span>
             <span className="rounded-full bg-tint px-2 py-0.5 text-[11.5px] font-medium text-accent-ink">{nl ? 'Testen' : 'Testing'}</span>
           </div>
           <div className="mt-3 mb-4 flex gap-1 border-b border-line text-[12.5px]" aria-hidden="true">
@@ -271,32 +275,34 @@ export function BoardShot({ nl }: { nl: boolean }) {
   );
 }
 
-const LAB_ROWS: { name: string; tier: 'top' | 'heart' | 'base' | null; g: string; pct: string }[] = [
-  { name: 'Bergamot', tier: 'top', g: '2,400', pct: '12,0' },
-  { name: 'Neroli 10%', tier: 'top', g: '0,600', pct: '3,0' },
-  { name: 'Vijgenblad-accord', tier: 'heart', g: '1,800', pct: '9,0' },
-  { name: 'Jasmijn abs. 10%', tier: 'heart', g: '0,900', pct: '4,5' },
-  { name: 'Ambroxan', tier: 'base', g: '1,200', pct: '6,0' },
-  { name: 'Cederhout', tier: 'base', g: '2,000', pct: '10,0' },
-  { name: 'Ethanol', tier: null, g: '11,100', pct: '55,5' },
+const LAB_ROWS: { nl: string; en: string; tier: 'top' | 'heart' | 'base' | null; g: number }[] = [
+  { nl: 'Bergamot', en: 'Bergamot', tier: 'top', g: 2.4 },
+  { nl: 'Neroli 10%', en: 'Neroli 10%', tier: 'top', g: 0.6 },
+  { nl: 'Vijgenblad-accord', en: 'Fig leaf accord', tier: 'heart', g: 1.8 },
+  { nl: 'Jasmijn abs. 10%', en: 'Jasmine abs. 10%', tier: 'heart', g: 0.9 },
+  { nl: 'Ambroxan', en: 'Ambroxan', tier: 'base', g: 1.2 },
+  { nl: 'Cederhout', en: 'Cedarwood', tier: 'base', g: 2 },
+  { nl: 'Ethanol', en: 'Ethanol', tier: null, g: 11.1 },
 ];
+const LAB_TOTAL = LAB_ROWS.reduce((sum, row) => sum + row.g, 0);
 
 export function LabShot({ nl }: { nl: boolean }) {
   const tierColor = { top: 'var(--tier-top)', heart: 'var(--tier-heart)', base: 'var(--tier-base)' };
+  const f = fmtFor(nl);
   return (
     <Frame>
       <div className="card overflow-hidden rounded-card">
         <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-3">
           <p className="m-0 text-[13.5px] font-semibold text-ink">{nl ? 'Formule, versie 3' : 'Formula, version 3'}</p>
-          <span className="text-[12px] text-muted tabular-nums">20,000 g</span>
+          <span className="text-[12px] text-muted tabular-nums">{f.g(LAB_TOTAL, { dp: 3, fixed: true })}</span>
         </div>
         <ul className="m-0 list-none p-0">
           {LAB_ROWS.map((row) => (
-            <li key={row.name} className="flex items-center gap-3 border-b border-line px-4 py-2 text-[13px] last:border-0">
+            <li key={row.en} className="flex items-center gap-3 border-b border-line px-4 py-2 text-[13px] last:border-0">
               <span className="size-2 shrink-0 rounded-full" style={{ background: row.tier ? tierColor[row.tier] : 'var(--fill)' }} />
-              <span className={cx('min-w-0 flex-1 truncate', row.tier ? 'text-ink' : 'text-muted')}>{row.name}</span>
-              <span className="w-16 text-right text-ink tabular-nums">{row.g} g</span>
-              <span className="w-12 text-right text-muted tabular-nums">{row.pct}%</span>
+              <span className={cx('min-w-0 flex-1 truncate', row.tier ? 'text-ink' : 'text-muted')}>{nl ? row.nl : row.en}</span>
+              <span className="w-16 text-right text-ink tabular-nums">{f.g(row.g, { dp: 3, fixed: true })}</span>
+              <span className="w-12 text-right text-muted tabular-nums">{f.pct((row.g / LAB_TOTAL) * 100, 1)}</span>
             </li>
           ))}
         </ul>
@@ -313,7 +319,7 @@ export function LabShot({ nl }: { nl: boolean }) {
         </div>
         <div className="card rounded-card px-3.5 py-3">
           <span className="block text-[12.5px] text-muted">{nl ? 'Kostprijs per batch' : 'Cost per batch'}</span>
-          <span className="block text-[17px] font-semibold text-ink tabular-nums">€ 3,84</span>
+          <span className="block text-[17px] font-semibold text-ink tabular-nums">{f.money(3.84)}</span>
         </div>
       </div>
     </Frame>
@@ -321,18 +327,19 @@ export function LabShot({ nl }: { nl: boolean }) {
 }
 
 export function BatchShot({ nl }: { nl: boolean }) {
-  const rows: [string, string, string, 'ok' | 'warn' | 'todo'][] = [
-    ['Bergamot', '2,400', '2,403', 'ok'],
-    ['Neroli 10%', '0,600', '0,598', 'ok'],
-    ['Vijgenblad-accord', '1,800', '1,826', 'warn'],
-    ['Jasmijn abs. 10%', '0,900', '', 'todo'],
+  const f = fmtFor(nl);
+  const rows: [string, number, number | null, 'ok' | 'warn' | 'todo'][] = [
+    ['Bergamot', 2.4, 2.403, 'ok'],
+    ['Neroli 10%', 0.6, 0.598, 'ok'],
+    [nl ? 'Vijgenblad-accord' : 'Fig leaf accord', 1.8, 1.826, 'warn'],
+    [nl ? 'Jasmijn abs. 10%' : 'Jasmine abs. 10%', 0.9, null, 'todo'],
   ];
   return (
     <Frame>
       <div className="card overflow-hidden rounded-card">
         <div className="border-b border-line px-4 py-3">
           <div className="flex items-center justify-between gap-3">
-            <p className="m-0 text-[13.5px] font-semibold text-ink tabular-nums">GL-261211-ZOMER-01</p>
+            <p className="m-0 text-[13.5px] font-semibold text-ink tabular-nums">{nl ? 'ZOMER' : 'SUMME'}-261211-01</p>
             <span className="text-[12px] text-muted">{nl ? '3 van 7 gewogen' : '3 of 7 weighed'}</span>
           </div>
           <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-fill">
@@ -353,12 +360,12 @@ export function BatchShot({ nl }: { nl: boolean }) {
                 {state !== 'todo' && <Check className="size-3" strokeWidth={3} aria-hidden="true" />}
               </span>
               <span className="min-w-0 flex-1 truncate text-ink">{name}</span>
-              <span className="text-muted tabular-nums">{planned} g</span>
+              <span className="text-muted tabular-nums">{f.g(planned, { dp: 3, fixed: true })}</span>
               <span className={cx('w-16 text-right tabular-nums', state === 'todo' ? 'text-accent-ink' : 'text-ink')}>
-                {state === 'todo' ? (nl ? 'Wegen…' : 'Weigh…') : `${actual} g`}
+                {state === 'todo' || actual == null ? (nl ? 'Wegen…' : 'Weigh…') : f.g(actual, { dp: 3, fixed: true })}
               </span>
               <span className="w-11 shrink-0 text-right max-sm:hidden">
-                {state === 'warn' && <span className="rounded-full bg-warn/15 px-1.5 text-[11px] font-medium text-warn-ink tabular-nums">+1,4%</span>}
+                {state === 'warn' && <span className="rounded-full bg-warn/15 px-1.5 text-[11px] font-medium text-warn-ink tabular-nums">{f.signed(1.4, '%', 1)}</span>}
               </span>
             </li>
           ))}

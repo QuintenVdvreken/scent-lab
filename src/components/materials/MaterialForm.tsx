@@ -44,6 +44,7 @@ import {
   cx,
   describedBy,
 } from '@/components/ui';
+import { requestAiNotice } from '@/components/ai/AiNotice'; // WP-E
 
 type AllergenItem = { name: string; cas: string; pct: number };
 
@@ -346,6 +347,7 @@ export default function MaterialForm({
       });
       return;
     }
+    await requestAiNotice(); // WP-E: zonder AI leest de eigen parser verder
     setPdfBusy(true);
     try {
       const fd = new FormData();
@@ -392,6 +394,7 @@ export default function MaterialForm({
   const runDescriptionExtract = async () => {
     const txt = descText.trim();
     if (!txt) return;
+    await requestAiNotice(); // WP-E: zonder AI leest de eigen parser verder
     setDescBusy(true);
     try {
       const res = await analyzeMaterialDescription(txt, name.trim() || null);

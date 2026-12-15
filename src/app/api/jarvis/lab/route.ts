@@ -3,6 +3,7 @@ import { lumenStyleRule, parseAccountPrefs } from '@/lib/prefs';
 import { Type, type Schema } from '@google/genai';
 import { z } from 'zod';
 import { createClient } from '@/lib/db/server';
+import { limitResponse, takeAi } from '@/lib/ai/limit'; // WP-E
 import { AiServiceError, geminiStructured } from '@/lib/ai/gemini';
 import {
   getProviderStatuses,
@@ -165,6 +166,9 @@ export async function POST(req: Request) {
     .eq('role', 'user')
     .gte('created_at', since);
   if ((count ?? 0) >= 24) return err(429, 'local-rate-limit', { retryAfterSec: 20 });
+
+  const take = await takeAi(supabase, 'jarvis_lab'); // WP-E
+  if (!take.ok) return limitResponse(take); // WP-E
 
   if (!getProviderStatuses().some((p) => p.configured)) return err(503, 'no-key');
 
