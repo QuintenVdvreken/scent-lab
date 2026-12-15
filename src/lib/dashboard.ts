@@ -2,7 +2,7 @@
  * Het dashboard als blokken die je toont, verbergt en verplaatst. De volgorde staat in profiles.layout.dashboard.
  */
 
-export const DASHBOARD_BLOCKS = ['kpis', 'today', 'maturation', 'evals', 'continue', 'milestones', 'stock', 'recent'] as const;
+export const DASHBOARD_BLOCKS = ['kpis', 'today', 'maturation', 'evals', 'continue', 'milestones', 'stock', 'recent', 'activity'] as const;
 export type DashboardBlock = (typeof DASHBOARD_BLOCKS)[number];
 export type DashboardColumn = 'top' | 'main' | 'side';
 
@@ -21,7 +21,26 @@ export const DEFAULT_DASHBOARD: DashboardSlot[] = [
   { key: 'milestones', col: 'side', hidden: false },
   { key: 'stock', col: 'side', hidden: false },
   { key: 'recent', col: 'side', hidden: false },
+  { key: 'activity', col: 'side', hidden: false },
 ];
+
+/**
+ * Volgorde op een telefoon (één kolom): eerst waar je verder werkt en wat vandaag moet, dan pas de cijfers.
+ * Op een groot scherm blijven de kolommen zoals je ze indeelde.
+ */
+export const PHONE_ORDER: DashboardBlock[] = ['continue', 'today', 'maturation', 'kpis', 'evals', 'stock', 'milestones', 'recent', 'activity'];
+
+const sameArrangement = (a: DashboardSlot[], b: DashboardSlot[]) =>
+  a.length === b.length && a.every((slot, i) => slot.key === b[i].key && slot.col === b[i].col);
+
+/**
+ * De volgorde van de blokken in één kolom. Met de standaardindeling geldt PHONE_ORDER; wie zelf verplaatste,
+ * krijgt zijn eigen volgorde (bovenaan, dan de hoofdkolom, dan de zijkolom). Verbergen telt niet als verplaatsen.
+ */
+export function phoneOrder(slots: DashboardSlot[]): DashboardBlock[] {
+  if (sameArrangement(slots, DEFAULT_DASHBOARD)) return PHONE_ORDER.filter((key) => slots.some((slot) => slot.key === key));
+  return (['top', 'main', 'side'] as const).flatMap((col) => slots.filter((slot) => slot.col === col).map((slot) => slot.key));
+}
 
 const isBlock = (v: unknown): v is DashboardBlock => typeof v === 'string' && (DASHBOARD_BLOCKS as readonly string[]).includes(v);
 

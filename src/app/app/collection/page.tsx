@@ -5,6 +5,7 @@ import { PERFUME_COLS, type PerfumeRow } from '@/lib/types';
 import CollectionList from '@/components/CollectionList';
 import { ButtonLink, PageHeader } from '@/components/ui';
 import SavedToast from '@/components/ui/SavedToast';
+import CollectionTabs from '@/components/modules/CollectionTabs';
 
 export default async function CollectionPage({ searchParams }: { searchParams: Promise<{ saved?: string }> }) {
   const { t, l } = await getT();
@@ -16,17 +17,22 @@ export default async function CollectionPage({ searchParams }: { searchParams: P
   return (
     <>
       <SavedToast message={sp.saved ? t('perfumeSaved').replace('{name}', sp.saved) : null} />
-      <PageHeader
-        title={t('collTitle')}
-        actions={
-          rows.length > 0 ? (
-            <ButtonLink href="/app/collection/edit/new" variant="primary">
-              {t('newPerfume')}
-            </ButtonLink>
-          ) : undefined
+      <CollectionTabs
+        header={
+        <PageHeader
+          title={t('collTitle')}
+          actions={
+            rows.length > 0 ? (
+              <ButtonLink href="/app/collection/edit/new" variant="primary">
+                {t('newPerfume')}
+              </ButtonLink>
+            ) : undefined
+          }
+        />
         }
-      />
-      <CollectionList rows={rows} L={dict[l]} />
+      >
+        <CollectionList rows={rows} L={dict[l]} />
+      </CollectionTabs>
     </>
   );
 }

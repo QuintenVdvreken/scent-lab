@@ -1,4 +1,5 @@
 import type { IdeaPrefs } from '@/lib/batches/calc';
+import type { Fmt } from '@/lib/utils/format';
 
 /*
  * Accountvoorkeuren die in profiles.layout.prefs leven: een nieuwe voorkeur kost zo geen migratie.
@@ -158,8 +159,8 @@ export function parseConcentrations(raw: unknown): ConcPreset[] {
   return out.sort((a, b) => a.pct - b.pct);
 }
 
-/** Hoe een concentratieknop heet: „EDP 18%”, of „12%” zonder naam. */
-export const concLabel = (c: ConcPreset, nl = true) => `${c.label ? `${c.label} ` : ''}${nl ? String(c.pct).replace('.', ',') : c.pct}%`;
+/** Hoe een concentratieknop heet: „EDP 18%”, of „12%” zonder naam. Het getal volgt de taal van `f` (22.5% / 22,5%). */
+export const concLabel = (c: ConcPreset, f: Fmt) => `${c.label ? `${c.label} ` : ''}${f.pct(c.pct)}`;
 
 export function parseAccountPrefs(layout: unknown): AccountPrefs {
   const raw = layout && typeof layout === 'object' ? (layout as Record<string, unknown>).prefs : null;

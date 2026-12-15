@@ -22,9 +22,11 @@
   --on-blue: light-dark(var(--acc-on, #fff), var(--acc-d-on, #050a14));
   --tint: color-mix(in srgb, var(--blue) 11%, transparent);
   --red: light-dark(#d70015, #ff6961);
+  /* Tekst op een rode vulling (meldingsbadge): wit op licht 5,4:1, donkere tekst op donker 6,0:1. */
+  --on-red: light-dark(#ffffff, #1d1d1f);
   --green: light-dark(#248a3d, #30d158);
   --warn: light-dark(#e08a00, #ffb340);
-  --warn-ink: light-dark(#a05a00, #ffb340);
+  --warn-ink: light-dark(#8a4d00, #ffb340);
   --tier-top: light-dark(#9a5b00, #ffbd59);
   --tier-heart: light-dark(#8e3563, #f08ab5);
   --tier-base: light-dark(#5f432b, #d2a882);
@@ -171,6 +173,7 @@ html[data-density="compact"] { --spacing: 3.4px; }
   --color-accent-ink: var(--blue-ink);
   --color-tint: var(--tint);
   --color-danger: var(--red);
+  --color-on-danger: var(--on-red);
   --color-success: var(--green);
   --color-warn: var(--warn);
   --color-warn-ink: var(--warn-ink);
@@ -388,6 +391,8 @@ html[data-look="liquid"] .sidebar {
  * de inhoudslaag (card) is bijna dekkend glas met een lichtrand en glans. Alles hangt aan data-look op <html>.
  */
 html[data-look="liquid"] {
+  /* Grijze tekst iets sterker: achter het glas kan de gloed het vlak tot 3,5:1 laten zakken (gemeten in het slechtste punt). */
+  --slate: light-dark(#4a4a4f, #bdbdc2);
   --solid: light-dark(rgba(255, 255, 255, 0.82), rgba(40, 40, 44, 0.8));
   --surface: var(--solid);
   --raised: light-dark(rgba(255, 255, 255, 0.9), rgba(255, 255, 255, 0.14));

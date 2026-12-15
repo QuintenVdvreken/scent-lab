@@ -1,5 +1,6 @@
 'use client';
 
+import { makeFormat } from '@/lib/utils/format';
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -51,8 +52,7 @@ export default function MaterialDilutions({
   nl: boolean;
 }) {
   const router = useRouter();
-  const loc = nl ? 'nl-BE' : 'en-GB';
-  const g = (n: number) => `${n.toLocaleString(loc, { maximumFractionDigits: 3 })} g`;
+  const g = (n: number) => makeFormat(nl ? 'nl' : 'en').g(n, { dp: 3 });
 
   const initialSolvent = (() => {
     const wanted = (lockedSolvent ?? defaultSolvent).toLowerCase();

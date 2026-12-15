@@ -5,7 +5,8 @@ import Link from 'next/link';
 import { useToast } from '@/components/common/useToast';
 import { deleteMix, restoreMix } from '@/app/actions/perfumes';
 import { Trash2 } from 'lucide-react';
-import { ButtonLink, Empty, cx, listCard } from '@/components/ui';
+import { Empty, cx, listCard } from '@/components/ui';
+import { makeFormat } from '@/lib/utils/format';
 
 export interface MixRow {
   id: string;
@@ -56,11 +57,9 @@ export default function LogList({
 
   if (!shown.length) {
     return (
+      /* Staat onder Mixlab zelf: geen tweede primaire knop die naar dezelfde pagina wijst. */
       <Empty>
-        <p>{L.logEmpty}</p>
-        <ButtonLink href="/app/mixlab" variant="primary" className="mt-3">
-          {L.mixlab}
-        </ButtonLink>
+        <p className="m-0">{L.logEmpty}</p>
       </Empty>
     );
   }
@@ -74,7 +73,7 @@ export default function LogList({
               <span className="flex items-baseline justify-between gap-3">
                 <strong className="font-semibold group-hover:text-accent-ink">{row.name}</strong>
                 <time className="shrink-0 text-xs text-muted tabular-nums">
-                  {new Date(row.created_at).toLocaleDateString(locale === 'nl' ? 'nl-BE' : 'en-GB', { day: 'numeric', month: 'short' })}
+                  {makeFormat(locale === 'nl' ? 'nl' : 'en').dayMonth(row.created_at)}
                 </time>
               </span>
               <small className="mt-0.5 block truncate text-sm text-muted">

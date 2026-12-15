@@ -33,8 +33,9 @@ export function AuthShell({ l, wide = false, children }: AuthShellProps) {
 
       <main
         className={cx(
-          'mx-auto grid w-full flex-1 grid-cols-1 items-center gap-[clamp(16px,4vw,88px)] px-[clamp(16px,5vw,48px)] pt-5 pb-12',
-          'max-[900px]:max-w-[520px] max-[900px]:content-start max-[900px]:items-start max-[900px]:pt-2',
+          /* Bovenaan uitgelijnd op elke breedte: verschijnt er een foutmelding, dan groeit de kaart naar onder in plaats van te verspringen. */
+          'mx-auto grid w-full flex-1 grid-cols-1 content-start items-start gap-[clamp(16px,4vw,88px)] px-[clamp(16px,5vw,48px)] pt-5 pb-12 lg:pt-[clamp(24px,9vh,112px)]',
+          'max-[900px]:max-w-[520px] max-[900px]:pt-2',
           wide ? 'max-w-[1120px] lg:grid-cols-[minmax(0,1fr)_minmax(0,512px)] lg:gap-[clamp(32px,6vw,88px)]' : 'max-w-[1120px] lg:grid-cols-[minmax(0,1fr)_minmax(0,420px)] lg:gap-[clamp(32px,6vw,88px)]',
         )}
       >

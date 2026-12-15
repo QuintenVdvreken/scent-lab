@@ -6,6 +6,7 @@ import { AlertTriangle, Check, Droplets, ShieldAlert, ShieldCheck } from 'lucide
 import { createBatch, type BatchChoice } from '@/app/actions/batches';
 import { carrierOptions, clampPct, DEFAULT_PCT, PCT_RANGE, round1, type ProductKind, type ProductSpec } from '@/lib/formulas/product';
 import { concLabel, type ConcPreset } from '@/lib/prefs';
+import { makeFormat } from '@/lib/utils/format';
 import { Button, Drawer, Input, Segmented, Select, cx } from '@/components/ui';
 
 type Make = 'trial' | ProductKind;
@@ -117,7 +118,7 @@ export default function BatchDialog({
   const carrier = solvents.find((s) => s.id === carrierId && options.some((o) => o.id === s.id)) ?? options[0] ?? null;
   const chips =
     kind === 'spray'
-      ? presets.map((p) => ({ pct: p.pct, label: concLabel(p, nl) }))
+      ? presets.map((p) => ({ pct: p.pct, label: concLabel(p, makeFormat(nl ? 'nl' : 'en')) }))
       : OTHER_PRESETS.map((value) => ({ pct: value, label: `${value}%` }));
   const ifraCap = maxPct != null && maxPct < PCT_RANGE[1] ? maxPct : null;
   const overIfra = !isTrial && ifraCap != null && pct > ifraCap + 1e-9;

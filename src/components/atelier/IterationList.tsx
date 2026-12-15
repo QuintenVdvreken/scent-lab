@@ -1,5 +1,6 @@
 'use client';
 
+import { makeFormat } from '@/lib/utils/format';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -93,13 +94,14 @@ export default function IterationList({
     window.dispatchEvent(new CustomEvent('scentlab:open-batch'));
   };
 
+  const fmt = makeFormat(loc.startsWith('nl') ? 'nl' : 'en');
   const hours = (minutes: number) => {
     const h = minutes / 60;
     if (h >= 24) {
       const days = Math.round((h / 24) * 10) / 10;
-      return `${days.toLocaleString(loc)} ${days === 1 ? L.day : L.days}`;
+      return `${fmt.num(days, 1)} ${days === 1 ? L.day : L.days}`;
     }
-    return `${(Math.round(h * 10) / 10).toLocaleString(loc)} ${L.hours}`;
+    return `${fmt.num(h, 1)} ${L.hours}`;
   };
 
   return (
@@ -149,8 +151,8 @@ export default function IterationList({
                     </div>
                     <p className="m-0 shrink-0 text-right text-xs text-muted tabular-nums sm:mt-1 sm:text-left">
                       {[
-                        item.createdAt ? new Date(item.createdAt).toLocaleDateString(loc, { day: 'numeric', month: 'short' }) : null,
-                        item.target ? `${item.target.toLocaleString(loc)} g` : null,
+                        item.createdAt ? fmt.dayMonth(item.createdAt) : null,
+                        item.target ? fmt.g(item.target) : null,
                       ]
                         .filter(Boolean)
                         .join(', ')}

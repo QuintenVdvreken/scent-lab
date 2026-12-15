@@ -91,7 +91,7 @@ export default function CompactTestTube({
         {ticks.map((ratio) => {
           const ty = bottomY - ratio * usableHeight;
           const val = safeCap * ratio;
-          const valStr = Number.isInteger(val) ? String(val) : val.toFixed(1);
+          const valStr = String(Math.round(val * 10) / 10);
           return (
             <g key={ratio}>
               <line x1="66" x2="73" y1={ty} y2={ty} stroke="currentColor" strokeWidth="1" opacity="0.4" />

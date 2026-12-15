@@ -34,3 +34,60 @@ test('instelling per idee wint van de accountstandaard', () => {
   assert.equal(merged.defaultTargetG, 20);
   assert.equal(merged.defaultMaturationDays, 28);
 });
+
+/* ---- WP-D: opmaak, telefoonvolgorde dashboard, module aanzetten ---- */
+import { makeFormat } from '../utils/format';
+import { DEFAULT_DASHBOARD, PHONE_ORDER, parseDashboard, phoneOrder, switchColumn } from '../dashboard';
+import { enableModule } from '../modules';
+
+test('makeFormat en: punt als decimaalteken, groepering pas vanaf 5 cijfers, korte datum', () => {
+  const f = makeFormat('en');
+  assert.equal(f.g(2400.5), '2400.5 g');
+  assert.equal(f.g(12400), '12,400 g');
+  assert.equal(f.g(0.1234), '0.123 g');
+  assert.equal(f.signed(0.1, 'g'), '+0.1 g');
+  assert.equal(f.signed(-2, '%'), '−2%');
+  assert.equal(f.money(3.84), '€3.84');
+  assert.equal(f.money(null), '–');
+  assert.equal(f.pct(22.5), '22.5%');
+  assert.equal(f.date('2026-12-27'), '27 Dec 2026');
+  assert.equal(f.dayMonth('2026-12-27'), '27 Dec');
+  assert.equal(f.money(12, 'USD'), 'US$12.00');
+});
+
+test('makeFormat nl: komma als decimaalteken, punt als groepering, kleine maand', () => {
+  const f = makeFormat('nl');
+  assert.equal(f.g(2400.5), '2400,5 g');
+  assert.equal(f.g(12400), '12.400 g');
+  assert.equal(f.signed(0.1, 'g'), '+0,1 g');
+  assert.equal(f.money(3.84).replace(/\s/g, ' '), '€ 3,84');
+  assert.equal(f.date('2026-12-27'), '27 dec 2026');
+  assert.equal(f.g(Number.NaN), '0 g');
+});
+
+test('dashboard op telefoon: standaardindeling volgt PHONE_ORDER, verbergen telt niet als verplaatsen', () => {
+  assert.deepEqual(phoneOrder(DEFAULT_DASHBOARD), PHONE_ORDER);
+  const hidden = DEFAULT_DASHBOARD.map((slot) => (slot.key === 'stock' ? { ...slot, hidden: true } : slot));
+  assert.deepEqual(phoneOrder(hidden), PHONE_ORDER);
+  assert.equal(phoneOrder(DEFAULT_DASHBOARD)[0], 'continue');
+  assert.equal(phoneOrder(DEFAULT_DASHBOARD)[3], 'kpis');
+});
+
+test('dashboard op telefoon: wie zelf verplaatste, krijgt zijn eigen volgorde', () => {
+  const moved = switchColumn(DEFAULT_DASHBOARD, 'today');
+  const order = phoneOrder(moved);
+  assert.equal(order[0], 'kpis');
+  assert.equal(order[order.length - 1], 'today');
+});
+
+test('dashboard: oude indeling zonder activiteit krijgt het nieuwe blok op zijn standaardplek', () => {
+  const old = DEFAULT_DASHBOARD.filter((slot) => slot.key !== 'activity');
+  const parsed = parseDashboard({ dashboard: old });
+  assert.equal(parsed[parsed.length - 1].key, 'activity');
+  assert.deepEqual(phoneOrder(parsed), PHONE_ORDER);
+});
+
+test('module aanzetten: Mixlab zet Collectie mee aan en laat Neus zoals het was', () => {
+  assert.deepEqual(enableModule({ nose: false, collection: false, mixlab: false }, 'mixlab'), { nose: false, collection: true, mixlab: true });
+  assert.deepEqual(enableModule({ nose: true, collection: true, mixlab: false }, 'nose'), { nose: true, collection: true, mixlab: false });
+});

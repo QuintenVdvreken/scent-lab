@@ -15,14 +15,18 @@ export interface Fmt {
   pct(v: number, dp?: number): string;
   /** Met teken (+/−), voor afwijkingen. */
   signed(v: number, unit: 'g' | '%', dp?: number): string;
-  /** Geld in euro; null wordt een liggend streepje. */
-  money(v: number | null | undefined): string;
+  /** Geld, standaard in euro (of de valuta uit je instellingen); null wordt een liggend streepje. */
+  money(v: number | null | undefined, currency?: string): string;
   /** 27 Dec 2026 */
   date(d: string | Date): string;
   /** 27 Dec 2026, 14:05 */
   dateTime(d: string | Date): string;
   /** 27 Dec (zonder jaar) */
   dayMonth(d: string | Date): string;
+  /** maandag 27 december / Monday 27 December (dagkop in het logboek) */
+  weekday(d: string | Date): string;
+  /** 14:05 */
+  time(d: string | Date, timeZone?: string): string;
 }
 
 const TAG: Record<Locale, string> = { en: 'en-GB', nl: 'nl-BE' };
@@ -54,10 +58,30 @@ export function makeFormat(locale: Locale): Fmt {
   };
   const safe = (v: number) => (Number.isFinite(v) ? v : 0);
   const autoDp = (v: number) => (Math.abs(v) < 10 ? 3 : Math.abs(v) < 1000 ? 2 : 1);
-  const money = new Intl.NumberFormat(tag, { style: 'currency', currency: 'EUR' });
+  const moneyFmt = new Map<string, Intl.NumberFormat>();
+  const money = (currency: string) => {
+    const code = /^[A-Za-z]{3}$/.test(currency) ? currency.toUpperCase() : 'EUR';
+    let m = moneyFmt.get(code);
+    if (!m) {
+      m = new Intl.NumberFormat(tag, { style: 'currency', currency: code });
+      moneyFmt.set(code, m);
+    }
+    return m;
+  };
   const date = new Intl.DateTimeFormat(tag, { day: 'numeric', month: 'short', year: 'numeric' });
   const dateTime = new Intl.DateTimeFormat(tag, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
   const dayMonth = new Intl.DateTimeFormat(tag, { day: 'numeric', month: 'short' });
+  const weekday = new Intl.DateTimeFormat(tag, { weekday: 'long', day: 'numeric', month: 'long' });
+  const timeFmt = new Map<string, Intl.DateTimeFormat>();
+  const time = (timeZone?: string) => {
+    const key = timeZone ?? '';
+    let t = timeFmt.get(key);
+    if (!t) {
+      t = new Intl.DateTimeFormat(tag, { hour: '2-digit', minute: '2-digit', ...(timeZone ? { timeZone } : {}) });
+      timeFmt.set(key, t);
+    }
+    return t;
+  };
   const clean = (s: string) => s.replace(/\.$/, '');
 
   const fmt: Fmt = {
@@ -75,10 +99,12 @@ export function makeFormat(locale: Locale): Fmt {
       const sign = n > 0 ? '+' : n < 0 ? '−' : '±';
       return unit === 'g' ? `${sign}${body} g` : `${sign}${body}%`;
     },
-    money: (v) => (v == null || !Number.isFinite(v) ? '–' : money.format(v)),
+    money: (v, currency = 'EUR') => (v == null || !Number.isFinite(v) ? '–' : money(currency).format(v)),
     date: (d) => clean(date.format(toDate(d))),
     dateTime: (d) => dateTime.format(toDate(d)),
     dayMonth: (d) => clean(dayMonth.format(toDate(d))),
+    weekday: (d) => weekday.format(toDate(d)),
+    time: (d, timeZone) => time(timeZone).format(toDate(d)),
   };
   cache.set(locale, fmt);
   return fmt;

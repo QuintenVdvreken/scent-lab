@@ -1,3 +1,4 @@
+import { makeFormat } from '@/lib/utils/format';
 import { Clock, Sparkles, Wind } from 'lucide-react';
 import { concentrationClass } from '@/lib/batches/label';
 import { Pill } from '@/components/ui';
@@ -17,7 +18,7 @@ export default function BatchScentProfile({
   locale?: string;
   L: Record<string, string>;
 }) {
-  const loc = locale === 'nl' ? 'nl-BE' : 'en-GB';
+  const fmt = makeFormat(locale === 'nl' ? 'nl' : 'en');
   const hasNotes = pyramid.top.length > 0 || pyramid.heart.length > 0 || pyramid.base.length > 0;
   const concClass = concentratePct > 0 ? concentrationClass(concentratePct) : null;
 
@@ -40,19 +41,19 @@ export default function BatchScentProfile({
         <div className="flex flex-wrap items-center gap-1.5">
           {concClass && (
             <Pill tone="accent">
-              {concClass}, {concentratePct.toLocaleString(loc, { maximumFractionDigits: 1 })}%
+              {concClass}, {fmt.pct(concentratePct, 1)}
             </Pill>
           )}
           {projection != null && (
             <Pill>
               <Wind className="mr-1 size-3" aria-hidden="true" />
-              {projection.toLocaleString(loc, { maximumFractionDigits: 1 })}/5
+              {fmt.num(projection, 1)}/5
             </Pill>
           )}
           {longevityHours != null && (
             <Pill>
               <Clock className="mr-1 size-3" aria-hidden="true" />
-              ~{longevityHours.toLocaleString(loc, { maximumFractionDigits: 1 })}u
+              ~{fmt.num(longevityHours, 1)}{locale === 'nl' ? 'u' : 'h'}
             </Pill>
           )}
         </div>

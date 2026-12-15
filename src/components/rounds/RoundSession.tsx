@@ -1,5 +1,6 @@
 'use client';
 
+import { makeFormat } from '@/lib/utils/format';
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Check, Eye, EyeOff, Heart, Trophy } from 'lucide-react';
@@ -76,7 +77,7 @@ function Blotter({ strip, label, dipped, fav, winner, small }: { strip: Strip; l
   );
 }
 
-const fmtG = (n: number, nl: boolean) => n.toLocaleString(nl ? 'nl-BE' : 'en-GB', { minimumFractionDigits: 3, maximumFractionDigits: 3 });
+const fmtG = (n: number, nl: boolean) => makeFormat(nl ? 'nl' : 'en').g(n, { dp: 3, fixed: true });
 
 export default function RoundSession({
   roundId,
@@ -166,8 +167,8 @@ export default function RoundSession({
         {dippedAt && !winner && (
           <p className="m-0 max-w-[34ch] text-sm text-muted sm:text-right">
             {nl
-              ? `Gedoopt om ${new Date(dippedAt).toLocaleTimeString('nl-BE', { hour: '2-digit', minute: '2-digit' })}. ${moment.next ? `${MOMENTS.find((x) => x.min === moment.next!.min)?.nl} is het volgende moment.` : 'Alle momenten zijn voorbij.'}`
-              : `Dipped at ${new Date(dippedAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}. ${moment.next ? `${MOMENTS.find((x) => x.min === moment.next!.min)?.en} is the next moment.` : 'All moments have passed.'}`}
+              ? `Gedoopt om ${makeFormat('nl').time(dippedAt)}. ${moment.next ? `${MOMENTS.find((x) => x.min === moment.next!.min)?.nl} is het volgende moment.` : 'Alle momenten zijn voorbij.'}`
+              : `Dipped at ${makeFormat('en').time(dippedAt)}. ${moment.next ? `${MOMENTS.find((x) => x.min === moment.next!.min)?.en} is the next moment.` : 'All moments have passed.'}`}
           </p>
         )}
         {!winner && (
@@ -378,7 +379,7 @@ function WeighSheet({ strips, labelOf, ticked, setTicked, nl }: { strips: Strip[
                   const differs = strip !== a && Math.abs(g - gramsOf(a, id)) > 0.0005;
                   return (
                     <td key={strip.batchId} className={cx('py-2 text-right font-mono tabular-nums', differs && 'font-semibold text-accent-ink')}>
-                      {g ? `${fmtG(g, nl)} g` : '–'}
+                      {g ? fmtG(g, nl) : '–'}
                     </td>
                   );
                 })}

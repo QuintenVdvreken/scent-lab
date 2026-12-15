@@ -1,3 +1,4 @@
+import { makeFormat } from '@/lib/utils/format';
 import { STARTER } from '@/lib/materials/starter';
 
 /** Gedeelde types en hulpfuncties voor de geurpiramide (kaart en dialoog). */
@@ -63,8 +64,7 @@ export const tierOf = (value: string | null | undefined): ScentTier | null =>
 
 export function formatStock(stock: number | null | undefined, locale: string): string | null {
   if (stock == null || !Number.isFinite(stock)) return null;
-  const rounded = Math.round(stock * 10) / 10;
-  return `${rounded.toLocaleString(locale === 'nl' ? 'nl-BE' : 'en-GB')} g`;
+  return makeFormat(locale === 'nl' ? 'nl' : 'en').g(stock, { dp: 1 });
 }
 
 export function tierCopy(tier: ScentTier, L: Record<string, string>, nl: boolean) {

@@ -1,5 +1,6 @@
 'use client';
 
+import { makeFormat } from '@/lib/utils/format';
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Copy, ExternalLink, Star, Trash2 } from 'lucide-react';
@@ -48,7 +49,6 @@ export function BatchCardPanel({ batchId, publicPath, story, maker, feedbackOpen
   useEffect(() => setOrigin(window.location.origin), []);
 
   const dirty = draft.story !== story || draft.maker !== maker;
-  const locale = nl ? 'nl-BE' : 'en-GB';
 
   const save = async (next: { story: string; maker: string; feedbackOpen: boolean }) => {
     setSaving(true);
@@ -173,7 +173,7 @@ export function BatchCardPanel({ batchId, publicPath, story, maker, feedbackOpen
           <p className="m-0 mt-2 flex items-center gap-2 text-sm text-muted">
             <Stars value={Math.round(avg)} />
             <span className="tabular-nums">
-              {avg.toLocaleString(locale, { maximumFractionDigits: 1 })} {nl ? 'gemiddeld' : 'average'}
+              {makeFormat(nl ? 'nl' : 'en').num(avg, 1)} {nl ? 'gemiddeld' : 'average'}
             </span>
           </p>
         )}
@@ -193,7 +193,7 @@ export function BatchCardPanel({ batchId, publicPath, story, maker, feedbackOpen
                     <Stars value={f.rating} />
                     <span className="truncate font-medium">{f.name || (nl ? 'Anoniem' : 'Anonymous')}</span>
                     <span className="text-muted">
-                      {new Date(f.created_at).toLocaleDateString(locale, { day: 'numeric', month: 'short' })}
+                      {makeFormat(nl ? 'nl' : 'en').dayMonth(f.created_at)}
                     </span>
                   </div>
                   {confirmId === f.id ? (

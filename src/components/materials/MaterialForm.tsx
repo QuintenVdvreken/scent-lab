@@ -1,4 +1,6 @@
 'use client';
+import * as D from '@/lib/i18n/wp/d';
+import { makeFormat } from '@/lib/utils/format';
 import { Spinner } from '@/components/ui/Spinner';
 
 import { useActionState, useEffect, useMemo, useRef, useState } from 'react';
@@ -199,7 +201,7 @@ export default function MaterialForm({
   const pricePerG = useMemo(() => {
     const p = num(price);
     const g = num(packG);
-    if (p != null && g != null && g > 0) return Math.round((p / g) * 100) / 100;
+    if (p != null && g != null && g > 0) return p / g;
     return null;
   }, [price, packG]);
 
@@ -636,6 +638,7 @@ export default function MaterialForm({
               <input
                 ref={pdfInputRef}
                 type="file"
+                aria-label={(nl ? D.nl : D.en).dSdsUpload}
                 accept=".pdf,application/pdf"
                 multiple
                 className="sr-only"
@@ -1111,8 +1114,8 @@ export default function MaterialForm({
                 )}
               </div>
 
-              {/* Visuele allergenenlijst */}
-              <div className="mt-4">
+              {/* Visuele allergenenlijst; #m-allergens is het doel van "Samenstelling toevoegen" in de batchcontrole. */}
+              <div id="m-allergens" className="mt-4 scroll-mt-20">
                 <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                   <span className="text-sm font-medium">
                     {L.allergens} ({allergens.length})
@@ -1329,7 +1332,7 @@ export default function MaterialForm({
             </div>
             {pricePerG != null && (
               <p className="mt-0 mb-3 font-mono text-xs text-muted tabular-nums">
-                {L.colPriceG}: {pricePerG} / g
+                {L.colPriceG}: {makeFormat(locale).num(pricePerG, pricePerG < 1 ? 3 : 2)} / g
               </p>
             )}
 
