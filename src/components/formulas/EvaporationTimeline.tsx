@@ -4,15 +4,18 @@ import type { EvaporationMilestone, EvaporationPoint } from '@/lib/formulas/know
 import { TIER_TEXT_CLS } from '@/components/formulas/MaterialOrgan';
 import { cx } from '@/components/ui';
 
+/** SVG-coördinaat op 0,1 afgerond (geen schermtekst). */
+const r1 = (n: number) => Math.round(n * 10) / 10;
+
 function smoothPath(coords: { x: number; y: number }[]): string {
   if (!coords.length) return '';
   if (coords.length === 1) return `M ${coords[0].x} ${coords[0].y}`;
-  let d = `M ${coords[0].x.toFixed(1)} ${coords[0].y.toFixed(1)}`;
+  let d = `M ${r1(coords[0].x)} ${r1(coords[0].y)}`;
   for (let i = 0; i < coords.length - 1; i++) {
     const p0 = coords[i];
     const p1 = coords[i + 1];
     const cx = (p0.x + p1.x) / 2;
-    d += ` C ${cx.toFixed(1)} ${p0.y.toFixed(1)}, ${cx.toFixed(1)} ${p1.y.toFixed(1)}, ${p1.x.toFixed(1)} ${p1.y.toFixed(1)}`;
+    d += ` C ${r1(cx)} ${r1(p0.y)}, ${r1(cx)} ${r1(p1.y)}, ${r1(p1.x)} ${r1(p1.y)}`;
   }
   return d;
 }

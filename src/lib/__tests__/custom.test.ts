@@ -5,6 +5,7 @@ import { buildDigestEmail, freshItems } from '../notifyEmail';
 import { parseBoardQuestions, MAX_CUSTOM_QUESTIONS } from '../formulas/ideaBoard';
 import { cleanTags, parseFamilies, tagCounts, MAX_TAGS } from '../materials/tags';
 import { DEFAULT_DASHBOARD, moveSlot, parseDashboard, switchColumn } from '../dashboard';
+import { makeFormat } from '../utils/format';
 import { DEFAULT_CONCENTRATIONS, DEFAULT_PREFS, concLabel, lumenStyleRule, parseAccountPrefs, parseConcentrations, prefsFromForm } from '../prefs';
 
 /* ---------- Meldingen ---------- */
@@ -201,9 +202,9 @@ test('concentraties: eigen knoppen uit het formulier, gesorteerd en zonder dubbe
     { label: '', pct: 15 },
     { label: 'Parfum', pct: 22.5 },
   ]);
-  assert.equal(concLabel(prefs.concentrations[2]), 'Parfum 22,5%');
-  assert.equal(concLabel(prefs.concentrations[2], false), 'Parfum 22.5%');
-  assert.equal(concLabel(prefs.concentrations[1]), '15%');
+  assert.equal(concLabel(prefs.concentrations[2], makeFormat('nl')), 'Parfum 22,5%');
+  assert.equal(concLabel(prefs.concentrations[2], makeFormat('en')), 'Parfum 22.5%');
+  assert.equal(concLabel(prefs.concentrations[1], makeFormat('en')), '15%');
 });
 
 test('concentraties: leeg of ongeldig valt terug op EDT, EDP en Extrait', () => {

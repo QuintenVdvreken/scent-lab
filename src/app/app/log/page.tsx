@@ -1,3 +1,4 @@
+import { makeFormat } from '@/lib/utils/format';
 import Link from 'next/link';
 import { loadModules } from '@/lib/modules-server';
 import { BookmarkPlus, Droplet, FlaskConical, GitBranch, Lightbulb, PackageCheck, Sparkles, Star } from 'lucide-react';
@@ -29,7 +30,7 @@ export default async function LogPage({ searchParams }: { searchParams: Promise<
   const { l } = await getT();
   const modules = await loadModules();
   const nl = l === 'nl';
-  const loc = nl ? 'nl-BE' : 'en-GB';
+  const fmt = makeFormat(l);
   const { f } = await searchParams;
   const supabase = await createClient();
   const tz = await userTimeZone();
@@ -81,7 +82,7 @@ export default async function LogPage({ searchParams }: { searchParams: Promise<
       ? nl ? 'Vandaag' : 'Today'
       : date === yesterday
         ? nl ? 'Gisteren' : 'Yesterday'
-        : new Date(`${date}T12:00:00Z`).toLocaleDateString(loc, { weekday: 'long', day: 'numeric', month: 'long' });
+        : fmt.weekday(date);
   const days: { date: string; events: typeof shown }[] = [];
   for (const event of shown) {
     const date = dayOf(event.at);
@@ -174,7 +175,7 @@ export default async function LogPage({ searchParams }: { searchParams: Promise<
                       </span>
                       {!isDateOnly(event.at) && (
                         <time dateTime={event.at} className="shrink-0 text-xs text-muted tabular-nums">
-                          {new Date(event.at).toLocaleTimeString(loc, { hour: '2-digit', minute: '2-digit', timeZone: tz })}
+                          {fmt.time(event.at, tz)}
                         </time>
                       )}
                     </>

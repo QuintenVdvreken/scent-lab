@@ -1,5 +1,6 @@
 'use client';
 
+import { makeFormat } from '@/lib/utils/format';
 import { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Plus, Trash2, X } from 'lucide-react';
@@ -27,7 +28,7 @@ const timeLabel = (minutes: number, nl: boolean) => {
   const days = Math.round((minutes / 1440) * 10) / 10;
   return nl ? `${days} ${days === 1 ? 'dag' : 'dagen'}` : `${days} ${days === 1 ? 'day' : 'days'}`;
 };
-const pctLabel = (pct: number, loc: string) => `${pct.toLocaleString(loc, { maximumFractionDigits: 2 })} %`;
+const pctLabel = (pct: number, loc: string) => makeFormat(loc.startsWith('nl') ? 'nl' : 'en').pct(pct);
 
 function Dots({ value }: { value: number | null }) {
   if (value == null) return null;
@@ -230,7 +231,7 @@ export default function MaterialImpressions({
                 <li key={item.id} className="flex items-start gap-3 py-2 text-sm">
                   <span className="min-w-0 flex-1">
                     <span className="flex items-center gap-2 text-xs text-muted">
-                      {new Date(item.created_at).toLocaleDateString(loc, { day: 'numeric', month: 'short', year: 'numeric' })}
+                      {makeFormat(nl ? 'nl' : 'en').date(item.created_at)}
                       <Dots value={item.intensity} />
                     </span>
                     <span className="text-ink">{item.words}</span>

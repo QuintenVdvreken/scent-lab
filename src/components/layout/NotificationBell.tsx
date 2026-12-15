@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { Bell, Check, FlaskConical, Hourglass, Settings2, X } from 'lucide-react';
 import { cx } from '@/components/ui';
 import type { NotifyItem } from '@/lib/notifications';
+import * as D from '@/lib/i18n/wp/d';
 
 /** Wat je wegklikt, blijft weg tot de situatie verandert (dan krijgt de melding een nieuwe sleutel). */
 const STORE = 'scent-notifications-hidden';
@@ -61,6 +62,7 @@ export default function NotificationBell({ items, nl, align = 'left' }: { items:
 
   const visible = ready ? items.filter((item) => !hidden.includes(item.id)) : [];
   const count = visible.length;
+  const d = nl ? D.nl : D.en;
   const hide = (id: string) => setHidden((current) => (current.includes(id) ? current : [...current, id]));
 
   return (
@@ -69,13 +71,17 @@ export default function NotificationBell({ items, nl, align = 'left' }: { items:
         type="button"
         onClick={() => setOpen((value) => !value)}
         aria-expanded={open}
-        aria-label={count ? (nl ? `Meldingen (${count} nieuw)` : `Notifications (${count} new)`) : nl ? 'Meldingen' : 'Notifications'}
+        aria-label={count ? d.dBellLabel.replace('{n}', String(count)) : d.dBell}
         className="relative grid size-9 place-items-center rounded-control text-ink transition-colors hover:bg-fill"
       >
         <Bell className="size-[18px]" strokeWidth={1.8} aria-hidden="true" />
         {count > 0 && (
-          <span className="absolute top-1 right-1 grid h-4 min-w-4 animate-pop-in place-items-center rounded-full bg-danger px-1 text-2xs leading-none font-semibold text-white tabular-nums dark:text-[#1d1d1f]">
-            {count > 9 ? '9+' : count}
+          /* Het getal is hetzelfde als in het label; boven 99 toont het "99+". De knop draagt het label, de badge is decoratie. */
+          <span
+            aria-hidden="true"
+            className="absolute top-0.5 right-0.5 grid h-4 min-w-4 animate-pop-in place-items-center rounded-full bg-danger px-1 text-2xs leading-none font-semibold text-on-danger tabular-nums"
+          >
+            {count > 99 ? '99+' : count}
           </span>
         )}
       </button>
@@ -96,7 +102,7 @@ export default function NotificationBell({ items, nl, align = 'left' }: { items:
               <button
                 type="button"
                 onClick={() => setHidden((current) => [...current, ...visible.map((item) => item.id)])}
-                className="text-sm font-medium text-accent-ink hover:underline"
+                className="-my-1 inline-flex min-h-7 items-center rounded-control px-1.5 text-sm font-medium text-accent-ink hover:underline"
               >
                 {nl ? 'Alles gelezen' : 'Mark all read'}
               </button>
@@ -120,7 +126,7 @@ export default function NotificationBell({ items, nl, align = 'left' }: { items:
                       type="button"
                       onClick={() => hide(item.id)}
                       aria-label={nl ? 'Melding wegklikken' : 'Dismiss notification'}
-                      className="grid size-6 shrink-0 place-items-center rounded-full text-muted opacity-60 transition hover:bg-fill hover:text-ink group-hover:opacity-100"
+                      className="-my-0.5 grid size-7 shrink-0 place-items-center rounded-full text-muted transition hover:bg-fill hover:text-ink"
                     >
                       <X className="size-3.5" aria-hidden="true" />
                     </button>

@@ -10,8 +10,11 @@ import { stageOf } from '@/lib/batches/calc';
 import { milestones, nextMilestone } from '@/lib/milestones';
 import { loadModules } from '@/lib/modules-server';
 import { lowStock } from '@/lib/formulas/stock';
-import { ifraCoverage, withEffectiveIfra } from '@/lib/ifra/effective';
 import { ButtonLink, Card, Empty, PageHeader, cx, flatList, flatRow, listCard, listRow } from '@/components/ui';
+import { makeFormat } from '@/lib/utils/format';
+import { ifraCoverage, withEffectiveIfra } from '@/lib/ifra/effective';
+import type { MaterialRow } from '@/lib/types/materials';
+import { buildActivity, type ActivitySource } from '@/lib/activity';
 
 interface Batch {
   id: string;
@@ -21,6 +24,7 @@ interface Batch {
   target_g: number | null;
   maturation_until: string | null;
   created_at: string;
+  released_at?: string | null;
   label?: { finished_at?: string | null } | null;
 }
 
@@ -36,6 +40,7 @@ interface Formula {
 
 interface Evaluation {
   id: string;
+  batch_id: string | null;
   timepoint_min: number;
   intensity: number | null;
   notes: string | null;
@@ -72,17 +77,19 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const modules = await loadModules();
   const nl = l === 'nl';
   const supabase = await createClient();
-  const locale = nl ? 'nl-BE' : 'en-GB';
+  const f = makeFormat(l);
 
   const [
     { data: profile },
-    { data: formulas },
-    { data: batches },
-    { data: evals },
-    { data: matRows },
+    { data: formulas, error: formulasError },
+    { data: batches, error: batchesError },
+    { data: evals, error: evalsError },
+    { data: matRows, error: materialsError },
     { data: lotRows },
     { count: evalCount },
     { count: perfumeCount },
+    { data: recentPerfumes },
+    { data: recentMixes },
   ] = await Promise.all([
     supabase.from('profiles').select('display_name,layout,low_stock_g').single(),
     supabase
@@ -91,22 +98,29 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
       .order('created_at', { ascending: false }),
     supabase
       .from('batches')
-      .select('id,number,product_name,status,target_g,maturation_until,created_at,label,formula_version_id')
+      .select('id,number,product_name,status,target_g,maturation_until,created_at,released_at,label,formula_version_id')
       .order('created_at', { ascending: false }),
     supabase
       .from('evaluations')
-      .select('id,timepoint_min,intensity,notes,created_at,batches(id,number,product_name)')
+      .select('id,batch_id,timepoint_min,intensity,notes,created_at,batches(id,number,product_name)')
       .order('created_at', { ascending: false })
-      .limit(4),
-    supabase.from('materials').select('id,name,cas,is_solvent,parent_id,family,ifra,ifra_amendment,low_stock_g').order('name'),
+      .limit(6),
+    /* cas, is_solvent, parent_id en family zijn nodig voor de effectieve IFRA (zelfde dekking als de grondstoffenpagina). */
+    supabase.from('materials').select('id,name,cas,is_solvent,parent_id,family,dilution_pct,ifra,ifra_amendment,low_stock_g,created_at').order('name'),
     supabase.from('material_lots').select('material_id,qty_g'),
     supabase.from('evaluations').select('id', { count: 'exact', head: true }),
     supabase.from('perfumes').select('id', { count: 'exact', head: true }),
+    modules.collection
+      ? supabase.from('perfumes').select('id,name,house,created_at').order('created_at', { ascending: false }).limit(6)
+      : Promise.resolve({ data: [] }),
+    modules.mixlab
+      ? supabase.from('mixes').select('id,name,created_at').order('created_at', { ascending: false }).limit(6)
+      : Promise.resolve({ data: [] }),
   ]);
 
   const rows = (batches ?? []) as unknown as Batch[];
   const formulaRows = (formulas ?? []) as unknown as Formula[];
-  const materials = (matRows ?? []) as { id: string; name: string; cas: string | null; is_solvent: boolean; parent_id: string | null; family: string | null; ifra: Record<string, number> | null; ifra_amendment: string | null; low_stock_g: number | null }[];
+  const materials = (matRows ?? []) as unknown as (MaterialRow & { created_at: string })[];
   const isEmpty = !materials.length && !formulaRows.length && !rows.length;
 
   /* Voorraad & geplande batch-regels */
@@ -182,11 +196,41 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
     })
     .slice(0, 6);
 
-  /* Hetzelfde getal als op de grondstoffenpagina: één functie op de effectieve IFRA (IFRA 51-referentie + jouw waarden). */
+  /* Eén dekkingsfunctie voor dashboard en grondstoffenpagina (WP-A): zelfde getal op beide schermen. */
   const coverage = ifraCoverage(withEffectiveIfra(materials));
-  const ifraCovered = coverage.verified;
-  const ifraMissing = coverage.notVerified;
-  const ifraPct = coverage.pct;
+
+  /* Recente activiteit: het logboek in het klein, uit dezelfde gegevens. Het volledige logboek blijft op /app/log. */
+  const activityFailed = Boolean(formulasError || batchesError || evalsError || materialsError);
+  const activity = activityFailed
+    ? []
+    : buildActivity(
+        {
+          formulas: formulaRows.map(({ id, name, code, created_at }) => ({ id, name, code, created_at })),
+          versions: formulaRows.flatMap((formula) =>
+            (formula.formula_versions ?? []).map((v) => ({ id: v.id, formula_id: formula.id, version: v.version, created_at: v.created_at })),
+          ),
+          batches: (rows as unknown as (Batch & { formula_version_id: string | null })[]).map((b) => ({
+            id: b.id,
+            number: b.number,
+            product_name: b.product_name,
+            created_at: b.created_at,
+            released_at: b.released_at ?? null,
+            formula_version_id: b.formula_version_id ?? null,
+          })),
+          evaluations: ((evals ?? []) as unknown as Evaluation[]).map((e) => ({
+            id: e.id,
+            batch_id: e.batch_id,
+            timepoint_min: e.timepoint_min,
+            intensity: e.intensity,
+            notes: e.notes,
+            created_at: e.created_at,
+          })),
+          materials: materials.map((m) => ({ id: m.id, name: m.name, created_at: m.created_at })),
+          perfumes: (recentPerfumes ?? []) as ActivitySource['perfumes'],
+          mixes: (recentMixes ?? []) as ActivitySource['mixes'],
+        },
+        nl,
+      ).slice(0, 5);
 
   /* "Verder werken": het idee dat je het laatst aanraakte (versie, batch of bewerking) en dat nog niet af is.
      Is alles af, dan het laatst aangeraakte idee dat niet gearchiveerd is. */
@@ -206,7 +250,6 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const outCount = alerts.filter((a) => a.reason === 'out').length;
   const lowOrShortCount = alerts.length - outCount;
 
-  const grams = (v: number) => (Math.round(v * 100) / 100).toLocaleString(locale, { maximumFractionDigits: 2 });
 
   const greeting = profile?.display_name ? `${t('welcome')}, ${profile.display_name}` : t('dashboard');
 
@@ -242,7 +285,9 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
       href: '/app/atelier',
       value: formulaRows.length,
       label: nl ? 'Ideeën' : 'Ideas',
-      detail: nl ? `${materials.length} grondstoffen` : `${materials.length} materials`,
+      detail: t('dIdeasSub')
+        .replace('{open}', String(formulaRows.filter((f) => f.status !== 'approved' && f.status !== 'archived').length))
+        .replace('{finished}', String(formulaRows.filter((f) => f.status === 'approved').length)),
       icon: FlaskConical,
     },
   ];
@@ -259,9 +304,10 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
     if (stage === 'bottled') return { cta: nl ? 'Laten rijpen' : 'Start maturing', sub: t('bsBottled') };
     if (stage === 'macerating') {
       const left = batch.maturation_until ? daysLeft(batch.maturation_until) : null;
+      const ready = left == null || left <= 0;
       return {
-        cta: nl ? 'Bekijken' : 'Open',
-        sub: left != null && left <= 0 ? (nl ? 'Rijping voltooid' : 'Maturation complete') : `${nl ? 'Nog' : ''} ${left}d`,
+        cta: ready || !batch.maturation_until ? (nl ? 'Beoordelen' : 'Evaluate') : t('dEvaluateOn').replace('{date}', f.date(batch.maturation_until)),
+        sub: ready ? (nl ? 'Rijping voltooid' : 'Maturation complete') : t('dDaysLeft').replace('{n}', String(left)),
       };
     }
     return { cta: nl ? 'Beoordelen' : 'Evaluate', sub: null };
@@ -315,7 +361,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
               <Card
                 title={nl ? 'Vandaag in het lab' : 'Today in the lab'}
                 actions={
-                  <Link href="/app/batches" className="text-xs font-medium text-accent-ink">
+                  <Link href="/app/batches" className="-my-1 inline-flex min-h-7 items-center text-xs font-medium text-accent-ink">
                     {t('batchesTitle')}
                   </Link>
                 }
@@ -331,7 +377,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
                               {batch.product_name || batch.number}
                             </Link>
                             <p className="m-0 mt-0.5 text-xs text-muted tabular-nums">
-                              {[batch.product_name ? batch.number : null, info.sub && info.sub.charAt(0).toLocaleLowerCase(locale) + info.sub.slice(1), batch.target_g != null ? `${batch.target_g} g` : null]
+                              {[batch.product_name ? batch.number : null, info.sub && info.sub.charAt(0).toLowerCase() + info.sub.slice(1), batch.target_g != null ? f.g(Number(batch.target_g)) : null]
                                 .filter(Boolean)
                                 .join(', ')}
                             </p>
@@ -393,7 +439,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
                                 <Clock className="mr-1 inline size-3" aria-hidden="true" />
                                 {nl ? `Dag ${elapsed} van ${totalDays}` : `Day ${elapsed} of ${totalDays}`}
                               </span>
-                              <span>{new Date(batch.maturation_until).toLocaleDateString(locale)}</span>
+                              <span>{f.date(batch.maturation_until)}</span>
                             </div>
                           )}
                         </Link>
@@ -412,7 +458,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
               <Card title={t('dashRecentEvals')}>
                 {(evals ?? []).length ? (
                   <ul className={flatList}>
-                    {(evals as unknown as Evaluation[]).map((evaluation) => {
+                    {(evals as unknown as Evaluation[]).slice(0, 4).map((evaluation) => {
                       const batch = Array.isArray(evaluation.batches) ? evaluation.batches[0] : evaluation.batches;
                       const hours = Math.round((evaluation.timepoint_min / 60) * 10) / 10;
                       return (
@@ -429,7 +475,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
                             {evaluation.notes && <p className="m-0 mt-0.5 truncate text-xs text-muted">{evaluation.notes}</p>}
                           </div>
                           <span className="font-mono text-xs text-muted tabular-nums">
-                            {hours === 0 ? (nl ? 'meteen' : 'right away') : t('evalAt').replace('{h}', String(hours).replace('.', nl ? ',' : '.'))}
+                            {hours === 0 ? (nl ? 'meteen' : 'right away') : t('evalAt').replace('{h}', f.num(hours, 1))}
                             {evaluation.intensity != null ? `, ${evaluation.intensity}/5` : ''}
                           </span>
                         </li>
@@ -516,28 +562,37 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
               <Card
                 title={nl ? 'Voorraad en IFRA' : 'Stock and IFRA'}
                 actions={
-                  <Link href="/app/stock" className="text-xs font-medium text-accent-ink">
-                    {t('stockTab')}
-                  </Link>
+                  /* Alleen een link naar Voorraad als er iets bijna op is; anders staat Voorraad gewoon bij Grondstoffen. */
+                  alerts.length > 0 ? (
+                    <Link href="/app/stock" className="-my-1 inline-flex min-h-7 items-center text-xs font-medium text-accent-ink">
+                      {t('stockTab')}
+                    </Link>
+                  ) : undefined
                 }
               >
                 <div className="mb-4">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="text-muted">{nl ? 'Grondstoffen met een IFRA-limiet' : 'Materials with an IFRA limit'}</span>
-                    <span className="font-mono font-semibold text-ink tabular-nums">
-                      {ifraCovered} / {materials.length} ({ifraPct}%)
-                    </span>
-                  </div>
-                  <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-fill">
-                    <div className="h-full rounded-full bg-accent transition-all" style={{ width: `${ifraPct}%` }} />
-                  </div>
-                  {ifraMissing > 0 && (
-                    <p className="m-0 mt-1.5 text-xs text-muted">
-                      {nl
-                        ? `Bij ${ifraMissing} grondstoffen ontbreekt de limiet nog.`
-                        : `${ifraMissing} materials still have no limit.`}{' '}
-                      <Link href="/app/materials?filter=missing_ifra">{nl ? 'Aanvullen' : 'Fill in'}</Link>
-                    </p>
+                  {coverage.total ? (
+                    <>
+                      <div className="flex items-center justify-between gap-2 text-xs">
+                        <span className="text-muted">
+                          {t('dIfraChecked').replace('{verified}', String(coverage.verified)).replace('{total}', String(coverage.total))}
+                        </span>
+                        <span className="font-mono font-semibold text-ink tabular-nums">{f.pct(coverage.pct, 0)}</span>
+                      </div>
+                      <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-fill" aria-hidden="true">
+                        <div className="h-full rounded-full bg-accent transition-all" style={{ width: `${coverage.pct}%` }} />
+                      </div>
+                      {coverage.notVerified > 0 && (
+                        <p className="m-0 mt-1.5 flex flex-wrap items-center gap-x-1.5 text-xs text-muted">
+                          {t('dIfraNotVerified').replace('{n}', String(coverage.notVerified))}
+                          <Link href="/app/materials?filter=missing_ifra" className="inline-flex min-h-6 items-center font-medium">
+                            {t('dIfraShow')}
+                          </Link>
+                        </p>
+                      )}
+                    </>
+                  ) : (
+                    <p className="m-0 text-xs text-muted">{t('dIfraEmpty')}</p>
                   )}
                 </div>
 
@@ -549,7 +604,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
                           {alert.name}
                         </Link>
                         <span className={cx('font-mono text-xs tabular-nums', alert.reason === 'low' ? 'text-warn-ink' : 'font-semibold text-danger')}>
-                          {grams(alert.stock)} g, {alert.reason === 'out' ? t('stockAlertOut') : alert.reason === 'short' ? t('stockAlertShort') : t('stockAlertLow')}
+                          {f.g(alert.stock)}, {alert.reason === 'out' ? t('stockAlertOut') : alert.reason === 'short' ? t('stockAlertShort') : t('stockAlertLow')}
                         </span>
                       </li>
                     ))}
@@ -565,7 +620,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
                 <Card
                   title={t('dashRecentFormulas')}
                   actions={
-                    <Link href="/app/atelier" className="text-xs font-medium text-accent-ink">
+                    <Link href="/app/atelier" className="-my-1 inline-flex min-h-7 items-center text-xs font-medium text-accent-ink">
                       {nl ? 'Alles' : 'All'}
                     </Link>
                   }
@@ -584,6 +639,39 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
                   </ul>
                 </Card>
             ) : null },
+            { key: 'activity', label: t('dActivity'), node: (
+              <Card
+                title={t('dActivity')}
+                actions={
+                  <Link href="/app/log" className="-my-1 inline-flex min-h-7 items-center text-xs font-medium text-accent-ink">
+                    {t('dOpenLog')}
+                  </Link>
+                }
+              >
+                {activityFailed ? (
+                  <p role="alert" className="m-0 text-sm text-muted">{t('dActivityError')}</p>
+                ) : activity.length ? (
+                  <ul className={flatList}>
+                    {activity.map((event) => (
+                      <li key={event.id} className={cx(flatRow, 'py-2 text-sm')}>
+                        {event.href ? (
+                          <Link href={event.href} className="min-w-0 flex-1 truncate font-medium text-ink">
+                            {event.title}
+                          </Link>
+                        ) : (
+                          <span className="min-w-0 flex-1 truncate font-medium text-ink">{event.title}</span>
+                        )}
+                        <time dateTime={event.at} className="shrink-0 text-xs text-muted tabular-nums">
+                          {f.dayMonth(event.at)}
+                        </time>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="m-0 text-sm text-muted">{t('dActivityNone')}</p>
+                )}
+              </Card>
+            ) },
           ]}
         />
       )}

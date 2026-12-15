@@ -6,6 +6,7 @@
  * Er komt geen nieuwe tabel bij: elke variant is een formuleversie, elk proefje een batch met
  * `snapshot.round`, en wat je ruikt wordt een gewone beoordeling met een tijdstip.
  */
+import { makeFormat } from '@/lib/utils/format';
 
 export type Tier = 'top' | 'heart' | 'base';
 export type Mod = 'A' | 'B' | 'C';
@@ -85,8 +86,8 @@ export function describeChange(change: Change, nameOf: (id: string) => string, n
     case 'tier':
       return `${TIER_NAME[lang][change.tier]} ${pct(change.factor)}`;
     case 'add': {
-      const grams = change.grams.toLocaleString(nl ? 'nl-BE' : 'en-GB', { maximumFractionDigits: 3 });
-      return nl ? `Met ${nameOf(change.material_id)} (${grams} g)` : `With ${nameOf(change.material_id)} (${grams} g)`;
+      const grams = makeFormat(nl ? 'nl' : 'en').g(change.grams, { dp: 3 });
+      return nl ? `Met ${nameOf(change.material_id)} (${grams})` : `With ${nameOf(change.material_id)} (${grams})`;
     }
   }
 }

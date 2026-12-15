@@ -4,10 +4,30 @@ import { createClient } from '@/lib/db/server';
 import { PERFUME_COLS, type PerfumeRow } from '@/lib/types';
 import MixLab from '@/components/MixLab';
 import LogList, { type MixRow } from '@/components/LogList';
-import { PageHeader } from '@/components/ui';
+import { Empty, PageHeader } from '@/components/ui';
+import { loadModules } from '@/lib/modules-server';
+import CollectionTabs from '@/components/modules/CollectionTabs';
+import TurnOnModule from '@/components/modules/TurnOnModule';
 
 export default async function MixLabPage({ searchParams }: { searchParams: Promise<{ mix?: string }> }) {
   const { t, l } = await getT();
+  const modules = await loadModules();
+  const header = <PageHeader title={t('mixlab')} />;
+
+  /* Mixlab uit: zeg wat het is en zet hem met één knop aan, in plaats van een doodlopende pagina. */
+  if (!modules.mixlab) {
+    return (
+      <CollectionTabs header={header}>
+        <Empty className="max-w-xl">
+          <h2 className="m-0 text-md font-semibold text-ink">{t('dMixOffTitle')}</h2>
+          <p className="m-0 mt-1 text-sm">{t('dMixOffBody')}</p>
+          <TurnOnModule module="mixlab" label={t('dMixOffOn')} errorText={t('dMixOffError')} />
+          <p className="m-0 mt-3 text-xs">{t('dMixOffHelp')}</p>
+        </Empty>
+      </CollectionTabs>
+    );
+  }
+
   const supabase = await createClient();
   const sp = await searchParams;
 
@@ -33,8 +53,7 @@ export default async function MixLabPage({ searchParams }: { searchParams: Promi
     .map((message) => ({ r: (message.role === 'user' ? 'u' : 'a') as 'u' | 'a', t: String(message.content) }));
 
   return (
-    <>
-      <PageHeader title={t('mixlab')} />
+    <CollectionTabs header={header}>
       <MixLab perfumes={perfumes} initialMix={initialMix} initialMsgs={initialMsgs} aiEnabled={profile?.ai_enabled ?? true} L={dict[l]} axes={AXES_NAMES[l]} />
       {(mixes ?? []).length > 0 && (
         <section aria-labelledby="saved-mixes" className="mt-10 max-w-[760px]">
@@ -44,6 +63,6 @@ export default async function MixLabPage({ searchParams }: { searchParams: Promi
           <LogList rows={(mixes ?? []) as unknown as MixRow[]} names={Object.fromEntries(perfumes.map((perfume) => [perfume.id, perfume.name]))} L={dict[l]} locale={l} />
         </section>
       )}
-    </>
+    </CollectionTabs>
   );
 }

@@ -1,5 +1,6 @@
 'use client';
 
+import { makeFormat } from '@/lib/utils/format';
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { Search } from 'lucide-react';
@@ -43,7 +44,8 @@ function ago(iso: string, nl: boolean, loc: string): string {
   if (hours < 24) return rtf.format(-hours, 'hour');
   const days = Math.round(hours / 24);
   if (days < 30) return rtf.format(-days, 'day');
-  return new Date(iso).toLocaleDateString(loc, { day: 'numeric', month: 'short', year: days > 330 ? 'numeric' : undefined });
+  const f = makeFormat(loc.startsWith('nl') ? 'nl' : 'en');
+  return days > 330 ? f.date(iso) : f.dayMonth(iso);
 }
 
 export default function IdeaGrid({ cards, nl, emptyLabel }: { cards: IdeaCard[]; nl: boolean; emptyLabel: string }) {

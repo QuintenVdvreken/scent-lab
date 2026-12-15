@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { getT } from '@/lib/i18n';
 import { createClient } from '@/lib/db/server';
+import { makeFormat } from '@/lib/utils/format';
 import { stockOverview, type StockStatus } from '@/lib/formulas/stock';
 import RouteTabs from '@/components/ui/RouteTabs';
 import { ButtonLink, Empty, PageHeader, Pill, cx, listCard, table, td, th } from '@/components/ui';
@@ -52,25 +53,16 @@ export default async function StockPage() {
     (items ?? []).map((item) => ({ material_id: item.material_id as string, grams: Number(item.planned_g) })),
     profile?.low_stock_g != null ? Number(profile.low_stock_g) : undefined,
   );
-  const loc = l === 'nl' ? 'nl-BE' : 'en-GB';
-  const money = (value: number, digits = 2) => {
-    try {
-      return new Intl.NumberFormat(loc, {
-        style: 'currency',
-        currency: String(profile?.currency ?? 'EUR'),
-        minimumFractionDigits: digits,
-        maximumFractionDigits: digits,
-      }).format(value);
-    } catch {
-      return value.toFixed(digits);
-    }
-  };
-  const qty = (value: number) => (Math.round(value * 1000) / 1000).toLocaleString(loc, { maximumFractionDigits: 3 });
+  const f = makeFormat(l);
+  const currency = String(profile?.currency ?? 'EUR');
+  const money = (value: number) => f.money(value, currency);
+  /* Gewicht zonder eenheid voor teksten met {n}; in de tabel f.g met eenheid. */
+  const qty = (value: number) => f.num(value, 3);
   const shown = overview.rows.filter((row) => row.tracked || row.need > 0);
   const totalValue = overview.rows.reduce((total, row) => total + (row.value ?? 0), 0);
   const stats = [
     [overview.rows.filter((row) => row.tracked).length, t('colStock')],
-    [`${qty(overview.rows.reduce((total, row) => total + row.stock, 0))} g`, t('stockTotal')],
+    [f.g(overview.rows.reduce((total, row) => total + row.stock, 0)), t('stockTotal')],
     [money(totalValue), t('stockValue')],
     [overview.rows.filter((row) => row.status === 'out' || row.status === 'short' || row.status === 'low').length, t('stockAttention')],
   ] as const;
@@ -119,13 +111,13 @@ export default async function StockPage() {
                   {shown.map((row) => (
                     <tr key={row.id}>
                       <td className={td}>
-                        <Link href={`/app/materials/edit/${row.id}#stock`} className="font-medium text-ink hover:text-accent-ink">
+                        <Link href={`/app/materials/edit/${row.id}#m-stock`} className="font-medium text-ink hover:text-accent-ink">
                           {row.name}
                         </Link>
                       </td>
-                      <td className={cx(td, 'font-mono tabular-nums')}>{row.tracked ? `${qty(row.stock)} g` : <span className="font-sans text-muted">{t('stockUntracked')}</span>}</td>
-                      <td className={cx(td, 'font-mono tabular-nums')}>{row.need > 0 ? `${qty(row.need)} g` : <span className="font-sans text-muted">—</span>}</td>
-                      <td className={cx(td, 'font-mono tabular-nums', row.short > 0 && 'font-medium text-danger')}>{row.short > 0 ? `${qty(row.short)} g` : '—'}</td>
+                      <td className={cx(td, 'font-mono tabular-nums')}>{row.tracked ? f.g(row.stock) : <span className="font-sans text-muted">{t('stockUntracked')}</span>}</td>
+                      <td className={cx(td, 'font-mono tabular-nums')}>{row.need > 0 ? f.g(row.need) : <span className="font-sans text-muted">—</span>}</td>
+                      <td className={cx(td, 'font-mono tabular-nums', row.short > 0 && 'font-medium text-danger')}>{row.short > 0 ? f.g(row.short) : '—'}</td>
                       <td className={cx(td, HIDE_MD, 'font-mono tabular-nums')}>{row.value != null ? money(row.value) : <span className="font-sans text-muted">—</span>}</td>
                       <td className={td}>
                         <StockBadge status={row.status} labels={{ out: t('stockEmptyLabel'), short: t('stockLowLabel'), low: t('stockSoonLabel'), ok: t('stockOkLabel'), untracked: t('stockUntracked') }} />
@@ -157,7 +149,7 @@ export default async function StockPage() {
                     {overview.shopping.map((row) => (
                       <tr key={row.id}>
                         <td className={td}>
-                          <Link href={`/app/materials/edit/${row.id}#stock`} className="font-medium text-ink hover:text-accent-ink">
+                          <Link href={`/app/materials/edit/${row.id}#m-stock`} className="font-medium text-ink hover:text-accent-ink">
                             {row.name}
                           </Link>
                         </td>
@@ -171,7 +163,7 @@ export default async function StockPage() {
                         <td className={cx(td, 'font-mono tabular-nums')}>
                           {row.buy != null ? (
                             <>
-                              {qty(row.buy)} g
+                              {f.g(row.buy)}
                               {row.short === 0 && <span className="ml-1.5 font-sans text-xs text-muted">({t('stockBuyPack')})</span>}
                             </>
                           ) : (

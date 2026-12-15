@@ -1,5 +1,6 @@
 'use client';
 
+import { makeFormat } from '@/lib/utils/format';
 import { confirmAction } from '@/components/ui/Confirm';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
@@ -62,7 +63,6 @@ function Stars({ value, onChange, label }: { value: number | null; onChange: (va
 /** Een lopende of afgeronde blindtest. */
 function TestRunner({ test, nl, onBack }: { test: BlindTest; nl: boolean; onBack: () => void }) {
   const router = useRouter();
-  const loc = nl ? 'nl-BE' : 'en-GB';
   const revealed = Boolean(test.revealed_at);
   const fresh = !revealed && !Object.keys(test.ratings ?? {}).length;
   const [stage, setStage] = useState<'prep' | 'rate'>(fresh ? 'prep' : 'rate');
@@ -106,7 +106,7 @@ function TestRunner({ test, nl, onBack }: { test: BlindTest; nl: boolean; onBack
       </button>
       <h2 className="m-0 text-xl font-semibold tracking-tight">{test.title || (nl ? 'Blindtest' : 'Blind test')}</h2>
       <p className="mt-1 mb-5 text-sm text-muted">
-        {new Date(test.created_at).toLocaleDateString(loc, { day: 'numeric', month: 'long', year: 'numeric' })}, {test.items.length} {nl ? 'stalen' : 'samples'}
+        {makeFormat(nl ? 'nl' : 'en').date(test.created_at)}, {test.items.length} {nl ? 'stalen' : 'samples'}
       </p>
 
       {revealed ? (
@@ -232,7 +232,6 @@ function TestRunner({ test, nl, onBack }: { test: BlindTest; nl: boolean; onBack
 
 export default function BlindTests({ tests, batches, nl, openId }: { tests: BlindTest[]; batches: BatchChoice[]; nl: boolean; openId?: string }) {
   const router = useRouter();
-  const loc = nl ? 'nl-BE' : 'en-GB';
   const [active, setActive] = useState<string | null>(openId ?? null);
   const [title, setTitle] = useState('');
   const [samples, setSamples] = useState<Draft[]>([]);
@@ -373,7 +372,7 @@ export default function BlindTests({ tests, batches, nl, openId }: { tests: Blin
                   <button type="button" onClick={() => open(test.id)} className="min-w-0 flex-1 text-left">
                     <span className="block truncate text-base font-semibold text-ink hover:text-accent-ink">{test.title || (nl ? 'Blindtest' : 'Blind test')}</span>
                     <span className="mt-0.5 block truncate text-sm text-muted">
-                      {new Date(test.created_at).toLocaleDateString(loc, { day: 'numeric', month: 'short' })},{' '}
+                      {makeFormat(nl ? 'nl' : 'en').dayMonth(test.created_at)},{' '}
                       {test.revealed_at
                         ? win
                           ? nl

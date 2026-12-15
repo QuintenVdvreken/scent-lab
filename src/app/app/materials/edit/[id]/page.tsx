@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { getT } from '@/lib/i18n';
+import { makeFormat } from '@/lib/utils/format';
 import { dict } from '@/lib/i18n/dict';
 import { createClient } from '@/lib/db/server';
 import { MATERIAL_COLS } from '@/lib/types/materials';
@@ -123,7 +124,9 @@ export default async function EditMaterial({
         parents={(parents ?? []).filter((parent) => parent.id !== initial?.id) as { id: string; name: string }[]}
       />
       {initial && (
-        <div id="stock" className="mt-6 max-w-[960px] scroll-mt-20">
+        /* #m-stock is het doel van "Voorraad bijwerken" (batchcontrole); #stock blijft werken voor oude links. */
+        <div id="m-stock" className="mt-6 max-w-[960px] scroll-mt-20">
+          <span id="stock" className="block scroll-mt-20" aria-hidden="true" />
           <MaterialStock materialId={initial.id} lots={(lots ?? []) as unknown as Lot[]} L={dict[l]} locale={l} />
         </div>
       )}
@@ -135,7 +138,7 @@ export default async function EditMaterial({
               <Link href={`/app/materials/edit/${rootRow.id}#dilutions`} className="font-medium text-accent-ink">
                 {rootRow.name}
               </Link>
-              {` (${Number(initial.dilution_pct).toLocaleString(nl ? 'nl-BE' : 'en-GB')} %${initial.solvent ? ` ${nl ? 'in' : 'in'} ${initial.solvent}` : ''}).`}
+              {` (${makeFormat(l).pct(Number(initial.dilution_pct))}${initial.solvent ? ` ${nl ? 'in' : 'in'} ${initial.solvent}` : ''}).`}
             </p>
           )}
           <MaterialDilutions

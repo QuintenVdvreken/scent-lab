@@ -1,5 +1,6 @@
 'use client';
 
+import { makeFormat } from '@/lib/utils/format';
 import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -9,8 +10,7 @@ import type { DupGroup } from '@/lib/materials/duplicates';
 import { Button, cx } from '@/components/ui';
 
 function fmtGrams(value: number, nl: boolean): string {
-  const rounded = Math.round(value * 1000) / 1000;
-  return `${rounded.toLocaleString(nl ? 'nl-BE' : 'en-GB', { maximumFractionDigits: 3 })} g`;
+  return makeFormat(nl ? 'nl' : 'en').g(value, { dp: 3 });
 }
 
 /**
