@@ -2,8 +2,10 @@ import Link from 'next/link';
 import type { ComponentPropsWithRef, ReactNode } from 'react';
 import { cx } from './cx';
 import { Glide, GlideItem } from './Glide';
+import { Spinner } from './Spinner';
 
 export { cx } from './cx';
+export { Spinner } from './Spinner';
 
 type Variant = 'primary' | 'secondary' | 'quiet' | 'danger';
 type Size = 'md' | 'sm';
@@ -14,8 +16,8 @@ type Size = 'md' | 'sm';
  * quiet = een lichte actie in een rij of kop, danger = iets verwijderen of afwijzen.
  */
 const VARIANTS: Record<Variant, string> = {
-  primary: 'bg-accent text-on-accent shadow-soft hover:brightness-110',
-  secondary: 'border border-line bg-solid text-ink shadow-soft hover:bg-fill',
+  primary: 'bg-accent text-on-accent hover:brightness-[1.08] active:brightness-95',
+  secondary: 'btn-gray bg-fill text-ink hover:bg-[color-mix(in_srgb,var(--fill)_100%,var(--ink)_6%)]',
   quiet: 'bg-transparent text-accent-ink hover:bg-fill',
   danger: 'bg-danger/10 text-danger hover:bg-danger/15',
 };
@@ -28,8 +30,8 @@ const SIZES: Record<Size, string> = {
 
 const BUTTON = [
   'inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-control font-medium [&_svg]:size-4 [&_svg]:shrink-0',
-  'transition-[background,filter,transform] duration-150 hover:no-underline active:scale-[.97]',
-  'disabled:pointer-events-none disabled:opacity-40 aria-busy:pointer-events-none aria-busy:opacity-60',
+  'press hover:no-underline',
+  'disabled:pointer-events-none disabled:opacity-40 aria-busy:pointer-events-none aria-busy:opacity-70',
 ].join(' ');
 
 export function buttonClass(variant: Variant = 'secondary', size: Size = 'md', className?: string) {
@@ -41,8 +43,15 @@ interface ButtonProps extends ComponentPropsWithRef<'button'> {
   size?: Size;
 }
 
-export function Button({ variant, size, className, type = 'button', ...rest }: ButtonProps) {
-  return <button type={type} className={buttonClass(variant, size, className)} {...rest} />;
+/** Bezig: de Apple-indicator komt op de plek van het icoon; de knop houdt zijn breedte en tekst. */
+export function Button({ variant, size, className, type = 'button', children, ...rest }: ButtonProps) {
+  const busy = rest['aria-busy'] === true || rest['aria-busy'] === 'true';
+  return (
+    <button type={type} className={buttonClass(variant, size, cx(busy && '[&>svg:not(.spinner)]:hidden', className))} {...rest}>
+      {busy && <Spinner size={size === 'sm' ? 14 : 16} />}
+      {children}
+    </button>
+  );
 }
 
 interface ButtonLinkProps {
@@ -72,7 +81,7 @@ export function ButtonLink({ href, children, variant, size, className, ...rest }
 }
 
 const CONTROL =
-  'w-full rounded-control border border-transparent bg-fill px-3 transition-[background,border-color,box-shadow] ' +
+  'field w-full rounded-control border border-transparent bg-fill px-3 transition-[background,border-color,box-shadow] duration-200 ' +
   'focus:border-accent focus:bg-solid focus:outline-none focus-visible:outline-none focus:ring-3 focus:ring-accent/25 ' +
   'aria-invalid:border-danger aria-invalid:ring-3 aria-invalid:ring-danger/20 disabled:opacity-60';
 
@@ -143,7 +152,7 @@ export function Card({ children, title, actions, id, className, as: Tag = 'secti
     <Tag
       id={id}
       aria-labelledby={labelledBy}
-      className={cx('mb-4 rounded-card border border-line bg-solid p-5 shadow-soft', className)}
+      className={cx('card mb-4 rounded-card p-5', className)}
     >
       {(title || actions) && (
         <div className="mb-3 flex items-baseline justify-between gap-3">
@@ -228,7 +237,7 @@ export function Notice({ children, tone = 'ok', role }: { children: ReactNode; t
 
 export function Empty({ children, className, role }: { children: ReactNode; className?: string; role?: 'alert' }) {
   return (
-    <div role={role} className={cx('rounded-shell border border-line bg-surface p-6 text-muted', className)}>{children}</div>
+    <div role={role} className={cx('card rounded-shell p-6 text-muted', className)}>{children}</div>
   );
 }
 
@@ -306,14 +315,14 @@ export function Segmented<T extends string>({ value, options, onChange, label }:
 /** Chips: kleine, togglebare keuzes (geuren, hoeveelheden, maten). */
 export const chipClass = (active: boolean) =>
   cx(
-    'rounded-full border border-line px-3 py-1 text-sm transition-colors',
-    active ? 'border-transparent bg-accent font-semibold text-on-accent' : 'text-ink hover:bg-fill',
+    'press rounded-full px-3 py-1 text-sm',
+    active ? 'bg-accent font-semibold text-on-accent' : 'bg-fill text-ink hover:text-ink',
   );
 
 export const table = 'w-full border-collapse';
 export const th = 'border-b border-line px-3 py-2 text-left text-xs font-medium whitespace-nowrap text-muted';
 export const td = 'border-b border-line px-3 py-2 align-middle';
-export const listCard = 'overflow-hidden rounded-card border border-line bg-surface';
+export const listCard = 'card overflow-hidden rounded-card';
 /** Lijst die tot de rand van een Card loopt, zonder extra kader eromheen. */
 export const flatList = 'm-0 -mx-5 -mb-5 list-none border-t border-line p-0';
 export const flatRow = 'flex items-center justify-between gap-3 border-b border-line px-5 py-3 last:border-0';
@@ -331,10 +340,12 @@ export const tabItem = (active: boolean, glide = false) =>
     active ? cx('text-ink', glide ? 'border-transparent' : 'border-accent') : 'border-transparent text-muted hover:text-ink',
   );
 export const segBar = 'inline-flex max-w-full gap-0.5 overflow-x-auto rounded-control bg-fill p-0.5 [scrollbar-width:none]';
+/** Het gekozen vlak in een segment: concentrisch met de balk (control - 2 px). */
+export const segLens = 'seg-lens rounded-inner bg-seg-on shadow-soft';
 export const segItem = (active: boolean, glide = false) =>
   cx(
-    'flex h-7 shrink-0 items-center gap-1.5 rounded-sm px-3 text-sm font-medium whitespace-nowrap no-underline transition-[background,color,box-shadow] hover:no-underline',
-    active ? cx('text-ink', !glide && 'bg-seg-on shadow-soft') : 'text-muted hover:text-ink',
+    'flex h-7 shrink-0 items-center gap-1.5 rounded-inner px-3 text-sm font-medium whitespace-nowrap no-underline transition-[background,color,box-shadow] duration-200 hover:no-underline',
+    active ? cx('text-ink', !glide && segLens) : 'text-muted hover:text-ink',
   );
 export const stepList = 'mb-4 flex list-none flex-wrap gap-x-3 gap-y-1 p-0';
 export const stepItem = (state: 'done' | 'now' | 'todo') =>
@@ -353,7 +364,7 @@ export const stepBullet = (state: 'done' | 'now' | 'todo') =>
 export const meta = 'font-mono text-sm text-muted';
 export const libraryList = 'm-0 mt-2 grid list-none gap-2 p-0 [&_li]:grid [&_li]:gap-px';
 
-export const fieldset = 'mb-4 rounded-card border border-line bg-surface p-4';
+export const fieldset = 'card mb-4 rounded-card p-4';
 export const legend = 'px-2 font-semibold';
 export const muted = 'text-muted';
 

@@ -7,6 +7,7 @@ import { PanelLeft } from 'lucide-react';
 import { LogoMark } from '@/components/ui/Logo';
 import { ICONS } from '@/components/ui/Tile';
 import { NavLink, isActive } from '@/components/ui/NavLink';
+import { usePendingPath } from '@/components/ui/NavProgress';
 import UserMenu from '@/components/layout/UserMenu';
 import NotificationBell from '@/components/layout/NotificationBell';
 import { NewIdeaLink } from '@/components/formulas/NewIdeaDialog';
@@ -36,7 +37,7 @@ function Icon({ name }: { name: string }) {
   return (
     <svg
       viewBox="0 0 24 24"
-      className="size-[18px] shrink-0 fill-none stroke-current stroke-[1.7] [stroke-linecap:round] [stroke-linejoin:round]"
+      className="size-[18px] shrink-0 fill-none stroke-current stroke-[1.75] [stroke-linecap:round] [stroke-linejoin:round]"
       aria-hidden="true"
     >
       <path d={ICONS[name]} />
@@ -106,7 +107,8 @@ function setRail(on: boolean) {
 const DOCK = ['/app', '/app/atelier', '/app/materials', '/app/batches'];
 
 function PhoneDock({ groups, moreLabel, onMore, menuOpen }: { groups: AppSidebarProps['groups']; moreLabel: string; onMore: () => void; menuOpen: boolean }) {
-  const pathname = usePathname();
+  const current = usePathname();
+  const pathname = usePendingPath() ?? current;
   const items = groups.flatMap((group) => group.items).filter((item) => DOCK.includes(item.href));
   const inDock = items.some((item) => isActive(pathname, item.href, item.exact));
   return (
@@ -121,7 +123,7 @@ function PhoneDock({ groups, moreLabel, onMore, menuOpen }: { groups: AppSidebar
             key={item.href}
             href={item.href}
             aria-current={active ? 'page' : undefined}
-            className="flex min-w-0 flex-col items-center justify-center gap-0.5 rounded-shell text-2xs font-medium tracking-[-.01em] text-ink/70 transition-colors hover:no-underline aria-[current=page]:bg-accent/12 aria-[current=page]:text-accent-ink"
+            className="press flex min-w-0 flex-col items-center justify-center gap-0.5 rounded-[22px] text-2xs font-medium text-ink/70 hover:no-underline aria-[current=page]:bg-accent/12 aria-[current=page]:text-accent-ink"
           >
             <Icon name={item.icon} />
             <span className="max-w-full truncate">{item.label}</span>
@@ -196,7 +198,7 @@ export default function AppSidebar({ brand, groups, account, newLabel, searchLab
       </Drawer>
 
       {/* Tablet en groter: zwevende glazen zijbalk, smal op een tablet of als je hem inklapt */}
-      <aside className="sticky top-0 z-30 hidden h-dvh border-r border-line bg-solid/55 md:block">
+      <aside className="sidebar sticky top-0 z-30 hidden h-dvh border-r border-line md:block">
         <div className="flex h-full flex-col">
           <div className="px-3 pt-3.5 pb-3 rail:px-2">
             <div className="flex items-center gap-1 rail:flex-col rail:gap-2">

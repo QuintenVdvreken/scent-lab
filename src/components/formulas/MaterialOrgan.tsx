@@ -230,7 +230,7 @@ export default function MaterialOrgan({
     <section
       aria-labelledby="lab-organ-title"
       className={cx(
-        'flex flex-col overflow-hidden rounded-card border border-line bg-solid shadow-soft xl:sticky xl:top-5 xl:max-h-[calc(100dvh-2.5rem)]',
+        'card flex flex-col overflow-hidden rounded-card xl:sticky xl:top-5 xl:max-h-[calc(100dvh-2.5rem)]',
         className,
       )}
     >

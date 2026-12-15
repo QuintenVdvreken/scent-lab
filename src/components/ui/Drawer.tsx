@@ -4,6 +4,7 @@ import { useEffect, useState, type ReactNode, type RefObject } from 'react';
 import { Drawer as D } from '@animate-ui/react/primitives/base-ui/drawer';
 import { X } from 'lucide-react';
 import { cx } from './cx';
+import { SPRING_SMOOTH, SPRING_SNAPPY } from './motion';
 
 /**
  * Het paneel van de app: schuift in vanaf de rand (Animate UI op Base UI's Drawer).
@@ -51,6 +52,7 @@ const WIDTH: Record<DrawerSize, string> = {
 };
 
 const PHONE = '(max-width: 639.98px)';
+
 
 /** Op een telefoon komt het paneel van onder. */
 export function useIsPhone() {
@@ -106,6 +108,8 @@ export function Drawer({
         <D.Viewport className="pointer-events-auto fixed inset-0 z-[70] select-none">
           <D.Popup
             initialFocus={initialFocus}
+            transition={SPRING_SMOOTH}
+            exitTransition={SPRING_SNAPPY}
             className={cx(
               'pointer-events-auto fixed z-[70] flex min-h-0 flex-col border border-line glass-thick text-ink outline-none will-change-transform select-text data-swiping:select-none',
               /* Laat Base UI de exit-transitie afwachten (zoals shadcn/ui). */

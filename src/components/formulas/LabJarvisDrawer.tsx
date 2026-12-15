@@ -10,7 +10,6 @@ import {
   ArrowUpRight,
   ChevronDown,
   ChevronUp,
-  Loader2,
   MessageSquare,
   PanelBottom,
   RotateCcw,

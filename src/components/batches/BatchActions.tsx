@@ -65,7 +65,7 @@ interface BatchInfo {
   label: SavedLabel | null;
 }
 
-const panel = 'rounded-card border border-line bg-surface p-5 shadow-soft backdrop-blur-xl';
+const panel = 'card rounded-card p-5';
 
 export default function BatchActions({
   batch,
@@ -499,7 +499,7 @@ export default function BatchActions({
 
       {/* Vroege verpakkingssamenvatting als flessen al gekozen werden bij aanmaak */}
       {index < 2 && batch.bottles != null && batch.bottle_ml != null && (
-        <section className="flex items-center justify-between gap-3 rounded-card border border-line bg-surface px-4 py-3 text-sm backdrop-blur-xl">
+        <section className="card flex items-center justify-between gap-3 rounded-card px-4 py-3 text-sm">
           <span className="inline-flex items-center gap-2 text-muted">
             <Package className="size-4 text-accent-ink" aria-hidden="true" />
             <strong className="font-mono text-ink tabular-nums">

@@ -30,7 +30,7 @@ export default function BatchScentProfile({
   return (
     <section
       aria-labelledby="scent-prof-title"
-      className="rounded-card border border-line bg-solid p-4 shadow-soft"
+      className="card rounded-card p-4"
     >
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <h2 id="scent-prof-title" className="m-0 flex items-center gap-2 text-md font-semibold">

@@ -139,7 +139,7 @@ export default async function StockPage() {
             <p className="text-muted">{t('stockNoLots')}</p>
           )}
 
-          <section className="mt-6 rounded-card border border-line bg-surface p-5 backdrop-blur-xl" aria-labelledby="shop">
+          <section className="card mt-6 rounded-card p-5" aria-labelledby="shop">
             <h2 id="shop" className="mb-1">{t('stockShopTitle')}</h2>
             <p className="mt-0 text-xs text-muted">{t('stockShopHelp')}</p>
             {overview.shopping.length ? (

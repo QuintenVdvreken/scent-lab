@@ -112,7 +112,7 @@ function TestRunner({ test, nl, onBack }: { test: BlindTest; nl: boolean; onBack
       {revealed ? (
         <ol className="m-0 grid list-none gap-2 p-0">
           {ranking(test.items, test.ratings ?? {}, test.winner).map((item, index) => (
-            <li key={item.code} className={cx('flex items-start gap-4 rounded-card border bg-solid p-4 shadow-soft', item.code === test.winner ? 'border-warn/50' : 'border-line')}>
+            <li key={item.code} className={cx('card flex items-start gap-4 rounded-card p-4', item.code === test.winner ? 'border-warn/50' : 'border-line')}>
               <span className="grid size-9 shrink-0 place-items-center rounded-full bg-fill font-mono text-sm font-semibold text-muted tabular-nums">{index + 1}</span>
               <div className="min-w-0 flex-1">
                 <p className="m-0 flex flex-wrap items-center gap-2">
@@ -138,7 +138,7 @@ function TestRunner({ test, nl, onBack }: { test: BlindTest; nl: boolean; onBack
           ))}
         </ol>
       ) : stage === 'prep' ? (
-        <section className="rounded-card border border-line bg-solid p-5 shadow-soft" aria-labelledby="prep-title">
+        <section className="card rounded-card p-5" aria-labelledby="prep-title">
           <h3 id="prep-title" className="m-0 text-md font-semibold">{nl ? 'Zet de codes op je stalen' : 'Put the codes on your samples'}</h3>
           <p className="mt-1 mb-4 text-sm text-muted">
             {nl
@@ -167,7 +167,7 @@ function TestRunner({ test, nl, onBack }: { test: BlindTest; nl: boolean; onBack
           </p>
           <ul className="m-0 grid list-none gap-3 p-0 md:grid-cols-2">
             {order.map((item) => (
-              <li key={item.code} className={cx('rounded-card border bg-solid p-4 shadow-soft', winner === item.code ? 'border-warn/60' : 'border-line')}>
+              <li key={item.code} className={cx('card rounded-card p-4', winner === item.code ? 'border-warn/60' : 'border-line')}>
                 <div className="mb-2 flex items-center justify-between gap-2">
                   <span className="font-mono text-2xl font-semibold tracking-wider text-ink tabular-nums">{item.code}</span>
                   <button
@@ -369,7 +369,7 @@ export default function BlindTests({ tests, batches, nl, openId }: { tests: Blin
             {tests.map((test) => {
               const win = test.revealed_at ? test.items.find((item) => item.code === test.winner) : null;
               return (
-                <li key={test.id} className="flex items-center gap-3 rounded-card border border-line bg-solid p-4 shadow-soft">
+                <li key={test.id} className="card flex items-center gap-3 rounded-card p-4">
                   <button type="button" onClick={() => open(test.id)} className="min-w-0 flex-1 text-left">
                     <span className="block truncate text-base font-semibold text-ink hover:text-accent-ink">{test.title || (nl ? 'Blindtest' : 'Blind test')}</span>
                     <span className="mt-0.5 block truncate text-sm text-muted">

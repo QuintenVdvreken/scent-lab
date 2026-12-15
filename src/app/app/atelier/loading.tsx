@@ -1,2 +1,5 @@
-import { Skeleton } from '@/components/Skeleton';
-export default function Loading() { return <Skeleton />; }
+import LoadingPage from '@/components/ui/LoadingPage';
+
+export default function Loading() {
+  return <LoadingPage kind="grid" tabs={4} />;
+}

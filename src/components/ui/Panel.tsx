@@ -1,5 +1,6 @@
+import { Spinner } from '@/components/ui/Spinner';
 import type { ReactNode } from 'react';
-import { Check, Loader2 } from 'lucide-react';
+import { Check } from 'lucide-react';
 import { cx } from './cx';
 
 /**
@@ -29,7 +30,7 @@ export function Panel({
 }) {
   const headingId = id ? `${id}-title` : undefined;
   return (
-    <section id={id} aria-labelledby={headingId} className={cx('flex flex-col rounded-card border border-line bg-solid shadow-soft', className)}>
+    <section id={id} aria-labelledby={headingId} className={cx('card flex flex-col rounded-card', className)}>
       {(title || actions) && (
         <header className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2 px-5 pt-5 pb-4">
           <div className="min-w-0">
@@ -64,7 +65,7 @@ export function SaveIndicator({ state, nl, onRetry }: { state: SaveState; nl: bo
         state === 'error' ? 'text-danger' : state === 'saved' ? 'text-muted' : 'text-muted',
       )}
     >
-      {busy && <Loader2 className="size-3 animate-spin" aria-hidden="true" />}
+      {busy && <Spinner size={14} />}
       {state === 'saved' && <Check className="size-3 text-success" aria-hidden="true" />}
       {busy ? (nl ? 'Bewaren…' : 'Saving…') : state === 'saved' ? (nl ? 'Bewaard' : 'Saved') : nl ? 'Niet bewaard' : 'Not saved'}
       {state === 'error' && onRetry && (

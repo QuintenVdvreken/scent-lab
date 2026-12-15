@@ -1,4 +1,5 @@
 'use client';
+import { Spinner } from '@/components/ui/Spinner';
 
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from 'react';
 import Link from 'next/link';
@@ -15,7 +16,6 @@ import {
   GitCompare,
   Info,
   Layers,
-  Loader2,
   PanelLeftOpen,
   Plus,
   Redo2,
@@ -1710,7 +1710,7 @@ export default function LabEditor({
   return (
     <>
       {/* Sleek single-row Studio Control Ribbon */}
-      <div className="mb-5 rounded-card border border-line bg-solid px-3.5 py-2.5 shadow-soft sm:px-4">
+      <div className="card mb-5 rounded-card px-3.5 py-2.5 sm:px-4">
         <div className="flex flex-wrap items-center justify-between gap-2.5">
           <div className="flex flex-wrap items-center gap-2">
             <button
@@ -1745,7 +1745,7 @@ export default function LabEditor({
                     </option>
                   ))}
                 </Select>
-                {navPending && <Loader2 className="size-3.5 animate-spin text-accent-ink" aria-hidden="true" />}
+                {navPending && <Spinner size={14} className="text-accent-ink" />}
               </div>
             ) : (
               <span className="text-sm font-semibold text-ink whitespace-nowrap">
@@ -1811,7 +1811,7 @@ export default function LabEditor({
           <div className="flex flex-wrap items-center gap-2">
             {saving && (
               <span className="inline-flex items-center gap-1 text-xs text-muted whitespace-nowrap">
-                <Loader2 className="size-3 animate-spin" aria-hidden="true" />
+                <Spinner size={14} />
                 {nl ? 'Bewaren…' : 'Saving…'}
               </span>
             )}
@@ -1939,7 +1939,7 @@ export default function LabEditor({
         <div className="min-w-0 space-y-4">
           {/* Primary Formula Scale Card */}
           <section
-            className="overflow-hidden rounded-card border border-line bg-solid shadow-soft"
+            className="card overflow-hidden rounded-card"
             aria-labelledby="lab-scale"
           >
             {/* Card Header */}
@@ -2355,7 +2355,7 @@ export default function LabEditor({
         <aside className="min-w-0 lg:sticky lg:top-5">
           <section
             className={cx(
-              'overflow-hidden rounded-card border border-line bg-solid shadow-soft lg:overflow-y-auto lg:overscroll-contain',
+              'card overflow-hidden rounded-card lg:overflow-y-auto lg:overscroll-contain',
               aiBarDocked ? 'lg:max-h-[calc(100dvh-2.5rem)]' : 'lg:max-h-[calc(100dvh-7.5rem)]',
             )}
           >

@@ -1,4 +1,5 @@
 'use client';
+import { Spinner } from '@/components/ui/Spinner';
 
 import { useActionState, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -6,7 +7,6 @@ import {
   ChevronDown,
   FileText,
   FlaskConical,
-  Loader2,
   Plus,
   Search,
   ShieldCheck,
@@ -543,7 +543,7 @@ export default function MaterialForm({
       <input type="hidden" name="is_solvent" value={kind === 'solvent' ? 'on' : ''} />
 
       {/* Slim starten: Zoek op CAS/naam OF sleep IFRA/SDS PDF */}
-      <section className="rounded-shell border border-line bg-surface p-5 shadow-soft backdrop-blur-xl">
+      <section className="card rounded-shell p-5">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <Sparkles className="size-4 text-accent-ink" aria-hidden="true" />
@@ -584,7 +584,6 @@ export default function MaterialForm({
                 />
               </div>
               <Button variant="primary" onClick={() => void runLookup()} aria-busy={lookupBusy} disabled={lookupBusy || !lookup.trim()}>
-                {lookupBusy ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : null}
                 {lookupBusy ? L.lookupBusy : L.lookupBtn}
               </Button>
             </div>
@@ -646,7 +645,7 @@ export default function MaterialForm({
                 }}
               />
               <Button size="sm" variant="secondary" onClick={() => pdfInputRef.current?.click()} aria-busy={pdfBusy} disabled={pdfBusy}>
-                {pdfBusy ? <Loader2 className="size-3.5 animate-spin" aria-hidden="true" /> : <Upload className="size-3.5" aria-hidden="true" />}
+                {pdfBusy ? <Spinner size={14} /> : <Upload className="size-3.5" aria-hidden="true" />}
                 {pdfBusy
                   ? nl ? 'Document lezen…' : 'Reading PDF…'
                   : nl ? 'Kies PDF-bestand(en)' : 'Choose PDF file(s)'}
@@ -699,7 +698,7 @@ export default function MaterialForm({
                     : 'Fills missing fields without overwriting already loaded PDF data.'}
                 </span>
                 <Button size="sm" variant="secondary" onClick={() => void runDescriptionExtract()} aria-busy={descBusy} disabled={descBusy || descText.trim().length < 4}>
-                  {descBusy ? <Loader2 className="size-3.5 animate-spin" aria-hidden="true" /> : <Sparkles className="size-3.5" aria-hidden="true" />}
+                  {descBusy ? <Spinner size={14} /> : <Sparkles className="size-3.5" aria-hidden="true" />}
                   {descBusy
                     ? nl ? 'Analyseren…' : 'Analyzing…'
                     : nl ? 'Haal info eruit' : 'Extract info'}
@@ -852,7 +851,7 @@ export default function MaterialForm({
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.3fr)_minmax(290px,1fr)]">
         {/* Linkerkolom: Identiteit, geurprofiel & IFRA/allergenen */}
         <div className="space-y-5">
-          <section className="rounded-card border border-line bg-surface p-5 backdrop-blur-xl">
+          <section className="card rounded-card p-5">
             <h2 className="mb-4 text-md font-semibold">{nl ? 'Identiteit & geurprofiel' : 'Identity & scent profile'}</h2>
 
             <div className="grid gap-x-4 sm:grid-cols-2">
@@ -1017,7 +1016,7 @@ export default function MaterialForm({
 
           {/* Blok 2: Veiligheid, IFRA & Allergenen */}
           {kind !== 'solvent' && (
-            <section id="m-ifra" className="scroll-mt-20 rounded-card border border-line bg-surface p-5 backdrop-blur-xl">
+            <section id="m-ifra" className="card scroll-mt-20 rounded-card p-5">
               <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <ShieldCheck className="size-4 text-accent-ink" aria-hidden="true" />
@@ -1213,7 +1212,7 @@ export default function MaterialForm({
 
         {/* Rechterkolom: Verdunning, Prijs & Technische chemie */}
         <div className="space-y-5">
-          <section className="rounded-card border border-line bg-surface p-5 backdrop-blur-xl">
+          <section className="card rounded-card p-5">
             <div className="mb-3 flex items-center gap-2">
               <FlaskConical className="size-4 text-accent-ink" aria-hidden="true" />
               <h2 className="m-0 text-md font-semibold">{nl ? 'Concentratie & kosten' : 'Concentration & cost'}</h2>
@@ -1354,7 +1353,7 @@ export default function MaterialForm({
           </section>
 
           {/* Inklapbare technische chemie */}
-          <section className="rounded-card border border-line bg-surface backdrop-blur-xl">
+          <section className="card rounded-card">
             <button
               type="button"
               onClick={() => setShowTech((v) => !v)}
@@ -1466,7 +1465,7 @@ export default function MaterialForm({
         className={cx(
           'flex flex-wrap items-center justify-between gap-3 transition-[background,box-shadow,border-color] duration-150',
           dirty
-            ? 'sticky bottom-3 z-20 rounded-card border border-line bg-solid/95 px-4 py-2.5 shadow-lift backdrop-blur-xl'
+            ? 'glass sticky bottom-3 z-20 rounded-card px-4 py-2.5'
             : 'border-t border-line pt-4',
         )}
       >
@@ -1492,7 +1491,7 @@ export default function MaterialForm({
       </div>
 
       {leaving && (
-        <div role="status" className="mt-2 rounded-card border border-line bg-solid p-3 text-sm shadow-soft">
+        <div role="status" className="card mt-2 rounded-card p-3 text-sm">
           <span>{L.unsaved} </span>
           <ButtonLink href={cancelHref} variant="danger" size="sm" className="ml-2" onClick={() => setDirty(false)}>
             {L.discard}

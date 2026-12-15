@@ -99,7 +99,7 @@ export default async function LogPage({ searchParams }: { searchParams: Promise<
 
       <section
         aria-label={nl ? 'Je activiteit' : 'Your activity'}
-        className="mb-6 grid max-w-[760px] gap-5 rounded-card border border-line bg-solid p-5 shadow-soft md:grid-cols-[auto_minmax(0,1fr)] md:items-center"
+        className="card mb-6 grid max-w-[760px] gap-5 rounded-card p-5 md:grid-cols-[auto_minmax(0,1fr)] md:items-center"
       >
         <div>
           <div
@@ -160,7 +160,7 @@ export default async function LogPage({ searchParams }: { searchParams: Promise<
           {days.map(({ date, events }) => (
             <section key={date} aria-label={dayLabel(date)}>
               <h2 className="m-0 mb-2 text-sm font-semibold text-muted first-letter:uppercase">{dayLabel(date)}</h2>
-              <ol className="m-0 list-none overflow-hidden rounded-card border border-line bg-solid p-0 shadow-soft">
+              <ol className="card m-0 list-none overflow-hidden rounded-card p-0">
                 {events.map((event) => {
                   const Icon = ICON[event.kind];
                   const body = (

@@ -1,4 +1,5 @@
 'use client';
+import { Spinner } from '@/components/ui/Spinner';
 
 import { createPortal } from 'react-dom';
 import Link from 'next/link';
@@ -8,7 +9,6 @@ import {
   ArrowUpRight,
   ChevronDown,
   ChevronUp,
-  Loader2,
   MessageSquare,
   Mic,
   PanelBottom,
@@ -425,7 +425,7 @@ export default function LabJarvisView({
 
                 {busy && (
                   <div className="flex items-center gap-2 text-xs text-muted" role="status">
-                    <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
+                    <Spinner size={14} />
                     <span>{nl ? 'Lumen denkt…' : 'Lumen is thinking…'}</span>
                   </div>
                 )}
@@ -497,7 +497,7 @@ export default function LabJarvisView({
               )}
             >
               {busy ? (
-                <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
+                <Spinner size={14} />
               ) : draft.trim() ? (
                 <ArrowUp className="size-4" aria-hidden="true" />
               ) : (

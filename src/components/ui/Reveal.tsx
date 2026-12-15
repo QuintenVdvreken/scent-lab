@@ -41,8 +41,8 @@ export default function Reveal({
     <div
       ref={ref}
       className={cx(
-        'transition-all duration-700 ease-[cubic-bezier(.22,.61,.36,1)]',
-        visible ? 'translate-y-0 opacity-100' : 'translate-y-6 opacity-0',
+        'transition-[opacity,transform] duration-[900ms] ease-[cubic-bezier(.16,1,.3,1)] motion-reduce:transition-none',
+        visible ? 'translate-y-0 opacity-100' : 'translate-y-8 opacity-0 motion-reduce:translate-y-0 motion-reduce:opacity-100',
         className,
       )}
       style={{ transitionDelay: `${delay}ms` }}

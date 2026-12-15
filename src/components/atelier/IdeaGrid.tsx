@@ -99,9 +99,9 @@ export default function IdeaGrid({ cards, nl, emptyLabel }: { cards: IdeaCard[];
       )}
 
       {shown.length ? (
-        <ul className="m-0 grid list-none gap-3 p-0 [grid-template-columns:repeat(auto-fill,minmax(250px,1fr))]">
+        <ul className="stagger m-0 grid list-none gap-3 p-0 [grid-template-columns:repeat(auto-fill,minmax(250px,1fr))]">
           {shown.map((card) => (
-            <li key={card.id} className="relative flex animate-enter flex-col rounded-card border border-line bg-solid shadow-soft transition-[box-shadow,border-color] duration-300 hover:border-accent/30 hover:shadow-lift">
+            <li key={card.id} className="card relative flex flex-col rounded-card card-press">
               <Link
                 href={`/app/atelier/${card.id}?v=${card.version}`}
                 className="group flex flex-1 flex-col gap-3 rounded-card p-4 pb-3 text-ink no-underline hover:no-underline focus-visible:outline-2 focus-visible:outline-accent"

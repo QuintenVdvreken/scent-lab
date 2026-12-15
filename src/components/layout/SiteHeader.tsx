@@ -11,12 +11,12 @@ export async function SiteHeader() {
   const nl = l === 'nl';
 
   return (
-    <header className="sticky top-0 z-30 border-b border-line bg-surface/85 backdrop-blur-xl">
-      <div className="mx-auto flex h-14 w-full max-w-[1160px] items-center justify-between gap-4 px-4 sm:gap-8 sm:px-6">
+    <header className="sticky top-0 z-30 border-b border-line bg-[var(--glass)] backdrop-blur-2xl backdrop-saturate-[1.8]">
+      <div className="mx-auto flex h-12 w-full max-w-[1120px] items-center justify-between gap-4 px-4 sm:gap-8 sm:px-6">
         {/* Zone 1: Brand */}
         <Link
           href="/"
-          className="flex shrink-0 items-center gap-2 text-[1.05rem] font-semibold tracking-[-.02em] whitespace-nowrap text-ink hover:no-underline"
+          className="flex shrink-0 items-center gap-2 text-md font-semibold tracking-[-.02em] whitespace-nowrap text-ink hover:no-underline"
         >
           <LogoMark size={20} />
           <span>{t('brand')}</span>

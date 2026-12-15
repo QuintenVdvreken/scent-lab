@@ -421,10 +421,10 @@ export default function IdeaCanvas({
       >
         {!notes.length && !playing && (
           <div className="grid place-items-center px-1 py-4 text-center sm:absolute sm:inset-0 sm:px-4">
-            <div className="relative w-full max-w-[480px] rounded-control bg-[#fffdf9] px-5 pt-7 pb-5 text-[#2b2620] shadow-[0_8px_22px_rgba(20,18,15,.12)]">
+            <div className="relative w-full max-w-[480px] rounded-control bg-[#fffdf9] px-5 pt-7 pb-5 text-[#2b2620] shadow-[0_8px_22px_rgba(20,18,15,.12)] dark:bg-[#2b2925] dark:text-[#f2eee6]">
               <span className="pushpin" style={{ '--pin': '#c8564f' } as CSSProperties} aria-hidden="true" />
               <p className="m-0 text-md font-semibold">{nl ? 'Het bord is nog leeg' : 'The board is still empty'}</p>
-              <p className="mt-1 mb-0 text-sm leading-relaxed text-[#2b2620]/65">
+              <p className="mt-1 mb-0 text-sm leading-relaxed text-[#2b2620]/65 dark:text-[#f2eee6]/75">
                 {nl ? 'Schrijf een herinnering, een plek of een geur op. Lumen reageert pas als er iets van jou op staat.' : 'Write down a memory, a place or a scent. Lumen responds once something of yours is on it.'}
               </p>
               <div className="mt-5 grid gap-3 text-left sm:grid-cols-2">
@@ -871,7 +871,7 @@ function ThisOrThat({ nl, onDone, onCancel }: { nl: boolean; onDone: (picks: str
     <section
       aria-label={nl ? 'Dit of dat' : 'This or that'}
       onKeyDown={(event) => event.key === 'Escape' && onCancel()}
-      className="mb-3 animate-pop-in rounded-card border border-line bg-solid p-4 shadow-soft"
+      className="card mb-3 animate-pop-in rounded-card p-4"
     >
       <div className="flex items-center gap-3">
         <p className="m-0 flex-1 text-sm text-muted" aria-live="polite">

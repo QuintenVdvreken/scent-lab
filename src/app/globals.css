@@ -1,108 +1,74 @@
 @import "tailwindcss";
 
-/* Design tokens: één bron voor kleur, maat, radius, schaduw en beweging. */
+/*
+ * Design tokens: één bron voor kleur, maat, radius, schaduw en beweging.
+ * Kleuren staan één keer, als light-dark(licht, donker); het thema kiest via color-scheme.
+ * Richting: neutraal en rustig zoals een Apple-app. Kleur komt uit de inhoud en het ene accent.
+ */
 :root {
-  /* Warm, papierachtig neutraal: het lab is een werkschrift, geen dashboard. */
-  --bg: #f6f5f3;
-  /* Inhoud is dekkend; doorschijnend is voorbehouden aan de zwevende laag (--glass). */
-  --surface: var(--solid);
-  --solid: #fff;
-  /* Gekozen segment in een segmented control en tabs. */
-  --seg-on: #fff;
-  --line: rgba(40, 34, 24, 0.11);
-  --fill: rgba(40, 34, 24, 0.055);
-  --ink: #1c1b19;
-  --slate: #6b6862;
-  --blue: var(--acc, #2f5bea);
-  --blue-ink: var(--acc-ink, #2449c7);
-  --tint: color-mix(in srgb, var(--blue) 9%, transparent);
-  --red: #c8102e;
-  --green: #217a3c;
-  --warn: #e08a00;
-  --warn-ink: #9a5400;
-  --tier-top: #9a5b00;
-  --tier-heart: #8e3563;
-  --tier-base: #5f432b;
-  --on-blue: var(--acc-on, #fff);
-  --shadow-s: 0 1px 2px rgba(40, 30, 10, 0.04), 0 1px 0 rgba(40, 30, 10, 0.02);
-  --shadow-m: 0 12px 32px rgba(40, 30, 10, 0.1), 0 2px 6px rgba(40, 30, 10, 0.05);
-  --ease: cubic-bezier(0.32, 0.72, 0, 1);
-  /* Glas: alleen voor de zwevende laag (zijbalk, balken, panelen). Inhoud blijft dekkend. */
-  --glass: rgba(255, 255, 255, 0.72);
-  --glass-thick: rgba(255, 255, 255, 0.92);
-  --glass-edge: rgba(255, 255, 255, 0.95);
-  --glass-edge-low: rgba(255, 255, 255, 0.2);
-  --glass-rim: rgba(40, 34, 24, 0.08);
-  --glass-shadow: 0 10px 30px rgba(40, 30, 10, 0.07), 0 1px 3px rgba(40, 30, 10, 0.04);
-  --glass-sheen: linear-gradient(160deg, rgba(255, 255, 255, 0.5), rgba(255, 255, 255, 0) 34%, rgba(255, 255, 255, 0) 70%, rgba(255, 255, 255, 0.2));
-  --dock: 0px;
   color-scheme: light;
+  --bg: light-dark(#f5f5f7, #161617);
+  --solid: light-dark(#ffffff, #1e1e20);
+  --surface: var(--solid);
+  /* Verhoogd vlak binnen een kaart (gekozen segment, menu-item, ingebed blok). */
+  --raised: light-dark(#ffffff, #2a2a2d);
+  --seg-on: var(--raised);
+  --line: light-dark(rgba(60, 60, 67, 0.14), rgba(235, 235, 245, 0.12));
+  --fill: light-dark(rgba(118, 118, 128, 0.1), rgba(118, 118, 128, 0.22));
+  --ink: light-dark(#1d1d1f, #f5f5f7);
+  --slate: light-dark(#5e5e63, #a1a1a6);
+  --blue: light-dark(var(--acc, #0071e3), var(--acc-d, #2997ff));
+  --blue-ink: light-dark(var(--acc-ink, #0066cc), var(--acc-d-ink, #6cb4ff));
+  --on-blue: light-dark(var(--acc-on, #fff), var(--acc-d-on, #050a14));
+  --tint: color-mix(in srgb, var(--blue) 11%, transparent);
+  --red: light-dark(#d70015, #ff6961);
+  --green: light-dark(#248a3d, #30d158);
+  --warn: light-dark(#e08a00, #ffb340);
+  --warn-ink: light-dark(#a05a00, #ffb340);
+  --tier-top: light-dark(#9a5b00, #ffbd59);
+  --tier-heart: light-dark(#8e3563, #f08ab5);
+  --tier-base: light-dark(#5f432b, #d2a882);
+
+  /* Schaduw: licht zweeft, donker scheidt met kleur. */
+  --shadow-s: 0 1px 2px light-dark(rgba(0, 0, 0, 0.05), rgba(0, 0, 0, 0.4));
+  --shadow-m: 0 16px 40px light-dark(rgba(0, 0, 0, 0.12), rgba(0, 0, 0, 0.55)), 0 2px 6px light-dark(rgba(0, 0, 0, 0.06), rgba(0, 0, 0, 0.3));
+  /* Kaart: geen rand, wel een haarfijne omtrek en zachte schaduw (licht) of een heel lichte bovenrand (donker). */
+  --card-shadow: 0 0 0 0.5px light-dark(rgba(0, 0, 0, 0.05), rgba(255, 255, 255, 0.06)), 0 1px 2px light-dark(rgba(0, 0, 0, 0.04), rgba(0, 0, 0, 0)),
+    0 4px 16px light-dark(rgba(0, 0, 0, 0.035), rgba(0, 0, 0, 0));
+  --card-shadow-hover: 0 0 0 0.5px light-dark(rgba(0, 0, 0, 0.06), rgba(255, 255, 255, 0.09)), 0 2px 4px light-dark(rgba(0, 0, 0, 0.05), rgba(0, 0, 0, 0.2)),
+    0 10px 28px light-dark(rgba(0, 0, 0, 0.07), rgba(0, 0, 0, 0.3));
+  --card-rim: transparent;
+  --card-blur: none;
+
+  /* Beweging: twee Apple-veren. snappy = verschijnen en indrukken, smooth = verschuiven (licht natrillen). */
+  --spring-snappy: linear(0, 0.073, 0.22, 0.38, 0.525, 0.645, 0.74, 0.812, 0.866, 0.905, 0.934, 0.954, 0.968, 0.978, 0.985, 0.99, 1);
+  --spring-smooth: linear(0, 0.056, 0.187, 0.348, 0.51, 0.657, 0.778, 0.873, 0.942, 0.989, 1.017, 1.033, 1.038, 1.037, 1.033, 1.027, 1.021, 1.015, 1.01, 1.006, 1.003, 1.001, 1, 0.999, 1);
+  --dur-snappy: 0.3s;
+  --dur-smooth: 0.55s;
+  --ease: cubic-bezier(0.32, 0.72, 0, 1);
+
+  /* Glas: de zwevende laag (zijbalk, balken, menu's, panelen). */
+  --glass: light-dark(rgba(250, 250, 252, 0.72), rgba(30, 30, 32, 0.72));
+  --glass-thick: light-dark(rgba(250, 250, 252, 0.9), rgba(30, 30, 32, 0.92));
+  --glass-edge: light-dark(rgba(255, 255, 255, 0.95), rgba(255, 255, 255, 0.16));
+  --glass-edge-low: light-dark(rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0.03));
+  --glass-rim: light-dark(rgba(0, 0, 0, 0.08), rgba(0, 0, 0, 0.5));
+  --glass-shadow: 0 10px 30px light-dark(rgba(0, 0, 0, 0.08), rgba(0, 0, 0, 0.45)), 0 1px 3px light-dark(rgba(0, 0, 0, 0.05), rgba(0, 0, 0, 0.3));
+  --glass-sheen: linear-gradient(
+    160deg,
+    light-dark(rgba(255, 255, 255, 0.5), rgba(255, 255, 255, 0.06)),
+    rgba(255, 255, 255, 0) 34%,
+    rgba(255, 255, 255, 0) 70%,
+    light-dark(rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0.03))
+  );
+  --dock: 0px;
 }
 
 html[data-theme="dark"] {
-  --bg: #121110;
-  --surface: var(--solid);
-  --solid: #1d1c1a;
-  --seg-on: #34322f;
-  --line: rgba(255, 250, 240, 0.1);
-  --fill: rgba(255, 250, 240, 0.07);
-  --ink: #f2f1ee;
-  --slate: #a39f98;
-  --blue: var(--acc-d, #6f8fff);
-  --blue-ink: var(--acc-d-ink, #9db2ff);
-  --tint: color-mix(in srgb, var(--blue) 16%, transparent);
-  --on-blue: var(--acc-d-on, #0e1020);
-  --red: #ff7b72;
-  --green: #4cc777;
-  --warn: #f0a945;
-  --warn-ink: #f0b45e;
-  --tier-top: #ffbd59;
-  --tier-heart: #f08ab5;
-  --tier-base: #d2a882;
-  --shadow-s: 0 1px 2px rgba(0, 0, 0, 0.35);
-  --shadow-m: 0 12px 32px rgba(0, 0, 0, 0.5);
-  --glass: rgba(29, 28, 26, 0.72);
-  --glass-thick: rgba(29, 28, 26, 0.94);
-  --glass-edge: rgba(255, 255, 255, 0.14);
-  --glass-edge-low: rgba(255, 255, 255, 0.03);
-  --glass-rim: rgba(0, 0, 0, 0.5);
-  --glass-shadow: 0 12px 40px rgba(0, 0, 0, 0.45), 0 2px 6px rgba(0, 0, 0, 0.3);
-  --glass-sheen: linear-gradient(160deg, rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0) 34%, rgba(255, 255, 255, 0) 70%, rgba(255, 255, 255, 0.03));
   color-scheme: dark;
 }
-
-@media (prefers-color-scheme: dark) {
-  html[data-theme="system"] {
-    --bg: #121110;
-    --surface: var(--solid);
-    --solid: #1d1c1a;
-    --seg-on: #34322f;
-    --line: rgba(255, 250, 240, 0.1);
-    --fill: rgba(255, 250, 240, 0.07);
-    --ink: #f2f1ee;
-    --slate: #a39f98;
-    --blue: var(--acc-d, #6f8fff);
-    --blue-ink: var(--acc-d-ink, #9db2ff);
-    --tint: color-mix(in srgb, var(--blue) 16%, transparent);
-    --on-blue: var(--acc-d-on, #0e1020);
-    --red: #ff7b72;
-    --green: #4cc777;
-    --warn: #f0a945;
-    --warn-ink: #f0b45e;
-    --tier-top: #ffbd59;
-    --tier-heart: #f08ab5;
-    --tier-base: #d2a882;
-    --shadow-s: 0 1px 2px rgba(0, 0, 0, 0.35);
-    --shadow-m: 0 12px 32px rgba(0, 0, 0, 0.5);
-    --glass: rgba(29, 28, 26, 0.72);
-    --glass-thick: rgba(29, 28, 26, 0.94);
-    --glass-edge: rgba(255, 255, 255, 0.14);
-    --glass-edge-low: rgba(255, 255, 255, 0.03);
-    --glass-rim: rgba(0, 0, 0, 0.5);
-    --glass-shadow: 0 12px 40px rgba(0, 0, 0, 0.45), 0 2px 6px rgba(0, 0, 0, 0.3);
-    --glass-sheen: linear-gradient(160deg, rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0) 34%, rgba(255, 255, 255, 0) 70%, rgba(255, 255, 255, 0.03));
-    color-scheme: dark;
-  }
+html[data-theme="system"] {
+  color-scheme: light dark;
 }
 
 /* Accentkleur (instellingen): elk accent heeft een licht en een donker paar, met de tekstkleur erop. */
@@ -169,21 +135,25 @@ html[data-density="compact"] { --spacing: 3.4px; }
   --text-xl: 22px;
   --text-xl--line-height: 1.2;
   --text-2xl: 28px;
-  --text-2xl--line-height: 1.1;
-  --radius-sm: 6px;
-  --radius-control: 8px;
-  --radius-card: 12px;
-  --radius-shell: 18px;
-  --animate-pop: pop 0.3s cubic-bezier(0.32, 0.72, 0, 1);
-  --animate-rise: rise 0.3s cubic-bezier(0.32, 0.72, 0, 1);
+  --text-2xl--line-height: 1.12;
+  /* Concentrische hoeken: binnenhoek = buitenhoek min binnenmarge (segment = control - 2 px). */
+  --radius-sm: 7px;
+  --radius-control: 10px;
+  --radius-inner: calc(var(--radius-control) - 2px);
+  --radius-card: 14px;
+  --radius-shell: 20px;
+  --ease-snappy: var(--spring-snappy);
+  --ease-smooth: var(--spring-smooth);
+  --animate-pop: pop 0.3s var(--spring-smooth);
+  --animate-rise: rise 0.45s var(--spring-smooth);
   --animate-glow: glow 0.8s;
-  --animate-shimmer: shimmer 1.4s infinite;
+  --animate-shimmer: shimmer 1.6s infinite;
   --animate-float: float 6s ease-in-out infinite;
   --animate-fade-up: fade-up 0.7s cubic-bezier(0.22, 0.61, 0.36, 1) both;
   /* Vaste beweging voor alles wat verschijnt of verdwijnt: kort, zacht, zonder stuiter. */
-  --animate-enter: enter 0.28s cubic-bezier(0.32, 0.72, 0, 1) both;
+  --animate-enter: enter 0.32s var(--spring-snappy) backwards;
   --animate-leave: leave 0.18s cubic-bezier(0.4, 0, 1, 1) both;
-  --animate-pop-in: pop-in 0.22s cubic-bezier(0.32, 0.72, 0, 1) both;
+  --animate-pop-in: pop-in 0.3s var(--spring-snappy) backwards;
   --animate-fade-in: fade-in 0.2s ease-out both;
 }
 
@@ -191,6 +161,7 @@ html[data-density="compact"] { --spacing: 3.4px; }
   --color-app: var(--bg);
   --color-surface: var(--surface);
   --color-solid: var(--solid);
+  --color-raised: var(--raised);
   --color-seg-on: var(--seg-on);
   --color-line: var(--line);
   --color-fill: var(--fill);
@@ -212,8 +183,57 @@ html[data-density="compact"] { --spacing: 3.4px; }
 }
 
 /*
- * Liquid glass: doorschijnend, met een lichte rand bovenaan, een glans die met de hoek meeloopt
- * en een zachte schaduw eronder. Enkel voor wat boven de inhoud zweeft.
+ * Kaart: het vlak van de inhoudslaag. Geen rand; licht zweeft op een zachte schaduw, donker scheidt met kleur.
+ * Een kaart in een kaart wordt een grijze vulling (geen wit op wit, geen glas op glas).
+ * Klikbare kaarten (a, button of .card-press) tillen bij hover op en krimpen bij indrukken.
+ */
+@utility card {
+  position: relative;
+  background-color: var(--card-bg, var(--solid));
+  box-shadow: inset 0 1px 0 var(--card-rim), var(--card-shadow);
+  -webkit-backdrop-filter: var(--card-blur);
+  backdrop-filter: var(--card-blur);
+  transition:
+    box-shadow var(--dur-smooth) var(--spring-snappy),
+    transform var(--dur-smooth) var(--spring-smooth),
+    background-color 0.2s ease;
+
+  & :where(.card) {
+    background-color: var(--fill);
+    box-shadow: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+/* Drukgevoel voor alles wat je aanklikt: kleiner bij indrukken, veert terug. */
+@utility press {
+  transition-property: transform, background-color, color, box-shadow, filter, opacity;
+  transition-duration: var(--dur-smooth), 0.15s, 0.15s, 0.25s, 0.15s, 0.15s;
+  transition-timing-function: var(--spring-smooth), ease, ease, ease, ease, ease;
+  &:active:not(:disabled, [aria-busy="true"]) {
+    transform: scale(0.97);
+    transition-duration: 0.12s, 0.1s, 0.1s, 0.1s, 0.1s, 0.1s;
+    transition-timing-function: var(--spring-snappy);
+  }
+}
+
+@media (hover: hover) {
+  :where(a, button).card:hover,
+  .card-press:hover {
+    box-shadow: inset 0 1px 0 var(--card-rim), var(--card-shadow-hover);
+    transform: translateY(-1px);
+  }
+}
+:where(a, button).card:active,
+.card-press:active {
+  transform: scale(0.985);
+  transition-duration: 0.12s;
+}
+
+/*
+ * Liquid glass: doorschijnend, met een lichtrand die bovenaan helder is en onderaan wegvalt,
+ * een glans die met de hoek meeloopt en een zachte schaduw eronder. Voor de zwevende laag.
  */
 @utility glass {
   position: relative;
@@ -255,103 +275,293 @@ html[data-density="compact"] { --spacing: 3.4px; }
   box-shadow: inset 0 1px 0 var(--glass-edge), var(--glass-shadow), 0 0 0 0.5px var(--glass-rim);
 }
 
+/* Zijbalk zoals macOS: doorschijnend grijs materiaal boven de achtergrond. */
+.sidebar {
+  background: light-dark(rgba(232, 232, 237, 0.62), rgba(28, 28, 30, 0.7));
+  -webkit-backdrop-filter: blur(30px) saturate(1.8);
+  backdrop-filter: blur(30px) saturate(1.8);
+}
+html[data-look="liquid"] .sidebar {
+  background: var(--glass);
+  box-shadow: inset -1px 0 0 var(--card-rim);
+}
+
+/* ---------- Laden ---------- */
+
+/* Skeletbotje: grijze vorm met een trage, zachte lichtveeg die pas na 150 ms begint. */
+.skel {
+  position: relative;
+  overflow: hidden;
+  background-color: var(--fill);
+}
+.skel::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent, light-dark(rgba(255, 255, 255, 0.75), rgba(255, 255, 255, 0.07)), transparent);
+  animation: skel-sweep 1.6s ease-in-out 0.15s infinite;
+}
+@keyframes skel-sweep {
+  to {
+    transform: translateX(100%);
+  }
+}
+/* Het hele skelet vervaagt zacht in, zodat een korte wissel niet flitst. */
+.skel-frame {
+  animation: fade-in 0.24s ease-out 0.08s both;
+}
+
+/* Navigatievoortgang bovenaan: loopt traag op tot ~80 %, springt naar 100 % als de pagina staat. */
+.nav-progress {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 100;
+  height: 2.5px;
+  pointer-events: none;
+  background: var(--blue);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--blue) 60%, transparent);
+  transform-origin: left;
+  transform: scaleX(0);
+  opacity: 0;
+}
+.nav-progress[data-phase="run"] {
+  opacity: 1;
+  animation: nav-run 8s cubic-bezier(0.1, 0.7, 0.2, 1) forwards;
+}
+.nav-progress[data-phase="done"] {
+  transform: scaleX(1);
+  opacity: 0;
+  transition:
+    transform 0.2s var(--spring-snappy),
+    opacity 0.3s ease 0.15s;
+}
+@keyframes nav-run {
+  from {
+    transform: scaleX(0.04);
+  }
+  to {
+    transform: scaleX(0.82);
+  }
+}
+
+/* Apple-activiteitsindicator: acht spaken die in stappen ronddraaien. */
+.spinner {
+  animation: spin-steps 0.8s steps(8) infinite;
+}
+@keyframes spin-steps {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Pagina-overgang: nieuwe pagina schuift 6 px omhoog en vervaagt in (in Liquid alleen schuiven, zie onder). */
+.page-enter {
+  animation: page-in 0.42s var(--spring-snappy) backwards;
+}
+@keyframes page-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+@keyframes page-in-move {
+  from {
+    transform: translateY(6px);
+  }
+}
+/* Inhoud die binnenkomt: kaarten en rijen kort na elkaar (30 ms), na 8 alles tegelijk. */
+.stagger > * {
+  animation: enter 0.4s var(--spring-snappy) backwards;
+}
+.stagger > :nth-child(2) { animation-delay: 30ms; }
+.stagger > :nth-child(3) { animation-delay: 60ms; }
+.stagger > :nth-child(4) { animation-delay: 90ms; }
+.stagger > :nth-child(5) { animation-delay: 120ms; }
+.stagger > :nth-child(6) { animation-delay: 150ms; }
+.stagger > :nth-child(7) { animation-delay: 180ms; }
+.stagger > :nth-child(n + 8) { animation-delay: 210ms; }
+
 /*
- * Uitstraling "liquid" (instellingen > Weergave): dezelfde opbouw, regels en kleuren, maar vlakken worden
- * doorschijnend glas boven een zachte gloed in je accentkleur. Alles hangt aan data-look op <html>,
- * zodat geen enkel scherm iets apart hoeft te weten. Valt terug op dekkend bij "minder transparantie".
+ * Uitstraling "liquid" (instellingen > Weergave): dezelfde opbouw, regels en kleuren, maar vlakken worden glas
+ * boven een zachte gloed in je accentkleur. Twee lagen zoals Apple: de zwevende laag is echt glas (glass),
+ * de inhoudslaag (card) is bijna dekkend glas met een lichtrand en glans. Alles hangt aan data-look op <html>.
  */
 html[data-look="liquid"] {
-  --solid: rgba(255, 255, 255, 0.55);
+  --solid: light-dark(rgba(255, 255, 255, 0.82), rgba(40, 40, 44, 0.8));
   --surface: var(--solid);
-  --seg-on: rgba(255, 255, 255, 0.92);
-  --line: rgba(40, 34, 24, 0.09);
-  --fill: rgba(40, 34, 24, 0.045);
-  --glass: rgba(255, 255, 255, 0.42);
-  --glass-thick: rgba(255, 255, 255, 0.78);
-  --liquid-rim: rgba(255, 255, 255, 0.75);
-  --liquid-blur: blur(22px) saturate(1.7);
-  --liquid-glow-a: color-mix(in srgb, var(--blue) 34%, transparent);
-  --liquid-glow-b: rgba(255, 160, 110, 0.34);
-  --liquid-glow-c: rgba(110, 205, 195, 0.32);
-  --shadow-s: 0 1px 2px rgba(40, 30, 10, 0.04), 0 6px 18px rgba(40, 30, 10, 0.05);
-  --radius-control: 10px;
-  --radius-card: 16px;
-  --radius-shell: 24px;
+  --raised: light-dark(rgba(255, 255, 255, 0.9), rgba(255, 255, 255, 0.14));
+  --line: light-dark(rgba(60, 60, 67, 0.12), rgba(235, 235, 245, 0.1));
+  --fill: light-dark(rgba(118, 118, 128, 0.1), rgba(118, 118, 128, 0.2));
+  --glass: light-dark(rgba(255, 255, 255, 0.48), rgba(36, 36, 40, 0.52));
+  --glass-thick: light-dark(rgba(255, 255, 255, 0.8), rgba(30, 30, 32, 0.82));
+  --card-rim: light-dark(rgba(255, 255, 255, 0.9), rgba(255, 255, 255, 0.12));
+  /* Kaarten zonder vervaging: gemeten te duur bij scrollen; echte vervaging blijft voor de zwevende laag. */
+  --card-blur: none;
+  --card-shadow: 0 0 0 0.5px light-dark(rgba(0, 0, 0, 0.06), rgba(0, 0, 0, 0.5)), 0 2px 6px light-dark(rgba(0, 0, 0, 0.04), rgba(0, 0, 0, 0.2)),
+    0 12px 32px light-dark(rgba(20, 20, 60, 0.08), rgba(0, 0, 0, 0.3));
+  --card-shadow-hover: 0 0 0 0.5px light-dark(rgba(0, 0, 0, 0.07), rgba(0, 0, 0, 0.5)), 0 4px 10px light-dark(rgba(0, 0, 0, 0.06), rgba(0, 0, 0, 0.25)),
+    0 20px 44px light-dark(rgba(20, 20, 60, 0.12), rgba(0, 0, 0, 0.4));
+  --liquid-glow-b: light-dark(rgba(255, 160, 110, 0.34), rgba(255, 120, 90, 0.2));
+  --liquid-glow-c: light-dark(rgba(110, 205, 195, 0.32), rgba(60, 190, 180, 0.18));
+  --shadow-s: 0 1px 2px light-dark(rgba(0, 0, 0, 0.04), rgba(0, 0, 0, 0.3)), 0 6px 18px light-dark(rgba(0, 0, 0, 0.05), rgba(0, 0, 0, 0.25));
+  /* Capsules: knoppen en velden zo rond als ze hoog zijn; kaarten en panelen ronder. */
+  --radius-control: 18px;
+  --radius-sm: 10px;
+  --radius-card: 20px;
+  --radius-shell: 28px;
 }
-html[data-look="liquid"][data-theme="dark"] {
-  --solid: rgba(40, 38, 35, 0.55);
-  --seg-on: rgba(255, 250, 240, 0.16);
-  --line: rgba(255, 250, 240, 0.09);
-  --fill: rgba(255, 250, 240, 0.06);
-  --glass: rgba(29, 28, 26, 0.5);
-  --glass-thick: rgba(29, 28, 26, 0.78);
-  --liquid-rim: rgba(255, 255, 255, 0.1);
-  --liquid-glow-a: color-mix(in srgb, var(--blue) 30%, transparent);
-  --liquid-glow-b: rgba(255, 120, 90, 0.2);
-  --liquid-glow-c: rgba(60, 190, 180, 0.18);
-  --shadow-s: 0 1px 2px rgba(0, 0, 0, 0.3), 0 8px 24px rgba(0, 0, 0, 0.25);
+/* color-mix kan geen light-dark-percentage: de gloed per thema apart. */
+html[data-look="liquid"] {
+  --liquid-glow-a: color-mix(in srgb, var(--blue) 32%, transparent);
 }
-@media (prefers-color-scheme: dark) {
-  html[data-look="liquid"][data-theme="system"] {
-    --solid: rgba(40, 38, 35, 0.55);
-    --seg-on: rgba(255, 250, 240, 0.16);
-    --line: rgba(255, 250, 240, 0.09);
-    --fill: rgba(255, 250, 240, 0.06);
-    --glass: rgba(29, 28, 26, 0.5);
-    --glass-thick: rgba(29, 28, 26, 0.78);
-    --liquid-rim: rgba(255, 255, 255, 0.1);
-    --liquid-glow-a: color-mix(in srgb, var(--blue) 30%, transparent);
-    --liquid-glow-b: rgba(255, 120, 90, 0.2);
-    --liquid-glow-c: rgba(60, 190, 180, 0.18);
-    --shadow-s: 0 1px 2px rgba(0, 0, 0, 0.3), 0 8px 24px rgba(0, 0, 0, 0.25);
+
+@layer components {
+/* Lichtrand van het glas: helder bovenaan, wegvallend naar onder, en een zachte binnenglans. */
+html[data-look="liquid"] .card {
+  isolation: isolate;
+}
+html[data-look="liquid"] .card::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: linear-gradient(
+    165deg,
+    light-dark(rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0.07)),
+    rgba(255, 255, 255, 0) 38%,
+    rgba(255, 255, 255, 0) 72%,
+    light-dark(rgba(255, 255, 255, 0.22), rgba(255, 255, 255, 0.025))
+  );
+  pointer-events: none;
+}
+html[data-look="liquid"] .card::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1px;
+  background: linear-gradient(
+    172deg,
+    light-dark(rgba(255, 255, 255, 1), rgba(255, 255, 255, 0.2)),
+    light-dark(rgba(255, 255, 255, 0.25), rgba(255, 255, 255, 0.03)) 40%,
+    light-dark(rgba(255, 255, 255, 0.15), rgba(255, 255, 255, 0.02)) 70%,
+    light-dark(rgba(255, 255, 255, 0.6), rgba(255, 255, 255, 0.08))
+  );
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+}
+html[data-look="liquid"] .card .card::before,
+html[data-look="liquid"] .card .card::after {
+  content: none;
+}
+/* Liquid drukgevoel: glas veert iets verder in en terug. */
+html[data-look="liquid"] .press:active:not(:disabled, [aria-busy="true"]) {
+  transform: scale(0.97);
+}
+@media (hover: hover) {
+  html[data-look="liquid"] :where(a, button).card:hover,
+  html[data-look="liquid"] .card-press:hover {
+    transform: translateY(-2px) scale(1.005);
+    --card-bg: light-dark(rgba(255, 255, 255, 0.92), rgba(52, 52, 56, 0.88));
   }
 }
 
-/* De gloed achter het glas: drie zachte vlekken die heel traag bewegen. */
-html[data-look="liquid"] .app-backdrop {
-  background:
-    radial-gradient(45% 55% at 10% 10%, var(--liquid-glow-a), transparent 70%),
-    radial-gradient(40% 50% at 88% 22%, var(--liquid-glow-b), transparent 70%),
-    radial-gradient(50% 50% at 55% 92%, var(--liquid-glow-c), transparent 70%),
-    radial-gradient(30% 35% at 30% 60%, var(--liquid-glow-a), transparent 70%),
-    var(--bg);
-  background-size: 125% 125%;
-  animation: liquid-drift 40s ease-in-out infinite alternate;
-}
-@keyframes liquid-drift {
-  to {
-    background-position: 100% 60%;
-  }
-}
-
-/* Elk dekkend vlak wordt glas: vervaging erachter, een lichte rand bovenaan. */
-html[data-look="liquid"] :where(.bg-solid, .bg-surface) {
-  -webkit-backdrop-filter: var(--liquid-blur);
-  backdrop-filter: var(--liquid-blur);
-}
-html[data-look="liquid"] :where(.bg-solid, .bg-surface):where(.rounded-card, .rounded-shell, .rounded-control) {
-  box-shadow: inset 0 1px 0 var(--liquid-rim), var(--shadow-s);
-}
-
-/* Accentvlakken (hoofdknop, schakelaar, chip) krijgen een glanslaag. */
+/* Accentvlakken (hoofdknop, schakelaar, chip) worden getint glas met glans. */
 html[data-look="liquid"] .bg-accent {
-  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.28), rgba(255, 255, 255, 0) 55%);
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0) 55%);
 }
 html[data-look="liquid"] .bg-accent:where(.rounded-control, .rounded-full) {
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 4px 14px color-mix(in srgb, var(--blue) 28%, transparent);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.4),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.08),
+    0 6px 18px color-mix(in srgb, var(--blue) 32%, transparent);
+}
+}
+
+/* Glas op glas: een vlak binnen een glazen vlak krijgt geen eigen vervaging. */
+html[data-look="liquid"] :where(.card, .glass, .glass-thick) :where(.bg-solid, .bg-surface) {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+/* Losse witte vlakken buiten een kaart (oude markup) worden ook glas. */
+html[data-look="liquid"] :where(.bg-solid, .bg-surface):where(.rounded-card, .rounded-shell):not(.card) {
+  -webkit-backdrop-filter: var(--card-blur);
+  backdrop-filter: var(--card-blur);
+  box-shadow: inset 0 1px 0 var(--card-rim), var(--card-shadow);
+}
+
+/* Grijze knoppen en velden: helder glas, ingezonken bij velden. */
+html[data-look="liquid"] .btn-gray {
+  background-color: light-dark(rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0.1));
+  box-shadow:
+    inset 0 1px 0 light-dark(rgba(255, 255, 255, 0.9), rgba(255, 255, 255, 0.14)),
+    0 0 0 0.5px light-dark(rgba(0, 0, 0, 0.06), rgba(0, 0, 0, 0.4)),
+    0 2px 8px light-dark(rgba(0, 0, 0, 0.05), rgba(0, 0, 0, 0.2));
+}
+html[data-look="liquid"] .field {
+  background-color: light-dark(rgba(118, 118, 128, 0.08), rgba(0, 0, 0, 0.22));
+  box-shadow: inset 0 1px 2px light-dark(rgba(0, 0, 0, 0.06), rgba(0, 0, 0, 0.35)), inset 0 -1px 0 light-dark(rgba(255, 255, 255, 0.7), rgba(255, 255, 255, 0.05));
+}
+html[data-look="liquid"] .field:focus {
+  background-color: light-dark(rgba(255, 255, 255, 0.85), rgba(0, 0, 0, 0.3));
+}
+/* Gekozen segment: een glazen lens. */
+html[data-look="liquid"] .seg-lens {
+  background: light-dark(rgba(255, 255, 255, 0.92), rgba(255, 255, 255, 0.16));
+  box-shadow:
+    inset 0 1px 0 light-dark(#fff, rgba(255, 255, 255, 0.2)),
+    0 0 0 0.5px light-dark(rgba(0, 0, 0, 0.05), rgba(0, 0, 0, 0.4)),
+    0 3px 10px light-dark(rgba(0, 0, 0, 0.1), rgba(0, 0, 0, 0.35));
+}
+/* In Liquid schuift een pagina alleen: een vervagende ouder zou het glas erin plat maken. */
+html[data-look="liquid"] .page-enter {
+  animation-name: page-in-move;
+}
+
+/* De gloed achter het glas: zachte vlekken op een eigen laag, die traag via transform bewegen. */
+html[data-look="liquid"] .app-backdrop {
+  background: var(--bg);
+  overflow: hidden;
+}
+html[data-look="liquid"] .app-backdrop::before {
+  content: "";
+  position: absolute;
+  inset: -15%;
+  background:
+    radial-gradient(40% 50% at 12% 12%, var(--liquid-glow-a), transparent 70%),
+    radial-gradient(36% 46% at 86% 20%, var(--liquid-glow-b), transparent 70%),
+    radial-gradient(46% 46% at 55% 90%, var(--liquid-glow-c), transparent 70%),
+    radial-gradient(28% 32% at 30% 60%, var(--liquid-glow-a), transparent 70%);
+  /* Stil: alles wat achter glas beweegt, laat de vervaging elk frame opnieuw rekenen. */
 }
 
 @media (prefers-reduced-transparency: reduce) {
   html[data-look="liquid"] {
-    --solid: #fff;
+    --solid: light-dark(#fff, #1e1e20);
     --glass: var(--glass-thick);
+    --card-blur: none;
   }
-  html[data-look="liquid"][data-theme="dark"] {
-    --solid: #1d1c1a;
+  html[data-look="liquid"] :where(.bg-solid, .bg-surface),
+  .glass,
+  .glass-thick,
+  .sidebar {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
   }
-  html[data-look="liquid"] :where(.bg-solid, .bg-surface) {
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
+  .glass,
+  html[data-look="liquid"] .sidebar {
+    background: var(--glass-thick);
+  }
+  .sidebar {
+    background: var(--bg);
+  }
+  .glass::before,
+  html[data-look="liquid"] .card::before {
+    content: none;
   }
 }
 
@@ -377,12 +587,8 @@ html[data-look="liquid"] .bg-accent:where(.rounded-control, .rounded-full) {
 @layer base {
   html {
     background: var(--bg);
-    color-scheme: light;
     -webkit-text-size-adjust: 100%;
-  }
-
-  html[data-theme="dark"] {
-    color-scheme: dark;
+    text-rendering: optimizeLegibility;
   }
 
   body {
@@ -394,6 +600,8 @@ html[data-look="liquid"] .bg-accent:where(.rounded-control, .rounded-full) {
     line-height: 1.5;
     letter-spacing: -0.006em;
     -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    font-feature-settings: "kern" 1;
   }
 
   h1,
@@ -403,20 +611,23 @@ html[data-look="liquid"] .bg-accent:where(.rounded-control, .rounded-full) {
     font-weight: 600;
     line-height: 1.12;
     letter-spacing: -0.022em;
+    text-wrap: balance;
   }
 
   h1 {
     font-size: var(--text-2xl);
     font-weight: 700;
-    letter-spacing: -0.028em;
+    letter-spacing: -0.026em;
   }
 
   h2 {
     font-size: var(--text-lg);
+    letter-spacing: -0.016em;
   }
 
   h3 {
     font-size: var(--text-md);
+    letter-spacing: -0.01em;
   }
 
   a {

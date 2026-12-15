@@ -74,7 +74,7 @@ export default function NotificationBell({ items, nl, align = 'left' }: { items:
       >
         <Bell className="size-[18px]" strokeWidth={1.8} aria-hidden="true" />
         {count > 0 && (
-          <span className="absolute top-1 right-1 grid h-4 min-w-4 animate-pop-in place-items-center rounded-full bg-danger px-1 text-2xs leading-none font-semibold text-white tabular-nums">
+          <span className="absolute top-1 right-1 grid h-4 min-w-4 animate-pop-in place-items-center rounded-full bg-danger px-1 text-2xs leading-none font-semibold text-white tabular-nums dark:text-[#1d1d1f]">
             {count > 9 ? '9+' : count}
           </span>
         )}
@@ -85,7 +85,7 @@ export default function NotificationBell({ items, nl, align = 'left' }: { items:
           role="dialog"
           aria-label={nl ? 'Meldingen' : 'Notifications'}
           className={cx(
-            'z-[70] w-auto animate-pop-in overflow-hidden rounded-card border border-line bg-solid shadow-lift max-lg:fixed max-lg:inset-x-3 max-lg:top-14',
+            'card z-[70] w-auto animate-pop-in overflow-hidden rounded-card shadow-lift max-lg:fixed max-lg:inset-x-3 max-lg:top-14',
             'lg:absolute lg:top-full lg:mt-1.5 lg:w-[340px]',
             align === 'left' ? 'lg:left-0' : 'lg:right-0',
           )}

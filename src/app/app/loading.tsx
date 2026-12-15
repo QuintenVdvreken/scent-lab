@@ -1,2 +1,5 @@
-import { Skeleton } from '@/components/Skeleton';
-export default function Loading() { return <Skeleton rows={4} />; }
+import LoadingPage from '@/components/ui/LoadingPage';
+
+export default function Loading() {
+  return <LoadingPage kind="dashboard" />;
+}

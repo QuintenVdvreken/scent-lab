@@ -101,7 +101,7 @@ export default function BatchEvaluations({
   };
 
   return (
-    <section className="rounded-card border border-line bg-surface p-5 shadow-soft backdrop-blur-xl" aria-labelledby="ev">
+    <section className="card rounded-card p-5" aria-labelledby="ev">
       <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
         <h2 id="ev" className="m-0 text-md font-semibold">
           {L.evalTitle}

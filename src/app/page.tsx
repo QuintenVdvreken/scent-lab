@@ -1,7 +1,8 @@
-import { Download, FileText, Library, NotebookText, QrCode, SlidersHorizontal, Sparkles, Trophy } from 'lucide-react';
+import { Check, ChevronRight, Download, FileText, Library, NotebookText, QrCode, SlidersHorizontal, Sparkles, Trophy } from 'lucide-react';
 import { getT } from '@/lib/i18n';
 import { SiteHeader } from '@/components/layout/SiteHeader';
 import { ButtonLink } from '@/components/ui';
+import Reveal from '@/components/ui/Reveal';
 import { HeroWindow, BoardShot, LabShot, BatchShot } from '@/components/landing/Shots';
 
 export default async function Landing() {
@@ -85,106 +86,119 @@ export default async function Landing() {
         [Download, 'Your data stays yours', 'Export everything in one file whenever you like.'],
       ];
 
-  const wrap = 'mx-auto w-full max-w-[1160px] px-4 sm:px-6';
+  const wrap = 'mx-auto w-full max-w-[1120px] px-5 sm:px-6';
+  const sectionTitle = 'm-0 text-[clamp(2rem,4.2vw,3.25rem)] leading-[1.06] font-semibold tracking-[-.035em] text-balance text-ink';
+  const eyebrow = 'm-0 mb-3 text-md font-semibold text-accent-ink';
 
   return (
     <>
       <SiteHeader />
       <main className="overflow-x-clip">
-        <section className="pt-14 pb-16 md:pt-24 md:pb-24">
+        {/* Hero zoals een Apple-productpagina: gecentreerd, grote kop, twee acties, daaronder het product. */}
+        <section className="pt-16 pb-20 text-center md:pt-28 md:pb-28">
           <div className={wrap}>
-            <h1 className="m-0 max-w-[15ch] animate-fade-up text-[clamp(2.5rem,6vw,4.6rem)] leading-[1.02] font-bold tracking-[-.045em] text-balance text-ink">
+            <p className={`${eyebrow} animate-fade-up`}>{t('brand')}</p>
+            <h1 className="mx-auto m-0 max-w-[14ch] animate-fade-up text-[clamp(2.75rem,7vw,5.25rem)] leading-[1.02] font-bold tracking-[-.045em] text-balance text-ink [animation-delay:60ms]">
               {nl ? 'Van een herinnering naar een parfum.' : 'From a memory to a perfume.'}
             </h1>
-            <div className="mt-6 flex flex-col gap-8 md:flex-row md:items-end md:justify-between">
-              <p className="m-0 max-w-[54ch] text-lg leading-relaxed text-muted">
-                {nl
-                  ? 'Scent Lab is de werkplaats voor wie zelf parfum maakt. Je idee, je noten, je formule, het wegen, het rijpen en het oordeel van je neus: alles op één plek, en altijd weet je wat de volgende stap is.'
-                  : 'Scent Lab is the workshop for people who make their own perfume. Your idea, your notes, your formula, weighing, maturing and the verdict of your nose: all in one place, and you always know the next step.'}
-              </p>
-              <div className="flex shrink-0 flex-wrap items-center gap-3">
-                <ButtonLink href="/signup" variant="primary" className="h-11 px-6 text-md">
-                  {nl ? 'Begin gratis' : 'Start for free'}
-                </ButtonLink>
-                <ButtonLink href="#proces" variant="quiet" className="h-11 px-5 text-md">
-                  {nl ? 'Zo werkt het' : 'How it works'}
-                </ButtonLink>
-              </div>
+            <p className="mx-auto m-0 mt-6 max-w-[52ch] animate-fade-up text-[clamp(1.0625rem,1.6vw,1.3125rem)] leading-relaxed text-muted [animation-delay:120ms]">
+              {nl
+                ? 'Scent Lab is de werkplaats voor wie zelf parfum maakt. Je idee, je noten, je formule, het wegen, het rijpen en het oordeel van je neus: alles op één plek, en altijd weet je wat de volgende stap is.'
+                : 'Scent Lab is the workshop for people who make their own perfume. Your idea, your notes, your formula, weighing, maturing and the verdict of your nose: all in one place, and you always know the next step.'}
+            </p>
+            <div className="mt-9 flex animate-fade-up flex-wrap items-center justify-center gap-x-6 gap-y-3 [animation-delay:180ms]">
+              <ButtonLink href="/signup" variant="primary" className="h-12 rounded-full px-7 text-md">
+                {nl ? 'Begin gratis' : 'Start for free'}
+              </ButtonLink>
+              <a href="#proces" className="group inline-flex items-center gap-1 text-md font-medium text-accent-ink hover:no-underline">
+                {nl ? 'Zo werkt het' : 'How it works'}
+                <ChevronRight className="size-4 transition-transform duration-300 group-hover:translate-x-0.5" aria-hidden="true" />
+              </a>
             </div>
-            <div className="mt-12 md:mt-16">
+            <Reveal className="mt-14 text-left md:mt-20">
               <HeroWindow nl={nl} />
-            </div>
+            </Reveal>
           </div>
         </section>
 
-        <section id="proces" aria-labelledby="proces-title" className="scroll-mt-14 border-t border-line/70 bg-solid/50 py-20 md:py-28">
+        <section id="proces" aria-labelledby="proces-title" className="scroll-mt-14 bg-solid py-24 md:py-32">
           <div className={wrap}>
-            <div className="max-w-[640px]">
-              <h2 id="proces-title" className="m-0 text-[clamp(1.8rem,3.4vw,2.6rem)] leading-tight font-bold tracking-[-.035em] text-ink">
-                {nl ? 'Zo maak je een parfum' : 'How a perfume is made'}
+            <Reveal className="mx-auto max-w-[680px] text-center">
+              <p className={eyebrow}>{nl ? 'Het proces' : 'The process'}</p>
+              <h2 id="proces-title" className={sectionTitle}>
+                {nl ? 'Zo maak je een parfum.' : 'How a perfume is made.'}
               </h2>
-              <p className="m-0 mt-3 text-md leading-relaxed text-muted">
+              <p className="m-0 mt-4 text-lg leading-relaxed text-muted">
                 {nl
                   ? 'Parfum maken is proberen, ruiken en bijsturen. Scent Lab volgt dat echte proces en toont bij elk idee hoe ver je staat.'
                   : 'Making perfume is trying, smelling and adjusting. Scent Lab follows that real process and shows how far along each idea is.'}
               </p>
-            </div>
-            <ol className="m-0 mt-12 grid list-none gap-x-6 gap-y-7 p-0 sm:gap-y-9 sm:grid-cols-2 lg:grid-cols-6">
+            </Reveal>
+            <ol className="m-0 mt-14 grid list-none gap-4 p-0 sm:grid-cols-2 lg:grid-cols-3">
               {process.map(([title, body], index) => (
-                <li key={title} className="relative max-sm:grid max-sm:grid-cols-[28px_minmax(0,1fr)] max-sm:gap-x-4">
-                  <div className="flex items-center gap-2 max-sm:row-span-2 max-sm:items-start" aria-hidden="true">
-                    <span className="grid size-7 shrink-0 place-items-center rounded-full bg-ink text-sm font-semibold text-solid tabular-nums">{index + 1}</span>
-                    {index < process.length - 1 && <span className="hidden h-px flex-1 bg-line lg:block" />}
-                  </div>
-                  <h3 className="m-0 mt-0.5 text-md font-semibold text-ink sm:mt-4">{title}</h3>
-                  <p className="m-0 mt-1.5 text-sm leading-relaxed text-muted">{body}</p>
+                <li key={title}>
+                  <Reveal delay={(index % 3) * 80} className="h-full rounded-shell bg-app p-7">
+                    <span className="block font-mono text-xl font-semibold text-accent-ink tabular-nums" aria-hidden="true">
+                      {String(index + 1).padStart(2, '0')}
+                    </span>
+                    <h3 className="m-0 mt-5 text-lg font-semibold text-ink">{title}</h3>
+                    <p className="m-0 mt-2 text-base leading-relaxed text-muted">{body}</p>
+                  </Reveal>
                 </li>
               ))}
             </ol>
-            <p className="m-0 mt-12 max-w-[640px] rounded-card border border-line bg-solid px-5 py-4 text-base leading-relaxed text-muted shadow-soft">
+            <Reveal className="mx-auto mt-10 max-w-[640px] text-center text-md leading-relaxed text-muted">
               <span className="font-semibold text-ink">{nl ? 'En dan is het klaar. ' : 'And then it is done. '}</span>
               {nl
                 ? 'Je drukt een etiket af, het flesje krijgt een QR-code naar zijn geurkaart, en het parfum staat in je collectie.'
                 : 'You print a label, the bottle gets a QR code to its scent sheet, and the perfume joins your collection.'}
-            </p>
+            </Reveal>
           </div>
         </section>
 
-        <section id="functies" aria-label={nl ? 'Functies' : 'Features'} className="scroll-mt-14 py-20 md:py-28">
-          <div className={`${wrap} grid gap-20 md:gap-28`}>
+        <section id="functies" aria-label={nl ? 'Functies' : 'Features'} className="scroll-mt-14 py-24 md:py-32">
+          <div className={`${wrap} grid gap-6`}>
             {features.map((feature, index) => (
-              <article key={feature.id} className="grid items-center gap-10 lg:grid-cols-2 lg:gap-16">
-                <div className={index % 2 === 1 ? 'lg:order-2' : undefined}>
-                  <h2 className="m-0 text-[clamp(1.6rem,2.8vw,2.2rem)] leading-tight font-bold tracking-[-.03em] text-ink">{feature.title}</h2>
-                  <p className="m-0 mt-3 max-w-[48ch] text-md leading-relaxed text-muted">{feature.body}</p>
-                  <ul className="m-0 mt-6 grid list-none gap-2.5 p-0">
-                    {feature.points.map((point) => (
-                      <li key={point} className="flex items-center gap-2.5 text-base text-ink">
-                        <span className="size-1.5 shrink-0 rounded-full bg-accent" aria-hidden="true" />
-                        {point}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-                <div className={index % 2 === 1 ? 'lg:order-1' : undefined}>{feature.shot}</div>
-              </article>
+              <Reveal key={feature.id}>
+                <article className="grid items-center gap-10 overflow-hidden rounded-[28px] bg-solid p-7 sm:p-10 lg:grid-cols-2 lg:gap-14 lg:p-14">
+                  <div className={index % 2 === 1 ? 'lg:order-2' : undefined}>
+                    <h2 className="m-0 text-[clamp(1.75rem,3vw,2.5rem)] leading-[1.08] font-semibold tracking-[-.03em] text-balance text-ink">{feature.title}</h2>
+                    <p className="m-0 mt-4 max-w-[46ch] text-md leading-relaxed text-muted">{feature.body}</p>
+                    <ul className="m-0 mt-6 grid list-none gap-3 p-0">
+                      {feature.points.map((point) => (
+                        <li key={point} className="flex items-center gap-3 text-base text-ink">
+                          <Check className="size-4 shrink-0 text-accent-ink" strokeWidth={2.25} aria-hidden="true" />
+                          {point}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                  <div className={index % 2 === 1 ? 'lg:order-1' : undefined}>{feature.shot}</div>
+                </article>
+              </Reveal>
             ))}
           </div>
         </section>
 
-        <section aria-labelledby="extra-title" className="border-t border-line/70 bg-solid/50 py-20 md:py-24">
+        <section aria-labelledby="extra-title" className="bg-solid py-24 md:py-32">
           <div className={wrap}>
-            <h2 id="extra-title" className="m-0 max-w-[24ch] text-[clamp(1.6rem,2.8vw,2.2rem)] leading-tight font-bold tracking-[-.03em] text-ink">
-              {nl ? 'En alles wat je onderweg nodig hebt' : 'And everything you need along the way'}
-            </h2>
-            <ul className="m-0 mt-12 grid list-none gap-x-10 gap-y-9 p-0 sm:grid-cols-2 lg:grid-cols-4">
-              {extras.map(([Icon, title, body]) => {
+            <Reveal className="mx-auto max-w-[680px] text-center">
+              <h2 id="extra-title" className={sectionTitle}>
+                {nl ? 'En alles wat je onderweg nodig hebt.' : 'And everything you need along the way.'}
+              </h2>
+            </Reveal>
+            <ul className="m-0 mt-14 grid list-none gap-4 p-0 sm:grid-cols-2 lg:grid-cols-4">
+              {extras.map(([Icon, title, body], index) => {
                 const I = Icon as typeof Sparkles;
                 return (
                   <li key={title as string}>
-                    <I className="size-5 text-accent" aria-hidden="true" />
-                    <h3 className="m-0 mt-3 text-md font-semibold text-ink">{title as string}</h3>
-                    <p className="m-0 mt-1 text-sm leading-relaxed text-muted">{body as string}</p>
+                    <Reveal delay={(index % 4) * 60} className="h-full rounded-shell bg-app p-6">
+                      <span className="grid size-10 place-items-center rounded-full bg-tint text-accent-ink" aria-hidden="true">
+                        <I className="size-5" strokeWidth={1.9} />
+                      </span>
+                      <h3 className="m-0 mt-4 text-md font-semibold text-ink">{title as string}</h3>
+                      <p className="m-0 mt-1.5 text-sm leading-relaxed text-muted">{body as string}</p>
+                    </Reveal>
                   </li>
                 );
               })}
@@ -192,29 +206,30 @@ export default async function Landing() {
           </div>
         </section>
 
-        <section className="py-24 md:py-32">
-          <div className={`${wrap} text-center`}>
-            <h2 className="mx-auto m-0 max-w-[18ch] text-[clamp(2rem,4.4vw,3.4rem)] leading-[1.05] font-bold tracking-[-.04em] text-balance text-ink">
+        <section className="py-28 md:py-40">
+          <Reveal className={`${wrap} text-center`}>
+            <h2 className="mx-auto m-0 max-w-[16ch] text-[clamp(2.25rem,5vw,4rem)] leading-[1.04] font-bold tracking-[-.04em] text-balance text-ink">
               {nl ? 'Je eerste parfum begint met één zin.' : 'Your first perfume starts with one sentence.'}
             </h2>
-            <p className="mx-auto m-0 mt-4 max-w-[46ch] text-md leading-relaxed text-muted">
+            <p className="mx-auto m-0 mt-5 max-w-[46ch] text-lg leading-relaxed text-muted">
               {nl ? 'Schrijf op wat je wilt ruiken. Scent Lab helpt je de rest van de weg.' : 'Write down what you want to smell. Scent Lab helps you with the rest of the way.'}
             </p>
-            <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
-              <ButtonLink href="/signup" variant="primary" className="h-11 px-7 text-md">
+            <div className="mt-9 flex flex-wrap items-center justify-center gap-x-6 gap-y-3">
+              <ButtonLink href="/signup" variant="primary" className="h-12 rounded-full px-7 text-md">
                 {nl ? 'Maak een gratis account' : 'Create a free account'}
               </ButtonLink>
-              <ButtonLink href="/login" variant="quiet" className="h-11 px-5 text-md">
+              <a href="/login" className="group inline-flex items-center gap-1 text-md font-medium text-accent-ink hover:no-underline">
                 {t('navLogin')}
-              </ButtonLink>
+                <ChevronRight className="size-4 transition-transform duration-300 group-hover:translate-x-0.5" aria-hidden="true" />
+              </a>
             </div>
-            <p className="m-0 mt-4 text-sm text-muted">{nl ? 'Geen creditcard nodig.' : 'No credit card needed.'}</p>
-          </div>
+            <p className="m-0 mt-5 text-sm text-muted">{nl ? 'Geen creditcard nodig.' : 'No credit card needed.'}</p>
+          </Reveal>
         </section>
       </main>
 
-      <footer className="border-t border-line/70 py-8">
-        <div className="mx-auto flex w-full max-w-[1160px] flex-wrap items-center justify-between gap-4 px-4 text-xs text-muted sm:px-6">
+      <footer className="bg-solid py-8">
+        <div className="mx-auto flex w-full max-w-[1120px] flex-wrap items-center justify-between gap-4 border-t border-line px-5 pt-6 text-xs text-muted sm:px-6">
           <span>{t('brand')}</span>
           <span>{t('disclaimer')}</span>
         </div>

@@ -1,4 +1,5 @@
 'use client';
+import { Spinner } from '@/components/ui/Spinner';
 
 import { hasOwnWords } from '@/lib/formulas/ideaBoard';
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
@@ -6,7 +7,6 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
   Library,
-  Loader2,
   Plus,
   RotateCcw,
   Search,
@@ -359,7 +359,7 @@ export default function ScentIdeas({
   const present = usePresence(items, (item) => item.id);
 
   return (
-    <section className="flex flex-col rounded-card border border-line bg-solid shadow-soft" aria-labelledby="scent-ideas">
+    <section className="card flex flex-col rounded-card" aria-labelledby="scent-ideas">
       {/* Kop */}
       <header className="flex flex-wrap items-start justify-between gap-3 px-5 pt-5 pb-4">
         <div className="min-w-0">
@@ -430,7 +430,7 @@ export default function ScentIdeas({
           />
 
           {quickOpen && !full && (
-            <div className="absolute inset-x-0 top-[calc(100%+6px)] z-40 animate-[panel-in_0.18s_cubic-bezier(0.32,0.72,0,1)_both] overflow-hidden rounded-card border border-line bg-solid shadow-lift">
+            <div className="card absolute inset-x-0 top-[calc(100%+6px)] z-40 animate-[panel-in_0.18s_cubic-bezier(0.32,0.72,0,1)_both] overflow-hidden rounded-card shadow-lift">
               {quickResults.length > 0 ? (
                 <ul className="m-0 max-h-[300px] list-none overflow-y-auto p-1.5">
                   {quickResults.map((entry, index) => {
@@ -622,7 +622,7 @@ export default function ScentIdeas({
                           {menuOpen && (
                             <div
                               role="menu"
-                              className="absolute top-[calc(100%+6px)] left-0 z-40 w-56 animate-[panel-in_0.16s_cubic-bezier(0.32,0.72,0,1)_both] rounded-card border border-line bg-solid p-1.5 shadow-lift"
+                              className="card absolute top-[calc(100%+6px)] left-0 z-40 w-56 animate-[panel-in_0.16s_cubic-bezier(0.32,0.72,0,1)_both] rounded-card p-1.5 shadow-lift"
                             >
                               <p className="m-0 px-2 pt-1 pb-1.5 text-2xs font-medium text-muted">{nl ? 'Verplaats naar' : 'Move to'}</p>
                               <div className="grid grid-cols-3 gap-1 px-1 pb-1.5">
@@ -724,7 +724,7 @@ export default function ScentIdeas({
                 />
               </div>
               <Button size="sm" variant="quiet" disabled={aiBusy !== null || owned.length === 0 || !own} aria-busy={aiBusy === 'suggest'} onClick={() => void runAi('suggest')}>
-                {aiBusy === 'suggest' ? <Loader2 className="size-3.5 animate-spin" aria-hidden="true" /> : <Sparkles className="size-3.5" aria-hidden="true" />}
+                {aiBusy === 'suggest' ? <Spinner size={14} /> : <Sparkles className="size-3.5" aria-hidden="true" />}
                 {nl ? 'Stel voor' : 'Suggest'}
               </Button>
               <Button
@@ -735,7 +735,7 @@ export default function ScentIdeas({
                 onClick={() => void runAi('build')}
                 title={items.length ? (nl ? 'Vervangt je piramide (ongedaan te maken)' : 'Replaces your pyramid (undoable)') : undefined}
               >
-                {aiBusy === 'build' ? <Loader2 className="size-3.5 animate-spin" aria-hidden="true" /> : <Wand2 className="size-3.5" aria-hidden="true" />}
+                {aiBusy === 'build' ? <Spinner size={14} /> : <Wand2 className="size-3.5" aria-hidden="true" />}
                 {items.length ? (nl ? 'Opnieuw opbouwen' : 'Rebuild') : nl ? 'Lumen bouwt' : 'Lumen builds'}
               </Button>
             </div>
