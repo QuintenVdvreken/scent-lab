@@ -41,6 +41,8 @@ Zonder Supabase-sleutels werkt de startpagina met demo al; inloggen vraagt de sl
 **Let op:**
 - Het gratis Vercel Hobby-plan is bedoeld voor persoonlijk, niet-commercieel gebruik. Ga je de app voor je bedrijf gebruiken, controleer dan hun voorwaarden.
 - Een gratis Supabase-project pauzeert na een week zonder activiteit. `vercel.json` plant daarom elke dag een ping naar `/api/keepalive`.
+- Zet `APP_URL` op je publieke adres (bv. `https://scentlab.vercel.app`). Links in bevestigings- en resetmails gebruiken dat adres. Zet in Supabase onder *Authentication > URL Configuration* `<APP_URL>/auth/callback` bij de toegestane redirect-URL's.
+- Sessiecookies staan op `SameSite=Lax`. Draait de app in een iframe op een andere site, zet dan `EMBED_COOKIES=1`.
 - Zet je Supabase service_role sleutel en de Gemini-sleutel nooit in de browsercode of in een chat.
 
 ## JARVIS aanzetten
