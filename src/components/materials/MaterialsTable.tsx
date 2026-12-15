@@ -76,7 +76,6 @@ export default function MaterialsTable({
   locale: Locale;
 }) {
   const nl = locale === 'nl';
-  const loc = nl ? 'nl-BE' : 'en-GB';
   const router = useRouter();
   const { flash, node } = useToast();
 
@@ -399,11 +398,9 @@ export default function MaterialsTable({
     router.refresh();
   };
 
-  const formatGrams = (g: number) =>
-    `${(Math.round(g * 1000) / 1000).toLocaleString(loc, { maximumFractionDigits: 3 })} g`;
+  const formatGrams = (g: number) => fmtA.g(g, { dp: 3 });
 
-  const formatNum = (n: number, maxDigits = 3) =>
-    n.toLocaleString(loc, { minimumFractionDigits: 0, maximumFractionDigits: maxDigits });
+  const formatNum = (n: number, maxDigits = 3) => fmtA.num(n, maxDigits);
 
   const filtered = Boolean(q.trim() || pos || fam || statusFilter !== 'all');
 
@@ -737,7 +734,7 @@ export default function MaterialsTable({
 
                     <td className={cx(cell, HIDE_LG, 'text-right font-mono text-xs whitespace-nowrap tabular-nums')}>
                       {perGram != null ? (
-                        <span className="text-ink">{perGram.toLocaleString(loc, { minimumFractionDigits: 3, maximumFractionDigits: 3 })}</span>
+                        <span className="text-ink">{fmtA.num(perGram, 3)}</span>
                       ) : (
                         <span className="font-sans text-muted/60">–</span>
                       )}

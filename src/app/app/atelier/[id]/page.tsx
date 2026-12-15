@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { countEvaluationsAfterSmell, currentStepIndex, ideaSteps, openingTab, openingVersion, smellDateReached, type IdeaStep } from '@/lib/formulas/ideaProgress';
+import { makeFormat } from '@/lib/utils/format';
 import { withEffectiveIfra } from '@/lib/ifra/effective';
 import { dayIn, userTimeZone } from '@/lib/utils/tz';
 import { parseAccountPrefs, withAccountDefaults } from '@/lib/prefs';
@@ -384,7 +385,7 @@ export default async function IdeaPage({ params, searchParams }: { params: Promi
           cancel: t('cancel'),
           error: t('errSave'),
         }}
-        sub={`${statusLabel[formula.status] ?? formula.status}, ${t('version').toLowerCase()} ${version.version} van ${new Date(version.created_at).toLocaleDateString(loc, { day: 'numeric', month: 'long', year: 'numeric' })}`.replace(' van ', nl ? ' van ' : ' from ')}
+        sub={`${statusLabel[formula.status] ?? formula.status}, ${t('version').toLowerCase()} ${version.version} ${nl ? 'van' : 'from'} ${makeFormat(l).date(version.created_at)}`}
         navLabel={t('atelier')}
         backLabel={t('atTitle')}
         batchNewLabel={t('batchNew')}

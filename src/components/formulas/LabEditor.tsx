@@ -1240,6 +1240,7 @@ export default function LabEditor({
         name: line.material.name,
         limits: line.material.ifra,
         noStandard: line.material.noStandard,
+        eff: line.material.eff,
       }));
     const hasConstituents = Boolean(constituents && Object.keys(constituents).length);
     const isSafe = (pct: number) => {

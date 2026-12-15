@@ -1,5 +1,6 @@
 'use client';
 
+import { openLogSmell } from '@/lib/smell';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -492,6 +493,12 @@ export default function BatchActions({
 
         {/* Rustige extra acties: nooit een tweede hoofdactie. */}
         <div className="mt-2 flex flex-col gap-2 empty:hidden">
+          {/* WP-F: tijdens het rijpen ruik je op dag 1, 7 en de einddatum; "vroeg ruiken" en "ruiken noteren" zijn één actie. */}
+          {stage === 'macerating' && !rejected && !batch.locked && (
+            <Button variant="secondary" onClick={() => openLogSmell()} className="w-full">
+              {L.fLogSmell}
+            </Button>
+          )}
           {stage === 'planned' && !rejected && !batch.locked && nextStageInFlow && (
             <Button variant="quiet" onClick={() => void moveConfirmed(nextStageInFlow)} aria-busy={busy} className="w-full">
               {nextStageInFlow === 'weighed' ? L.bMarkWeighed : nextCustomLabel || L[ACTION_LABEL[nextStageInFlow]]}
