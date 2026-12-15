@@ -56,7 +56,7 @@ export default function DashboardGrid({
       <div key={slot.key} className={cx('rounded-card ring-2 ring-accent/25 ring-offset-4 ring-offset-app transition-opacity', slot.hidden && 'opacity-55')}>
         <div className="mb-1.5 flex items-center gap-0.5 px-1">
           {/* De kaart toont zijn eigen titel; enkel als ze verborgen of leeg is, zetten we de naam hier. */}
-          <span className={cx('min-w-0 flex-1 truncate px-1 text-[12.5px] font-semibold text-muted', !slot.hidden && Boolean(block.node) && 'sr-only')}>{block.label}</span>
+          <span className={cx('min-w-0 flex-1 truncate px-1 text-sm font-semibold text-muted', !slot.hidden && Boolean(block.node) && 'sr-only')}>{block.label}</span>
           {!slot.hidden && block.node && <span className="flex-1" aria-hidden="true" />}
           {slot.col !== 'top' && (
             <>
@@ -90,7 +90,7 @@ export default function DashboardGrid({
           </Button>
         </div>
         {slot.hidden ? null : block.node ?? (
-          <p className="m-0 rounded-card border border-dashed border-line px-4 py-5 text-center text-[12.5px] text-muted">
+          <p className="m-0 rounded-card border border-dashed border-line px-4 py-5 text-center text-sm text-muted">
             {nl ? 'Nu niets te tonen; verschijnt zodra er iets is.' : 'Nothing to show right now; appears once there is.'}
           </p>
         )}
@@ -108,7 +108,7 @@ export default function DashboardGrid({
       {editing && (
         <div className="flex w-full animate-pop-in flex-wrap items-center gap-2 rounded-card border border-accent/30 bg-tint/40 px-3 py-2">
           <LayoutDashboard className="size-4 text-accent-ink" aria-hidden="true" />
-          <p className="m-0 min-w-0 flex-1 text-[13px] text-ink">
+          <p className="m-0 min-w-0 flex-1 text-sm text-ink">
             {nl ? 'Verberg, verplaats of wissel blokken van kolom. Alles wordt meteen bewaard.' : 'Hide, move or switch blocks between columns. Everything saves right away.'}
           </p>
           <SaveIndicator state={status} nl={nl} />

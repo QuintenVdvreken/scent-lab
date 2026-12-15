@@ -70,7 +70,7 @@ export function BoardQuestionSettings({ nl, initial }: { nl: boolean; initial: B
       description={nl ? 'De vragen waarmee je een idee uitwerkt. Lumen helpt ze ook invullen.' : 'The questions you shape an idea with. Lumen helps fill them in too.'}
     >
       <div className="flex items-center justify-between gap-3 border-b border-line px-5 pt-4 pb-3">
-        <p className="m-0 text-[14px] font-medium text-ink">{nl ? 'Standaardvragen' : 'Standard questions'}</p>
+        <p className="m-0 text-base font-medium text-ink">{nl ? 'Standaardvragen' : 'Standard questions'}</p>
         <SaveIndicator state={status} nl={nl} onRetry={retry} />
       </div>
       <ul className="m-0 list-none border-b border-line p-0">
@@ -80,8 +80,8 @@ export function BoardQuestionSettings({ nl, initial }: { nl: boolean; initial: B
           return (
             <li key={key} className="flex items-center gap-3 px-5 py-2.5">
               <div className={cx('min-w-0 flex-1', off && 'opacity-50')}>
-                <p className="m-0 text-[13.5px] font-medium text-ink">{q.label}</p>
-                <p className="m-0 truncate text-[12.5px] text-muted">{q.question}</p>
+                <p className="m-0 text-sm font-medium text-ink">{q.label}</p>
+                <p className="m-0 truncate text-sm text-muted">{q.question}</p>
               </div>
               <Button size="sm" variant="quiet" aria-pressed={!off} onClick={() => toggle(key)} className="shrink-0">
                 {off ? <EyeOff className="size-3.5" aria-hidden="true" /> : <Eye className="size-3.5" aria-hidden="true" />}
@@ -94,8 +94,8 @@ export function BoardQuestionSettings({ nl, initial }: { nl: boolean; initial: B
       </ul>
 
       <div className="px-5 pt-4 pb-1">
-        <p className="m-0 text-[14px] font-medium text-ink">{nl ? 'Eigen vragen' : 'Your own questions'}</p>
-        <p className="m-0 mt-0.5 text-[12.5px] leading-snug text-muted">
+        <p className="m-0 text-base font-medium text-ink">{nl ? 'Eigen vragen' : 'Your own questions'}</p>
+        <p className="m-0 mt-0.5 text-sm leading-snug text-muted">
           {nl
             ? 'Staan als keuze klaar op elk bord. Je kan ook op een bord een vraag bedenken en ze daar bewaren.'
             : 'Ready to pick on every board. You can also write a question on a board and save it there.'}
@@ -126,12 +126,12 @@ export function BoardQuestionSettings({ nl, initial }: { nl: boolean; initial: B
           </li>
         ))}
         <li>
-          <Button size="sm" variant="tinted" onClick={add} disabled={custom.length >= MAX_CUSTOM_QUESTIONS}>
+          <Button size="sm" variant="secondary" onClick={add} disabled={custom.length >= MAX_CUSTOM_QUESTIONS}>
             <Plus className="size-3.5" aria-hidden="true" />
             {nl ? 'Vraag toevoegen' : 'Add question'}
           </Button>
           {custom.length >= MAX_CUSTOM_QUESTIONS && (
-            <span className="ml-3 text-[12.5px] text-muted">{nl ? `Maximaal ${MAX_CUSTOM_QUESTIONS} eigen vragen.` : `Up to ${MAX_CUSTOM_QUESTIONS} questions.`}</span>
+            <span className="ml-3 text-sm text-muted">{nl ? `Maximaal ${MAX_CUSTOM_QUESTIONS} eigen vragen.` : `Up to ${MAX_CUSTOM_QUESTIONS} questions.`}</span>
           )}
         </li>
       </ul>
@@ -183,8 +183,8 @@ export function FamilyTagSettings({
     >
       <div className="flex items-center justify-between gap-3 px-5 pt-4">
         <div>
-          <p className="m-0 text-[14px] font-medium text-ink">{nl ? 'Eigen geurfamilies' : 'Your scent families'}</p>
-          <p className="m-0 mt-0.5 text-[12.5px] leading-snug text-muted">
+          <p className="m-0 text-base font-medium text-ink">{nl ? 'Eigen geurfamilies' : 'Your scent families'}</p>
+          <p className="m-0 mt-0.5 text-sm leading-snug text-muted">
             {nl ? 'Kies je bij een grondstof en filter je op in je voorraad.' : 'Pick them on a material and filter your stock by them.'}
           </p>
         </div>
@@ -215,7 +215,7 @@ export function FamilyTagSettings({
                 </Button>
               </div>
               {clash && (
-                <p className="m-0 mt-1 ml-[42px] text-[12.5px] text-warn">
+                <p className="m-0 mt-1 ml-[42px] text-sm text-warn">
                   {builtIn(f.label)
                     ? nl
                       ? 'Deze familie bestaat al als standaardfamilie en wordt niet dubbel bewaard.'
@@ -229,7 +229,7 @@ export function FamilyTagSettings({
           );
         })}
         <li>
-          <Button size="sm" variant="tinted" onClick={add} disabled={families.length >= MAX_FAMILIES}>
+          <Button size="sm" variant="secondary" onClick={add} disabled={families.length >= MAX_FAMILIES}>
             <Plus className="size-3.5" aria-hidden="true" />
             {nl ? 'Familie toevoegen' : 'Add family'}
           </Button>
@@ -340,7 +340,7 @@ function TagManager({ nl, initial, ready }: { nl: boolean; initial: { tag: strin
                     setDraft(tag);
                     setConfirming(null);
                   }}
-                  className="group inline-flex h-[28px] items-center gap-1.5 rounded-full border border-line bg-solid px-2.5 text-[12.5px] text-ink transition-colors hover:border-accent/40 hover:bg-tint focus-visible:ring-3 focus-visible:ring-accent/35 focus-visible:outline-none"
+                  className="group inline-flex h-[28px] items-center gap-1.5 rounded-full border border-line bg-solid px-2.5 text-sm text-ink transition-colors hover:border-accent/40 hover:bg-tint focus-visible:ring-3 focus-visible:ring-accent/35 focus-visible:outline-none"
                 >
                   {tag}
                   <span className="tabular-nums text-muted">{count}</span>

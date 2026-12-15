@@ -21,7 +21,7 @@ export interface WeighItem {
 
 const DEV = {
   ok: { tone: 'text-success', symbol: '✓' },
-  warn: { tone: 'text-[#B25E00]', symbol: '!' },
+  warn: { tone: 'text-warn-ink', symbol: '!' },
   over: { tone: 'text-danger', symbol: '✕' },
 } as const;
 
@@ -251,24 +251,24 @@ export default function BatchWeigh({
       <div className="overflow-hidden rounded-card border border-line bg-solid shadow-soft">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-3">
           <div className="flex flex-wrap items-center gap-2.5">
-            <h2 id="wh" className="text-[15px] font-semibold">
+            <h2 id="wh" className="text-md font-semibold">
               {L.bWeighTitle}
             </h2>
             <span
               className={cx(
-                'font-mono text-[12px] font-semibold tabular-nums',
+                'font-mono text-xs font-semibold tabular-nums',
                 remainingCount === 0 ? 'text-success' : 'text-muted',
               )}
             >
               {filled}/{items.length}
             </span>
-            <span className="hidden text-[12px] text-muted sm:inline">· ±{tolerance}%</span>
+            <span className="hidden text-xs text-muted sm:inline">· ±{tolerance}%</span>
 
             {!weightsLocked && autoState === 'error' && (
               <button
                 type="button"
                 onClick={() => void runSave()}
-                className="inline-flex items-center gap-1 text-[12px] font-medium text-danger underline-offset-2 hover:underline"
+                className="inline-flex items-center gap-1 text-xs font-medium text-danger underline-offset-2 hover:underline"
               >
                 <RotateCcw className="size-3" aria-hidden="true" />
                 {L.errSave}
@@ -278,13 +278,13 @@ export default function BatchWeigh({
 
           <div className="flex flex-wrap items-center gap-1.5 print:hidden">
             {!weightsLocked && remainingCount > 0 && (
-              <Button size="sm" variant="outline" onClick={fillPlanned}>
+              <Button size="sm" variant="secondary" onClick={fillPlanned}>
                 <CheckCheck className="size-3.5" aria-hidden="true" />
                 {L.bFillPlanned}
               </Button>
             )}
             {weightsLocked && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-fill px-2.5 py-1 text-[11px] font-medium text-muted">
+              <span className="inline-flex items-center gap-1 rounded-full bg-fill px-2.5 py-1 text-2xs font-medium text-muted">
                 <Lock className="size-3" aria-hidden="true" />
                 {L.bItemsLocked}
               </span>
@@ -316,10 +316,10 @@ export default function BatchWeigh({
                     <td className={td}>
                       <span className="font-medium text-ink">{item.name}</span>
                       {item.dilution < 100 && (
-                        <small className="block font-mono text-[11px] text-muted tabular-nums">{item.dilution}%</small>
+                        <small className="block font-mono text-2xs text-muted tabular-nums">{item.dilution}%</small>
                       )}
                     </td>
-                    <td className={cx(td, 'text-right font-mono text-[13px] text-muted tabular-nums')}>
+                    <td className={cx(td, 'text-right font-mono text-sm text-muted tabular-nums')}>
                       {fmt(item.planned)}
                     </td>
                     <td className={cx(td, 'text-right')}>
@@ -336,7 +336,7 @@ export default function BatchWeigh({
                           placeholder={fmt(item.planned)}
                           aria-invalid={Boolean(errors[item.id])}
                           aria-describedby={errors[item.id] ? `e-${item.id}` : undefined}
-                          className="!h-8 !w-[104px] px-2 text-right font-mono text-[13px] tabular-nums"
+                          className="!h-8 !w-[104px] px-2 text-right font-mono text-sm tabular-nums"
                           onChange={(event) => {
                             set(item.id, { actual: event.target.value });
                             if (errors[item.id]) check(item.id, event.target.value);
@@ -348,13 +348,13 @@ export default function BatchWeigh({
                           onKeyDown={nextRow(index)}
                         />
                         {errors[item.id] && (
-                          <p className="mt-0.5 text-[11px] text-danger" id={`e-${item.id}`}>
+                          <p className="mt-0.5 text-2xs text-danger" id={`e-${item.id}`}>
                             {errors[item.id]}
                           </p>
                         )}
                       </div>
                     </td>
-                    <td className={cx(td, 'text-right font-mono text-[12px] tabular-nums')}>
+                    <td className={cx(td, 'text-right font-mono text-xs tabular-nums')}>
                       {deviation != null && level ? (
                         <span className={cx('inline-flex items-center gap-1 font-medium whitespace-nowrap', DEV[level].tone)}>
                           <span aria-hidden="true">{DEV[level].symbol}</span>
@@ -380,7 +380,7 @@ export default function BatchWeigh({
                           disabled={weightsLocked}
                           placeholder="—"
                           maxLength={60}
-                          className="!h-8 !w-[110px] px-2 font-mono text-[12px]"
+                          className="!h-8 !w-[110px] px-2 font-mono text-xs"
                           onChange={(event) => set(item.id, { lot: event.target.value })}
                           onBlur={flushOnBlur}
                         />
@@ -408,7 +408,7 @@ export default function BatchWeigh({
                 <td className={cx(td, 'border-b-0')}>{L.bTotal}</td>
                 <td className={cx(td, 'border-b-0 text-right font-mono tabular-nums')}>{fmt(plannedTotal)} g</td>
                 <td className={cx(td, 'border-b-0 text-right font-mono tabular-nums')}>{fmt(actualTotal)} g</td>
-                <td className={cx(td, 'border-b-0 text-right font-mono text-[12px] tabular-nums')}>
+                <td className={cx(td, 'border-b-0 text-right font-mono text-xs tabular-nums')}>
                   {totalDeviation != null && actualTotal > 0 && totalLevel ? (
                     <span className={DEV[totalLevel].tone}>
                       {totalDeviation > 0 ? '+' : ''}
@@ -419,7 +419,7 @@ export default function BatchWeigh({
                   )}
                 </td>
                 {showLotNumbers && <td className={cx(td, 'border-b-0')} />}
-                <td className={cx(td, 'border-b-0 text-center font-mono text-[12px] text-muted tabular-nums')}>
+                <td className={cx(td, 'border-b-0 text-center font-mono text-xs text-muted tabular-nums')}>
                   {filled}/{items.length}
                 </td>
               </tr>

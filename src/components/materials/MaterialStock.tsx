@@ -81,7 +81,7 @@ export default function MaterialStock({
 
   return (
     <Card title={L.stockTitle} labelledBy="stock">
-      <p className="mt-0 text-[12px] text-muted">{L.stockHelp}</p>
+      <p className="mt-0 text-xs text-muted">{L.stockHelp}</p>
       <p className="mb-3">
         {L.stockTotal}: <strong>{Math.round(sum(lots) * 1000) / 1000} g</strong>
       </p>
@@ -140,7 +140,7 @@ export default function MaterialStock({
       </div>
 
       {error && (
-        <p className="mb-2 text-[12px] text-danger" role="alert">
+        <p className="mb-2 text-xs text-danger" role="alert">
           {error}
         </p>
       )}

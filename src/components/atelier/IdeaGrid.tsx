@@ -79,7 +79,7 @@ export default function IdeaGrid({ cards, nl, emptyLabel }: { cards: IdeaCard[];
             <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted" aria-hidden="true" />
             <Input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder={nl ? 'Zoek op naam of code' : 'Search by name or code'} className="pl-9" />
           </label>
-          <label className="flex items-center gap-2 text-[13px] text-muted">
+          <label className="flex items-center gap-2 text-sm text-muted">
             {nl ? 'Sorteer' : 'Sort'}
             <Select
               value={sort}
@@ -108,29 +108,29 @@ export default function IdeaGrid({ cards, nl, emptyLabel }: { cards: IdeaCard[];
               >
                 <AccordStrip share={card.share} />
                 <div className="min-w-0">
-                  <h2 className="m-0 truncate text-[16px] font-semibold tracking-tight text-ink group-hover:text-accent-ink">{card.name}</h2>
-                  <p className="m-0 mt-1 flex items-center gap-2 text-[12.5px] text-muted">
+                  <h2 className="m-0 truncate text-md font-semibold tracking-tight text-ink group-hover:text-accent-ink">{card.name}</h2>
+                  <p className="m-0 mt-1 flex items-center gap-2 text-sm text-muted">
                     <span className={cx('size-1.5 rounded-full', STATUS_DOT[card.status] ?? 'bg-line')} aria-hidden="true" />
                     {card.statusLabel}
                     <span className="ml-auto tabular-nums">{card.code}</span>
                   </p>
                 </div>
-                <dl className="m-0 grid grid-cols-3 gap-2 border-t border-line pt-3 text-[12px] text-muted">
+                <dl className="m-0 grid grid-cols-3 gap-2 border-t border-line pt-3 text-xs text-muted">
                   <div>
                     <dt>{nl ? 'Versie' : 'Version'}</dt>
-                    <dd className="m-0 text-[14px] font-medium text-ink tabular-nums">{card.version}</dd>
+                    <dd className="m-0 text-base font-medium text-ink tabular-nums">{card.version}</dd>
                   </div>
                   <div>
                     <dt>{nl ? 'Noten' : 'Notes'}</dt>
-                    <dd className="m-0 text-[14px] font-medium text-ink tabular-nums">{card.notes}</dd>
+                    <dd className="m-0 text-base font-medium text-ink tabular-nums">{card.notes}</dd>
                   </div>
                   <div>
                     <dt>Batches</dt>
-                    <dd className="m-0 text-[14px] font-medium text-ink tabular-nums">{card.batches}</dd>
+                    <dd className="m-0 text-base font-medium text-ink tabular-nums">{card.batches}</dd>
                   </div>
                 </dl>
               </Link>
-              <div className="mt-auto flex items-center gap-2 border-t border-line px-4 py-2.5 text-[12.5px]">
+              <div className="mt-auto flex items-center gap-2 border-t border-line px-4 py-2.5 text-sm">
                 {card.next ? (
                   <Link href={card.next.href} className="min-w-0 truncate font-medium text-accent-ink no-underline hover:underline">
                     {card.next.label}

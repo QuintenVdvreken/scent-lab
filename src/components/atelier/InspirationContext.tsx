@@ -32,7 +32,7 @@ export function InspirationProvider({
   initialTree,
   initialBoard,
   aiEnabled,
-  locale = 'nl',
+  locale = 'en',
   children,
 }: {
   formulaId: string;

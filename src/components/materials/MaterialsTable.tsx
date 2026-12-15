@@ -31,7 +31,7 @@ const HIDE_MD = 'max-md:hidden';
 /* Op een tablet staand past niet alles: prijs en familie wijken, naam, voorraad en IFRA blijven. */
 const HIDE_LG = 'max-lg:hidden';
 const HIDE_SM = 'max-sm:hidden';
-const menuLink = 'flex w-full items-center rounded-control px-2.5 py-1.5 text-left text-[13px] transition-colors hover:bg-fill';
+const menuLink = 'flex w-full items-center rounded-control px-2.5 py-1.5 text-left text-sm transition-colors hover:bg-fill';
 
 /** Compacte 4-balkjes indicator voor geursterkte: direct scanbaar zonder ruis. */
 function StrengthBars({ level }: { level: number }) {
@@ -434,7 +434,7 @@ export default function MaterialsTable({
                 setQ(event.target.value);
                 syncUrl({ q: event.target.value });
               }}
-              className="pr-7 pl-8 text-[13px]"
+              className="pr-7 pl-8 text-sm"
             />
             {q && (
               <button
@@ -462,7 +462,7 @@ export default function MaterialsTable({
                 setPos(event.target.value);
                 syncUrl({ pos: event.target.value });
               }}
-              className="text-[13px]"
+              className="text-sm"
             >
               <option value="">{L.allPositions}</option>
               <option value="top">{L.noteTop}</option>
@@ -482,7 +482,7 @@ export default function MaterialsTable({
                 setFam(event.target.value);
                 syncUrl({ fam: event.target.value });
               }}
-              className="text-[13px]"
+              className="text-sm"
             >
               <option value="">{L.matAllFamilies}</option>
               {familyOptions.map((family) => (
@@ -504,7 +504,7 @@ export default function MaterialsTable({
                   setTag(event.target.value);
                   syncUrl({ tag: event.target.value });
                 }}
-                className="text-[13px]"
+                className="text-sm"
               >
                 <option value="">{nl ? 'Alle tags' : 'All tags'}</option>
                 {allTags.map((entry) => (
@@ -521,7 +521,7 @@ export default function MaterialsTable({
           <div
             role="group"
             aria-label={nl ? 'Statusfilter' : 'Status filter'}
-            className="inline-flex items-center gap-0.5 rounded-control bg-fill p-0.5 text-[12px]"
+            className="inline-flex items-center gap-0.5 rounded-control bg-fill p-0.5 text-xs"
           >
             <button
               type="button"
@@ -530,12 +530,12 @@ export default function MaterialsTable({
                 syncUrl({ filter: 'all' });
               }}
               className={cx(
-                'h-[28px] cursor-pointer rounded-[7px] px-2.5 font-medium whitespace-nowrap transition-colors duration-150',
+                'h-[28px] cursor-pointer rounded-sm px-2.5 font-medium whitespace-nowrap transition-colors duration-150',
                 statusFilter === 'all' ? 'bg-solid text-ink shadow-xs' : 'text-muted hover:text-ink',
               )}
             >
               {nl ? 'Alle' : 'All'}{' '}
-              <span className="font-mono text-[11px] opacity-70 tabular-nums">{counts.total}</span>
+              <span className="font-mono text-2xs opacity-70 tabular-nums">{counts.total}</span>
             </button>
             {counts.missingIfra > 0 && (
               <button
@@ -545,12 +545,12 @@ export default function MaterialsTable({
                   syncUrl({ filter: 'missing_ifra' });
                 }}
                 className={cx(
-                  'h-[28px] cursor-pointer rounded-[7px] px-2.5 font-medium whitespace-nowrap transition-colors duration-150',
+                  'h-[28px] cursor-pointer rounded-sm px-2.5 font-medium whitespace-nowrap transition-colors duration-150',
                   statusFilter === 'missing_ifra' ? 'bg-solid text-ink shadow-xs' : 'text-muted hover:text-ink',
                 )}
               >
                 {nl ? 'IFRA onbekend' : 'IFRA unknown'}{' '}
-                <span className="font-mono text-[11px] opacity-70 tabular-nums">{counts.missingIfra}</span>
+                <span className="font-mono text-2xs opacity-70 tabular-nums">{counts.missingIfra}</span>
               </button>
             )}
             {counts.lowStock > 0 && (
@@ -561,12 +561,12 @@ export default function MaterialsTable({
                   syncUrl({ filter: 'low_stock' });
                 }}
                 className={cx(
-                  'h-[28px] cursor-pointer rounded-[7px] px-2.5 font-medium whitespace-nowrap transition-colors duration-150',
+                  'h-[28px] cursor-pointer rounded-sm px-2.5 font-medium whitespace-nowrap transition-colors duration-150',
                   statusFilter === 'low_stock' ? 'bg-solid text-danger shadow-xs' : 'text-muted hover:text-ink',
                 )}
               >
                 {nl ? 'Laag' : 'Low stock'}{' '}
-                <span className="font-mono text-[11px] opacity-70 tabular-nums">{counts.lowStock}</span>
+                <span className="font-mono text-2xs opacity-70 tabular-nums">{counts.lowStock}</span>
               </button>
             )}
           </div>
@@ -575,7 +575,7 @@ export default function MaterialsTable({
 
       {/* Rustige telling + een-klik reset */}
       {filtered && (
-        <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 text-[12px] text-muted" aria-live="polite">
+        <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-muted" aria-live="polite">
           <span>
             {L.matCount.replace('{n}', String(shown.length)).replace('{total}', String(visible.length))}
           </span>
@@ -640,7 +640,7 @@ export default function MaterialsTable({
                 const qty = stock[row.id];
                 const low = isLowStock(row);
                 const isLast = rowIndex === shown.length - 1;
-                const cell = cx(td, 'py-2.5 text-[13px]', isLast && 'border-b-0');
+                const cell = cx(td, 'py-2.5 text-sm', isLast && 'border-b-0');
 
                 return (
                   <tr key={row.id} className="group transition-colors duration-150 hover:bg-fill/45">
@@ -652,9 +652,9 @@ export default function MaterialsTable({
                         {row.name}
                       </Link>
                       {(row.cas || (row.parent_id && parent) || row.supplier_name) && (
-                        <small className="mt-0.5 block truncate text-[12px] text-muted">
+                        <small className="mt-0.5 block truncate text-xs text-muted">
                           {[
-                            row.cas ? <span key="cas" className="font-mono text-[11px] tabular-nums">{row.cas}</span> : null,
+                            row.cas ? <span key="cas" className="font-mono text-2xs tabular-nums">{row.cas}</span> : null,
                             row.parent_id && parent ? L.dilutionOf.replace('{name}', parent.name) : null,
                             !row.parent_id && row.supplier_name ? row.supplier_name : null,
                           ]
@@ -674,7 +674,7 @@ export default function MaterialsTable({
                                 syncUrl({ tag: next });
                               }}
                               className={cx(
-                                'rounded-full px-1.5 py-px text-[11px] transition-colors',
+                                'rounded-full px-1.5 py-px text-2xs transition-colors',
                                 tag.toLowerCase() === t.toLowerCase() ? 'bg-accent text-on-accent' : 'bg-fill text-muted hover:text-ink',
                               )}
                             >
@@ -714,14 +714,14 @@ export default function MaterialsTable({
                       {strength ? (
                         <span className="inline-flex items-center gap-2" title={L[`strength${strength}`]}>
                           <StrengthBars level={strength} />
-                          <span className="text-[12px] text-muted max-lg:hidden">{L[`strength${strength}`]}</span>
+                          <span className="text-xs text-muted max-lg:hidden">{L[`strength${strength}`]}</span>
                         </span>
                       ) : (
                         <span className="text-muted/60">–</span>
                       )}
                     </td>
 
-                    <td className={cx(cell, HIDE_LG, 'text-right font-mono text-[12px] whitespace-nowrap tabular-nums')}>
+                    <td className={cx(cell, HIDE_LG, 'text-right font-mono text-xs whitespace-nowrap tabular-nums')}>
                       {perGram != null ? (
                         <span className="text-ink">{perGram.toLocaleString(loc, { minimumFractionDigits: 3, maximumFractionDigits: 3 })}</span>
                       ) : (
@@ -733,7 +733,7 @@ export default function MaterialsTable({
                       <Link
                         href={`/app/materials/edit/${row.id}#stock`}
                         className={cx(
-                          'inline-flex items-baseline justify-end gap-1.5 text-[12px] hover:underline',
+                          'inline-flex items-baseline justify-end gap-1.5 text-xs hover:underline',
                           qty == null ? 'text-muted/70' : low ? 'font-medium text-danger' : 'text-ink',
                         )}
                       >
@@ -742,7 +742,7 @@ export default function MaterialsTable({
                         ) : (
                           <>
                             <span className="font-mono tabular-nums">{formatGrams(qty)}</span>
-                            {low && <span className="text-[11px]">{nl ? 'laag' : 'low'}</span>}
+                            {low && <span className="text-2xs">{nl ? 'laag' : 'low'}</span>}
                           </>
                         )}
                       </Link>
@@ -752,7 +752,7 @@ export default function MaterialsTable({
                       {limit != null ? (
                         <span
                           className={cx(
-                            'font-mono text-[12px] tabular-nums',
+                            'font-mono text-xs tabular-nums',
                             isAnnex ? 'text-muted' : 'font-medium text-ink',
                           )}
                           title={
@@ -766,13 +766,13 @@ export default function MaterialsTable({
                           {isAnnex ? `~${formatNum(limit, 2)}%` : `${formatNum(limit, 2)}%`}
                         </span>
                       ) : isNoLimit ? (
-                        <span className="text-[12px] text-muted" title={L.ifraNoStandard}>
+                        <span className="text-xs text-muted" title={L.ifraNoStandard}>
                           {nl ? 'Geen limiet' : 'No limit'}
                         </span>
                       ) : (
                         <Link
                           href={`/app/materials/edit/${row.id}#m-ifra`}
-                          className="text-[12px] font-medium text-warn-ink hover:underline"
+                          className="text-xs font-medium text-warn-ink hover:underline"
                           title={
                             nl
                               ? 'Klik om een IFRA-limiet of certificaat toe te voegen'
@@ -846,7 +846,7 @@ export default function MaterialsTable({
         title={nl ? 'Grondstof samenvoegen' : 'Merge material'}
       >
         {mergeSource && (
-          <div className="space-y-3.5 text-[13px]">
+          <div className="space-y-3.5 text-sm">
             <p className="m-0 text-muted">
               {nl
                 ? `Kies de grondstof waarin “${mergeSource.name}” moet opgaan. Voorraadloten, formules, batches en ontbrekende velden (inclusief IFRA en allergenen) gaan mee over; daarna wordt “${mergeSource.name}” verwijderd.`
@@ -875,7 +875,7 @@ export default function MaterialsTable({
                     >
                       <div className="min-w-0">
                         <span className="block truncate font-medium text-ink">{cand.name}</span>
-                        <span className="block truncate font-mono text-[11px] text-muted tabular-nums">
+                        <span className="block truncate font-mono text-2xs text-muted tabular-nums">
                           {[
                             cand.cas,
                             stock[cand.id] != null ? formatGrams(stock[cand.id]) : null,
@@ -890,7 +890,7 @@ export default function MaterialsTable({
                         </span>
                       </div>
                       {selected && (
-                        <span className="shrink-0 text-[11px] font-semibold text-accent-ink">
+                        <span className="shrink-0 text-2xs font-semibold text-accent-ink">
                           {nl ? 'Bewaren' : 'Keep'}
                         </span>
                       )}
@@ -898,7 +898,7 @@ export default function MaterialsTable({
                   );
                 })
               ) : (
-                <p className="m-0 px-3 py-4 text-center text-[12px] text-muted">
+                <p className="m-0 px-3 py-4 text-center text-xs text-muted">
                   {nl ? 'Geen andere grondstoffen gevonden.' : 'No other materials found.'}
                 </p>
               )}
@@ -942,7 +942,7 @@ export default function MaterialsTable({
             </Link>
             {!menuRow.parent_id && (
               <div className="border-b border-line pb-2.5">
-                <label htmlFor={`d${menuRow.id}`} className="mb-1.5 block text-[12px] font-medium text-muted">
+                <label htmlFor={`d${menuRow.id}`} className="mb-1.5 block text-xs font-medium text-muted">
                   {L.makeDilution}
                 </label>
                 <div className="flex gap-1.5">
@@ -955,7 +955,7 @@ export default function MaterialsTable({
                     placeholder="10%"
                     value={dilution[menuRow.id] ?? ''}
                     onChange={(event) => setDilution({ ...dilution, [menuRow.id]: event.target.value })}
-                    className="h-8 w-[84px] font-mono text-[12px] tabular-nums"
+                    className="h-8 w-[84px] font-mono text-xs tabular-nums"
                   />
                   <Button size="sm" onClick={() => dilute(menuRow)} className="h-8">
                     {L.dilCreate}

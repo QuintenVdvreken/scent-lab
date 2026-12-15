@@ -106,7 +106,7 @@ export default function MaterialDilutions({
   return (
     <Card title={lockedPct ? (nl ? 'Bijmaken' : 'Make more') : nl ? 'Verdunningen' : 'Dilutions'} id="dilutions">
       {!lockedPct && (
-        <p className="mt-0 text-[13px] text-muted">
+        <p className="mt-0 text-sm text-muted">
           {nl
             ? 'Werk je met deze grondstof verdund? Maak de verdunning hier: het flesje komt op voorraad en de pure grondstof en het oplosmiddel gaan eraf.'
             : 'Working with this material diluted? Make the dilution here: the bottle goes into stock, and the pure material and solvent come off.'}
@@ -116,15 +116,15 @@ export default function MaterialDilutions({
       {sorted.length > 0 && !lockedPct && (
         <ul className="m-0 mb-4 list-none divide-y divide-line overflow-hidden rounded-card border border-line p-0">
           {sorted.map((row) => (
-            <li key={row.id} className="flex items-center gap-3 px-3 py-2 text-[13px]">
+            <li key={row.id} className="flex items-center gap-3 px-3 py-2 text-sm">
               <Droplets className="size-4 shrink-0 text-muted" aria-hidden="true" />
               <Link href={`/app/materials/edit/${row.id}`} className="min-w-0 flex-1 truncate font-medium text-ink hover:text-accent-ink">
                 {row.name}
               </Link>
-              <span className="shrink-0 font-mono text-[12.5px] text-muted tabular-nums">{row.stock != null ? g(row.stock) : nl ? 'niet bijgehouden' : 'not tracked'}</span>
+              <span className="shrink-0 font-mono text-sm text-muted tabular-nums">{row.stock != null ? g(row.stock) : nl ? 'niet bijgehouden' : 'not tracked'}</span>
               <button
                 type="button"
-                className="shrink-0 rounded-control px-2 py-1 text-[12.5px] text-accent-ink hover:bg-tint"
+                className="shrink-0 rounded-control px-2 py-1 text-sm text-accent-ink hover:bg-tint"
                 onClick={() => {
                   setPctText(String(row.pct));
                   const match = solvents.find((s) => s.name.toLowerCase() === (row.solvent ?? '').toLowerCase());
@@ -141,18 +141,18 @@ export default function MaterialDilutions({
 
       <div className="grid gap-3 rounded-card bg-fill/60 p-4">
         <div className="flex flex-wrap items-end gap-3">
-          <label className="grid gap-1 text-[12.5px] text-muted">
+          <label className="grid gap-1 text-sm text-muted">
             {nl ? 'Hoeveel maak je?' : 'How much?'}
             <span className="flex items-center gap-1.5">
               <span className="w-24">
                 <Input id="dil-total" inputMode="decimal" value={totalText} onChange={(e) => setTotalText(e.target.value)} aria-invalid={total == null || total <= 0} />
               </span>
-              <span className="text-[13px] text-ink">g</span>
+              <span className="text-sm text-ink">g</span>
             </span>
           </label>
           {!lockedPct && (
             <fieldset className="m-0 grid gap-1 border-0 p-0">
-              <legend className="mb-1 p-0 text-[12.5px] text-muted">{nl ? 'Sterkte' : 'Strength'}</legend>
+              <legend className="mb-1 p-0 text-sm text-muted">{nl ? 'Sterkte' : 'Strength'}</legend>
               <div className="flex flex-wrap items-center gap-1.5">
                 {DILUTION_PRESETS.map((preset) => (
                   <button key={preset} type="button" className={chipClass(pct === preset)} aria-pressed={pct === preset} onClick={() => setPctText(String(preset))}>
@@ -169,12 +169,12 @@ export default function MaterialDilutions({
                       aria-invalid={pct == null || pct <= 0 || pct >= 100}
                     />
                   </span>
-                  <span className="text-[13px] text-ink">%</span>
+                  <span className="text-sm text-ink">%</span>
                 </span>
               </div>
             </fieldset>
           )}
-          <label className="grid min-w-[200px] gap-1 text-[12.5px] text-muted">
+          <label className="grid min-w-[200px] gap-1 text-sm text-muted">
             {nl ? 'Oplosmiddel' : 'Solvent'}
             <Select value={solventId} onChange={(e) => setSolventId(e.target.value)}>
               {solvents.map((s) => (
@@ -190,7 +190,7 @@ export default function MaterialDilutions({
         </div>
 
         {plan ? (
-          <p className="m-0 text-[13.5px] leading-relaxed text-ink">
+          <p className="m-0 text-sm leading-relaxed text-ink">
             {nl ? 'Weeg ' : 'Weigh '}
             <b className="font-mono tabular-nums">{g(plan.pureG)}</b> {root.name}
             {nl ? ' en vul aan met ' : ' and top up with '}
@@ -198,12 +198,12 @@ export default function MaterialDilutions({
             {nl ? ` tot ${g(total ?? 0)}.` : ` to ${g(total ?? 0)}.`}
           </p>
         ) : (
-          <p className="m-0 text-[13px] text-danger" role="alert">
+          <p className="m-0 text-sm text-danger" role="alert">
             {nl ? 'Kies een hoeveelheid boven 0 g en een sterkte tussen 0 en 100 %.' : 'Choose an amount above 0 g and a strength between 0 and 100 %.'}
           </p>
         )}
         {(shortPure || shortSolvent) && (
-          <p className="m-0 text-[12.5px] text-warn">
+          <p className="m-0 text-sm text-warn">
             {shortPure
               ? nl
                 ? `Je hebt maar ${g(root.stock ?? 0)} ${root.name} op voorraad.`
@@ -219,7 +219,7 @@ export default function MaterialDilutions({
           </Button>
         </div>
       </div>
-      <p className={cx('mb-0 text-[12px] text-muted', lockedPct ? 'mt-3' : 'mt-3')}>
+      <p className={cx('mb-0 text-xs text-muted', lockedPct ? 'mt-3' : 'mt-3')}>
         {nl
           ? 'Formules rekenen met de pure grondstof in een verdunning, dus IFRA en concentratie kloppen vanzelf.'
           : 'Formulas count the pure material inside a dilution, so IFRA and concentration stay correct.'}

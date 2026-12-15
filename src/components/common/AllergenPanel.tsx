@@ -21,8 +21,8 @@ export default function AllergenPanel({ L, count }: { L: Record<string, string>;
 
   return (
     <section className={libraryCard} aria-labelledby="lib-allergens">
-      <h3 id="lib-allergens" className="text-base">{L.allergenLibTitle}</h3>
-      <p className="text-[13px] text-muted">{count ? L.allergenCount.replace('{n}', String(count)) : L.libNotLoaded}</p>
+      <h3 id="lib-allergens" className="text-md">{L.allergenLibTitle}</h3>
+      <p className="text-sm text-muted">{count ? L.allergenCount.replace('{n}', String(count)) : L.libNotLoaded}</p>
       <div className="my-2">
         <Button onClick={starter} aria-busy={busy}>
           {L.allergenStarter}

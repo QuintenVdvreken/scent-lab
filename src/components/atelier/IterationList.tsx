@@ -107,15 +107,15 @@ export default function IterationList({
       <section aria-labelledby="iter-title" className="rounded-card border border-line bg-solid shadow-soft">
         <header className="flex flex-wrap items-start justify-between gap-3 px-5 pt-5 pb-4">
           <div className="min-w-0">
-            <h2 id="iter-title" className="m-0 text-[16px] font-semibold tracking-tight text-ink">
+            <h2 id="iter-title" className="m-0 text-md font-semibold tracking-tight text-ink">
               {nl ? 'Batches van dit idee' : 'Batches of this idea'}
-              {list.length > 0 && <span className="ml-2 text-[12.5px] font-normal text-muted">{list.length}</span>}
+              {list.length > 0 && <span className="ml-2 text-sm font-normal text-muted">{list.length}</span>}
             </h2>
-            <p className="mt-1 mb-0 text-[12.5px] text-muted">
+            <p className="mt-1 mb-0 text-sm text-muted">
               {nl ? 'Tik een fase aan om een batch verder te zetten.' : 'Tap a stage to move a batch along.'}
             </p>
           </div>
-          <Link href="/app/batches" className="text-[13px] font-medium text-accent-ink hover:underline">
+          <Link href="/app/batches" className="text-sm font-medium text-accent-ink hover:underline">
               {nl ? 'Alle batches' : 'All batches'}
             </Link>
         </header>
@@ -139,15 +139,15 @@ export default function IterationList({
                     <div className="min-w-0">
                       <Link
                         href={`/app/batches/${item.id}`}
-                        className="text-[15px] font-semibold text-ink hover:text-accent-ink hover:no-underline"
+                        className="text-md font-semibold text-ink hover:text-accent-ink hover:no-underline"
                       >
                         {L.version} {item.version ?? 1}
                       </Link>
-                      <p className="m-0 mt-0.5 truncate text-[12px] text-muted tabular-nums" title={item.number}>
+                      <p className="m-0 mt-0.5 truncate text-xs text-muted tabular-nums" title={item.number}>
                         {item.number}
                       </p>
                     </div>
-                    <p className="m-0 shrink-0 text-right text-[12px] text-muted tabular-nums sm:mt-1 sm:text-left">
+                    <p className="m-0 shrink-0 text-right text-xs text-muted tabular-nums sm:mt-1 sm:text-left">
                       {[
                         item.createdAt ? new Date(item.createdAt).toLocaleDateString(loc, { day: 'numeric', month: 'short' }) : null,
                         item.target ? `${item.target.toLocaleString(loc)} g` : null,
@@ -182,7 +182,7 @@ export default function IterationList({
                               />
                               <span
                                 className={cx(
-                                  'truncate text-[11.5px]',
+                                  'truncate text-xs',
                                   state === 'now' ? 'font-semibold text-ink' : 'text-muted',
                                   'hidden sm:block',
                                 )}
@@ -195,12 +195,12 @@ export default function IterationList({
                       })}
                     </ol>
 
-                    <p className="m-0 mt-1.5 text-[12px] text-muted sm:hidden">
+                    <p className="m-0 mt-1.5 text-xs text-muted sm:hidden">
                       <span className="font-semibold text-ink">{label(steps[at])}</span>
                       {', '}
                       {nl ? `fase ${at + 1} van ${steps.length}` : `stage ${at + 1} of ${steps.length}`}
                     </p>
-                    <div className="mt-2.5 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-[12px] text-muted">
+                    <div className="mt-2.5 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-xs text-muted">
                       {item.total > 0 ? (
                         <span className="inline-flex items-center gap-2 tabular-nums">
                           <span className="h-1 w-16 overflow-hidden rounded-full bg-fill" aria-hidden="true">
@@ -226,8 +226,8 @@ export default function IterationList({
           </ol>
         ) : (
           <div className="border-t border-line px-5 py-10 text-center">
-            <p className="m-0 text-[14px] font-medium text-ink">{nl ? 'Nog geen batch voor dit idee' : 'No batch for this idea yet'}</p>
-            <p className="mx-auto mt-1 mb-4 max-w-[42ch] text-[13px] text-muted">
+            <p className="m-0 text-base font-medium text-ink">{nl ? 'Nog geen batch voor dit idee' : 'No batch for this idea yet'}</p>
+            <p className="mx-auto mt-1 mb-4 max-w-[42ch] text-sm text-muted">
               {nl
                 ? 'Maak een batch van je formule om af te wegen, te laten rijpen en te beoordelen.'
                 : 'Make a batch of your formula to weigh it, let it mature and evaluate it.'}
@@ -242,10 +242,10 @@ export default function IterationList({
 
       <section aria-labelledby="eval-title" className="rounded-card border border-line bg-solid shadow-soft">
         <header className="px-5 pt-5 pb-3">
-          <h2 id="eval-title" className="m-0 text-[16px] font-semibold tracking-tight text-ink">
+          <h2 id="eval-title" className="m-0 text-md font-semibold tracking-tight text-ink">
             {L.evalTitle}
           </h2>
-          <p className="mt-1 mb-0 text-[12.5px] text-muted">
+          <p className="mt-1 mb-0 text-sm text-muted">
             {nl ? 'Hoe de laatste batches ruiken, per tijdstip.' : 'How the latest batches smell, per timepoint.'}
           </p>
         </header>
@@ -254,10 +254,10 @@ export default function IterationList({
             {evaluations.map((evaluation, index) => (
               <li key={index} className="flex items-start justify-between gap-3 border-b border-line px-5 py-3 last:border-0">
                 <div className="min-w-0">
-                  <p className="m-0 text-[13px] font-medium text-ink">
+                  <p className="m-0 text-sm font-medium text-ink">
                     {hours(evaluation.timepoint_min)}
                   </p>
-                  {evaluation.notes && <p className="m-0 mt-0.5 text-[12.5px] leading-relaxed text-muted">{evaluation.notes}</p>}
+                  {evaluation.notes && <p className="m-0 mt-0.5 text-sm leading-relaxed text-muted">{evaluation.notes}</p>}
                 </div>
                 {evaluation.intensity != null && (
                   <span className="flex shrink-0 gap-0.5 pt-1.5" role="img" aria-label={`${evaluation.intensity}/5`}>
@@ -270,7 +270,7 @@ export default function IterationList({
             ))}
           </ul>
         ) : (
-          <p className="m-0 border-t border-line px-5 py-6 text-[13px] text-muted">
+          <p className="m-0 border-t border-line px-5 py-6 text-sm text-muted">
             {nl
               ? 'Nog geen beoordelingen. Je legt ze vast op de pagina van een batch.'
               : 'No evaluations yet. You record them on a batch page.'}

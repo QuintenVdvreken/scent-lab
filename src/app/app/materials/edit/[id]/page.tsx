@@ -96,7 +96,7 @@ export default async function EditMaterial({
   return (
     <>
       <PageHeader title={initial ? initial.name : t('matNew')}>
-        <p className="mt-0.5 text-[13px] text-muted">
+        <p className="mt-0.5 text-sm text-muted">
           <Link href="/app/materials" className="hover:text-ink hover:underline">
             {t('matTitle')}
           </Link>
@@ -105,7 +105,7 @@ export default async function EditMaterial({
           {initial?.cas && (
             <>
               <span aria-hidden="true"> · </span>
-              <span className="font-mono text-[12px] tabular-nums">{initial.cas}</span>
+              <span className="font-mono text-xs tabular-nums">{initial.cas}</span>
             </>
           )}
         </p>
@@ -130,7 +130,7 @@ export default async function EditMaterial({
       {initial && rootRow && (
         <div className="max-w-[960px] scroll-mt-20">
           {initial.parent_id && (
-            <p className="mb-3 text-[13px] text-muted">
+            <p className="mb-3 text-sm text-muted">
               {nl ? 'Dit is een verdunning van ' : 'This is a dilution of '}
               <Link href={`/app/materials/edit/${rootRow.id}#dilutions`} className="font-medium text-accent-ink">
                 {rootRow.name}

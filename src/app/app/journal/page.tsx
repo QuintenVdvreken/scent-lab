@@ -42,7 +42,7 @@ export default async function JournalPage() {
       <PageHeader
         title={nl ? 'Geurdagboek' : 'Scent journal'}
         sub={nl ? 'Geuren uit het echte leven, voor je ze vergeet. Elke notitie kan het begin van een idee worden.' : 'Scents from real life, before you forget them. Every note can become the start of an idea.'}
-        actions={<NewJournalButton nl={nl} />}
+        actions={entries.length ? <NewJournalButton nl={nl} /> : undefined}
       />
       <JournalBoard entries={entries} nl={nl} />
     </>

@@ -1,5 +1,6 @@
 'use client';
 
+import { confirmAction } from '@/components/ui/Confirm';
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import Link from 'next/link';
@@ -63,14 +64,14 @@ function Round({
 
   return (
     <section className="max-w-[640px] rounded-card border border-line bg-solid p-6 shadow-soft" aria-live="polite">
-      <p className="m-0 text-[12.5px] text-muted tabular-nums">
+      <p className="m-0 text-sm text-muted tabular-nums">
         {nl ? `Flesje ${index + 1} van ${round.length}` : `Bottle ${index + 1} of ${round.length}`}
       </p>
       <div className="my-5 flex items-center gap-5">
-        <span className="grid h-24 min-w-24 place-items-center rounded-[18px] border-2 border-ink/80 px-4 font-mono text-[44px] font-semibold tracking-wider text-ink tabular-nums">
+        <span className="grid h-24 min-w-24 place-items-center rounded-shell border-2 border-ink/80 px-4 font-mono text-[44px] font-semibold tracking-wider text-ink tabular-nums">
           {target.code}
         </span>
-        <p className="m-0 text-[15px] leading-relaxed text-ink">
+        <p className="m-0 text-md leading-relaxed text-ink">
           {nl ? 'Pak het flesje met deze code, dip een strookje en ruik. ' : 'Take the bottle with this code, dip a blotter and smell. '}
           <span className="text-muted">{question}</span>
         </p>
@@ -101,7 +102,7 @@ function Round({
                 onClick={() => submit(choice)}
                 disabled={answer != null}
                 className={cx(
-                  'flex min-h-11 items-center justify-between gap-2 rounded-control border px-3.5 py-2 text-left text-[14px] transition-colors',
+                  'flex min-h-11 items-center justify-between gap-2 rounded-control border px-3.5 py-2 text-left text-base transition-colors',
                   answer == null && 'border-line hover:border-accent/50 hover:bg-tint',
                   answer != null && isTarget && 'border-success/60 bg-success/10 text-ink',
                   answer != null && picked && !isTarget && 'border-danger/50 bg-danger/8 text-ink',
@@ -119,7 +120,7 @@ function Round({
 
       {answer != null && (
         <div className="mt-5 rounded-card bg-fill/60 p-4">
-          <p className={cx('m-0 text-[14px] font-semibold', correct ? 'text-success' : 'text-ink')}>
+          <p className={cx('m-0 text-base font-semibold', correct ? 'text-success' : 'text-ink')}>
             {correct ? (nl ? 'Goed geroken.' : 'Well smelled.') : nl ? 'Nog niet.' : 'Not yet.'}{' '}
             <span className="font-normal text-ink">
               {target.code} {nl ? 'is' : 'is'} <b>{target.name}</b>
@@ -127,7 +128,7 @@ function Round({
             </span>
           </p>
           {info[target.id]?.words && (
-            <p className="m-0 mt-1.5 text-[13.5px] text-muted">
+            <p className="m-0 mt-1.5 text-sm text-muted">
               {nl ? 'Jij schreef eerder: ' : 'You wrote before: '}“{info[target.id]!.words}”
             </p>
           )}
@@ -176,7 +177,7 @@ export default function NoseTraining({
   };
 
   const codes = async (fresh: boolean) => {
-    if (fresh && !window.confirm(nl ? 'Alle flesjes nieuwe codes geven? Je moet de stickers dan opnieuw plakken.' : 'Give every bottle a new code? You will need to re-apply the stickers.')) return;
+    if (fresh && !(await confirmAction({ title: nl ? 'Alle flesjes nieuwe codes geven?' : 'Give every bottle a new code?', body: nl ? 'Je moet de stickers dan opnieuw plakken.' : 'You will need to re-apply the stickers.', confirmLabel: nl ? 'Nieuwe codes' : 'New codes' }))) return;
     setBusy(true);
     const result = await assignBlindCodes(fresh).catch(() => ({ ok: false }) as { ok: boolean; n?: number });
     setBusy(false);
@@ -230,12 +231,12 @@ export default function NoseTraining({
       <div className="grid gap-4">
         {last && (
           <section className="rounded-card border border-line bg-solid p-5 shadow-soft" aria-live="polite">
-            <h2 className="m-0 text-[16px] font-semibold">
+            <h2 className="m-0 text-md font-semibold">
               {nl ? `${last.filter((r) => r.correct).length} van ${last.length} goed` : `${last.filter((r) => r.correct).length} of ${last.length} right`}
             </h2>
             <ul className="m-0 mt-3 grid list-none gap-1.5 p-0">
               {last.map(({ m, correct }) => (
-                <li key={m.id} className="flex items-center gap-2 text-[13.5px]">
+                <li key={m.id} className="flex items-center gap-2 text-sm">
                   {correct ? <Check className="size-4 text-success" aria-hidden="true" /> : <X className="size-4 text-danger" aria-hidden="true" />}
                   <span className="font-mono text-muted">{m.code}</span>
                   <Link href={`/app/materials/edit/${m.id}#impressions`} className="text-ink hover:text-accent-ink">
@@ -244,17 +245,17 @@ export default function NoseTraining({
                 </li>
               ))}
             </ul>
-            <p className="m-0 mt-3 text-[12.5px] text-muted">
+            <p className="m-0 mt-3 text-sm text-muted">
               {nl ? 'Wat je mist, komt de volgende keer vaker terug.' : 'What you miss comes back more often next time.'}
             </p>
           </section>
         )}
 
         <section className="rounded-card border border-line bg-solid p-5 shadow-soft" aria-labelledby="train-start">
-          <h2 id="train-start" className="m-0 text-[16px] font-semibold tracking-tight">
+          <h2 id="train-start" className="m-0 text-md font-semibold tracking-tight">
             {nl ? 'Een ronde van vijf flesjes' : 'A round of five bottles'}
           </h2>
-          <p className="mt-1 mb-4 text-[13.5px] text-muted">
+          <p className="mt-1 mb-4 text-sm text-muted">
             {nl
               ? 'Je flesjes dragen een code in plaats van een naam. Je ruikt, kiest, en ziet dan wat het was. Een paar minuten per dag maakt je neus scherper dan je denkt.'
               : 'Your bottles carry a code instead of a name. You smell, choose, and then see what it was. A few minutes a day sharpens your nose more than you think.'}
@@ -271,7 +272,7 @@ export default function NoseTraining({
               ]}
             />
             {levelLabel && (
-              <p className="m-0 mt-2 text-[12.5px] text-muted">
+              <p className="m-0 mt-2 text-sm text-muted">
                 {nl ? `Je niveau is “${levelLabel}”. ` : `Your level is “${levelLabel}”. `}
                 {defaultMode === 'family'
                   ? nl
@@ -289,7 +290,7 @@ export default function NoseTraining({
               {nl ? 'Start een ronde' : 'Start a round'}
             </Button>
           ) : (
-            <p className="m-0 rounded-[10px] bg-fill/60 p-3 text-[13.5px] text-ink">
+            <p className="m-0 rounded-card bg-fill/60 p-3 text-sm text-ink">
               {materials.length < 4
                 ? nl
                   ? 'Geef minstens vier flesjes een code om te beginnen.'
@@ -303,14 +304,14 @@ export default function NoseTraining({
 
         {scores.length > 0 && (
           <section className="rounded-card border border-line bg-solid p-5 shadow-soft" aria-labelledby="train-scores">
-            <h2 id="train-scores" className="m-0 mb-3 text-[16px] font-semibold tracking-tight">
+            <h2 id="train-scores" className="m-0 mb-3 text-md font-semibold tracking-tight">
               {nl ? 'Waar is je neus sterk in?' : 'What is your nose good at?'}
             </h2>
             <ul className="m-0 grid list-none gap-2.5 p-0">
               {scores.slice(0, 10).map((row) => {
                 const pct = Math.round((row.right / row.total) * 100);
                 return (
-                  <li key={row.family} className="grid grid-cols-[120px_minmax(0,1fr)_64px] items-center gap-3 text-[13px]">
+                  <li key={row.family} className="grid grid-cols-[120px_minmax(0,1fr)_64px] items-center gap-3 text-sm">
                     <span className="truncate text-ink">{row.family}</span>
                     <span className="h-1.5 overflow-hidden rounded-full bg-fill" aria-hidden="true">
                       <span className="block h-full rounded-full bg-accent" style={{ width: `${pct}%` }} />
@@ -328,10 +329,10 @@ export default function NoseTraining({
 
       <aside className="grid gap-4">
         <section className="rounded-card border border-line bg-solid p-5 shadow-soft" aria-labelledby="train-codes">
-          <h2 id="train-codes" className="m-0 text-[16px] font-semibold tracking-tight">
+          <h2 id="train-codes" className="m-0 text-md font-semibold tracking-tight">
             {nl ? 'Codes op je flesjes' : 'Codes on your bottles'}
           </h2>
-          <p className="mt-1 mb-3 text-[13px] text-muted">
+          <p className="mt-1 mb-3 text-sm text-muted">
             {nl
               ? `${materials.length} flesjes hebben een code. Druk het stickervel af en plak elke code op de bodem of dop. Laat iemand anders het doen als je het niet wilt weten.`
               : `${materials.length} bottles have a code. Print the sticker sheet and put each code on the bottom or cap. Let someone else do it if you would rather not know.`}
@@ -358,9 +359,9 @@ export default function NoseTraining({
         </section>
         {accuracy != null && (
           <section className="rounded-card border border-line bg-solid p-5 shadow-soft">
-            <p className="m-0 text-[12.5px] text-muted">{nl ? 'Je laatste 50 antwoorden' : 'Your last 50 answers'}</p>
-            <p className="m-0 mt-1 text-[26px] font-semibold tracking-tight text-ink tabular-nums">
-              {accuracy}%<span className="ml-1.5 text-[13px] font-normal text-muted">{nl ? 'goed' : 'right'}</span>
+            <p className="m-0 text-sm text-muted">{nl ? 'Je laatste 50 antwoorden' : 'Your last 50 answers'}</p>
+            <p className="m-0 mt-1 text-2xl font-semibold tracking-tight text-ink tabular-nums">
+              {accuracy}%<span className="ml-1.5 text-sm font-normal text-muted">{nl ? 'goed' : 'right'}</span>
             </p>
           </section>
         )}

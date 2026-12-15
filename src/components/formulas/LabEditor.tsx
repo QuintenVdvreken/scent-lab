@@ -1364,7 +1364,7 @@ export default function LabEditor({
           }}
           title={nl ? 'Markering wissen' : 'Clear flag'}
           className={cx(
-            'inline-flex items-center gap-1 rounded-full px-1.5 py-px text-[10.5px] font-semibold whitespace-nowrap transition-opacity hover:opacity-75',
+            'inline-flex items-center gap-1 rounded-full px-1.5 py-px text-2xs font-semibold whitespace-nowrap transition-opacity hover:opacity-75',
             row.flag === 'strong' ? 'bg-warn/15 text-warn-ink' : 'bg-tint text-accent-ink',
           )}
         >
@@ -1440,7 +1440,7 @@ export default function LabEditor({
                     type="button"
                     onClick={() => setEditingRowKey(row.key)}
                     title={nl ? 'Klik om grondstof te wisselen' : 'Click to swap material'}
-                    className="group/name inline-flex min-w-0 cursor-pointer items-center gap-1 bg-transparent p-0 text-left text-[13.5px] leading-snug font-medium text-ink transition-colors hover:text-accent-ink"
+                    className="group/name inline-flex min-w-0 cursor-pointer items-center gap-1 bg-transparent p-0 text-left text-sm leading-snug font-medium text-ink transition-colors hover:text-accent-ink"
                   >
                     <span className={cx('truncate', isMuted && 'line-through')}>
                       {material?.name ?? L.pickMaterial}
@@ -1451,19 +1451,19 @@ export default function LabEditor({
                     />
                   </button>
                   {material && material.dilutionPct < 100 && (
-                    <span className="shrink-0 font-mono text-[10.5px] text-muted tabular-nums">
+                    <span className="shrink-0 font-mono text-2xs text-muted tabular-nums">
                       {material.dilutionPct}%
                     </span>
                   )}
                   {isMuted && (
-                    <span className="shrink-0 text-[10.5px] text-muted">
+                    <span className="shrink-0 text-2xs text-muted">
                       {nl ? 'gedempt' : 'muted'}
                     </span>
                   )}
                 </div>
 
                 {compactSubParts.length > 0 && (
-                  <div className="mt-0.5 flex flex-wrap items-center gap-x-3 pl-3.5 text-[11px] text-muted">
+                  <div className="mt-0.5 flex flex-wrap items-center gap-x-3 pl-3.5 text-2xs text-muted">
                     {compactSubParts.map((part, idx) => (
                       <span key={idx} className="inline-flex items-center">
                         {part}
@@ -1475,7 +1475,7 @@ export default function LabEditor({
             )}
 
             {(message || pctErrors[row.key]) && (
-              <div className="mt-1 flex flex-wrap gap-x-2 pl-3.5 text-[11px] text-danger">
+              <div className="mt-1 flex flex-wrap gap-x-2 pl-3.5 text-2xs text-danger">
                 {message && <span>{message}</span>}
                 {pctErrors[row.key] && <span>{pctErrors[row.key]}</span>}
               </div>
@@ -1490,7 +1490,7 @@ export default function LabEditor({
             placeholder="0"
             aria-label={`${L.colGrams}: ${material?.name ?? ''}`}
             aria-invalid={Boolean(message)}
-            className={cx('col-start-2 !h-8 !px-2 text-right font-mono text-[12.5px] tabular-nums sm:col-start-auto', isMuted && 'line-through')}
+            className={cx('col-start-2 !h-8 !px-2 text-right font-mono text-sm tabular-nums sm:col-start-auto', isMuted && 'line-through')}
             onFocus={() => setFocusedRowKey(row.key)}
             onChange={(event) => {
               setRow(row.key, { grams: event.target.value });
@@ -1523,7 +1523,7 @@ export default function LabEditor({
             disabled={isMuted}
             aria-label={`${L.labPct}: ${material?.name ?? ''}`}
             aria-invalid={Boolean(pctErrors[row.key])}
-            className="!h-8 !px-1.5 text-right font-mono text-[12.5px] tabular-nums"
+            className="!h-8 !px-1.5 text-right font-mono text-sm tabular-nums"
             onFocus={() => setFocusedRowKey(row.key)}
             onChange={(event) => editPct(row, event.target.value)}
             onBlur={() => applyPct(row)}
@@ -1544,7 +1544,7 @@ export default function LabEditor({
                   title={ifraTip(status, result.actualPct, result.limitPct)}
                   aria-label={ifraTip(status, result.actualPct, result.limitPct)}
                   className={cx(
-                    'grid size-6 place-items-center rounded-control text-[11px] font-bold no-underline transition-transform hover:scale-105 hover:no-underline',
+                    'grid size-6 place-items-center rounded-control text-2xs font-bold no-underline transition-transform hover:scale-105 hover:no-underline',
                     IFRA_STATUS_CLS[status],
                   )}
                 >
@@ -1555,7 +1555,7 @@ export default function LabEditor({
                   title={ifraTip(status, result.actualPct, result.limitPct)}
                   aria-label={ifraTip(status, result.actualPct, result.limitPct)}
                   className={cx(
-                    'grid size-6 place-items-center rounded-control text-[11px] font-bold',
+                    'grid size-6 place-items-center rounded-control text-2xs font-bold',
                     IFRA_STATUS_CLS[status],
                   )}
                 >
@@ -1563,7 +1563,7 @@ export default function LabEditor({
                 </span>
               )
             ) : (
-              <span className="text-[11px] text-muted">–</span>
+              <span className="text-2xs text-muted">–</span>
             )}
           </div>
 
@@ -1611,7 +1611,7 @@ export default function LabEditor({
 
         {/* Focused Row Inspector: geurprofiel, IFRA max, voorraad & snelle micro-dosering */}
         {isFocused && !isEditing && (
-          <div className="mt-2 ml-3.5 space-y-2 border-t border-line/70 pt-2 text-[11.5px]">
+          <div className="mt-2 ml-3.5 space-y-2 border-t border-line/70 pt-2 text-xs">
             {(odor ||
               (strength != null && strength >= 1 && strength <= 4) ||
               inStock != null ||
@@ -1651,7 +1651,7 @@ export default function LabEditor({
 
             {!isMuted && (
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-[11px] text-muted">{nl ? 'Snelle bijsturing:' : 'Quick nudge:'}</span>
+                <span className="text-2xs text-muted">{nl ? 'Snelle bijsturing:' : 'Quick nudge:'}</span>
                 <div className="flex flex-wrap items-center gap-1">
                   {gramsNum > 0 && (
                     <>
@@ -1659,7 +1659,7 @@ export default function LabEditor({
                         type="button"
                         onMouseDown={(e) => e.preventDefault()}
                         onClick={() => nudgeRow(row, { factor: 0.9 })}
-                        className="h-6 rounded border border-line bg-solid px-2 font-mono text-[11px] text-muted tabular-nums hover:border-ink/30 hover:text-ink"
+                        className="h-6 rounded border border-line bg-solid px-2 font-mono text-2xs text-muted tabular-nums hover:border-ink/30 hover:text-ink"
                       >
                         −10%
                       </button>
@@ -1667,7 +1667,7 @@ export default function LabEditor({
                         type="button"
                         onMouseDown={(e) => e.preventDefault()}
                         onClick={() => nudgeRow(row, { factor: 1.1 })}
-                        className="h-6 rounded border border-line bg-solid px-2 font-mono text-[11px] text-muted tabular-nums hover:border-ink/30 hover:text-ink"
+                        className="h-6 rounded border border-line bg-solid px-2 font-mono text-2xs text-muted tabular-nums hover:border-ink/30 hover:text-ink"
                       >
                         +10%
                       </button>
@@ -1678,7 +1678,7 @@ export default function LabEditor({
                     onMouseDown={(e) => e.preventDefault()}
                     onClick={() => nudgeRow(row, { delta: dropG })}
                     title={`+${fmt(dropG, decimals)} g (${dropsPerMl} ${nl ? 'dr/ml' : 'drops/ml'})`}
-                    className="h-6 rounded border border-line bg-solid px-2 font-mono text-[11px] text-muted tabular-nums hover:border-ink/30 hover:text-ink"
+                    className="h-6 rounded border border-line bg-solid px-2 font-mono text-2xs text-muted tabular-nums hover:border-ink/30 hover:text-ink"
                   >
                     +1 {nl ? 'dr' : 'drop'}
                   </button>
@@ -1686,7 +1686,7 @@ export default function LabEditor({
                     type="button"
                     onMouseDown={(e) => e.preventDefault()}
                     onClick={() => nudgeRow(row, { delta: 0.1 })}
-                    className="h-6 rounded border border-line bg-solid px-2 font-mono text-[11px] text-muted tabular-nums hover:border-ink/30 hover:text-ink"
+                    className="h-6 rounded border border-line bg-solid px-2 font-mono text-2xs text-muted tabular-nums hover:border-ink/30 hover:text-ink"
                   >
                     +0,1g
                   </button>
@@ -1694,7 +1694,7 @@ export default function LabEditor({
                     type="button"
                     onMouseDown={(e) => e.preventDefault()}
                     onClick={() => nudgeRow(row, { delta: 0.5 })}
-                    className="h-6 rounded border border-line bg-solid px-2 font-mono text-[11px] text-muted tabular-nums hover:border-ink/30 hover:text-ink"
+                    className="h-6 rounded border border-line bg-solid px-2 font-mono text-2xs text-muted tabular-nums hover:border-ink/30 hover:text-ink"
                   >
                     +0,5g
                   </button>
@@ -1716,11 +1716,11 @@ export default function LabEditor({
             <button
               type="button"
               onClick={() => openOrganForTier('all')}
-              className="inline-flex h-8 items-center gap-1.5 rounded-control border border-line bg-fill/40 px-2.5 text-[12.5px] font-medium text-ink whitespace-nowrap transition-colors hover:bg-fill"
+              className="inline-flex h-8 items-center gap-1.5 rounded-control border border-line bg-fill/40 px-2.5 text-sm font-medium text-ink whitespace-nowrap transition-colors hover:bg-fill"
             >
               <PanelLeftOpen className="size-3.5 text-muted" aria-hidden="true" />
               <span>{nl ? 'Geurenorgel' : 'Scent organ'}</span>
-              <span className="font-mono text-[11px] text-muted tabular-nums">{materialsById.length}</span>
+              <span className="font-mono text-2xs text-muted tabular-nums">{materialsById.length}</span>
             </button>
 
             <span className="hidden h-4 w-px bg-line sm:inline-block" aria-hidden="true" />
@@ -1731,7 +1731,7 @@ export default function LabEditor({
                   aria-label={L.version}
                   value={version.version}
                   disabled={dirty || saving || navPending}
-                  className="!h-8 !w-auto !px-2.5 text-[12.5px] font-semibold"
+                  className="!h-8 !w-auto !px-2.5 text-sm font-semibold"
                   onChange={(event) => {
                     const nextV = event.target.value;
                     startNav(() => {
@@ -1748,19 +1748,19 @@ export default function LabEditor({
                 {navPending && <Loader2 className="size-3.5 animate-spin text-accent-ink" aria-hidden="true" />}
               </div>
             ) : (
-              <span className="text-[13px] font-semibold text-ink whitespace-nowrap">
+              <span className="text-sm font-semibold text-ink whitespace-nowrap">
                 {L.version} {version.version}
               </span>
             )}
 
-            <span className="hidden text-[12px] text-muted whitespace-nowrap md:inline">
+            <span className="hidden text-xs text-muted whitespace-nowrap md:inline">
               {new Date(version.created_at).toLocaleDateString(loc)}
             </span>
 
             <Button
               size="sm"
-              variant="outline"
-              className="!h-8 !px-2.5 text-[12px]"
+              variant="secondary"
+              className="!h-8 !px-2.5 text-xs"
               onClick={more}
               disabled={saving || navPending}
             >
@@ -1774,7 +1774,7 @@ export default function LabEditor({
                 <Select
                   aria-label={L.diffPick}
                   value={compareVersion ?? ''}
-                  className="!h-8 !w-auto !bg-transparent !px-1.5 text-[12px] text-muted"
+                  className="!h-8 !w-auto !bg-transparent !px-1.5 text-xs text-muted"
                   onChange={(event) => setCompareVersion(Number(event.target.value))}
                 >
                   {versions
@@ -1790,7 +1790,7 @@ export default function LabEditor({
                   onClick={() => setDiffOpen((v) => !v)}
                   aria-expanded={diffOpen}
                   className={cx(
-                    'inline-flex h-8 items-center gap-1 rounded-control px-2 text-[12px] font-medium whitespace-nowrap transition-colors',
+                    'inline-flex h-8 items-center gap-1 rounded-control px-2 text-xs font-medium whitespace-nowrap transition-colors',
                     changed.length
                       ? 'bg-tint text-accent-ink hover:brightness-95'
                       : 'text-muted hover:bg-fill hover:text-ink',
@@ -1810,17 +1810,17 @@ export default function LabEditor({
 
           <div className="flex flex-wrap items-center gap-2">
             {saving && (
-              <span className="inline-flex items-center gap-1 text-[11.5px] text-muted whitespace-nowrap">
+              <span className="inline-flex items-center gap-1 text-xs text-muted whitespace-nowrap">
                 <Loader2 className="size-3 animate-spin" aria-hidden="true" />
                 {nl ? 'Bewaren…' : 'Saving…'}
               </span>
             )}
-            <label className="flex items-center gap-1.5 text-[12px] text-muted">
+            <label className="flex items-center gap-1.5 text-xs text-muted">
               <span className="whitespace-nowrap">{L.ifraCategory}</span>
               <Select
                 value={category}
                 aria-label={L.ifraCategory}
-                className="!h-8 !w-auto !px-2 text-[12px] font-medium text-ink"
+                className="!h-8 !w-auto !px-2 text-xs font-medium text-ink"
                 onChange={(event) => {
                   pushUndo();
                   setCategory(event.target.value);
@@ -1833,7 +1833,7 @@ export default function LabEditor({
               </Select>
             </label>
             <label
-              className="flex items-center gap-1.5 text-[12px] text-muted"
+              className="flex items-center gap-1.5 text-xs text-muted"
               title={
                 nl
                   ? 'IFRA hangt af van hoe sterk je parfum wordt. Bij Batch maken kies je opnieuw.'
@@ -1844,7 +1844,7 @@ export default function LabEditor({
               <Select
                 value={String(product.pct)}
                 aria-label={nl ? 'IFRA getoetst op sterkte' : 'IFRA checked at strength'}
-                className="!h-8 !w-auto !px-2 text-[12px] font-medium text-ink"
+                className="!h-8 !w-auto !px-2 text-xs font-medium text-ink"
                 onChange={(event) => setProduct({ ...product, pct: Number(event.target.value) })}
               >
                 {strengthOptions.map((option) => (
@@ -1857,7 +1857,7 @@ export default function LabEditor({
 
             {ifraOvers.length > 0 && (
               <div
-                className="inline-flex h-8 items-center gap-1.5 rounded-control border border-danger/35 bg-danger/10 pr-1 pl-2 text-[11.5px] font-medium text-danger"
+                className="inline-flex h-8 items-center gap-1.5 rounded-control border border-danger/35 bg-danger/10 pr-1 pl-2 text-xs font-medium text-danger"
                 role="status"
               >
                 <button
@@ -1873,7 +1873,7 @@ export default function LabEditor({
                 <button
                   type="button"
                   onClick={clampAllIfra}
-                  className="rounded-[5px] bg-danger px-2 py-0.5 text-[11px] font-semibold text-white transition-opacity hover:opacity-90"
+                  className="rounded-[5px] bg-danger px-2 py-0.5 text-2xs font-semibold text-white transition-opacity hover:opacity-90"
                 >
                   {nl ? 'Begrens' : 'Clamp'}
                 </button>
@@ -1885,9 +1885,9 @@ export default function LabEditor({
 
         {diffOpen && diff && changed.length > 0 && (
           <div className="mt-2.5 overflow-x-auto border-t border-line pt-2.5">
-            <table className="w-full border-collapse text-[12px]">
+            <table className="w-full border-collapse text-xs">
               <thead>
-                <tr className="text-left text-[11px] font-medium text-muted">
+                <tr className="text-left text-2xs font-medium text-muted">
                   <th className="py-1 pr-3 font-medium">{L.colMaterial}</th>
                   <th className="px-2 py-1 text-right font-medium">v{compareVersion}</th>
                   <th className="px-2 py-1 text-right font-medium">v{version.version}</th>
@@ -1912,7 +1912,7 @@ export default function LabEditor({
                 ))}
               </tbody>
               <tfoot>
-                <tr className="border-t border-line font-mono text-[11px] font-semibold tabular-nums">
+                <tr className="border-t border-line font-mono text-2xs font-semibold tabular-nums">
                   <td className="pt-1.5 pr-3 font-sans">{L.diffTotal}</td>
                   <td className="px-2 pt-1.5 text-right text-muted">{fmt(diff.totalA, decimals)}g</td>
                   <td className="px-2 pt-1.5 text-right text-ink">{fmt(diff.totalB, decimals)}g</td>
@@ -1945,15 +1945,15 @@ export default function LabEditor({
             {/* Card Header */}
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-3.5 py-3 sm:px-4">
               <div className="flex flex-wrap items-baseline gap-2">
-                <h2 id="lab-scale" className="text-[15px] font-semibold text-ink">
+                <h2 id="lab-scale" className="text-md font-semibold text-ink">
                   {L.labBoardTitle}
                 </h2>
-                <span className="font-mono text-[12px] text-muted tabular-nums">{rows.length}</span>
+                <span className="font-mono text-xs text-muted tabular-nums">{rows.length}</span>
                 {mutedKeys.size > 0 && (
                   <button
                     type="button"
                     onClick={() => setMutedKeys(new Set())}
-                    className="text-[11px] font-medium text-accent-ink hover:underline"
+                    className="text-2xs font-medium text-accent-ink hover:underline"
                   >
                     {mutedKeys.size} {nl ? 'gedempt' : 'muted'} ({nl ? 'alles aan' : 'unmute all'})
                   </button>
@@ -1987,12 +1987,12 @@ export default function LabEditor({
                 <button
                   type="button"
                   onClick={() => setAccordsOpen(true)}
-                  className="inline-flex h-7 items-center gap-1 rounded-control border border-line bg-solid px-2 text-[11.5px] font-medium text-ink whitespace-nowrap transition-colors hover:bg-fill"
+                  className="inline-flex h-7 items-center gap-1 rounded-control border border-line bg-solid px-2 text-xs font-medium text-ink whitespace-nowrap transition-colors hover:bg-fill"
                 >
                   <Layers className="size-3 text-muted" aria-hidden="true" />
                   <span>{nl ? 'Akkoorden' : 'Accords'}</span>
                   {accords.length > 0 && (
-                    <span className="font-mono text-[10.5px] text-muted tabular-nums">{accords.length}</span>
+                    <span className="font-mono text-2xs text-muted tabular-nums">{accords.length}</span>
                   )}
                 </button>
 
@@ -2013,7 +2013,7 @@ export default function LabEditor({
                       aria-pressed={scaleView === key}
                       onClick={() => setScaleView(key)}
                       className={cx(
-                        'rounded-[6px] px-2 py-1 text-[11.5px] font-medium whitespace-nowrap transition-colors',
+                        'rounded-sm px-2 py-1 text-xs font-medium whitespace-nowrap transition-colors',
                         scaleView === key ? 'bg-solid text-ink shadow-soft' : 'text-muted hover:text-ink',
                       )}
                     >
@@ -2026,7 +2026,7 @@ export default function LabEditor({
 
             {/* Het concentraat: wat je componeert. Schalen houdt je verhoudingen gelijk. */}
             <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 border-b border-line bg-fill/20 px-3.5 py-2 sm:px-4">
-              <p className="m-0 text-[12px] text-muted">
+              <p className="m-0 text-xs text-muted">
                 {concTotal > 0 ? (
                   <>
                     {nl ? 'Je grondstoffen' : 'Your materials'}{' '}
@@ -2044,7 +2044,7 @@ export default function LabEditor({
               </p>
               {concTotal > 0 && (
                 <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={nl ? 'Schaal je concentraat' : 'Scale your concentrate'}>
-                  <span className="text-[11px] font-medium text-muted">{nl ? 'Schaal naar' : 'Scale to'}</span>
+                  <span className="text-2xs font-medium text-muted">{nl ? 'Schaal naar' : 'Scale to'}</span>
                   {TARGET_PRESETS.map((preset) => (
                     <button
                       key={preset}
@@ -2052,7 +2052,7 @@ export default function LabEditor({
                       onClick={() => scaleToTarget(preset)}
                       aria-pressed={Math.abs(concTotal - preset) < 0.001}
                       className={cx(
-                        'h-6 rounded-control border px-2 font-mono text-[11px] whitespace-nowrap tabular-nums transition-colors',
+                        'h-6 rounded-control border px-2 font-mono text-2xs whitespace-nowrap tabular-nums transition-colors',
                         Math.abs(concTotal - preset) < 0.001
                           ? 'border-accent bg-tint font-semibold text-accent-ink'
                           : 'border-line bg-solid text-muted hover:text-ink',
@@ -2080,17 +2080,17 @@ export default function LabEditor({
                         placeholder={nl ? 'eigen' : 'custom'}
                         value={targetInput}
                         onChange={(e) => setTargetInput(e.target.value)}
-                        className="!h-6 !px-1.5 text-right font-mono text-[11px] tabular-nums"
+                        className="!h-6 !px-1.5 text-right font-mono text-2xs tabular-nums"
                       />
                     </span>
-                    <span className="text-[11px] text-muted">g</span>
+                    <span className="text-2xs text-muted">g</span>
                   </form>
                 </div>
               )}
             </div>
 
             {convertNote && (
-              <div className="flex items-start gap-2 border-b border-line bg-tint/40 px-3.5 py-2.5 text-[12.5px] text-ink sm:px-4" role="status">
+              <div className="flex items-start gap-2 border-b border-line bg-tint/40 px-3.5 py-2.5 text-sm text-ink sm:px-4" role="status">
                 <Info className="mt-0.5 size-3.5 shrink-0 text-accent-ink" aria-hidden="true" />
                 <p className="m-0 flex-1">
                   {nl
@@ -2101,7 +2101,7 @@ export default function LabEditor({
                 <button
                   type="button"
                   onClick={() => setConvertNote(null)}
-                  className="text-[12px] font-medium text-accent-ink hover:underline"
+                  className="text-xs font-medium text-accent-ink hover:underline"
                 >
                   {nl ? 'Begrepen' : 'Got it'}
                 </button>
@@ -2116,17 +2116,17 @@ export default function LabEditor({
                     type="button"
                     onClick={() => setIdeaStripOpen((v) => !v)}
                     aria-expanded={ideaStripOpen}
-                    className="inline-flex items-center gap-1.5 text-[12px] font-medium text-ink hover:text-accent-ink"
+                    className="inline-flex items-center gap-1.5 text-xs font-medium text-ink hover:text-accent-ink"
                   >
                     <Sparkles className="size-3.5 text-accent-ink" aria-hidden="true" />
                     <span>{L.labPyramidTitle}</span>
                     {pyramidMatches.ready.length > 0 && (
-                      <span className="font-mono text-[11px] text-accent-ink tabular-nums">
+                      <span className="font-mono text-2xs text-accent-ink tabular-nums">
                         ({pyramidMatches.ready.length})
                       </span>
                     )}
                     {pyramidMatches.missing.length > 0 && (
-                      <span className="text-[11px] font-normal text-muted">
+                      <span className="text-2xs font-normal text-muted">
                         {L.labPyramidMissing.replace('{n}', String(pyramidMatches.missing.length))}
                       </span>
                     )}
@@ -2140,8 +2140,8 @@ export default function LabEditor({
                   {pyramidMatches.ready.length > 0 && (
                     <Button
                       size="sm"
-                      variant="tinted"
-                      className="!h-6 !px-2.5 text-[11px]"
+                      variant="secondary"
+                      className="!h-6 !px-2.5 text-2xs"
                       onClick={() => loadPyramidItems(pyramidMatches.ready.map((x) => x.material))}
                     >
                       <Plus className="size-3" aria-hidden="true" />
@@ -2159,11 +2159,11 @@ export default function LabEditor({
                             key={idea.id}
                             type="button"
                             onClick={() => loadPyramidItems([material])}
-                            className="inline-flex items-center gap-1 rounded-control border border-line bg-solid px-2 py-1 text-[11.5px] font-medium text-ink transition-colors hover:border-accent/50 hover:bg-fill"
+                            className="inline-flex items-center gap-1 rounded-control border border-line bg-solid px-2 py-1 text-xs font-medium text-ink transition-colors hover:border-accent/50 hover:bg-fill"
                           >
                             <Plus className="size-3 text-accent-ink" aria-hidden="true" />
                             <span>{material.name}</span>
-                            <span className={cx('text-[10.5px] font-normal', TIER_TEXT_CLS[idea.position])}>
+                            <span className={cx('text-2xs font-normal', TIER_TEXT_CLS[idea.position])}>
                               · {tierShort(idea.position)}
                             </span>
                           </button>
@@ -2172,7 +2172,7 @@ export default function LabEditor({
                     )}
 
                     {pyramidMatches.missing.length > 0 && (
-                      <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted">
+                      <div className="flex flex-wrap items-center gap-1.5 text-2xs text-muted">
                         {pyramidMatches.missing.map((m) => {
                           const qp = new URLSearchParams({
                             name: m.name,
@@ -2189,7 +2189,7 @@ export default function LabEditor({
                             >
                               <Plus className="size-3" aria-hidden="true" />
                               <span>{m.name}</span>
-                              <span className={cx('text-[10.5px] font-normal', TIER_TEXT_CLS[m.position])}>
+                              <span className={cx('text-2xs font-normal', TIER_TEXT_CLS[m.position])}>
                                 · {tierShort(m.position)}
                               </span>
                             </Link>
@@ -2204,7 +2204,7 @@ export default function LabEditor({
 
             {/* Table Column Header */}
             {rows.length > 0 && (
-              <div className="grid grid-cols-[minmax(0,1fr)_72px_60px_26px_78px] items-center gap-1.5 border-b border-line bg-fill/35 px-3.5 py-1.5 text-[11px] font-medium text-muted sm:grid-cols-[minmax(0,1fr)_78px_62px_28px_78px] sm:gap-2 sm:px-4">
+              <div className="grid grid-cols-[minmax(0,1fr)_72px_60px_26px_78px] items-center gap-1.5 border-b border-line bg-fill/35 px-3.5 py-1.5 text-2xs font-medium text-muted sm:grid-cols-[minmax(0,1fr)_78px_62px_28px_78px] sm:gap-2 sm:px-4">
                 <span className="invisible sm:visible">{nl ? 'Grondstof' : 'Material'}</span>
                 <span className="text-right">{L.colGrams}</span>
                 <span className="text-right">{L.labPct}</span>
@@ -2216,16 +2216,16 @@ export default function LabEditor({
             {/* Formula Rows OR Friendly Empty State */}
             {rows.length === 0 ? (
               <div className="px-6 py-10 text-center">
-                <p className="mx-auto mb-4 max-w-md text-[13.5px] text-muted">{L.emptyFormula}</p>
+                <p className="mx-auto mb-4 max-w-md text-sm text-muted">{L.emptyFormula}</p>
                 <div className="flex flex-wrap items-center justify-center gap-2">
-                  <Button variant="outline" size="sm" onClick={() => openOrganForTier('all')}>
+                  <Button variant="secondary" size="sm" onClick={() => openOrganForTier('all')}>
                     <PanelLeftOpen className="size-3.5" aria-hidden="true" />
                     {nl ? 'Open geurenorgel' : 'Open scent organ'}
                   </Button>
                   <button
                     type="button"
                     onClick={() => setJarvisOpen(true)}
-                    className="inline-flex h-8 items-center gap-1.5 rounded-control border border-accent/30 bg-tint px-3 text-[12px] font-semibold text-accent-ink transition-colors hover:brightness-95"
+                    className="inline-flex h-8 items-center gap-1.5 rounded-control border border-accent/30 bg-tint px-3 text-xs font-semibold text-accent-ink transition-colors hover:brightness-95"
                   >
                     <LumenEmblem size="sm" />
                     <span>{nl ? 'Laat Lumen opzetten' : 'Build with Lumen'}</span>
@@ -2245,10 +2245,10 @@ export default function LabEditor({
                   return (
                     <div key={tier} className="border-b border-line last:border-b-0">
                       <div className="flex items-center justify-between gap-2 border-b border-line/60 bg-fill/25 px-3.5 py-1.5 sm:px-4">
-                        <div className="flex min-w-0 items-baseline gap-2 text-[11.5px]">
+                        <div className="flex min-w-0 items-baseline gap-2 text-xs">
                           <span className={cx('font-semibold', TIER_TEXT_CLS[tier])}>{tierTitle(tier)}</span>
                           {tierRows.length > 0 && (
-                            <span className="font-mono text-[11px] text-muted tabular-nums">
+                            <span className="font-mono text-2xs text-muted tabular-nums">
                               {tierShare > 0 ? `${tierShare}%, ` : ''}
                               {fmtT(tierGrams)} g
                             </span>
@@ -2257,7 +2257,7 @@ export default function LabEditor({
                         <button
                           type="button"
                           onClick={() => openOrganForTier(tier)}
-                          className="inline-flex shrink-0 items-center gap-0.5 text-[11px] font-medium text-accent-ink whitespace-nowrap hover:underline"
+                          className="inline-flex shrink-0 items-center gap-0.5 text-2xs font-medium text-accent-ink whitespace-nowrap hover:underline"
                         >
                           <Plus className="size-3" aria-hidden="true" />
                           <span>{tierShort(tier)}</span>
@@ -2269,7 +2269,7 @@ export default function LabEditor({
                           {tierRows.map((row) => renderScaleRow(row, false))}
                         </div>
                       ) : (
-                        <div className="px-3.5 py-2 text-[11.5px] text-muted sm:px-4">
+                        <div className="px-3.5 py-2 text-xs text-muted sm:px-4">
                           {nl ? 'Nog leeg — kies uit geurenorgel' : 'Empty — pick from scent organ'}
                         </div>
                       )}
@@ -2280,11 +2280,11 @@ export default function LabEditor({
                 {groupedScaleRows.unplaced.length > 0 && (
                   <div className="border-b border-line last:border-b-0">
                     <div className="flex items-center justify-between gap-2 border-b border-line/60 bg-fill/25 px-3.5 py-1.5 sm:px-4">
-                      <div className="flex items-baseline gap-2 text-[11.5px]">
+                      <div className="flex items-baseline gap-2 text-xs">
                         <span className="font-semibold text-muted">
                           {nl ? 'Zonder positie' : 'No position'}
                         </span>
-                        <span className="font-mono text-[11px] text-muted tabular-nums">
+                        <span className="font-mono text-2xs text-muted tabular-nums">
                           {groupedScaleRows.unplaced.length}
                         </span>
                       </div>
@@ -2298,11 +2298,11 @@ export default function LabEditor({
                 {groupedScaleRows.solvent.length > 0 && (
                   <div className="border-b border-line last:border-b-0">
                     <div className="flex items-center justify-between gap-2 border-b border-line/60 bg-fill/25 px-3.5 py-1.5 sm:px-4">
-                      <div className="flex items-baseline gap-2 text-[11.5px]">
+                      <div className="flex items-baseline gap-2 text-xs">
                         <span className="font-semibold text-muted">
                           {nl ? 'Oplosmiddel' : 'Solvent'}
                         </span>
-                        <span className="font-mono text-[11px] text-muted tabular-nums">
+                        <span className="font-mono text-2xs text-muted tabular-nums">
                           {fmtT(
                             groupedScaleRows.solvent
                               .filter((r) => !mutedKeys.has(r.key))
@@ -2383,7 +2383,7 @@ export default function LabEditor({
                       aria-selected={active}
                       onClick={() => setCockpitTab(tab.key)}
                       className={cx(
-                        'inline-flex h-7 items-center justify-center gap-1 rounded-[6px] px-2 text-[12px] font-medium whitespace-nowrap transition-colors',
+                        'inline-flex h-7 items-center justify-center gap-1 rounded-sm px-2 text-xs font-medium whitespace-nowrap transition-colors',
                         active ? 'bg-solid text-ink shadow-soft' : 'text-muted hover:text-ink',
                       )}
                     >
@@ -2391,7 +2391,7 @@ export default function LabEditor({
                       {tab.count > 0 && (
                         <span
                           className={cx(
-                            'font-mono text-[10.5px] font-semibold tabular-nums',
+                            'font-mono text-2xs font-semibold tabular-nums',
                             ifraOvers.length > 0 || shortage.length > 0 ? 'text-danger' : 'text-tier-top',
                           )}
                         >
@@ -2409,9 +2409,9 @@ export default function LabEditor({
               {cockpitTab === 'balance' && (
                 <div>
                   <div className="mb-2.5 flex items-baseline justify-between gap-2">
-                    <h3 className="text-[13px] font-semibold text-ink">{L.fNotesTitle}</h3>
+                    <h3 className="text-sm font-semibold text-ink">{L.fNotesTitle}</h3>
                     {concPct > 0 && (
-                      <span className="font-mono text-[11px] text-muted tabular-nums">
+                      <span className="font-mono text-2xs text-muted tabular-nums">
                         {fmt(concPct, 1)}%
                       </span>
                     )}
@@ -2431,10 +2431,10 @@ export default function LabEditor({
                   {evaporation.hasData ? (
                     <div>
                       <div className="mb-2 flex items-baseline justify-between gap-2">
-                        <h3 className="text-[13px] font-semibold text-ink">
+                        <h3 className="text-sm font-semibold text-ink">
                           {nl ? 'Geurtijdlijn' : 'Evaporation timeline'}
                         </h3>
-                        <span className="text-[10.5px] text-muted">{nl ? 'schatting' : 'estimate'}</span>
+                        <span className="text-2xs text-muted">{nl ? 'schatting' : 'estimate'}</span>
                       </div>
                       <EvaporationTimeline
                         points={evaporation.points}
@@ -2447,7 +2447,7 @@ export default function LabEditor({
                   ) : null}
 
                   <div className={cx(evaporation.hasData && 'border-t border-line pt-3.5')}>
-                    <h3 className="mb-2 text-[13px] font-semibold text-ink">{L.influenceTitle}</h3>
+                    <h3 className="mb-2 text-sm font-semibold text-ink">{L.influenceTitle}</h3>
                     {analysis.influence.length ? (
                       <div>
                         {analysis.influence.slice(0, 4).map((item) => (
@@ -2461,7 +2461,7 @@ export default function LabEditor({
                         ))}
                       </div>
                     ) : (
-                      <p className="m-0 text-[12px] text-muted">{L.noNotes}</p>
+                      <p className="m-0 text-xs text-muted">{L.noNotes}</p>
                     )}
                     {(analysis.projection != null || analysis.longevityHours != null) && (
                       <div className="mt-3 space-y-1 border-t border-line pt-2.5">
@@ -2481,13 +2481,13 @@ export default function LabEditor({
                                 : 'Estimated skin wear time derived from concentrate % and weighted material volatility.'
                             }
                           >
-                            <div className="flex items-center justify-between text-[12px]">
+                            <div className="flex items-center justify-between text-xs">
                               <span className="text-muted">{L.longevityEst}</span>
-                              <span className="font-mono text-[11px] font-medium text-ink tabular-nums">
+                              <span className="font-mono text-2xs font-medium text-ink tabular-nums">
                                 ~{fmt(analysis.longevityHours, 1)} {L.hours}
                               </span>
                             </div>
-                            <p className="m-0 text-[10.5px] text-muted">
+                            <p className="m-0 text-2xs text-muted">
                               {nl
                                 ? 'Huidinschatting o.b.v. concentraat % & verdamping'
                                 : 'Skin wear estimate from conc. % & volatility'}
@@ -2505,21 +2505,21 @@ export default function LabEditor({
                   {/* IFRA Summary */}
                   <div>
                     <div className="mb-2 flex items-center justify-between gap-2">
-                      <h3 className="text-[13px] font-semibold text-ink">
+                      <h3 className="text-sm font-semibold text-ink">
                         {L.ifraTitle} {category}
                         <span className="ml-1.5 font-normal text-muted">
                           {nl ? `op ${fmt(product.pct, product.pct % 1 ? 1 : 0)}%` : `at ${fmt(product.pct, product.pct % 1 ? 1 : 0)}%`}
                         </span>
                       </h3>
                       {ifraOvers.length > 0 && (
-                        <Button size="sm" variant="danger" className="!h-6 !px-2 text-[11px]" onClick={clampAllIfra}>
+                        <Button size="sm" variant="danger" className="!h-6 !px-2 text-2xs" onClick={clampAllIfra}>
                           {nl ? 'Begrens' : 'Clamp'}
                         </Button>
                       )}
                     </div>
 
                     {safeMaxPct != null && concTotal > 0 && (
-                      <p className="m-0 mb-2 text-[12px] text-muted">
+                      <p className="m-0 mb-2 text-xs text-muted">
                         {safeMaxPct >= 40
                           ? nl
                             ? 'Je formule mag in elke gangbare sterkte.'
@@ -2534,7 +2534,7 @@ export default function LabEditor({
                       </p>
                     )}
                     {totalIfraIssues > 0 ? (
-                      <ul className="m-0 list-none space-y-1.5 p-0 text-[12px]">
+                      <ul className="m-0 list-none space-y-1.5 p-0 text-xs">
                         {ifraIssues.map((res) => {
                           const row = rowByKey.get(res.id);
                           const matId = row?.material_id ?? '';
@@ -2556,9 +2556,9 @@ export default function LabEditor({
                             >
                               <div className="flex items-baseline justify-between gap-2">
                                 <span className="truncate font-semibold text-ink">{res.name}</span>
-                                <span className="shrink-0 font-mono text-[11px] text-danger tabular-nums">{detail}</span>
+                                <span className="shrink-0 font-mono text-2xs text-danger tabular-nums">{detail}</span>
                               </div>
-                              <div className="mt-1 flex items-center gap-3 text-[11px]">
+                              <div className="mt-1 flex items-center gap-3 text-2xs">
                                 {row && (
                                   <button
                                     type="button"
@@ -2597,22 +2597,22 @@ export default function LabEditor({
                             >
                               <div className="flex items-baseline justify-between gap-2">
                                 <span className="truncate font-semibold text-ink">{issue.label}</span>
-                                <span className="shrink-0 font-mono text-[11px] text-muted tabular-nums">{detail}</span>
+                                <span className="shrink-0 font-mono text-2xs text-muted tabular-nums">{detail}</span>
                               </div>
-                              {issue.note && <p className="m-0 mt-0.5 truncate text-[11px] text-muted">{issue.note}</p>}
+                              {issue.note && <p className="m-0 mt-0.5 truncate text-2xs text-muted">{issue.note}</p>}
                             </li>
                           );
                         })}
                       </ul>
                     ) : (
-                      <div className="flex items-center gap-2 rounded-control bg-fill/40 px-2.5 py-2 text-[12px] text-muted">
+                      <div className="flex items-center gap-2 rounded-control bg-fill/40 px-2.5 py-2 text-xs text-muted">
                         <ShieldCheck className="size-4 shrink-0 text-success" aria-hidden="true" />
                         <span>{totals.totalGrams > 0 ? L.ifraOk : L.ifraNone}</span>
                       </div>
                     )}
 
                     {ifraUnknown.length > 0 && (
-                      <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-muted">
+                      <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-2xs text-muted">
                         <span>{L.labIfraUnknown.replace('{n}', String(ifraUnknown.length))}:</span>
                         {ifraUnknown.slice(0, 3).map((res) => {
                           const row = rowByKey.get(res.id);
@@ -2637,7 +2637,7 @@ export default function LabEditor({
                     <div className="border-t border-line pt-3">
                       <div
                         className={cx(
-                          'flex items-center gap-2 rounded-control px-2.5 py-2 text-[12px]',
+                          'flex items-center gap-2 rounded-control px-2.5 py-2 text-xs',
                           shortage.length ? 'bg-danger/8 text-danger' : 'bg-fill/40 text-muted',
                         )}
                         role="status"
@@ -2658,26 +2658,26 @@ export default function LabEditor({
                   {totals.totalGrams > 0 && (cumulative.rows.length > 0 || cumulative.groups.length > 0) && (
                     <div className="border-t border-line pt-3">
                       <details open={cumulative.worst === 'over' || cumulative.worst === 'warn'}>
-                        <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-[13px] font-semibold text-ink [&::-webkit-details-marker]:hidden">
+                        <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-sm font-semibold text-ink [&::-webkit-details-marker]:hidden">
                           <span>{L.cumTitle}</span>
                           <span className="flex items-center gap-1.5">
                             <span
                               className={cx(
-                                'inline-flex h-5 min-w-5 items-center justify-center rounded-control px-1.5 text-[10px] font-semibold',
+                                'inline-flex h-5 min-w-5 items-center justify-center rounded-control px-1.5 text-2xs font-semibold',
                                 IFRA_STATUS_CLS[cumulative.worst],
                               )}
                             >
                               {IFRA_STATUS_ICON[cumulative.worst]}
                             </span>
-                            <span className="font-mono text-[11px] font-normal text-muted tabular-nums">
+                            <span className="font-mono text-2xs font-normal text-muted tabular-nums">
                               {cumulative.rows.length}
                             </span>
                           </span>
                         </summary>
-                        <p className="mt-1.5 mb-2 text-[11px] leading-snug text-muted">{L.cumHelp}</p>
+                        <p className="mt-1.5 mb-2 text-2xs leading-snug text-muted">{L.cumHelp}</p>
                         <div className="divide-y divide-line">
                           {cumulative.groups.map((group) => (
-                            <div key={`g:${group.label}`} className="flex items-start justify-between gap-2 py-1.5 text-[11.5px]">
+                            <div key={`g:${group.label}`} className="flex items-start justify-between gap-2 py-1.5 text-xs">
                               <div className="min-w-0">
                                 <span
                                   className={cx(
@@ -2691,16 +2691,16 @@ export default function LabEditor({
                                 >
                                   {group.label}
                                 </span>
-                                <span className="block text-[10px] text-muted">{L.cumGroup}</span>
+                                <span className="block text-2xs text-muted">{L.cumGroup}</span>
                               </div>
-                              <span className="shrink-0 font-mono text-[11px] text-muted tabular-nums">
+                              <span className="shrink-0 font-mono text-2xs text-muted tabular-nums">
                                 <strong className="font-medium text-ink">{fmt(group.pct, 3)}%</strong> /{' '}
                                 {fmt(group.limitPct, 2)}%
                               </span>
                             </div>
                           ))}
                           {cumulative.rows.map((result) => (
-                            <div key={result.cas} className="flex items-start justify-between gap-2 py-1.5 text-[11.5px]">
+                            <div key={result.cas} className="flex items-start justify-between gap-2 py-1.5 text-xs">
                               <div className="min-w-0">
                                 <span
                                   className={cx(
@@ -2714,11 +2714,11 @@ export default function LabEditor({
                                 >
                                   {result.label}
                                 </span>
-                                <span className="block truncate text-[10px] text-muted">
+                                <span className="block truncate text-2xs text-muted">
                                   {result.from.map((s) => `${s.name} ${fmt(s.pct, 3)}%`).join(' + ')}
                                 </span>
                               </div>
-                              <span className="shrink-0 font-mono text-[11px] text-muted tabular-nums">
+                              <span className="shrink-0 font-mono text-2xs text-muted tabular-nums">
                                 <strong className="font-medium text-ink">{fmt(result.pct, 3)}%</strong> /{' '}
                                 {fmt(result.limitPct, 2)}%
                               </span>
@@ -2726,7 +2726,7 @@ export default function LabEditor({
                           ))}
                         </div>
                         {cumulative.unchecked > 0 && (
-                          <p className="mt-2 border-t border-line pt-2 text-[11px] text-muted">
+                          <p className="mt-2 border-t border-line pt-2 text-2xs text-muted">
                             {L.cumUnchecked.replace('{n}', String(cumulative.unchecked))}
                           </p>
                         )}
@@ -2737,9 +2737,9 @@ export default function LabEditor({
                   {/* EU Allergens */}
                   <div className="border-t border-line pt-3">
                     <div className="mb-2 flex items-baseline justify-between gap-2">
-                      <h3 className="text-[13px] font-semibold text-ink">{L.allergenTitle}</h3>
+                      <h3 className="text-sm font-semibold text-ink">{L.allergenTitle}</h3>
                       {analysis.allergens.declared.length > 0 && (
-                        <span className="font-mono text-[11px] text-muted tabular-nums">
+                        <span className="font-mono text-2xs text-muted tabular-nums">
                           {analysis.allergens.declared.length}
                         </span>
                       )}
@@ -2748,20 +2748,20 @@ export default function LabEditor({
                       analysis.allergens.declared.length > 0 ? (
                         <div className="divide-y divide-line">
                           {analysis.allergens.declared.map((a) => (
-                            <div key={a.cas} className="flex items-center justify-between gap-2 py-1.5 text-[12px] first:pt-0 last:pb-0">
+                            <div key={a.cas} className="flex items-center justify-between gap-2 py-1.5 text-xs first:pt-0 last:pb-0">
                               <span className="truncate font-medium text-ink">{a.inci}</span>
-                              <span className="shrink-0 font-mono text-[11px] text-muted tabular-nums">{fmt(a.pct, 3)}%</span>
+                              <span className="shrink-0 font-mono text-2xs text-muted tabular-nums">{fmt(a.pct, 3)}%</span>
                             </div>
                           ))}
                         </div>
                       ) : (
-                        <p className="m-0 text-[12px] text-muted">{L.allergenNone}</p>
+                        <p className="m-0 text-xs text-muted">{L.allergenNone}</p>
                       )
                     ) : (
-                      <p className="m-0 text-[12px] text-muted">{L.ifraNone}</p>
+                      <p className="m-0 text-xs text-muted">{L.ifraNone}</p>
                     )}
                     {totals.totalGrams > 0 && analysis.allergens.missing.length > 0 && (
-                      <p className="mt-2 border-t border-line pt-2 text-[11px] text-muted">
+                      <p className="mt-2 border-t border-line pt-2 text-2xs text-muted">
                         {L.allergenMissing.replace('{names}', analysis.allergens.missing.join(', '))}
                       </p>
                     )}

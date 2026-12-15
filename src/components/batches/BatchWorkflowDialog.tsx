@@ -126,7 +126,7 @@ export function BatchWorkflowDialog({
       >
             <div className="space-y-4">
               {scope === 'batch' && (
-                <p className="m-0 text-[12px] text-muted">{L.wfBatchScopeHelp}</p>
+                <p className="m-0 text-xs text-muted">{L.wfBatchScopeHelp}</p>
               )}
 
               <WorkflowLayoutEditor
@@ -167,7 +167,7 @@ export function BatchWorkflowButton({
 
   return (
     <>
-      <Button variant="outline" onClick={() => setOpen(true)}>
+      <Button variant="secondary" onClick={() => setOpen(true)}>
         <SlidersHorizontal className="size-4" aria-hidden="true" />
         {L.wfCustomize}
       </Button>

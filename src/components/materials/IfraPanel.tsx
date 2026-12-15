@@ -45,12 +45,12 @@ export default function IfraPanel({ L, n, total }: { L: Record<string, string>; 
 
   return (
     <section className={libraryCard} aria-labelledby="lib-ifra">
-      <h3 id="lib-ifra" className="text-base">{L.ifraRefTitle}</h3>
-      <p className="text-[13px] text-muted">
+      <h3 id="lib-ifra" className="text-md">{L.ifraRefTitle}</h3>
+      <p className="text-sm text-muted">
         {total ? L.libIfraCount.replace('{n}', String(n)).replace('{total}', String(total)) : L.libNotLoaded}
       </p>
 
-      <label className="mb-2 flex items-center gap-3 text-[13px]">
+      <label className="mb-2 flex items-center gap-3 text-sm">
         <input id="ifra-over" type="checkbox" checked={overwrite} onChange={(event) => setOverwrite(event.target.checked)} className="size-[18px] accent-[var(--blue)]" />
         <span>{L.ifraRefOverwrite}</span>
       </label>
@@ -60,11 +60,11 @@ export default function IfraPanel({ L, n, total }: { L: Record<string, string>; 
           {auto === 'busy' ? L.ifraAutoBusy : L.ifraAutoBtn}
         </Button>
       </div>
-      <p className="mt-2 text-[11px] text-muted">{L.ifraAutoSource}</p>
+      <p className="mt-2 text-2xs text-muted">{L.ifraAutoSource}</p>
 
       <details className="mt-2">
-        <summary className="text-[13px] font-semibold">{L.ifraOwnTitle}</summary>
-        <p className="mt-1 text-[12px] text-muted">{L.ifraRefHelp}</p>
+        <summary className="text-sm font-semibold">{L.ifraOwnTitle}</summary>
+        <p className="mt-1 text-xs text-muted">{L.ifraRefHelp}</p>
         <Field label={<span className="sr-only">{L.ifraRefPaste}</span>} htmlFor="ifra-csv">
           <Textarea
             id="ifra-csv"

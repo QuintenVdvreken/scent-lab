@@ -252,8 +252,8 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         sub: prog?.total ? `${prog.done}/${prog.total} ${nl ? 'gewogen' : 'weighed'}` : t('bsPlanned'),
       };
     }
-    if (stage === 'weighed') return { cta: nl ? 'Bottelen' : 'Bottle', sub: t('bsWeighed') };
-    if (stage === 'bottled') return { cta: nl ? 'Start rijping' : 'Macerate', sub: t('bsBottled') };
+    if (stage === 'weighed') return { cta: nl ? 'Afvullen' : 'Bottle', sub: t('bsWeighed') };
+    if (stage === 'bottled') return { cta: nl ? 'Laten rijpen' : 'Start maturing', sub: t('bsBottled') };
     if (stage === 'macerating') {
       const left = batch.maturation_until ? daysLeft(batch.maturation_until) : null;
       return {
@@ -261,7 +261,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         sub: left != null && left <= 0 ? (nl ? 'Rijping voltooid' : 'Maturation complete') : `${nl ? 'Nog' : ''} ${left}d`,
       };
     }
-    return { cta: nl ? 'Beoordelen' : 'Review', sub: null };
+    return { cta: nl ? 'Beoordelen' : 'Evaluate', sub: null };
   };
 
   return (
@@ -269,11 +269,6 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
       <PageHeader
         title={greeting}
         sub={nl ? 'Wat er vandaag te wegen, te ruiken en bij te kopen is.' : 'What needs weighing, smelling and restocking today.'}
-        actions={
-          <ButtonLink href="/app/materials/edit/new" variant="outline">
-            {t('matNew')}
-          </ButtonLink>
-        }
       />
 
       {isEmpty ? (
@@ -297,7 +292,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
           initial={parseDashboard(profile?.layout)}
           blocks={[
             { key: 'kpis', label: nl ? 'Kerncijfers' : 'Key figures', node: (
-          <div className="grid grid-cols-2 overflow-hidden rounded-[18px] border border-line bg-solid shadow-soft lg:grid-cols-4">
+          <div className="grid grid-cols-2 overflow-hidden rounded-shell border border-line bg-solid shadow-soft lg:grid-cols-4">
             {kpis.map((kpi) => (
               <Link
                 key={kpi.label}
@@ -306,8 +301,8 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
               >
                 <b className="font-mono text-[1.6rem] leading-none font-semibold tracking-tight tabular-nums">{kpi.value}</b>
                 <span className="min-w-0">
-                  <span className="block truncate text-[13px] font-medium">{kpi.label}</span>
-                  <span className="block truncate text-[12px] text-muted">{kpi.detail}</span>
+                  <span className="block truncate text-sm font-medium">{kpi.label}</span>
+                  <span className="block truncate text-xs text-muted">{kpi.detail}</span>
                 </span>
               </Link>
             ))}
@@ -317,7 +312,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
               <Card
                 title={nl ? 'Vandaag in het lab' : 'Today in the lab'}
                 actions={
-                  <Link href="/app/batches" className="text-[12px] font-medium text-accent-ink">
+                  <Link href="/app/batches" className="text-xs font-medium text-accent-ink">
                     {t('batchesTitle')}
                   </Link>
                 }
@@ -329,16 +324,16 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
                       return (
                         <li key={batch.id} className={cx(flatRow, 'flex-wrap py-2.5')}>
                           <div className="min-w-0 flex-1">
-                            <Link href={`/app/batches/${batch.id}`} className="text-[14px] font-semibold text-ink hover:text-accent-ink">
+                            <Link href={`/app/batches/${batch.id}`} className="text-base font-semibold text-ink hover:text-accent-ink">
                               {batch.product_name || batch.number}
                             </Link>
-                            <p className="m-0 mt-0.5 text-[12px] text-muted tabular-nums">
+                            <p className="m-0 mt-0.5 text-xs text-muted tabular-nums">
                               {[batch.product_name ? batch.number : null, info.sub && info.sub.charAt(0).toLocaleLowerCase(locale) + info.sub.slice(1), batch.target_g != null ? `${batch.target_g} g` : null]
                                 .filter(Boolean)
                                 .join(', ')}
                             </p>
                           </div>
-                          <ButtonLink href={`/app/batches/${batch.id}`} size="sm" variant="tinted">
+                          <ButtonLink href={`/app/batches/${batch.id}`} size="sm" variant="secondary">
                             {info.cta}
                           </ButtonLink>
                         </li>
@@ -346,7 +341,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
                     })}
                   </ul>
                 ) : (
-                  <div className="flex items-center gap-2.5 py-2 text-[13px] text-muted">
+                  <div className="flex items-center gap-2.5 py-2 text-sm text-muted">
                     <CheckCircle2 className="size-4 text-success" aria-hidden="true" />
                     <span>{t('dashNextNone')}</span>
                   </div>
@@ -370,12 +365,12 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
                           href={`/app/batches/${batch.id}`}
                           className="block px-5 py-3 text-ink no-underline transition-colors hover:bg-fill/40 hover:no-underline"
                         >
-                          <div className="flex items-center justify-between gap-2 text-[13px]">
+                          <div className="flex items-center justify-between gap-2 text-sm">
                             <span className="min-w-0 truncate">
                               <span className="font-medium">{batch.product_name ?? batch.number}</span>
-                              {batch.product_name && <span className="ml-2 font-mono text-[12px] text-muted">{batch.number}</span>}
+                              {batch.product_name && <span className="ml-2 font-mono text-xs text-muted">{batch.number}</span>}
                             </span>
-                            <span className={cx('shrink-0 font-mono text-[12px] tabular-nums', ready ? 'font-semibold text-success' : 'text-muted')}>
+                            <span className={cx('shrink-0 font-mono text-xs tabular-nums', ready ? 'font-semibold text-success' : 'text-muted')}>
                               {ready
                                 ? nl ? 'Klaar om te beoordelen' : 'Ready for review'
                                 : left != null
@@ -390,7 +385,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
                             />
                           </div>
                           {batch.maturation_until && (
-                            <div className="mt-1.5 flex items-center justify-between text-[11px] text-muted">
+                            <div className="mt-1.5 flex items-center justify-between text-2xs text-muted">
                               <span>
                                 <Clock className="mr-1 inline size-3" aria-hidden="true" />
                                 {nl ? `Dag ${elapsed} van ${totalDays}` : `Day ${elapsed} of ${totalDays}`}
@@ -404,7 +399,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
                     })}
                   </ul>
                 ) : (
-                  <p className="m-0 text-[13px] text-muted">
+                  <p className="m-0 text-sm text-muted">
                     {nl ? 'Er rijpt nu geen batch. Na het bottelen zie je hier hoe lang hij nog moet staan.' : 'Nothing is maturing. After bottling you see here how long a batch still needs.'}
                   </p>
                 )}
@@ -420,17 +415,17 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
                       return (
                         <li key={evaluation.id} className={cx(flatRow, 'flex-wrap py-2.5')}>
                           <div className="min-w-0 flex-1">
-                            <span className="text-[13px] font-medium">
+                            <span className="text-sm font-medium">
                               {batch ? (
                                 <Link href={`/app/batches/${batch.id}`} className="text-ink hover:text-accent-ink">
                                   {batch.product_name ?? batch.number}
-                                  {batch.product_name && <span className="ml-2 font-mono text-[12px] font-normal text-muted">{batch.number}</span>}
+                                  {batch.product_name && <span className="ml-2 font-mono text-xs font-normal text-muted">{batch.number}</span>}
                                 </Link>
                               ) : null}
                             </span>
-                            {evaluation.notes && <p className="m-0 mt-0.5 truncate text-[12px] text-muted">{evaluation.notes}</p>}
+                            {evaluation.notes && <p className="m-0 mt-0.5 truncate text-xs text-muted">{evaluation.notes}</p>}
                           </div>
-                          <span className="font-mono text-[12px] text-muted tabular-nums">
+                          <span className="font-mono text-xs text-muted tabular-nums">
                             {hours === 0 ? (nl ? 'meteen' : 'right away') : t('evalAt').replace('{h}', String(hours).replace('.', nl ? ',' : '.'))}
                             {evaluation.intensity != null ? `, ${evaluation.intensity}/5` : ''}
                           </span>
@@ -439,7 +434,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
                     })}
                   </ul>
                 ) : (
-                  <p className="m-0 text-[13px] text-muted">{t('dashEvalsNone')}</p>
+                  <p className="m-0 text-sm text-muted">{t('dashEvalsNone')}</p>
                 )}
               </Card>
             ) },
@@ -447,9 +442,9 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
                 <Card title={nl ? 'Verder werken' : 'Pick up where you left off'}>
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
-                      <span className="text-[12px] text-muted tabular-nums">{latestFormula.code}</span>
-                      <h3 className="mt-0.5 truncate text-base font-semibold text-ink">{latestFormula.name}</h3>
-                      <p className="m-0 mt-1 text-[12px] text-muted">
+                      <span className="text-xs text-muted tabular-nums">{latestFormula.code}</span>
+                      <h3 className="mt-0.5 truncate text-md font-semibold text-ink">{latestFormula.name}</h3>
+                      <p className="m-0 mt-1 text-xs text-muted">
                         {t('version')} {latestVersion?.version ?? 1}, {t(STATUS_KEY[latestFormula.status] ?? 'stDraft').toLowerCase()}
                       </p>
                     </div>
@@ -462,7 +457,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
                     >
                       {nl ? 'Naar The Lab' : 'Open The Lab'}
                     </ButtonLink>
-                    <ButtonLink href={`/app/atelier/${latestFormula.id}`} variant="outline" size="sm">
+                    <ButtonLink href={`/app/atelier/${latestFormula.id}`} variant="secondary" size="sm">
                       {nl ? 'Idee openen' : 'Open idea'}
                     </ButtonLink>
                   </div>
@@ -472,7 +467,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
               <Card
                 title={nl ? 'Mijlpalen' : 'Milestones'}
                 actions={
-                  <span className="text-[12.5px] text-muted tabular-nums">
+                  <span className="text-sm text-muted tabular-nums">
                     {earned.filter((item) => item.earned).length}/{earned.length}
                   </span>
                 }
@@ -490,18 +485,18 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
                           {item.earned ? <Award className="size-4" aria-hidden="true" /> : <Lock className="size-3.5" aria-hidden="true" />}
                         </span>
                       </span>
-                      <span className={cx('line-clamp-2 text-[10.5px] leading-tight', item.earned ? 'text-ink' : 'text-muted')}>{item.label}</span>
+                      <span className={cx('line-clamp-2 text-2xs leading-tight', item.earned ? 'text-ink' : 'text-muted')}>{item.label}</span>
                     </li>
                   ))}
                 </ul>
                 {upcoming ? (
                   <div className="mt-4 border-t border-line pt-3">
-                    <div className="flex items-baseline justify-between gap-2 text-[13px]">
+                    <div className="flex items-baseline justify-between gap-2 text-sm">
                       <span className="min-w-0 truncate">
                         <span className="font-medium text-ink">{upcoming.label}</span>
                         <span className="block text-muted">{upcoming.hint}</span>
                       </span>
-                      <span className="shrink-0 text-[12px] text-muted tabular-nums">
+                      <span className="shrink-0 text-xs text-muted tabular-nums">
                         {upcoming.value}/{upcoming.goal}
                       </span>
                     </div>
@@ -510,7 +505,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
                     </div>
                   </div>
                 ) : (
-                  <p className="m-0 mt-3 text-[13px] text-muted">{nl ? 'Je hebt ze allemaal.' : 'You have them all.'}</p>
+                  <p className="m-0 mt-3 text-sm text-muted">{nl ? 'Je hebt ze allemaal.' : 'You have them all.'}</p>
                 )}
               </Card>
             ) }] : []),
@@ -518,13 +513,13 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
               <Card
                 title={nl ? 'Voorraad en IFRA' : 'Stock and IFRA'}
                 actions={
-                  <Link href="/app/stock" className="text-[12px] font-medium text-accent-ink">
+                  <Link href="/app/stock" className="text-xs font-medium text-accent-ink">
                     {t('stockTab')}
                   </Link>
                 }
               >
                 <div className="mb-4">
-                  <div className="flex items-center justify-between text-[12px]">
+                  <div className="flex items-center justify-between text-xs">
                     <span className="text-muted">{nl ? 'Grondstoffen met een IFRA-limiet' : 'Materials with an IFRA limit'}</span>
                     <span className="font-mono font-semibold text-ink tabular-nums">
                       {ifraCovered} / {materials.length} ({ifraPct}%)
@@ -534,7 +529,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
                     <div className="h-full rounded-full bg-accent transition-all" style={{ width: `${ifraPct}%` }} />
                   </div>
                   {ifraMissing > 0 && (
-                    <p className="m-0 mt-1.5 text-[12px] text-muted">
+                    <p className="m-0 mt-1.5 text-xs text-muted">
                       {nl
                         ? `Bij ${ifraMissing} grondstoffen ontbreekt de limiet nog.`
                         : `${ifraMissing} materials still have no limit.`}{' '}
@@ -546,18 +541,18 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
                 {alerts.length > 0 ? (
                   <ul className={flatList}>
                     {alerts.slice(0, 5).map((alert) => (
-                      <li key={alert.id} className={cx(flatRow, 'py-2 text-[13px]')}>
+                      <li key={alert.id} className={cx(flatRow, 'py-2 text-sm')}>
                         <Link href={`/app/materials/edit/${alert.id}`} className="min-w-0 flex-1 truncate font-medium text-ink">
                           {alert.name}
                         </Link>
-                        <span className={cx('font-mono text-[12px] tabular-nums', alert.reason === 'low' ? 'text-warn-ink' : 'font-semibold text-danger')}>
+                        <span className={cx('font-mono text-xs tabular-nums', alert.reason === 'low' ? 'text-warn-ink' : 'font-semibold text-danger')}>
                           {grams(alert.stock)} g, {alert.reason === 'out' ? t('stockAlertOut') : alert.reason === 'short' ? t('stockAlertShort') : t('stockAlertLow')}
                         </span>
                       </li>
                     ))}
                   </ul>
                 ) : (
-                  <p className="m-0 text-[13px] text-muted">
+                  <p className="m-0 text-sm text-muted">
                     {nl ? 'Niets is op of bijna op.' : 'Nothing is out or running low.'}
                   </p>
                 )}
@@ -567,18 +562,18 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
                 <Card
                   title={t('dashRecentFormulas')}
                   actions={
-                    <Link href="/app/atelier" className="text-[12px] font-medium text-accent-ink">
+                    <Link href="/app/atelier" className="text-xs font-medium text-accent-ink">
                       {nl ? 'Alles' : 'All'}
                     </Link>
                   }
                 >
                   <ul className={flatList}>
                     {recentFormulas.map((f) => (
-                      <li key={f.id} className={cx(flatRow, 'py-2 text-[13px]')}>
+                      <li key={f.id} className={cx(flatRow, 'py-2 text-sm')}>
                         <Link href={`/app/atelier/${f.id}`} className="min-w-0 flex-1 truncate font-medium text-ink">
                           {f.name}
                         </Link>
-                        <span className="shrink-0 text-[12px] text-muted">
+                        <span className="shrink-0 text-xs text-muted">
                           <span className="font-mono">{f.code}</span>, {t(STATUS_KEY[f.status] ?? 'stDraft').toLowerCase()}
                         </span>
                       </li>

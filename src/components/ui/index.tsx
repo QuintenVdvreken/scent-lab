@@ -4,30 +4,34 @@ import { cx } from './cx';
 
 export { cx } from './cx';
 
-type Variant = 'primary' | 'tinted' | 'quiet' | 'danger' | 'outline';
+type Variant = 'primary' | 'secondary' | 'quiet' | 'danger';
 type Size = 'md' | 'sm';
 
+/*
+ * Vier soorten knoppen, overal dezelfde betekenis:
+ * primary = de ene hoofdactie van een scherm of paneel, secondary = elke andere knop,
+ * quiet = een lichte actie in een rij of kop, danger = iets verwijderen of afwijzen.
+ */
 const VARIANTS: Record<Variant, string> = {
-  primary: 'bg-accent text-on-accent hover:brightness-110',
-  tinted: 'bg-tint text-accent-ink hover:brightness-95',
+  primary: 'bg-accent text-on-accent shadow-soft hover:brightness-110',
+  secondary: 'border border-line bg-solid text-ink shadow-soft hover:bg-fill',
   quiet: 'bg-transparent text-accent-ink hover:bg-fill',
   danger: 'bg-danger/10 text-danger hover:bg-danger/15',
-  outline: 'border border-line bg-solid text-ink hover:bg-fill',
 };
 
 /* Op een telefoon minstens 44 px om op te tikken: gewone knoppen worden hoger, kleine krijgen een onzichtbare rand. */
 const SIZES: Record<Size, string> = {
-  md: 'h-[34px] px-4 max-sm:h-11',
-  sm: 'h-7 px-3 text-[13px] max-sm:relative max-sm:after:absolute max-sm:after:inset-x-0 max-sm:after:-inset-y-2',
+  md: 'h-9 px-3.5 max-sm:h-11',
+  sm: 'h-7 px-2.5 text-sm max-sm:relative max-sm:after:absolute max-sm:after:inset-x-0 max-sm:after:-inset-y-2',
 };
 
 const BUTTON = [
-  'inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-full font-medium',
+  'inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-control font-medium [&_svg]:size-4 [&_svg]:shrink-0',
   'transition-[background,filter,transform] duration-150 hover:no-underline active:scale-[.97]',
   'disabled:pointer-events-none disabled:opacity-40 aria-busy:pointer-events-none aria-busy:opacity-60',
 ].join(' ');
 
-export function buttonClass(variant: Variant = 'tinted', size: Size = 'md', className?: string) {
+export function buttonClass(variant: Variant = 'secondary', size: Size = 'md', className?: string) {
   return cx(BUTTON, SIZES[size], VARIANTS[variant], className);
 }
 
@@ -72,15 +76,15 @@ const CONTROL =
   'aria-invalid:border-danger aria-invalid:ring-3 aria-invalid:ring-danger/20 disabled:opacity-60';
 
 export function Input({ className, ...rest }: ComponentPropsWithRef<'input'>) {
-  return <input className={cx(CONTROL, 'h-[34px]', className)} {...rest} />;
+  return <input className={cx(CONTROL, 'h-9', className)} {...rest} />;
 }
 
 export function Select({ className, ...rest }: ComponentPropsWithRef<'select'>) {
-  return <select className={cx(CONTROL, 'h-[34px]', className)} {...rest} />;
+  return <select className={cx(CONTROL, 'h-9', className)} {...rest} />;
 }
 
 export function Textarea({ className, mono, ...rest }: ComponentPropsWithRef<'textarea'> & { mono?: boolean }) {
-  return <textarea className={cx(CONTROL, 'min-h-24 py-2', mono && 'font-mono text-[13px]', className)} {...rest} />;
+  return <textarea className={cx(CONTROL, 'min-h-24 py-2', mono && 'font-mono text-sm', className)} {...rest} />;
 }
 
 interface FieldProps {
@@ -102,19 +106,19 @@ export function Field({ label, htmlFor, help, error, action, className, hidden, 
   return (
     <div className={cx('mb-4', className)} hidden={hidden}>
       <div className="mb-1 flex items-baseline justify-between gap-3">
-        <label htmlFor={htmlFor} className="block text-[13px] font-medium">
+        <label htmlFor={htmlFor} className="block text-sm font-medium">
           {label}
         </label>
         {action}
       </div>
       {children}
       {help && (
-        <p id={htmlFor ? `${htmlFor}-h` : undefined} className="mt-1 text-[12px] leading-snug text-muted">
+        <p id={htmlFor ? `${htmlFor}-h` : undefined} className="mt-1 text-xs leading-snug text-muted">
           {help}
         </p>
       )}
       {error && (
-        <p id={htmlFor ? `${htmlFor}-e` : undefined} className="mt-1 text-[12px] text-danger">
+        <p id={htmlFor ? `${htmlFor}-e` : undefined} className="mt-1 text-xs text-danger">
           {error}
         </p>
       )}
@@ -142,7 +146,7 @@ export function Card({ children, title, actions, id, className, as: Tag = 'secti
     >
       {(title || actions) && (
         <div className="mb-3 flex items-baseline justify-between gap-3">
-          {title ? <h2 className="m-0 text-[16px] font-semibold tracking-tight">{title}</h2> : <span />}
+          {title ? <h2 className="m-0 text-md font-semibold tracking-tight">{title}</h2> : <span />}
           {actions}
         </div>
       )}
@@ -160,14 +164,14 @@ interface PageHeaderProps {
 
 export function PageHeader({ title, sub, actions, children }: PageHeaderProps) {
   return (
-    <div className="mb-6 flex flex-wrap items-end justify-between gap-3 border-b border-line/60 pb-4">
+    <header className="mb-6 flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
       <div className="min-w-0">
-        {children}
-        <h1 className="flex flex-wrap items-center gap-2">{title}</h1>
-        {sub && <p className="mt-1.5 text-sm text-muted">{sub}</p>}
+        {children && <div className="mb-1 text-sm text-muted">{children}</div>}
+        <h1 className="flex flex-wrap items-center gap-x-2.5 gap-y-1">{title}</h1>
+        {sub && <p className="mt-1.5 max-w-[70ch] text-base text-muted">{sub}</p>}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
-    </div>
+    </header>
   );
 }
 
@@ -179,9 +183,29 @@ const PILL_TONES = {
   accent: 'bg-tint text-accent-ink',
 } as const;
 
-export function Pill({ children, tone = 'neutral' }: { children: ReactNode; tone?: keyof typeof PILL_TONES }) {
+export type PillTone = keyof typeof PILL_TONES;
+
+export function Pill({ children, tone = 'neutral', className }: { children: ReactNode; tone?: PillTone; className?: string }) {
   return (
-    <span className={cx('inline-flex items-center rounded-full px-2 py-0.5 text-[12px] leading-relaxed font-semibold', PILL_TONES[tone])}>
+    <span className={cx('inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs leading-relaxed font-medium whitespace-nowrap', PILL_TONES[tone], className)}>
+      {children}
+    </span>
+  );
+}
+
+const DOT_TONES: Record<PillTone, string> = {
+  neutral: 'bg-muted/50',
+  ok: 'bg-success',
+  warn: 'bg-warn',
+  bad: 'bg-danger',
+  accent: 'bg-accent',
+};
+
+/** Status als bolletje met tekst: de vaste vorm voor de status van een idee of batch. */
+export function Status({ children, tone = 'neutral', className }: { children: ReactNode; tone?: PillTone; className?: string }) {
+  return (
+    <span className={cx('inline-flex items-center gap-1.5 text-sm text-muted', className)}>
+      <span className={cx('size-1.5 shrink-0 rounded-full', DOT_TONES[tone])} aria-hidden="true" />
       {children}
     </span>
   );
@@ -259,14 +283,14 @@ interface SegmentedProps<T extends string> {
 
 export function Segmented<T extends string>({ value, options, onChange, label }: SegmentedProps<T>) {
   return (
-    <div role="group" aria-label={label} className="inline-flex rounded-full bg-fill p-0.5">
+    <div role="group" aria-label={label} className={segBar}>
       {options.map((option) => (
         <button
           key={option.value}
           type="button"
           aria-pressed={value === option.value}
           onClick={() => onChange(option.value)}
-          className="h-[26px] rounded-full px-3 text-[13px] font-medium whitespace-nowrap text-muted transition-colors aria-pressed:bg-seg-on aria-pressed:text-ink aria-pressed:shadow-[0_1px_3px_rgba(0,0,0,.14)]"
+          className={segItem(value === option.value)}
         >
           {option.label}
         </button>
@@ -278,12 +302,12 @@ export function Segmented<T extends string>({ value, options, onChange, label }:
 /** Chips: kleine, togglebare keuzes (geuren, hoeveelheden, maten). */
 export const chipClass = (active: boolean) =>
   cx(
-    'rounded-full border border-line px-3 py-1 text-[13px] transition-colors',
+    'rounded-full border border-line px-3 py-1 text-sm transition-colors',
     active ? 'border-transparent bg-accent font-semibold text-on-accent' : 'text-ink hover:bg-fill',
   );
 
 export const table = 'w-full border-collapse';
-export const th = 'border-b border-line px-3 py-2 text-left text-[12px] font-medium whitespace-nowrap text-muted';
+export const th = 'border-b border-line px-3 py-2 text-left text-xs font-medium whitespace-nowrap text-muted';
 export const td = 'border-b border-line px-3 py-2 align-middle';
 export const listCard = 'overflow-hidden rounded-card border border-line bg-surface';
 /** Lijst die tot de rand van een Card loopt, zonder extra kader eromheen. */
@@ -292,27 +316,35 @@ export const flatRow = 'flex items-center justify-between gap-3 border-b border-
 export const listRow = 'flex items-center justify-between gap-3 border-b border-line px-4 py-2 last:border-0';
 export const toolbar = 'mb-3 flex flex-wrap items-end gap-3';
 /* Tabs als segment: een capsule met binnenin capsules (concentrische hoeken). Dekkend, want het hoort bij de inhoud. */
-export const tabBar = 'mb-5 flex w-fit max-w-full gap-0.5 overflow-x-auto rounded-full bg-fill p-1 [scrollbar-width:none]';
+/* Twee soorten tabs. Paginatabs (tabBar) wisselen tussen delen van een scherm: een lijn met een streep onder het actieve deel.
+   Een segment (segBar) filtert of wisselt de weergave van dezelfde inhoud. */
+export const tabBar = 'mb-6 flex max-w-full gap-6 overflow-x-auto border-b border-line [scrollbar-width:none]';
 export const tabItem = (active: boolean) =>
   cx(
-    'h-8 shrink-0 rounded-full px-3.5 text-[13px] font-medium whitespace-nowrap no-underline transition-[background,color,box-shadow] hover:no-underline',
-    active ? 'bg-seg-on text-ink shadow-[0_1px_4px_rgba(0,0,0,.12)]' : 'text-muted hover:text-ink',
+    '-mb-px flex h-10 shrink-0 items-center gap-1.5 border-b-2 text-base font-medium whitespace-nowrap no-underline transition-colors hover:no-underline',
+    active ? 'border-accent text-ink' : 'border-transparent text-muted hover:text-ink',
+  );
+export const segBar = 'inline-flex max-w-full gap-0.5 overflow-x-auto rounded-control bg-fill p-0.5 [scrollbar-width:none]';
+export const segItem = (active: boolean) =>
+  cx(
+    'flex h-7 shrink-0 items-center gap-1.5 rounded-sm px-3 text-sm font-medium whitespace-nowrap no-underline transition-[background,color,box-shadow] hover:no-underline',
+    active ? 'bg-seg-on text-ink shadow-soft' : 'text-muted hover:text-ink',
   );
 export const stepList = 'mb-4 flex list-none flex-wrap gap-x-3 gap-y-1 p-0';
 export const stepItem = (state: 'done' | 'now' | 'todo') =>
   cx(
-    'flex items-center gap-1.5 text-[13px]',
+    'flex items-center gap-1.5 text-sm',
     state === 'todo' && 'text-muted',
     state === 'now' && 'font-semibold',
   );
 export const stepBullet = (state: 'done' | 'now' | 'todo') =>
   cx(
-    'grid size-5 place-items-center rounded-full text-[11px]',
+    'grid size-5 place-items-center rounded-full text-2xs',
     state === 'done' && 'bg-success/15 text-success',
     state === 'now' && 'bg-accent text-on-accent',
     state === 'todo' && 'bg-fill text-muted',
   );
-export const meta = 'font-mono text-[12.5px] text-muted';
+export const meta = 'font-mono text-sm text-muted';
 export const libraryList = 'm-0 mt-2 grid list-none gap-2 p-0 [&_li]:grid [&_li]:gap-px';
 
 export const fieldset = 'mb-4 rounded-card border border-line bg-surface p-4';
@@ -320,6 +352,6 @@ export const legend = 'px-2 font-semibold';
 export const muted = 'text-muted';
 
 export { Dialog, type DialogProps } from './Dialog';
-export { Drawer, useIsPhone, type DrawerProps, type DrawerSize } from './Drawer';
+export { Actions, Drawer, DrawerActions, useIsPhone, type DrawerProps, type DrawerSize } from './Drawer';
 export { Panel, SaveIndicator, type SaveState } from './Panel';
 export { AutoTextarea } from './AutoTextarea';

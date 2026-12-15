@@ -4,7 +4,7 @@ import { useEffect, useId, useMemo, useRef, useState, type DragEvent, type Keybo
 import { Check, GripVertical, Plus, Search, X } from 'lucide-react';
 import { scentKey, scentLabel } from '@/lib/materials/families';
 import type { Locale } from '@/lib/utils/i18n/dict';
-import { Button, Drawer, cx } from '@/components/ui';
+import { Button, Drawer, cx, segBar, segItem } from '@/components/ui';
 import {
   MAX_IDEAS,
   TIERS,
@@ -190,7 +190,7 @@ export default function ScentIdeasDialog({
   if (!mounted) return null;
 
   const tierButtons = (entry: LibraryEntry, placed: ScentIdea | undefined) => (
-    <div className="flex shrink-0 items-center gap-0.5 rounded-[9px] bg-fill p-0.5" role="group" aria-label={`${nl ? 'Laag voor' : 'Layer for'} ${entry.name}`}>
+    <div className="flex shrink-0 items-center gap-0.5 rounded-control bg-fill p-0.5" role="group" aria-label={`${nl ? 'Laag voor' : 'Layer for'} ${entry.name}`}>
       {TIERS.map((tier) => {
         const isOn = placed?.position === tier;
         const suggested = !placed && entry.position === tier;
@@ -214,7 +214,7 @@ export default function ScentIdeasDialog({
                 : `${nl ? 'Zet in' : 'Add to'} ${label}`
             }
             className={cx(
-              'h-6 min-w-[42px] rounded-[7px] px-1.5 text-[11px] font-semibold transition-colors disabled:opacity-40',
+              'h-6 min-w-[42px] rounded-sm px-1.5 text-2xs font-semibold transition-colors disabled:opacity-40',
               isOn
                 ? cx('text-solid shadow-[0_1px_2px_rgba(0,0,0,.18)]', TIER_BG[tier])
                 : suggested
@@ -246,12 +246,12 @@ export default function ScentIdeasDialog({
             aria-controls={`${titleId}-list`}
             aria-activedescendant={results[active] ? `${titleId}-opt-${active}` : undefined}
             autoComplete="off"
-            className="h-10 w-full rounded-control border border-transparent bg-fill pr-3 pl-9 text-[14px] transition-[background,border-color,box-shadow] focus:border-accent focus:bg-solid focus:ring-3 focus:ring-accent/25 focus:outline-none"
+            className="h-10 w-full rounded-control border border-transparent bg-fill pr-3 pl-9 text-base transition-[background,border-color,box-shadow] focus:border-accent focus:bg-solid focus:ring-3 focus:ring-accent/25 focus:outline-none"
           />
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex rounded-[9px] bg-fill p-0.5" role="group" aria-label={nl ? 'Bron' : 'Source'}>
+          <div className="inline-flex rounded-control bg-fill p-0.5" role="group" aria-label={nl ? 'Bron' : 'Source'}>
             {(
               [
                 ['owned', nl ? 'Mijn collectie' : 'My collection', ownedCount],
@@ -263,10 +263,10 @@ export default function ScentIdeasDialog({
                 type="button"
                 aria-pressed={source === key}
                 onClick={() => setSource(key)}
-                className="inline-flex h-7 items-center gap-1.5 rounded-[7px] px-2.5 text-[12.5px] font-medium whitespace-nowrap text-muted transition-colors aria-pressed:bg-solid aria-pressed:text-ink aria-pressed:shadow-[0_1px_3px_rgba(0,0,0,.14)]"
+                className="inline-flex h-7 items-center gap-1.5 rounded-sm px-2.5 text-sm font-medium whitespace-nowrap text-muted transition-colors aria-pressed:bg-solid aria-pressed:text-ink aria-pressed:shadow-soft"
               >
                 {label}
-                <span className="font-mono text-[10.5px] text-muted tabular-nums">{count}</span>
+                <span className="font-mono text-2xs text-muted tabular-nums">{count}</span>
               </button>
             ))}
           </div>
@@ -275,7 +275,7 @@ export default function ScentIdeasDialog({
             value={family}
             onChange={(event) => setFamily(event.target.value)}
             aria-label={L.scentIdeasFilter}
-            className="h-8 max-w-[170px] rounded-control border border-line bg-solid px-2 text-[12.5px] text-ink focus:border-accent focus:ring-3 focus:ring-accent/25 focus:outline-none"
+            className="h-8 max-w-[170px] rounded-control border border-line bg-solid px-2 text-sm text-ink focus:border-accent focus:ring-3 focus:ring-accent/25 focus:outline-none"
           >
             <option value="all">{L.scentIdeasFamilyAll}</option>
             {familyOptions.map((option) => (
@@ -290,7 +290,7 @@ export default function ScentIdeasDialog({
             aria-pressed={inStockOnly}
             onClick={() => setInStockOnly((value) => !value)}
             className={cx(
-              'inline-flex h-8 items-center gap-1.5 rounded-control border px-2.5 text-[12.5px] font-medium transition-colors',
+              'inline-flex h-8 items-center gap-1.5 rounded-control border px-2.5 text-sm font-medium transition-colors',
               inStockOnly ? 'border-accent/40 bg-tint text-accent-ink' : 'border-line bg-solid text-muted hover:text-ink',
             )}
           >
@@ -299,7 +299,7 @@ export default function ScentIdeasDialog({
           </button>
         </div>
 
-        <div className="inline-flex flex-wrap items-center gap-0.5 rounded-full bg-fill p-0.5" role="group" aria-label={L.scentIdeasLevel}>
+        <div className={segBar} role="group" aria-label={L.scentIdeasLevel}>
           {(['all', ...TIERS] as Level[]).map((key) => {
             const label = key === 'all' ? L.scentIdeasLevelAll : tierCopy(key, L, nl).label;
             return (
@@ -308,17 +308,14 @@ export default function ScentIdeasDialog({
                 type="button"
                 aria-pressed={level === key}
                 onClick={() => setLevel(key)}
-                className={cx(
-                  'inline-flex h-7 items-center gap-1.5 rounded-full px-3 text-[12px] font-medium transition-colors',
-                  level === key ? 'bg-seg-on text-ink shadow-[0_1px_3px_rgba(0,0,0,.14)]' : 'text-muted hover:text-ink',
-                )}
+                className={segItem(level === key)}
               >
                 {key !== 'all' && <span className={cx('size-1.5 rounded-full', TIER_BG[key])} aria-hidden="true" />}
                 {label}
               </button>
             );
           })}
-          <span className="ml-auto font-mono text-[11px] text-muted tabular-nums">
+          <span className="ml-auto font-mono text-2xs text-muted tabular-nums">
             {results.length} {nl ? 'resultaten' : 'results'}
           </span>
         </div>
@@ -328,11 +325,11 @@ export default function ScentIdeasDialog({
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
         {canCreate && (
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-tint/30 px-4 py-2.5">
-            <span className="min-w-0 text-[12.5px] text-ink">
+            <span className="min-w-0 text-sm text-ink">
               <Plus className="mr-1 inline size-3.5 align-[-2px] text-accent-ink" aria-hidden="true" />
               {nl ? 'Eigen geur' : 'Own scent'} <strong className="font-semibold">“{trimmedQuery}”</strong>
             </span>
-            <div className="flex items-center gap-0.5 rounded-[9px] bg-solid p-0.5">
+            <div className="flex items-center gap-0.5 rounded-control bg-solid p-0.5">
               {TIERS.map((tier) => (
                 <button
                   key={tier}
@@ -343,7 +340,7 @@ export default function ScentIdeasDialog({
                     setQuery('');
                     searchRef.current?.focus();
                   }}
-                  className={cx('h-6 rounded-[7px] px-2 text-[11px] font-semibold hover:bg-fill disabled:opacity-40', TIER_TEXT[tier])}
+                  className={cx('h-6 rounded-sm px-2 text-2xs font-semibold hover:bg-fill disabled:opacity-40', TIER_TEXT[tier])}
                 >
                   + {tierCopy(tier, L, nl).label}
                 </button>
@@ -377,7 +374,7 @@ export default function ScentIdeasDialog({
                     if (!placed) choose(entry, suggestedTier(entry));
                   }}
                   className={cx(
-                    'group flex cursor-pointer items-center gap-3 rounded-[10px] px-2.5 py-2 transition-colors',
+                    'group flex cursor-pointer items-center gap-3 rounded-card px-2.5 py-2 transition-colors',
                     index === active ? 'bg-fill/70' : '',
                     placed && 'cursor-default',
                   )}
@@ -385,10 +382,10 @@ export default function ScentIdeasDialog({
                   <GripVertical className="hidden size-3.5 shrink-0 text-muted/50 group-hover:text-muted md:block" aria-hidden="true" />
                   <div className="min-w-0 flex-1">
                     <div className="flex min-w-0 items-center gap-1.5">
-                      <span className={cx('truncate text-[13.5px] font-medium', placed ? 'text-muted' : 'text-ink')}>{entry.name}</span>
+                      <span className={cx('truncate text-sm font-medium', placed ? 'text-muted' : 'text-ink')}>{entry.name}</span>
                       {placed && <Check className={cx('size-3.5 shrink-0', TIER_TEXT[placed.position])} aria-label={nl ? 'In je piramide' : 'In your pyramid'} />}
                     </div>
-                    <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[11.5px] text-muted">
+                    <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs text-muted">
                       {entry.source === 'owned' ? (
                         stock && (
                           <span className={cx('shrink-0 tabular-nums', empty ? 'text-danger' : 'text-success')}>
@@ -396,7 +393,7 @@ export default function ScentIdeasDialog({
                           </span>
                         )
                       ) : (
-                        <span className="shrink-0 rounded-[4px] border border-dashed border-line px-1 text-[10.5px]">
+                        <span className="shrink-0 rounded-sm border border-dashed border-line px-1 text-2xs">
                           {entry.source === 'custom' ? (nl ? 'eigen geur' : 'own scent') : nl ? 'niet in collectie' : 'not owned'}
                         </span>
                       )}
@@ -410,9 +407,9 @@ export default function ScentIdeasDialog({
           </ul>
         ) : (
           <div className="px-6 py-10 text-center">
-            <p className="m-0 text-[13px] text-muted">{L.scentIdeasNoMatch}</p>
+            <p className="m-0 text-sm text-muted">{L.scentIdeasNoMatch}</p>
             {source === 'owned' && library.length > ownedCount && (
-              <button type="button" onClick={() => setSource('all')} className="mt-2 text-[12.5px] font-medium text-accent-ink hover:underline">
+              <button type="button" onClick={() => setSource('all')} className="mt-2 text-sm font-medium text-accent-ink hover:underline">
                 {nl ? 'Zoek in alle geuren' : 'Search all scents'}
               </button>
             )}
@@ -420,7 +417,7 @@ export default function ScentIdeasDialog({
         )}
       </div>
 
-      <p className="m-0 hidden border-t border-line px-4 py-2 text-[11px] text-muted md:block">
+      <p className="m-0 hidden border-t border-line px-4 py-2 text-2xs text-muted md:block">
         {nl
           ? '↑ ↓ om te kiezen · Enter zet de geur in zijn eigen laag · of sleep naar rechts'
           : '↑ ↓ to choose · Enter adds to its own layer · or drag to the right'}
@@ -431,8 +428,8 @@ export default function ScentIdeasDialog({
   const pyramidPane = (
     <div className={cx('flex min-h-0 flex-col bg-fill/25 md:border-l md:border-line', pane !== 'pyramid' && 'hidden md:flex')}>
       <div className="flex items-baseline justify-between gap-2 px-4 pt-4 pb-2">
-        <h3 className="m-0 text-[13px] font-semibold text-ink">{nl ? 'Jouw piramide' : 'Your pyramid'}</h3>
-        <span className={cx('font-mono text-[11px] tabular-nums', full ? 'text-danger' : 'text-muted')}>
+        <h3 className="m-0 text-sm font-semibold text-ink">{nl ? 'Jouw piramide' : 'Your pyramid'}</h3>
+        <span className={cx('font-mono text-2xs tabular-nums', full ? 'text-danger' : 'text-muted')}>
           {items.length}/{MAX_IDEAS}
         </span>
       </div>
@@ -461,10 +458,10 @@ export default function ScentIdeasDialog({
             >
               <div className="mb-2 flex items-center justify-between gap-2">
                 <div className="flex min-w-0 items-baseline gap-2">
-                  <span className={cx('text-[12.5px] font-semibold', TIER_TEXT[tier])}>{label}</span>
-                  <span className="truncate text-[11px] text-muted">{hint}</span>
+                  <span className={cx('text-sm font-semibold', TIER_TEXT[tier])}>{label}</span>
+                  <span className="truncate text-2xs text-muted">{hint}</span>
                 </div>
-                <span className="font-mono text-[11px] text-muted tabular-nums">{group.length}</span>
+                <span className="font-mono text-2xs text-muted tabular-nums">{group.length}</span>
               </div>
               {group.length ? (
                 <ul className="m-0 flex list-none flex-wrap gap-1.5 p-0">
@@ -480,7 +477,7 @@ export default function ScentIdeasDialog({
                           event.dataTransfer.effectAllowed = 'move';
                         }}
                         className={cx(
-                          'inline-flex h-7 max-w-full animate-[chip-in_0.32s_cubic-bezier(0.32,0.72,0,1)_both] cursor-grab items-center gap-1.5 rounded-full border pr-1 pl-2.5 text-[12.5px] active:cursor-grabbing',
+                          'inline-flex h-7 max-w-full animate-[chip-in_0.32s_cubic-bezier(0.32,0.72,0,1)_both] cursor-grab items-center gap-1.5 rounded-full border pr-1 pl-2.5 text-sm active:cursor-grabbing',
                           owned ? 'border-line bg-solid' : 'border-dashed border-line bg-transparent',
                         )}
                         title={owned ? item.name : `${item.name} · ${nl ? 'niet in collectie' : 'not owned'}`}
@@ -500,7 +497,7 @@ export default function ScentIdeasDialog({
                   })}
                 </ul>
               ) : (
-                <p className="m-0 rounded-control border border-dashed border-line px-3 py-2.5 text-center text-[11.5px] text-muted">
+                <p className="m-0 rounded-control border border-dashed border-line px-3 py-2.5 text-center text-xs text-muted">
                   {nl ? `Sleep een geur naar ${label}` : `Drop a scent into ${label}`}
                 </p>
               )}
@@ -545,7 +542,7 @@ export default function ScentIdeasDialog({
               role="tab"
               aria-selected={pane === key}
               onClick={() => setPane(key)}
-              className="h-8 flex-1 rounded-control text-[13px] font-medium text-muted aria-selected:bg-fill aria-selected:text-ink"
+              className="h-8 flex-1 rounded-control text-sm font-medium text-muted aria-selected:bg-fill aria-selected:text-ink"
             >
               {label}
             </button>

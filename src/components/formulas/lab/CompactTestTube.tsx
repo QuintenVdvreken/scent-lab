@@ -121,7 +121,7 @@ export default function CompactTestTube({
           opacity="0.65"
         />
       </svg>
-      <span className="mt-0.5 font-mono text-[10.5px] text-muted tabular-nums">
+      <span className="mt-0.5 font-mono text-2xs text-muted tabular-nums">
         {totalGrams > 0 ? `${fillPct}% · ${fmt(safeCap, safeCap % 1 === 0 ? 0 : 1)}g` : `0% · ${fmt(safeCap, 0)}g`}
       </span>
     </div>

@@ -489,10 +489,10 @@ export default function MaterialForm({
             {nl ? 'Deze grondstof bestaat al' : 'This material already exists'}:{' '}
             <strong>{state.duplicate.name}</strong>
             {state.duplicate.cas ? (
-              <span className="font-mono text-[12px] text-muted tabular-nums"> · {state.duplicate.cas}</span>
+              <span className="font-mono text-xs text-muted tabular-nums"> · {state.duplicate.cas}</span>
             ) : null}
           </p>
-          <p className="mt-1 text-[13px] text-muted">
+          <p className="mt-1 text-sm text-muted">
             {nl
               ? 'Werk de bestaande direct bij met wat je net invulde (zonder gegevens te verliezen), open hem apart, of maak toch een nieuwe aan.'
               : 'Update the existing material directly with what you just entered, open it separately, or create a new entry anyway.'}
@@ -511,7 +511,7 @@ export default function MaterialForm({
             </Button>
             <ButtonLink
               href={`/app/materials/edit/${state.duplicate.id}`}
-              variant="outline"
+              variant="secondary"
               size="sm"
               onClick={() => setDirty(false)}
             >
@@ -547,12 +547,12 @@ export default function MaterialForm({
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <Sparkles className="size-4 text-accent-ink" aria-hidden="true" />
-            <h2 className="m-0 text-base font-semibold">
+            <h2 className="m-0 text-md font-semibold">
               {nl ? 'Automatisch invullen via CAS, naam of PDF' : 'Auto-fill from CAS, name, or PDF'}
             </h2>
           </div>
           {lastSources.length > 0 && (
-            <span className="text-[12px] text-muted">
+            <span className="text-xs text-muted">
               {nl ? 'Bron:' : 'Sources:'} {lastSources.join(' · ').toUpperCase()}
             </span>
           )}
@@ -561,7 +561,7 @@ export default function MaterialForm({
         <div className="grid gap-4 md:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
           {/* Pad 1: CAS / naam zoeken */}
           <div className="relative rounded-card border border-line bg-solid/60 p-3.5">
-            <label htmlFor="m-lookup" className="mb-1.5 block text-[12px] font-medium text-muted">
+            <label htmlFor="m-lookup" className="mb-1.5 block text-xs font-medium text-muted">
               {nl ? 'Losse grondstof of olie (CAS-nummer of naam)' : 'Single material or oil (CAS number or name)'}
             </label>
             <div className="flex gap-2">
@@ -595,10 +595,10 @@ export default function MaterialForm({
                     key={s.cas}
                     type="button"
                     onClick={() => void runLookup(s.cas)}
-                    className="rounded-control border border-line bg-fill/60 px-2.5 py-1 text-left text-[12px] text-ink transition-colors hover:bg-tint hover:text-accent-ink"
+                    className="rounded-control border border-line bg-fill/60 px-2.5 py-1 text-left text-xs text-ink transition-colors hover:bg-tint hover:text-accent-ink"
                   >
                     <span className="font-medium">{s.name}</span>{' '}
-                    <span className="font-mono text-[11px] text-muted">{s.cas}</span>
+                    <span className="font-mono text-2xs text-muted">{s.cas}</span>
                   </button>
                 ))}
               </div>
@@ -625,10 +625,10 @@ export default function MaterialForm({
             <div className="flex items-start gap-2.5">
               <FileText className="mt-0.5 size-4 shrink-0 text-accent-ink" aria-hidden="true" />
               <div className="min-w-0 flex-1">
-                <p className="m-0 text-[13px] font-medium text-ink">
+                <p className="m-0 text-sm font-medium text-ink">
                   {nl ? 'Parfumolie? Sleep IFRA-certificaat + SDS (PDF)' : 'Fragrance oil? Drop IFRA certificate + SDS (PDF)'}
                 </p>
-                <p className="m-0 mt-0.5 text-[12px] text-muted">
+                <p className="m-0 mt-0.5 text-xs text-muted">
                   {nl ? 'Leest automatisch limieten (Cat. 1–12), allergenen en UFI.' : 'Extracts category limits (1–12), allergens, and UFI automatically.'}
                 </p>
               </div>
@@ -645,7 +645,7 @@ export default function MaterialForm({
                   e.target.value = '';
                 }}
               />
-              <Button size="sm" variant="tinted" onClick={() => pdfInputRef.current?.click()} aria-busy={pdfBusy} disabled={pdfBusy}>
+              <Button size="sm" variant="secondary" onClick={() => pdfInputRef.current?.click()} aria-busy={pdfBusy} disabled={pdfBusy}>
                 {pdfBusy ? <Loader2 className="size-3.5 animate-spin" aria-hidden="true" /> : <Upload className="size-3.5" aria-hidden="true" />}
                 {pdfBusy
                   ? nl ? 'Document lezen…' : 'Reading PDF…'
@@ -662,7 +662,7 @@ export default function MaterialForm({
               type="button"
               onClick={() => setDescOpen((v) => !v)}
               aria-expanded={descOpen}
-              className="flex items-center gap-2 text-left text-[13px] font-medium text-ink hover:text-accent-ink"
+              className="flex items-center gap-2 text-left text-sm font-medium text-ink hover:text-accent-ink"
             >
               <Sparkles className="size-3.5 text-accent-ink" aria-hidden="true" />
               <span>
@@ -673,7 +673,7 @@ export default function MaterialForm({
               <ChevronDown className={cx('size-3.5 text-muted transition-transform', descOpen && 'rotate-180')} aria-hidden="true" />
             </button>
             {!descOpen && (
-              <span className="hidden text-[12px] text-muted sm:inline">
+              <span className="hidden text-xs text-muted sm:inline">
                 {nl ? 'Haalt geurnoten, piramide, sterkte & dosering eruit' : 'Extracts scent notes, pyramid, strength & dosage'}
               </span>
             )}
@@ -690,15 +690,15 @@ export default function MaterialForm({
                     ? 'Plak hier de webshoptekst of eigen notities (bijv. "Rokerig oudh, mirre en leer. Basisnoot, sterkte 4, 10% in DPG, IFRA Cat 4 max 15%...")'
                     : 'Paste supplier/webshop copy or your notes (e.g. "Smoky oud, myrrh resin, dry wood. Base note, strength 4, 10% in DPG, IFRA Cat 4 max 15%...")'
                 }
-                className="w-full rounded-control border border-line bg-solid px-3 py-2 text-[13px] text-ink placeholder:text-muted focus:border-accent focus:outline-none"
+                className="w-full rounded-control border border-line bg-solid px-3 py-2 text-sm text-ink placeholder:text-muted focus:border-accent focus:outline-none"
               />
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-[12px] text-muted">
+                <span className="text-xs text-muted">
                   {nl
                     ? 'Vult lege velden aan zonder reeds geladen PDF-gegevens te overschrijven.'
                     : 'Fills missing fields without overwriting already loaded PDF data.'}
                 </span>
-                <Button size="sm" variant="tinted" onClick={() => void runDescriptionExtract()} aria-busy={descBusy} disabled={descBusy || descText.trim().length < 4}>
+                <Button size="sm" variant="secondary" onClick={() => void runDescriptionExtract()} aria-busy={descBusy} disabled={descBusy || descText.trim().length < 4}>
                   {descBusy ? <Loader2 className="size-3.5 animate-spin" aria-hidden="true" /> : <Sparkles className="size-3.5" aria-hidden="true" />}
                   {descBusy
                     ? nl ? 'Analyseren…' : 'Analyzing…'
@@ -711,7 +711,7 @@ export default function MaterialForm({
 
         {/* Extractie-overzicht: toont direct gevonden velden, UFI, IFRA 51-status en Rubriek 3 samenstelling */}
         {lastHit && (
-          <div className="mt-4 rounded-card border border-line bg-solid/70 p-3.5 text-[13px]">
+          <div className="mt-4 rounded-card border border-line bg-solid/70 p-3.5 text-sm">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
                 {lastHit.docType && lastHit.docType !== 'unknown' && (
@@ -744,14 +744,14 @@ export default function MaterialForm({
                   </span>
                 )}
               </div>
-              <span className="text-[12px] text-muted">
+              <span className="text-xs text-muted">
                 {nl ? 'EU-allergenen:' : 'EU allergens:'}{' '}
                 <strong className="font-mono text-ink">{lastHit.allergens?.length ?? 0}</strong>
               </span>
             </div>
 
             {lastHit.ifraStatus && (
-              <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-control border border-line bg-fill/40 px-3 py-2 text-[12px]">
+              <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-control border border-line bg-fill/40 px-3 py-2 text-xs">
                 <span className="text-ink">
                   {lastHit.ifraStatus === 'parsed' &&
                     (nl
@@ -777,7 +777,7 @@ export default function MaterialForm({
                 {lastHit.ifraStatus === 'no_restriction' && !ifraMap['4'] && (
                   <Button
                     size="sm"
-                    variant="tinted"
+                    variant="secondary"
                     onClick={() => {
                       setIfraMap((c) => ({ ...c, '4': '100' }));
                       setIfraAmendment('IFRA 51');
@@ -792,7 +792,7 @@ export default function MaterialForm({
 
             {lastHit.constituents && lastHit.constituents.length > 0 && (
               <div className="mt-2.5 border-t border-line pt-2.5">
-                <p className="m-0 mb-1.5 text-[12px] font-medium text-muted">
+                <p className="m-0 mb-1.5 text-xs font-medium text-muted">
                   {nl
                     ? `Rubriek 3 samenstelling (${lastHit.constituents.length}):`
                     : `Section 3 composition (${lastHit.constituents.length}):`}
@@ -801,11 +801,11 @@ export default function MaterialForm({
                   {lastHit.constituents.map((c) => (
                     <div
                       key={c.cas}
-                      className="flex items-center justify-between gap-2 rounded-control border border-line/70 bg-surface px-2.5 py-1 text-[12px]"
+                      className="flex items-center justify-between gap-2 rounded-control border border-line/70 bg-surface px-2.5 py-1 text-xs"
                     >
                       <span className="truncate text-ink" title={c.name}>
                         {c.name}{' '}
-                        <span className="font-mono text-[11px] text-muted">{c.cas}</span>
+                        <span className="font-mono text-2xs text-muted">{c.cas}</span>
                       </span>
                       <span className="shrink-0 font-mono text-muted tabular-nums">
                         {c.pct}% · {c.isAllergen ? (nl ? 'EU-allergeen' : 'EU allergen') : nl ? 'Bestanddeel' : 'Constituent'}
@@ -841,8 +841,8 @@ export default function MaterialForm({
                   : 'border-line bg-surface hover:bg-fill/40',
               )}
             >
-              <span className="block text-[13px] font-semibold text-ink">{nl ? opt.nl : opt.en}</span>
-              <span className="mt-0.5 block text-[11px] text-muted">{nl ? opt.descNl : opt.descEn}</span>
+              <span className="block text-sm font-semibold text-ink">{nl ? opt.nl : opt.en}</span>
+              <span className="mt-0.5 block text-2xs text-muted">{nl ? opt.descNl : opt.descEn}</span>
             </button>
           );
         })}
@@ -853,7 +853,7 @@ export default function MaterialForm({
         {/* Linkerkolom: Identiteit, geurprofiel & IFRA/allergenen */}
         <div className="space-y-5">
           <section className="rounded-card border border-line bg-surface p-5 backdrop-blur-xl">
-            <h2 className="mb-4 text-base font-semibold">{nl ? 'Identiteit & geurprofiel' : 'Identity & scent profile'}</h2>
+            <h2 className="mb-4 text-md font-semibold">{nl ? 'Identiteit & geurprofiel' : 'Identity & scent profile'}</h2>
 
             <div className="grid gap-x-4 sm:grid-cols-2">
               <Field label={L.mName} htmlFor="m-name" error={allErrors.name} className="sm:col-span-2">
@@ -878,7 +878,7 @@ export default function MaterialForm({
               {kind !== 'solvent' && (
                 <>
                   <div className="mb-4">
-                    <span className="mb-1.5 block text-[13px] font-medium">{L.mPos}</span>
+                    <span className="mb-1.5 block text-sm font-medium">{L.mPos}</span>
                     <div className="grid grid-cols-4 gap-1 rounded-control bg-fill p-1">
                       {([
                         ['', '—'],
@@ -895,7 +895,7 @@ export default function MaterialForm({
                             setDirty(true);
                           }}
                           className={cx(
-                            'h-7 rounded-[6px] text-[12px] font-medium transition-colors',
+                            'h-7 rounded-sm text-xs font-medium transition-colors',
                             notePos === val ? 'bg-solid text-ink shadow-soft' : 'text-muted hover:text-ink',
                           )}
                         >
@@ -906,7 +906,7 @@ export default function MaterialForm({
                   </div>
 
                   <div className="mb-4">
-                    <span className="mb-1.5 block text-[13px] font-medium">{L.mStrength}</span>
+                    <span className="mb-1.5 block text-sm font-medium">{L.mStrength}</span>
                     <div className="grid grid-cols-4 gap-1 rounded-control bg-fill p-1">
                       {(['1', '2', '3', '4'] as const).map((val) => {
                         const active = strength === val;
@@ -921,7 +921,7 @@ export default function MaterialForm({
                             }}
                             title={L[`strength${val}`]}
                             className={cx(
-                              'h-7 rounded-[6px] font-mono text-[12px] font-medium tabular-nums transition-colors',
+                              'h-7 rounded-sm font-mono text-xs font-medium tabular-nums transition-colors',
                               active ? 'bg-solid text-ink shadow-soft' : 'text-muted hover:text-ink',
                             )}
                           >
@@ -968,7 +968,7 @@ export default function MaterialForm({
                                 setDirty(true);
                               }}
                               className={cx(
-                                'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[12px] transition-colors',
+                                'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs transition-colors',
                                 active ? 'border-transparent bg-accent font-semibold text-on-accent' : 'border-line text-ink hover:bg-fill',
                               )}
                             >
@@ -1021,9 +1021,9 @@ export default function MaterialForm({
               <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <ShieldCheck className="size-4 text-accent-ink" aria-hidden="true" />
-                  <h2 className="m-0 text-base font-semibold">{nl ? 'Veiligheid, IFRA & Allergenen' : 'Safety, IFRA & Allergens'}</h2>
+                  <h2 className="m-0 text-md font-semibold">{nl ? 'Veiligheid, IFRA & Allergenen' : 'Safety, IFRA & Allergens'}</h2>
                 </div>
-                <span className="text-[12px] text-muted tabular-nums">
+                <span className="text-xs text-muted tabular-nums">
                   {ifraCount
                     ? `${ifraCount} / ${IFRA_CATS.length} IFRA`
                     : ifraAmendment === 'none'
@@ -1040,7 +1040,7 @@ export default function MaterialForm({
               <div className="rounded-control border border-line bg-solid/60 p-3.5">
                 <div className="flex flex-wrap items-end justify-between gap-3">
                   <div className="min-w-[180px] flex-1">
-                    <label htmlFor="m-ifra-cat4" className="mb-1 block text-[13px] font-medium">
+                    <label htmlFor="m-ifra-cat4" className="mb-1 block text-sm font-medium">
                       {nl ? 'Max. in parfum (IFRA Cat. 4, %)' : 'Max in fine fragrance (IFRA Cat. 4, %)'}
                     </label>
                     <div className="flex items-center gap-2">
@@ -1072,7 +1072,7 @@ export default function MaterialForm({
                           if (ifraAmendment === 'none') setIfraAmendment('IFRA 51');
                           setDirty(true);
                         }}
-                        className="h-[34px] rounded-control border border-line px-2.5 text-[12px] text-muted hover:bg-fill hover:text-ink"
+                        className="h-[34px] rounded-control border border-line px-2.5 text-xs text-muted hover:bg-fill hover:text-ink"
                       >
                         100% ({nl ? 'vrij' : 'no limit'})
                       </button>
@@ -1090,7 +1090,7 @@ export default function MaterialForm({
                   <div className="mt-3 grid grid-cols-3 gap-2 border-t border-line pt-3 sm:grid-cols-6">
                     {IFRA_CATS.map((cat) => (
                       <div key={cat}>
-                        <label htmlFor={`ifra-c-${cat}`} className="mb-0.5 block font-mono text-[11px] text-muted">
+                        <label htmlFor={`ifra-c-${cat}`} className="mb-0.5 block font-mono text-2xs text-muted">
                           Cat. {cat}
                         </label>
                         <Input
@@ -1104,7 +1104,7 @@ export default function MaterialForm({
                             setDirty(true);
                           }}
                           placeholder="—"
-                          className="h-8 px-2 font-mono text-[12px] tabular-nums"
+                          className="h-8 px-2 font-mono text-xs tabular-nums"
                         />
                       </div>
                     ))}
@@ -1115,7 +1115,7 @@ export default function MaterialForm({
               {/* Visuele allergenenlijst */}
               <div className="mt-4">
                 <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-[13px] font-medium">
+                  <span className="text-sm font-medium">
                     {L.allergens} ({allergens.length})
                   </span>
                   {kind !== 'fragrance_oil' && (
@@ -1129,10 +1129,10 @@ export default function MaterialForm({
                 {allergens.length > 0 && (
                   <ul className="mb-3 divide-y divide-line overflow-hidden rounded-control border border-line bg-solid/50 p-0">
                     {allergens.map((item) => (
-                      <li key={item.cas} className="flex items-center justify-between gap-2 px-3 py-2 text-[13px]">
+                      <li key={item.cas} className="flex items-center justify-between gap-2 px-3 py-2 text-sm">
                         <div className="min-w-0 flex-1">
                           <span className="font-medium text-ink">{item.name}</span>
-                          <span className="ml-2 font-mono text-[12px] text-muted">{item.cas}</span>
+                          <span className="ml-2 font-mono text-xs text-muted">{item.cas}</span>
                         </div>
                         <div className="flex items-center gap-2">
                           <Input
@@ -1147,9 +1147,9 @@ export default function MaterialForm({
                                 setDirty(true);
                               }
                             }}
-                            className="h-7 w-20 px-2 text-right font-mono text-[12px] tabular-nums"
+                            className="h-7 w-20 px-2 text-right font-mono text-xs tabular-nums"
                           />
-                          <span className="text-[12px] text-muted">%</span>
+                          <span className="text-xs text-muted">%</span>
                           <button
                             type="button"
                             onClick={() => {
@@ -1180,7 +1180,7 @@ export default function MaterialForm({
                       if (match) setNewAllergenCas(match[1]);
                     }}
                     placeholder={nl ? 'Allergeen (bijv. Linalool)' : 'Allergen (e.g. Linalool)'}
-                    className="h-8 text-[12px]"
+                    className="h-8 text-xs"
                   />
                   <datalist id="eu-allergens-list">
                     {EU_ALLERGENS.map(([an, cas]) => (
@@ -1192,7 +1192,7 @@ export default function MaterialForm({
                     value={newAllergenCas}
                     onChange={(e) => setNewAllergenCas(e.target.value)}
                     placeholder="CAS"
-                    className="h-8 font-mono text-[12px]"
+                    className="h-8 font-mono text-xs"
                   />
                   <Input
                     type="text"
@@ -1200,9 +1200,9 @@ export default function MaterialForm({
                     value={newAllergenPct}
                     onChange={(e) => setNewAllergenPct(e.target.value)}
                     placeholder="%"
-                    className="h-8 text-right font-mono text-[12px] tabular-nums"
+                    className="h-8 text-right font-mono text-xs tabular-nums"
                   />
-                  <Button size="sm" variant="outline" onClick={addAllergenRow} className="h-8 px-2.5" aria-label={L.labAdd}>
+                  <Button size="sm" variant="secondary" onClick={addAllergenRow} className="h-8 px-2.5" aria-label={L.labAdd}>
                     <Plus className="size-3.5" aria-hidden="true" />
                   </Button>
                 </div>
@@ -1216,7 +1216,7 @@ export default function MaterialForm({
           <section className="rounded-card border border-line bg-surface p-5 backdrop-blur-xl">
             <div className="mb-3 flex items-center gap-2">
               <FlaskConical className="size-4 text-accent-ink" aria-hidden="true" />
-              <h2 className="m-0 text-base font-semibold">{nl ? 'Concentratie & kosten' : 'Concentration & cost'}</h2>
+              <h2 className="m-0 text-md font-semibold">{nl ? 'Concentratie & kosten' : 'Concentration & cost'}</h2>
             </div>
 
             {kind !== 'solvent' && (
@@ -1231,7 +1231,7 @@ export default function MaterialForm({
                         setDirty(true);
                       }}
                       className={cx(
-                        'rounded-control border px-2.5 py-1 font-mono text-[12px] tabular-nums transition-colors',
+                        'rounded-control border px-2.5 py-1 font-mono text-xs tabular-nums transition-colors',
                         Number(dilutionPct) === pct
                           ? 'border-accent bg-tint font-semibold text-accent-ink'
                           : 'border-line bg-fill/40 text-muted hover:text-ink',
@@ -1329,7 +1329,7 @@ export default function MaterialForm({
               </Field>
             </div>
             {pricePerG != null && (
-              <p className="mt-0 mb-3 font-mono text-[12px] text-muted tabular-nums">
+              <p className="mt-0 mb-3 font-mono text-xs text-muted tabular-nums">
                 {L.colPriceG}: {pricePerG} / g
               </p>
             )}
@@ -1361,10 +1361,10 @@ export default function MaterialForm({
               aria-expanded={showTech}
               className="flex w-full items-center justify-between px-5 py-3.5 text-left"
             >
-              <span className="text-[14px] font-semibold text-ink">
+              <span className="text-base font-semibold text-ink">
                 {nl ? 'Technische chemie & leverancier' : 'Technical chemistry & supplier'}
               </span>
-              <span className="flex items-center gap-2 text-[12px] text-muted">
+              <span className="flex items-center gap-2 text-xs text-muted">
                 {cas ? <span className="font-mono">{cas}</span> : null}
                 <ChevronDown className={cx('size-4 transition-transform', showTech && 'rotate-180')} aria-hidden="true" />
               </span>
@@ -1485,7 +1485,7 @@ export default function MaterialForm({
           )}
         </div>
         {dirty && (
-          <span className="text-[12px] text-muted">
+          <span className="text-xs text-muted">
             {nl ? 'Niet-opgeslagen wijzigingen' : 'Unsaved changes'}
           </span>
         )}

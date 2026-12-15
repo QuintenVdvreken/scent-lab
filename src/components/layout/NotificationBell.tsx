@@ -74,7 +74,7 @@ export default function NotificationBell({ items, nl, align = 'left' }: { items:
       >
         <Bell className="size-[18px]" strokeWidth={1.8} aria-hidden="true" />
         {count > 0 && (
-          <span className="absolute top-1 right-1 grid h-4 min-w-4 animate-pop-in place-items-center rounded-full bg-danger px-1 text-[10px] leading-none font-semibold text-white tabular-nums">
+          <span className="absolute top-1 right-1 grid h-4 min-w-4 animate-pop-in place-items-center rounded-full bg-danger px-1 text-2xs leading-none font-semibold text-white tabular-nums">
             {count > 9 ? '9+' : count}
           </span>
         )}
@@ -91,12 +91,12 @@ export default function NotificationBell({ items, nl, align = 'left' }: { items:
           )}
         >
           <div className="flex items-center justify-between gap-2 border-b border-line px-4 py-2.5">
-            <p className="m-0 text-[14px] font-semibold text-ink">{nl ? 'Meldingen' : 'Notifications'}</p>
+            <p className="m-0 text-base font-semibold text-ink">{nl ? 'Meldingen' : 'Notifications'}</p>
             {count > 1 && (
               <button
                 type="button"
                 onClick={() => setHidden((current) => [...current, ...visible.map((item) => item.id)])}
-                className="text-[12.5px] font-medium text-accent-ink hover:underline"
+                className="text-sm font-medium text-accent-ink hover:underline"
               >
                 {nl ? 'Alles gelezen' : 'Mark all read'}
               </button>
@@ -113,8 +113,8 @@ export default function NotificationBell({ items, nl, align = 'left' }: { items:
                       <span className={cx('absolute -top-0.5 -right-0.5 size-2.5 rounded-full ring-2 ring-solid', DOT[item.tone])} aria-hidden="true" />
                     </span>
                     <Link href={item.href} onClick={() => setOpen(false)} className="min-w-0 flex-1 text-ink no-underline hover:no-underline">
-                      <span className="block truncate text-[13px] font-semibold">{item.title}</span>
-                      <span className="block text-[12.5px] leading-snug text-muted">{item.body}</span>
+                      <span className="block truncate text-sm font-semibold">{item.title}</span>
+                      <span className="block text-sm leading-snug text-muted">{item.body}</span>
                     </Link>
                     <button
                       type="button"
@@ -129,7 +129,7 @@ export default function NotificationBell({ items, nl, align = 'left' }: { items:
               })}
             </ul>
           ) : (
-            <div className="flex items-center gap-2.5 px-4 py-5 text-[13px] text-muted">
+            <div className="flex items-center gap-2.5 px-4 py-5 text-sm text-muted">
               <Check className="size-4 text-success" aria-hidden="true" />
               {nl ? 'Niets dat aandacht vraagt.' : 'Nothing needs attention.'}
             </div>
@@ -137,7 +137,7 @@ export default function NotificationBell({ items, nl, align = 'left' }: { items:
           <Link
             href="/app/settings#meldingen"
             onClick={() => setOpen(false)}
-            className="flex items-center gap-1.5 border-t border-line px-4 py-2.5 text-[12.5px] text-muted no-underline hover:bg-fill/50 hover:text-ink hover:no-underline"
+            className="flex items-center gap-1.5 border-t border-line px-4 py-2.5 text-sm text-muted no-underline hover:bg-fill/50 hover:text-ink hover:no-underline"
           >
             <Settings2 className="size-3.5" aria-hidden="true" />
             {nl ? 'Meldingen instellen' : 'Notification settings'}

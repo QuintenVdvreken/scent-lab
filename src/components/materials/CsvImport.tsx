@@ -89,7 +89,7 @@ function renderIfraCell(
     return <span className="text-muted">—</span>;
   }
   if (loading && !ifraInfo) {
-    return <span className="text-[11px] text-muted">…</span>;
+    return <span className="text-2xs text-muted">…</span>;
   }
   if (ifraInfo?.status === 'restricted' && ifraInfo.cat4 != null) {
     return (
@@ -115,7 +115,7 @@ function renderIfraCell(
         <span className="font-mono font-medium text-ink">
           ~{formatNum(ifraInfo.cat4, nl)}%
         </span>
-        <span className="block text-[10px] leading-tight text-muted">
+        <span className="block text-2xs leading-tight text-muted">
           {ifraInfo.status === 'annex_fcr'
             ? 'FCR · Annex'
             : ifraInfo.limitingLabel
@@ -135,7 +135,7 @@ function renderIfraCell(
   if (ifraInfo?.status === 'check_fcr' || (!ifraInfo && entry.warnings.includes('fcr_check_ifra'))) {
     return (
       <span
-        className="text-[#B25E00]"
+        className="text-warn-ink"
         title={nl ? 'FCR/FCF is bergapteen-arm; upload IFRA-certificaat leverancier' : 'FCR/FCF is bergapten-reduced; upload supplier IFRA PDF'}
       >
         {nl ? 'IFRA PDF nodig' : 'Needs IFRA PDF'}
@@ -145,7 +145,7 @@ function renderIfraCell(
   if (ifraInfo?.status === 'check_schiff' || (!ifraInfo && entry.warnings.includes('schiff_check_ifra'))) {
     return (
       <span
-        className="text-[#B25E00]"
+        className="text-warn-ink"
         title={nl ? 'Schiff-base — upload IFRA/SDS van leverancier' : 'Schiff base — upload supplier IFRA/SDS'}
       >
         {nl ? 'IFRA PDF nodig' : 'Needs IFRA PDF'}
@@ -155,7 +155,7 @@ function renderIfraCell(
   if (ifraInfo?.status === 'check_natural' || (!ifraInfo && entry.warnings.includes('natural_check_ifra'))) {
     return (
       <span
-        className="text-[#B25E00]"
+        className="text-warn-ink"
         title={nl ? 'Geen Annex-rij in IFRA 51 — upload leveranciers-IFRA voor officiële check' : 'Not listed in IFRA 51 Annex — upload supplier IFRA PDF'}
       >
         {nl ? 'IFRA PDF nodig' : 'Needs IFRA PDF'}
@@ -164,7 +164,7 @@ function renderIfraCell(
   }
   return (
     <span
-      className="text-[#B25E00]"
+      className="text-warn-ink"
       title={nl ? 'Niet gevonden in databank — upload SDS/IFRA of vul CAS aan' : 'Not matched in catalog — upload SDS/IFRA or add CAS'}
     >
       {nl ? 'Onbekend' : 'Unknown'}
@@ -172,7 +172,7 @@ function renderIfraCell(
   );
 }
 
-export default function CsvImport({ L, locale = 'nl', kind, help, prominent }: Props) {
+export default function CsvImport({ L, locale = 'en', kind, help, prominent }: Props) {
   const nl = locale === 'nl';
   const router = useRouter();
   const [text, setText] = useState('');
@@ -346,7 +346,7 @@ export default function CsvImport({ L, locale = 'nl', kind, help, prominent }: P
     return (
       <details className="rounded-card border border-line bg-surface p-4 backdrop-blur-xl">
         <summary className="font-semibold">{L.csvImport}</summary>
-        {help && <p className="mt-1.5 text-[12px] text-muted">{help}</p>}
+        {help && <p className="mt-1.5 text-xs text-muted">{help}</p>}
         <Field label={<span className="sr-only">{L.csvPaste}</span>} htmlFor={`csv-${kind}`}>
           <Textarea
             id={`csv-${kind}`}
@@ -377,7 +377,7 @@ export default function CsvImport({ L, locale = 'nl', kind, help, prominent }: P
 
   const content = (
     <div className="space-y-4">
-      <p className="m-0 text-[13px] text-muted">{help ?? L.csvFlexHelp}</p>
+      <p className="m-0 text-sm text-muted">{help ?? L.csvFlexHelp}</p>
 
       <input
         ref={file}
@@ -410,10 +410,10 @@ export default function CsvImport({ L, locale = 'nl', kind, help, prominent }: P
             <FileSpreadsheet className="size-4" aria-hidden="true" />
           </span>
           <div className="min-w-0">
-            <strong className="block truncate text-[13px]">
+            <strong className="block truncate text-sm">
               {fileName ?? L.csvDropPrompt}
             </strong>
-            <span className="block text-[12px] text-muted">
+            <span className="block text-xs text-muted">
               {L.csvFormatsHint}
             </span>
           </div>
@@ -440,12 +440,12 @@ export default function CsvImport({ L, locale = 'nl', kind, help, prominent }: P
             placeholder={L.csvFlexPaste}
             spellCheck={false}
             mono
-            className="min-h-[84px] text-[12px]"
+            className="min-h-[84px] text-xs"
           />
         </Field>
       ) : table && table.headers.length > 0 && table.rows.length > 0 ? (
         <div className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2 text-[12px] text-muted">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
             <span>
               <strong className="text-ink">{table.rows.length}</strong> {nl ? 'rijen herkend' : 'rows detected'} ·{' '}
               {nl ? 'scheidingsteken' : 'delimiter'}: <strong className="text-ink">{delimLabel(table.delimiter, nl)}</strong>
@@ -458,7 +458,7 @@ export default function CsvImport({ L, locale = 'nl', kind, help, prominent }: P
           </div>
 
           <div className="rounded-control border border-line bg-fill/30 p-3">
-            <div className="mb-2 text-[12px] font-semibold text-ink">
+            <div className="mb-2 text-xs font-semibold text-ink">
               {nl ? 'Kolommen koppelen (automatisch herkend)' : 'Column mapping (auto-detected)'}
             </div>
             <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
@@ -468,11 +468,11 @@ export default function CsvImport({ L, locale = 'nl', kind, help, prominent }: P
                 return (
                   <div key={`${header}-${idx}`} className="rounded-control border border-line bg-solid p-2">
                     <div className="flex items-baseline justify-between gap-2">
-                      <span className="truncate text-[12px] font-semibold text-ink" title={header}>
+                      <span className="truncate text-xs font-semibold text-ink" title={header}>
                         {header}
                       </span>
                       {sample && (
-                        <span className="max-w-[120px] truncate text-[11px] text-muted" title={sample}>
+                        <span className="max-w-[120px] truncate text-2xs text-muted" title={sample}>
                           {sample}
                         </span>
                       )}
@@ -484,7 +484,7 @@ export default function CsvImport({ L, locale = 'nl', kind, help, prominent }: P
                         const val = e.target.value as CsvTargetField;
                         setMapping((prev) => prev.map((item, i) => (i === idx ? val : item)));
                       }}
-                      className="mt-1.5 h-8 text-[12px]"
+                      className="mt-1.5 h-8 text-xs"
                     >
                       {TARGET_FIELDS.map((opt) => (
                         <option key={opt.value} value={opt.value}>
@@ -501,7 +501,7 @@ export default function CsvImport({ L, locale = 'nl', kind, help, prominent }: P
           {allEntries.length > 0 && (
             <div className="space-y-2.5">
               {autoEnrich && (
-                <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 rounded-control border border-line bg-solid/80 px-3.5 py-2.5 text-[12px]">
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 rounded-control border border-line bg-solid/80 px-3.5 py-2.5 text-xs">
                   <span className="inline-flex items-center gap-1.5 text-ink">
                     <CheckCircle2 className="size-3.5 text-success" aria-hidden="true" />
                     <strong>{stats.matched}/{allEntries.length}</strong>{' '}
@@ -527,7 +527,7 @@ export default function CsvImport({ L, locale = 'nl', kind, help, prominent }: P
                     </span>
                   )}
                   {stats.needsIfraCert > 0 && (
-                    <span className="inline-flex items-center gap-1 text-[#B25E00]">
+                    <span className="inline-flex items-center gap-1 text-warn-ink">
                       <AlertTriangle className="size-3.5 shrink-0" aria-hidden="true" />
                       <strong>{stats.needsIfraCert}</strong>{' '}
                       {nl ? 'IFRA-PDF nog toe te voegen' : 'still need IFRA PDF'}
@@ -537,7 +537,7 @@ export default function CsvImport({ L, locale = 'nl', kind, help, prominent }: P
               )}
 
               <div className="overflow-x-auto rounded-control border border-line bg-solid">
-                <table className="w-full border-collapse text-left text-[12px]">
+                <table className="w-full border-collapse text-left text-xs">
                   <thead>
                     <tr className="border-b border-line text-muted">
                       <th className="px-2.5 py-2 font-medium">{L.mName}</th>
@@ -564,7 +564,7 @@ export default function CsvImport({ L, locale = 'nl', kind, help, prominent }: P
                               <span>{entry.material.name}</span>
                               {autoEnrich && isUnmatched && (
                                 <span
-                                  className="text-[11px] font-normal text-[#B25E00]"
+                                  className="text-2xs font-normal text-warn-ink"
                                   title={nl ? 'Niet automatisch gevonden — specialty of eigen mengsel' : 'Not found in catalog — specialty or custom blend'}
                                 >
                                   ({nl ? 'handmatig aanvullen' : 'manual'})
@@ -627,7 +627,7 @@ export default function CsvImport({ L, locale = 'nl', kind, help, prominent }: P
                 <button
                   type="button"
                   onClick={() => setShowAllRows((v) => !v)}
-                  className="inline-flex items-center gap-1 text-[12px] font-medium text-accent-ink hover:underline"
+                  className="inline-flex items-center gap-1 text-xs font-medium text-accent-ink hover:underline"
                 >
                   {showAllRows ? (
                     <>
@@ -649,7 +649,7 @@ export default function CsvImport({ L, locale = 'nl', kind, help, prominent }: P
 
           <div className="flex flex-wrap items-end justify-between gap-3 border-t border-line/70 pt-3">
             <div className="space-y-1.5">
-              <label className="flex items-center gap-2 text-[13px] text-ink">
+              <label className="flex items-center gap-2 text-sm text-ink">
                 <input
                   type="checkbox"
                   checked={autoEnrich}
@@ -662,7 +662,7 @@ export default function CsvImport({ L, locale = 'nl', kind, help, prominent }: P
                     : 'Auto-fill missing fields (CAS, note tier, density, EU allergens & IFRA 51)'}
                 </span>
               </label>
-              <label className="flex items-center gap-2 text-[13px] text-muted">
+              <label className="flex items-center gap-2 text-sm text-muted">
                 <input
                   type="checkbox"
                   checked={skipDuplicates}
@@ -691,7 +691,7 @@ export default function CsvImport({ L, locale = 'nl', kind, help, prominent }: P
           </div>
         </div>
       ) : (
-        <p className="m-0 text-[13px] text-danger">{L.csvBad}</p>
+        <p className="m-0 text-sm text-danger">{L.csvBad}</p>
       )}
     </div>
   );
@@ -699,7 +699,7 @@ export default function CsvImport({ L, locale = 'nl', kind, help, prominent }: P
   if (prominent) {
     return (
       <section className="rounded-shell border border-line bg-surface p-6 backdrop-blur-xl" aria-labelledby="csv-import-h">
-        <h2 id="csv-import-h" className="mb-1.5 text-base font-semibold">
+        <h2 id="csv-import-h" className="mb-1.5 text-md font-semibold">
           {L.csvImport}
         </h2>
         {content}

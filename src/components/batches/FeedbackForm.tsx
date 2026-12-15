@@ -45,14 +45,14 @@ export function FeedbackForm({ token, maker, nl }: { token: string; maker: strin
 
   if (state === 'sent') {
     return (
-      <section className="rounded-[22px] border border-line bg-surface p-6 backdrop-blur-xl" aria-live="polite">
+      <section className="rounded-shell border border-line bg-surface p-6 backdrop-blur-xl" aria-live="polite">
         <div className="flex items-start gap-3">
           <span className="mt-0.5 grid size-8 shrink-0 place-items-center rounded-full bg-tint text-accent-ink">
             <Check className="size-4" aria-hidden="true" />
           </span>
           <div>
-            <h2 className="m-0 text-[15px] font-semibold text-ink">{nl ? 'Bedankt voor je reactie' : 'Thanks for your note'}</h2>
-            <p className="m-0 mt-1 text-[13.5px] text-muted">
+            <h2 className="m-0 text-md font-semibold text-ink">{nl ? 'Bedankt voor je reactie' : 'Thanks for your note'}</h2>
+            <p className="m-0 mt-1 text-sm text-muted">
               {nl ? `${who} leest ze allemaal.` : `${who} reads every one of them.`}
             </p>
           </div>
@@ -67,18 +67,18 @@ export function FeedbackForm({ token, maker, nl }: { token: string; maker: strin
     : ['Not for me', 'It’s okay', 'Nice', 'Really lovely', 'My favourite'];
 
   return (
-    <section className="rounded-[22px] border border-line bg-surface p-6 backdrop-blur-xl">
-      <h2 className="m-0 flex items-center gap-2 text-[15px] font-semibold text-ink">
+    <section className="rounded-shell border border-line bg-surface p-6 backdrop-blur-xl">
+      <h2 className="m-0 flex items-center gap-2 text-md font-semibold text-ink">
         <MessageCircle className="size-4 text-accent-ink" aria-hidden="true" />
         {nl ? `Laat ${who} weten wat je ervan vindt` : `Tell ${who} what you think`}
       </h2>
-      <p className="m-0 mt-1 text-[13px] text-muted">
+      <p className="m-0 mt-1 text-sm text-muted">
         {nl ? 'Je reactie gaat alleen naar de maker. Je naam is niet verplicht.' : 'Only the maker sees your note. Your name is optional.'}
       </p>
 
       <form onSubmit={submit} className="mt-4 space-y-4" noValidate>
         <fieldset className="m-0 border-0 p-0">
-          <legend className="mb-1.5 text-[13px] font-medium text-ink">{nl ? 'Hoe vind je de geur?' : 'How do you like it?'}</legend>
+          <legend className="mb-1.5 text-sm font-medium text-ink">{nl ? 'Hoe vind je de geur?' : 'How do you like it?'}</legend>
           <div className="flex flex-wrap items-center gap-3">
             <div className="flex gap-0.5" role="radiogroup" aria-label={nl ? 'Sterren' : 'Stars'} onMouseLeave={() => setHover(null)}>
               {[1, 2, 3, 4, 5].map((n) => (
@@ -99,19 +99,19 @@ export function FeedbackForm({ token, maker, nl }: { token: string; maker: strin
                 </button>
               ))}
             </div>
-            <span className="text-[13px] text-muted" aria-hidden="true">
+            <span className="text-sm text-muted" aria-hidden="true">
               {shown != null ? words5[shown - 1] : ''}
             </span>
           </div>
           {missing && (
-            <p className="m-0 mt-1.5 text-[12.5px] text-danger" role="alert">
+            <p className="m-0 mt-1.5 text-sm text-danger" role="alert">
               {nl ? 'Kies eerst een aantal sterren.' : 'Pick a number of stars first.'}
             </p>
           )}
         </fieldset>
 
         <div>
-          <label htmlFor="fb-words" className="mb-1 block text-[13px] font-medium text-ink">
+          <label htmlFor="fb-words" className="mb-1 block text-sm font-medium text-ink">
             {nl ? 'Wat ruik je, waar doet het je aan denken?' : 'What do you smell, what does it remind you of?'}
           </label>
           <Textarea id="fb-words" rows={3} maxLength={1000} value={words} onChange={(e) => setWords(e.target.value)} />
@@ -119,7 +119,7 @@ export function FeedbackForm({ token, maker, nl }: { token: string; maker: strin
 
         <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
           <div>
-            <label htmlFor="fb-name" className="mb-1 block text-[13px] font-medium text-ink">
+            <label htmlFor="fb-name" className="mb-1 block text-sm font-medium text-ink">
               {nl ? 'Je naam' : 'Your name'} <span className="font-normal text-muted">{nl ? '(mag leeg)' : '(optional)'}</span>
             </label>
             <Input id="fb-name" maxLength={60} autoComplete="given-name" value={name} onChange={(e) => setName(e.target.value)} />
@@ -137,7 +137,7 @@ export function FeedbackForm({ token, maker, nl }: { token: string; maker: strin
         </div>
 
         {state === 'error' && (
-          <p className="m-0 text-[13px] text-danger" role="alert">
+          <p className="m-0 text-sm text-danger" role="alert">
             {nl
               ? 'Je reactie is niet verstuurd. Controleer je verbinding en probeer opnieuw.'
               : 'Your note wasn’t sent. Check your connection and try again.'}

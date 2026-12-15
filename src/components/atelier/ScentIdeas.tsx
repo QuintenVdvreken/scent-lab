@@ -363,17 +363,17 @@ export default function ScentIdeas({
       {/* Kop */}
       <header className="flex flex-wrap items-start justify-between gap-3 px-5 pt-5 pb-4">
         <div className="min-w-0">
-          <h2 id="scent-ideas" className="m-0 text-[16px] font-semibold tracking-tight text-ink">
+          <h2 id="scent-ideas" className="m-0 text-md font-semibold tracking-tight text-ink">
             {L.scentIdeasTitle}
           </h2>
-          <p className="mt-1 mb-0 flex flex-wrap items-center gap-x-2 text-[12.5px] text-muted">
+          <p className="mt-1 mb-0 flex flex-wrap items-center gap-x-2 text-sm text-muted">
             <span className="tabular-nums">
               {items.length} {items.length === 1 ? (nl ? 'noot' : 'note') : nl ? 'noten' : 'notes'}
             </span>
             <SaveIndicator state={status} nl={nl} onRetry={() => void flush()} />
           </p>
         </div>
-        <Button size="sm" variant="tinted" onClick={() => openDialog()}>
+        <Button size="sm" variant="secondary" onClick={() => openDialog()}>
           <Library className="size-3.5" aria-hidden="true" />
           {nl ? 'Geuren kiezen' : 'Choose scents'}
         </Button>
@@ -426,7 +426,7 @@ export default function ScentIdeas({
             aria-label={L.scentIdeasSearch}
             aria-expanded={quickOpen}
             autoComplete="off"
-            className="h-10 w-full rounded-control border border-transparent bg-fill pr-3 pl-9 text-[13.5px] transition-[background,border-color,box-shadow] focus:border-accent focus:bg-solid focus:ring-3 focus:ring-accent/25 focus:outline-none disabled:opacity-60"
+            className="h-10 w-full rounded-control border border-transparent bg-fill pr-3 pl-9 text-sm transition-[background,border-color,box-shadow] focus:border-accent focus:bg-solid focus:ring-3 focus:ring-accent/25 focus:outline-none disabled:opacity-60"
           />
 
           {quickOpen && !full && (
@@ -441,7 +441,7 @@ export default function ScentIdeas({
                         key={entry.key}
                         onMouseEnter={() => setQuickActive(index)}
                         className={cx(
-                          'flex items-center gap-3 rounded-[10px] px-2.5 py-1.5',
+                          'flex items-center gap-3 rounded-card px-2.5 py-1.5',
                           index === quickActive && 'bg-fill/70',
                         )}
                       >
@@ -451,8 +451,8 @@ export default function ScentIdeas({
                           onClick={() => quickAdd(entry, entry.position ?? 'heart')}
                           className="min-w-0 flex-1 text-left"
                         >
-                          <span className="block truncate text-[13px] font-medium text-ink">{entry.name}</span>
-                          <span className="block truncate text-[11.5px] text-muted">
+                          <span className="block truncate text-sm font-medium text-ink">{entry.name}</span>
+                          <span className="block truncate text-xs text-muted">
                             {stock && (
                               <span className={cx('tabular-nums', empty ? 'text-danger' : 'text-success')}>
                                 {empty ? (nl ? 'op' : 'out') : stock}
@@ -462,7 +462,7 @@ export default function ScentIdeas({
                             {[entry.family ? scentLabel(entry.family, locale) : '', entry.odorDesc ?? ''].filter(Boolean).join(' · ')}
                           </span>
                         </button>
-                        <div className="flex shrink-0 items-center gap-0.5 rounded-[9px] bg-fill p-0.5">
+                        <div className="flex shrink-0 items-center gap-0.5 rounded-control bg-fill p-0.5">
                           {TIERS.map((tier) => (
                             <button
                               key={tier}
@@ -471,7 +471,7 @@ export default function ScentIdeas({
                               onClick={() => quickAdd(entry, tier)}
                               title={`${nl ? 'Zet in' : 'Add to'} ${tierCopy(tier, L, nl).label}`}
                               className={cx(
-                                'h-6 rounded-[7px] px-2 text-[11px] font-semibold transition-colors hover:bg-solid',
+                                'h-6 rounded-sm px-2 text-2xs font-semibold transition-colors hover:bg-solid',
                                 entry.position === tier ? cx('bg-solid', TIER_TEXT[tier]) : 'text-muted hover:text-ink',
                               )}
                             >
@@ -484,7 +484,7 @@ export default function ScentIdeas({
                   })}
                 </ul>
               ) : (
-                <p className="m-0 px-4 py-3 text-[12.5px] text-muted">
+                <p className="m-0 px-4 py-3 text-sm text-muted">
                   {owned.length === 0
                     ? nl
                       ? 'Je collectie heeft nog geen geurstoffen.'
@@ -499,7 +499,7 @@ export default function ScentIdeas({
                 onMouseDown={(event) => event.preventDefault()}
                 onClick={() => openDialog(quick)}
                 className={cx(
-                  'flex w-full items-center justify-between gap-2 border-t border-line px-4 py-2.5 text-left text-[12.5px] font-medium text-accent-ink transition-colors hover:bg-fill/50',
+                  'flex w-full items-center justify-between gap-2 border-t border-line px-4 py-2.5 text-left text-sm font-medium text-accent-ink transition-colors hover:bg-fill/50',
                   quickActive === quickResults.length && 'bg-fill/50',
                 )}
               >
@@ -546,10 +546,10 @@ export default function ScentIdeas({
                   <span className={cx('mt-1 h-8 w-1 shrink-0 rounded-full opacity-80', TIER_BG[tier])} aria-hidden="true" />
                   <div className="min-w-0">
                     <div className="flex items-baseline gap-1.5">
-                      <span className={cx('text-[13px] font-semibold', TIER_TEXT[tier])}>{label}</span>
-                      <span className="font-mono text-[11px] text-muted tabular-nums">{group.length}</span>
+                      <span className={cx('text-sm font-semibold', TIER_TEXT[tier])}>{label}</span>
+                      <span className="font-mono text-2xs text-muted tabular-nums">{group.length}</span>
                     </div>
-                    <span className="block text-[11px] leading-snug text-muted">{short}</span>
+                    <span className="block text-2xs leading-snug text-muted">{short}</span>
                   </div>
                 </div>
 
@@ -575,7 +575,7 @@ export default function ScentIdeas({
                               event.dataTransfer.effectAllowed = 'move';
                             }}
                             className={cx(
-                              'group inline-flex h-8 max-w-full cursor-grab items-center rounded-full border text-[12.5px] transition-colors active:cursor-grabbing',
+                              'group inline-flex h-8 max-w-full cursor-grab items-center rounded-full border text-sm transition-colors active:cursor-grabbing',
                               menuOpen
                                 ? 'border-accent bg-tint/40'
                                 : isOwned
@@ -601,12 +601,12 @@ export default function ScentIdeas({
                             >
                               <span className={cx('truncate font-medium', isOwned ? 'text-ink' : 'text-muted')}>{item.name}</span>
                               {empty && (
-                                <span className="shrink-0 text-[10.5px] font-medium text-danger" title={nl ? 'Niet meer op voorraad' : 'Out of stock'}>
+                                <span className="shrink-0 text-2xs font-medium text-danger" title={nl ? 'Niet meer op voorraad' : 'Out of stock'}>
                                   {nl ? 'op' : 'out'}
                                 </span>
                               )}
                               {!isOwned && (
-                                <span className="shrink-0 text-[10.5px] text-muted">{nl ? '· nieuw' : '· new'}</span>
+                                <span className="shrink-0 text-2xs text-muted">{nl ? '· nieuw' : '· new'}</span>
                               )}
                             </button>
                             <button
@@ -624,7 +624,7 @@ export default function ScentIdeas({
                               role="menu"
                               className="absolute top-[calc(100%+6px)] left-0 z-40 w-56 animate-[panel-in_0.16s_cubic-bezier(0.32,0.72,0,1)_both] rounded-card border border-line bg-solid p-1.5 shadow-lift"
                             >
-                              <p className="m-0 px-2 pt-1 pb-1.5 text-[11px] font-medium text-muted">{nl ? 'Verplaats naar' : 'Move to'}</p>
+                              <p className="m-0 px-2 pt-1 pb-1.5 text-2xs font-medium text-muted">{nl ? 'Verplaats naar' : 'Move to'}</p>
                               <div className="grid grid-cols-3 gap-1 px-1 pb-1.5">
                                 {TIERS.map((target) => (
                                   <button
@@ -637,7 +637,7 @@ export default function ScentIdeas({
                                       move(item.id, target);
                                     }}
                                     className={cx(
-                                      'h-7 rounded-[7px] text-[12px] font-semibold transition-colors',
+                                      'h-7 rounded-sm text-xs font-semibold transition-colors',
                                       item.position === target ? cx('text-solid', TIER_BG[target]) : cx('bg-fill hover:brightness-95', TIER_TEXT[target]),
                                     )}
                                   >
@@ -650,7 +650,7 @@ export default function ScentIdeas({
                                   <Link
                                     role="menuitem"
                                     href={newMaterialHref(item, returnTo)}
-                                    className="flex items-center gap-2 rounded-[7px] px-2 py-1.5 text-[12.5px] font-medium text-accent-ink hover:bg-fill hover:no-underline"
+                                    className="flex items-center gap-2 rounded-sm px-2 py-1.5 text-sm font-medium text-accent-ink hover:bg-fill hover:no-underline"
                                   >
                                     <Plus className="size-3.5" aria-hidden="true" />
                                     {nl ? 'Als grondstof toevoegen' : 'Add as material'}
@@ -663,7 +663,7 @@ export default function ScentIdeas({
                                     setMenuId(null);
                                     remove(item.id);
                                   }}
-                                  className="flex w-full items-center gap-2 rounded-[7px] px-2 py-1.5 text-left text-[12.5px] font-medium text-danger hover:bg-danger/10"
+                                  className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-sm font-medium text-danger hover:bg-danger/10"
                                 >
                                   <X className="size-3.5" aria-hidden="true" />
                                   {L.scentIdeasRemove}
@@ -679,7 +679,7 @@ export default function ScentIdeas({
                   <button
                     type="button"
                     onClick={() => openDialog()}
-                    className="flex min-h-8 items-center gap-1.5 self-center text-left text-[12.5px] text-muted transition-colors hover:text-accent-ink"
+                    className="flex min-h-8 items-center gap-1.5 self-center text-left text-sm text-muted transition-colors hover:text-accent-ink"
                   >
                     <Plus className="size-3.5" aria-hidden="true" />
                     {nl ? `Nog geen ${label.toLowerCase()}noten — kies er een` : `No ${label.toLowerCase()} notes yet — pick one`}
@@ -691,7 +691,7 @@ export default function ScentIdeas({
         </div>
 
         {undo && (
-          <div className="mt-2 flex items-center justify-between gap-2 rounded-control bg-fill/50 px-3 py-1.5 text-[12px] text-muted" role="status">
+          <div className="mt-2 flex items-center justify-between gap-2 rounded-control bg-fill/50 px-3 py-1.5 text-xs text-muted" role="status">
             <span className="truncate">{undo.label}</span>
             <button type="button" onClick={restore} className="inline-flex shrink-0 items-center gap-1 font-medium text-accent-ink hover:underline">
               <RotateCcw className="size-3" aria-hidden="true" />
@@ -720,7 +720,7 @@ export default function ScentIdeas({
                   maxLength={350}
                   placeholder={own ? (nl ? 'Richting voor Lumen (optioneel)…' : 'Direction for Lumen (optional)…') : nl ? 'Of typ zelf een richting, bv. zout en hout…' : 'Or type a direction yourself, e.g. salt and wood…'}
                   aria-label={nl ? 'Richting voor Lumen' : 'Direction for Lumen'}
-                  className="h-8 w-full rounded-control border border-transparent bg-solid pr-2 pl-8 text-[12.5px] focus:border-accent focus:ring-3 focus:ring-accent/25 focus:outline-none"
+                  className="h-8 w-full rounded-control border border-transparent bg-solid pr-2 pl-8 text-sm focus:border-accent focus:ring-3 focus:ring-accent/25 focus:outline-none"
                 />
               </div>
               <Button size="sm" variant="quiet" disabled={aiBusy !== null || owned.length === 0 || !own} aria-busy={aiBusy === 'suggest'} onClick={() => void runAi('suggest')}>
@@ -729,7 +729,7 @@ export default function ScentIdeas({
               </Button>
               <Button
                 size="sm"
-                variant="tinted"
+                variant="secondary"
                 disabled={aiBusy !== null || owned.length === 0 || !own}
                 aria-busy={aiBusy === 'build'}
                 onClick={() => void runAi('build')}
@@ -741,7 +741,7 @@ export default function ScentIdeas({
             </div>
 
             {!own && (
-              <p className="mt-2 mb-0 px-1 text-[12px] text-muted">
+              <p className="mt-2 mb-0 px-1 text-xs text-muted">
                 {nl
                   ? 'Lumen zoekt geuren bij jouw woorden. Schrijf eerst iets op je ideeënbord, kies zelf een geur of typ hierboven een richting.'
                   : 'Lumen looks for scents that fit your words. Write on your idea board first, pick a scent yourself or type a direction above.'}
@@ -749,7 +749,7 @@ export default function ScentIdeas({
             )}
 
             {aiError && (
-              <p role="alert" className="mt-2 mb-0 rounded-control bg-danger/10 px-3 py-2 text-[12px] text-danger">
+              <p role="alert" className="mt-2 mb-0 rounded-control bg-danger/10 px-3 py-2 text-xs text-danger">
                 {aiError}
               </p>
             )}
@@ -758,7 +758,7 @@ export default function ScentIdeas({
 
             {suggestions.length > 0 && (
               <div className="mt-2.5 border-t border-line pt-2">
-                <div className="mb-1 flex items-center justify-between gap-2 px-1 text-[12px]">
+                <div className="mb-1 flex items-center justify-between gap-2 px-1 text-xs">
                   <span className="font-semibold text-ink">{nl ? 'Voorstellen van Lumen' : 'Suggestions from Lumen'}</span>
                   <div className="flex items-center gap-3">
                     <button type="button" onClick={addAllSuggestions} className="font-medium text-accent-ink hover:underline">
@@ -772,16 +772,16 @@ export default function ScentIdeas({
                 <ul className="m-0 list-none p-0">
                   {suggestions.map((suggestion) => (
                     <li key={`${suggestion.position}-${suggestion.name}`} className="flex items-start justify-between gap-3 rounded-control px-1 py-1.5">
-                      <div className="min-w-0 flex-1 text-[12.5px]">
+                      <div className="min-w-0 flex-1 text-sm">
                         <span className="font-medium text-ink">{suggestion.name}</span>
-                        <span className={cx('ml-2 text-[11px] font-semibold', TIER_TEXT[suggestion.position])}>
+                        <span className={cx('ml-2 text-2xs font-semibold', TIER_TEXT[suggestion.position])}>
                           {tierCopy(suggestion.position, L, nl).label}
                         </span>
-                        {suggestion.reason && <p className="m-0 text-[11.5px] text-muted">{suggestion.reason}</p>}
+                        {suggestion.reason && <p className="m-0 text-xs text-muted">{suggestion.reason}</p>}
                       </div>
                       <Button
                         size="sm"
-                        variant="outline"
+                        variant="secondary"
                         disabled={full}
                         onClick={() => {
                           place({ name: suggestion.name, family: suggestion.family }, suggestion.position);
@@ -804,7 +804,7 @@ export default function ScentIdeas({
       <footer className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-line px-5 py-3.5">
         {items.length > 0 ? (
           <>
-            <span className="text-[12px] text-muted">
+            <span className="text-xs text-muted">
               {L.scentReadyCount.replace('{n}', String(readyCount)).replace('{total}', String(items.length))}
               {readyCount < items.length && (
                 <span>
@@ -822,14 +822,14 @@ export default function ScentIdeas({
                     window.dispatchEvent(new CustomEvent('scentlab:atelier-tab', { detail: 'lab' }));
                   }
                 }}
-                className={buttonClass('tinted', 'sm')}
+                className={buttonClass('secondary', 'sm')}
               >
                 {L.scentOpenInLab}
               </Link>
             )}
           </>
         ) : (
-          <span className="text-[12px] text-muted">
+          <span className="text-xs text-muted">
             {owned.length === 0 ? (
               <>
                 {nl ? 'Je collectie is nog leeg. ' : 'Your collection is empty. '}

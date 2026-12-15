@@ -34,21 +34,21 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const modules = await loadModules();
 
   const lab: NavItem[] = [
-    { href: '/app', label: t('dashboard'), icon: 'grid', exact: true, tone: '#3b6fd4' },
-    { href: '/app/atelier', label: t('atelier'), icon: 'beaker', tone: '#8059c4' },
-    { href: '/app/materials', label: t('materials'), icon: 'flask', tone: '#3f8a5c' },
-    { href: '/app/batches', label: t('batches'), icon: 'scale', tone: '#b97a35' },
-    { href: '/app/log', label: t('logTitle'), icon: 'list', tone: '#7a7a82' },
+    { href: '/app', label: t('dashboard'), icon: 'grid', exact: true },
+    { href: '/app/atelier', label: t('atelier'), icon: 'beaker' },
+    { href: '/app/materials', label: t('materials'), icon: 'flask' },
+    { href: '/app/batches', label: t('batches'), icon: 'scale' },
+    { href: '/app/log', label: t('logTitle'), icon: 'list' },
   ];
   /* Je neus: alles wat over ruiken, onthouden en eerlijk beoordelen gaat. */
   const nose: NavItem[] = !modules.nose ? [] : [
-    { href: '/app/journal', label: l === 'nl' ? 'Geurdagboek' : 'Scent journal', icon: 'book', tone: '#b0607a' },
-    { href: '/app/training', label: l === 'nl' ? 'Neustraining' : 'Nose training', icon: 'target', tone: '#2f8f83' },
-    { href: '/app/blind', label: l === 'nl' ? 'Blindtest' : 'Blind test', icon: 'blind', tone: '#5d6fb8' },
+    { href: '/app/journal', label: l === 'nl' ? 'Geurdagboek' : 'Scent journal', icon: 'book' },
+    { href: '/app/training', label: l === 'nl' ? 'Neustraining' : 'Nose training', icon: 'target' },
+    { href: '/app/blind', label: l === 'nl' ? 'Blindtest' : 'Blind test', icon: 'blind' },
   ];
   const collection: NavItem[] = !modules.collection ? [] : [
-    { href: '/app/collection', label: t('collection'), icon: 'bottle', tone: '#c0506f' },
-    ...(modules.mixlab ? [{ href: '/app/mixlab', label: t('mixlab'), icon: 'spark', tone: '#3a8f8f' }] : []),
+    { href: '/app/collection', label: t('collection'), icon: 'bottle' },
+    ...(modules.mixlab ? [{ href: '/app/mixlab', label: t('mixlab'), icon: 'spark' }] : []),
   ];
   const groups = [
     { label: 'Lab', items: lab },

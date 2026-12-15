@@ -79,7 +79,7 @@ export default function BatchNotesCard({
       className="rounded-card border border-line bg-solid p-4 shadow-soft"
     >
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-        <label htmlFor="bn-standalone" id="bn-card-title" className="flex items-center gap-2 text-[14px] font-semibold">
+        <label htmlFor="bn-standalone" id="bn-card-title" className="flex items-center gap-2 text-base font-semibold">
           <StickyNote className="size-4 text-accent-ink" aria-hidden="true" />
           {L.bNotes}
         </label>
@@ -87,7 +87,7 @@ export default function BatchNotesCard({
           <button
             type="button"
             onClick={() => void flush()}
-            className="inline-flex items-center gap-1 text-[11px] font-medium text-danger underline-offset-2 hover:underline"
+            className="inline-flex items-center gap-1 text-2xs font-medium text-danger underline-offset-2 hover:underline"
           >
             <RotateCcw className="size-3" aria-hidden="true" />
             {L.errSave}

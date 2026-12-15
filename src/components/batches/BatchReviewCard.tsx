@@ -63,7 +63,7 @@ export default function BatchReviewCard({
   hasFormula = false,
   aiEnabled = true,
   evalCount = 0,
-  locale = 'nl',
+  locale = 'en',
   L,
 }: {
   batchId: string;
@@ -325,16 +325,16 @@ export default function BatchReviewCard({
       {/* Header */}
       <div className="mb-4 flex flex-wrap items-start justify-between gap-2">
         <div>
-          <h2 id="batch-review-title" className="m-0 flex items-center gap-2 text-[15px] font-semibold text-ink">
+          <h2 id="batch-review-title" className="m-0 flex items-center gap-2 text-md font-semibold text-ink">
             <SlidersHorizontal className="size-4 text-accent-ink" aria-hidden="true" />
             {L.revTitle}
           </h2>
-          <p className="m-0 mt-0.5 text-[12px] text-muted">{L.revHelp}</p>
+          <p className="m-0 mt-0.5 text-xs text-muted">{L.revHelp}</p>
         </div>
 
         <div className="flex items-center gap-2">
           {flaggedCount > 0 && (
-            <span className="font-mono text-[11px] font-medium text-muted tabular-nums">
+            <span className="font-mono text-2xs font-medium text-muted tabular-nums">
               {L.revFlaggedCount.replace('{n}', String(flaggedCount))}
             </span>
           )}
@@ -342,7 +342,7 @@ export default function BatchReviewCard({
             <button
               type="button"
               onClick={() => void flush()}
-              className="inline-flex items-center gap-1 text-[11px] font-medium text-danger underline-offset-2 hover:underline"
+              className="inline-flex items-center gap-1 text-2xs font-medium text-danger underline-offset-2 hover:underline"
             >
               <RotateCcw className="size-3" aria-hidden="true" />
               {L.errSave}
@@ -352,14 +352,14 @@ export default function BatchReviewCard({
       </div>
 
       {locked && (
-        <p className="mb-3 rounded-control bg-fill/50 px-3 py-2 text-[12px] text-muted">
+        <p className="mb-3 rounded-control bg-fill/50 px-3 py-2 text-xs text-muted">
           {L.revLocked}
         </p>
       )}
 
       {/* 1. Algeheel oordeel (1 klik) */}
       <div className="mb-4">
-        <span className="mb-1.5 block text-[12px] font-medium text-muted">{L.revVerdictLabel}</span>
+        <span className="mb-1.5 block text-xs font-medium text-muted">{L.revVerdictLabel}</span>
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-3" role="group" aria-label={L.revVerdictLabel}>
           <button
             type="button"
@@ -367,7 +367,7 @@ export default function BatchReviewCard({
             aria-pressed={verdict === 'keep'}
             onClick={() => pickVerdict('keep')}
             className={cx(
-              'flex items-center justify-center gap-2 rounded-control border px-3 py-2 text-[13px] font-medium transition-colors',
+              'flex items-center justify-center gap-2 rounded-control border px-3 py-2 text-sm font-medium transition-colors',
               verdict === 'keep'
                 ? 'border-success/50 bg-success/12 text-success'
                 : 'border-line bg-fill/25 text-ink hover:bg-fill/60',
@@ -384,7 +384,7 @@ export default function BatchReviewCard({
             aria-pressed={verdict === 'adjust'}
             onClick={() => pickVerdict('adjust')}
             className={cx(
-              'flex items-center justify-center gap-2 rounded-control border px-3 py-2 text-[13px] font-medium transition-colors',
+              'flex items-center justify-center gap-2 rounded-control border px-3 py-2 text-sm font-medium transition-colors',
               verdict === 'adjust'
                 ? 'border-accent/60 bg-tint text-accent-ink'
                 : 'border-line bg-fill/25 text-ink hover:bg-fill/60',
@@ -401,7 +401,7 @@ export default function BatchReviewCard({
             aria-pressed={verdict === 'reject'}
             onClick={() => pickVerdict('reject')}
             className={cx(
-              'flex items-center justify-center gap-2 rounded-control border px-3 py-2 text-[13px] font-medium transition-colors',
+              'flex items-center justify-center gap-2 rounded-control border px-3 py-2 text-sm font-medium transition-colors',
               verdict === 'reject'
                 ? 'border-danger/50 bg-danger/10 text-danger'
                 : 'border-line bg-fill/25 text-ink hover:bg-fill/60',
@@ -416,7 +416,7 @@ export default function BatchReviewCard({
 
       {/* 2. Algemene indruk */}
       <div className="mb-5">
-        <label htmlFor="rev-summary" className="mb-1.5 block text-[12px] font-medium text-muted">
+        <label htmlFor="rev-summary" className="mb-1.5 block text-xs font-medium text-muted">
           {L.revSummaryLabel}
         </label>
         <Textarea
@@ -440,12 +440,12 @@ export default function BatchReviewCard({
       {sortedItems.length > 0 && (
         <div>
           <div className="mb-2 flex items-center justify-between gap-2">
-            <h3 className="m-0 text-[13px] font-semibold text-ink">{L.revScentsTitle}</h3>
+            <h3 className="m-0 text-sm font-semibold text-ink">{L.revScentsTitle}</h3>
             {hasSolvent && (
               <button
                 type="button"
                 onClick={() => setShowSolvents((s) => !s)}
-                className="text-[12px] font-medium text-muted transition-colors hover:text-ink"
+                className="text-xs font-medium text-muted transition-colors hover:text-ink"
               >
                 {showSolvents ? L.bIngrEditDone : L.revShowSolvents}
               </button>
@@ -466,15 +466,15 @@ export default function BatchReviewCard({
                   key={item.id}
                   className={cx(
                     'px-3 py-2.5 transition-colors',
-                    balance === 'too_strong' && 'bg-[#FF9F0A]/[0.05]',
+                    balance === 'too_strong' && 'bg-warn/[0.05]',
                     balance === 'too_weak' && 'bg-accent/[0.04]',
                     balance === 'balanced' && 'bg-success/[0.04]',
                   )}
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="min-w-0 flex-1">
-                      <div className="truncate text-[13px] font-medium text-ink">{item.name}</div>
-                      <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted">
+                      <div className="truncate text-sm font-medium text-ink">{item.name}</div>
+                      <div className="flex flex-wrap items-center gap-1.5 text-2xs text-muted">
                         {item.notePosition && <span>{L[POSITION_LABEL[item.notePosition]]}</span>}
                         {item.notePosition && <span aria-hidden="true">·</span>}
                         <span className="font-mono tabular-nums">
@@ -496,9 +496,9 @@ export default function BatchReviewCard({
                         aria-pressed={balance === 'too_strong'}
                         onClick={() => setItemBalance(key, 'too_strong')}
                         className={cx(
-                          'inline-flex h-7 items-center gap-1 rounded-control border px-2 text-[12px] font-medium whitespace-nowrap transition-colors',
+                          'inline-flex h-7 items-center gap-1 rounded-control border px-2 text-xs font-medium whitespace-nowrap transition-colors',
                           balance === 'too_strong'
-                            ? 'border-[#FF9F0A]/60 bg-[#FF9F0A]/15 text-[#9A5200] dark:text-[#FFB340]'
+                            ? 'border-warn/60 bg-warn/15 text-warn-ink'
                             : 'border-line bg-solid text-muted hover:bg-fill hover:text-ink',
                           locked && 'cursor-not-allowed opacity-70',
                         )}
@@ -513,7 +513,7 @@ export default function BatchReviewCard({
                         aria-pressed={balance === 'balanced'}
                         onClick={() => setItemBalance(key, 'balanced')}
                         className={cx(
-                          'inline-flex h-7 items-center gap-1 rounded-control border px-2 text-[12px] font-medium whitespace-nowrap transition-colors',
+                          'inline-flex h-7 items-center gap-1 rounded-control border px-2 text-xs font-medium whitespace-nowrap transition-colors',
                           balance === 'balanced'
                             ? 'border-success/50 bg-success/15 text-success'
                             : 'border-line bg-solid text-muted hover:bg-fill hover:text-ink',
@@ -530,7 +530,7 @@ export default function BatchReviewCard({
                         aria-pressed={balance === 'too_weak'}
                         onClick={() => setItemBalance(key, 'too_weak')}
                         className={cx(
-                          'inline-flex h-7 items-center gap-1 rounded-control border px-2 text-[12px] font-medium whitespace-nowrap transition-colors',
+                          'inline-flex h-7 items-center gap-1 rounded-control border px-2 text-xs font-medium whitespace-nowrap transition-colors',
                           balance === 'too_weak'
                             ? 'border-accent/50 bg-tint text-accent-ink'
                             : 'border-line bg-solid text-muted hover:bg-fill hover:text-ink',
@@ -573,7 +573,7 @@ export default function BatchReviewCard({
                         maxLength={400}
                         placeholder={L.revNotePh}
                         aria-label={`${L.revAddNote}: ${item.name}`}
-                        className="!h-8 border border-line/60 bg-solid text-[12px]"
+                        className="!h-8 border border-line/60 bg-solid text-xs"
                         onChange={(e) => setItemText(key, e.target.value)}
                         onBlur={handleBlur}
                       />
@@ -591,16 +591,16 @@ export default function BatchReviewCard({
         <div className="mt-4 rounded-control border border-line bg-fill/35 p-3.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="min-w-0">
-              <div className="flex items-center gap-1.5 text-[13px] font-semibold text-ink">
+              <div className="flex items-center gap-1.5 text-sm font-semibold text-ink">
                 <Sparkles className="size-4 text-accent-ink" aria-hidden="true" />
                 <span>{nl ? 'Advies van Lumen' : 'Advice from Lumen'}</span>
                 {evalCount > 0 && (
-                  <span className="font-mono text-[11px] font-normal text-muted">
+                  <span className="font-mono text-2xs font-normal text-muted">
                     {evalCount} {evalCount === 1 ? (nl ? 'beoordeling' : 'evaluation') : nl ? 'beoordelingen' : 'evaluations'}
                   </span>
                 )}
               </div>
-              <p className="m-0 mt-0.5 text-[11.5px] text-muted">
+              <p className="m-0 mt-0.5 text-xs text-muted">
                 {nl
                   ? 'Leest je tijdpuntevaluaties, oordeel en oorspronkelijk idee en berekent een voorstel voor de volgende versie.'
                   : 'Reads your timepoint evaluations, review flags, and original brief to propose next-version weights.'}
@@ -614,11 +614,11 @@ export default function BatchReviewCard({
               onChange={(e) => setAiInstruction(e.target.value)}
               placeholder={nl ? 'Focus (optioneel), bv. langere houdbaarheid of zachtere opening…' : 'Focus (optional), e.g. longer longevity or softer opening…'}
               maxLength={350}
-              className="!h-8 min-w-[200px] flex-1 bg-solid text-[12px]"
+              className="!h-8 min-w-[200px] flex-1 bg-solid text-xs"
             />
             <Button
               size="sm"
-              variant="outline"
+              variant="secondary"
               onClick={() => void runAiAnalyze()}
               disabled={aiBusy}
               aria-busy={aiBusy}
@@ -629,7 +629,7 @@ export default function BatchReviewCard({
           </div>
 
           {aiError && (
-            <p role="alert" className="mt-2.5 mb-0 rounded-control border border-danger/30 bg-danger/10 px-2.5 py-1.5 text-[12px] text-danger">
+            <p role="alert" className="mt-2.5 mb-0 rounded-control border border-danger/30 bg-danger/10 px-2.5 py-1.5 text-xs text-danger">
               {aiError}
             </p>
           )}
@@ -637,13 +637,13 @@ export default function BatchReviewCard({
           {aiAdvice && (
             <div className="mt-3 rounded-control border border-line bg-solid p-3">
               <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
-                <strong className="text-[12.5px] text-ink">{aiAdvice.say}</strong>
+                <strong className="text-sm text-ink">{aiAdvice.say}</strong>
                 {aiAdvice.model && (
-                  <span className="text-[11px] text-muted">{formatAiModelBadge(aiAdvice.model)}</span>
+                  <span className="text-2xs text-muted">{formatAiModelBadge(aiAdvice.model)}</span>
                 )}
               </div>
               {aiAdvice.analysis && (
-                <p className="m-0 mb-2.5 text-[12px] leading-relaxed text-muted">{aiAdvice.analysis}</p>
+                <p className="m-0 mb-2.5 text-xs leading-relaxed text-muted">{aiAdvice.analysis}</p>
               )}
 
               {aiAdvice.changes.length > 0 && (
@@ -651,12 +651,12 @@ export default function BatchReviewCard({
                   {aiAdvice.changes.map((c) => {
                     const prevG = currentGramsByMat.get(c.material_id) ?? 0;
                     return (
-                      <li key={c.material_id} className="flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5 text-[12px]">
+                      <li key={c.material_id} className="flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5 text-xs">
                         <div className="min-w-0 flex-1">
                           <span className="font-medium text-ink">{c.name}</span>
-                          {c.reason && <span className="block text-[11px] text-muted">{c.reason}</span>}
+                          {c.reason && <span className="block text-2xs text-muted">{c.reason}</span>}
                         </div>
-                        <div className="flex shrink-0 items-center gap-2 font-mono text-[11.5px] tabular-nums">
+                        <div className="flex shrink-0 items-center gap-2 font-mono text-xs tabular-nums">
                           <span className="text-muted">{actionLabel(c.action)}</span>
                           <span className="text-ink">
                             {prevG.toFixed(2)}g → <strong>{c.suggested_grams.toFixed(2)}g</strong>
@@ -692,12 +692,12 @@ export default function BatchReviewCard({
       {showApplyCta && (
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-control border border-line bg-fill/35 px-3.5 py-3">
           <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-1.5 text-[13px] font-semibold text-ink">
+            <div className="flex items-center gap-1.5 text-sm font-semibold text-ink">
               <FlaskConical className="size-4 shrink-0 text-accent-ink" aria-hidden="true" />
               <span>{L.revApplyVersion}</span>
             </div>
             {formulaVersion != null && (
-              <p className="m-0 mt-0.5 text-[11px] text-muted">
+              <p className="m-0 mt-0.5 text-2xs text-muted">
                 {L.revApplyVersionHint
                   .replace('{v}', String(formulaVersion))
                   .replace('{next}', String(formulaVersion + 1))}

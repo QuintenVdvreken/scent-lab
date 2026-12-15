@@ -97,7 +97,7 @@ export default async function StockPage() {
             {stats.map(([value, label]) => (
               <div key={label}>
                 <b className="block text-[1.6rem] font-bold tracking-tight">{value}</b>
-                <span className="text-[13px] text-muted">{label}</span>
+                <span className="text-sm text-muted">{label}</span>
               </div>
             ))}
           </div>
@@ -141,10 +141,10 @@ export default async function StockPage() {
 
           <section className="mt-6 rounded-card border border-line bg-surface p-5 backdrop-blur-xl" aria-labelledby="shop">
             <h2 id="shop" className="mb-1">{t('stockShopTitle')}</h2>
-            <p className="mt-0 text-[12px] text-muted">{t('stockShopHelp')}</p>
+            <p className="mt-0 text-xs text-muted">{t('stockShopHelp')}</p>
             {overview.shopping.length ? (
               <>
-                <table className={cx(table, 'text-[13px]')}>
+                <table className={cx(table, 'text-sm')}>
                   <thead>
                     <tr>
                       <th className={th}>{t('colName')}</th>
@@ -172,10 +172,10 @@ export default async function StockPage() {
                           {row.buy != null ? (
                             <>
                               {qty(row.buy)} g
-                              {row.short === 0 && <span className="ml-1.5 font-sans text-[12px] text-muted">({t('stockBuyPack')})</span>}
+                              {row.short === 0 && <span className="ml-1.5 font-sans text-xs text-muted">({t('stockBuyPack')})</span>}
                             </>
                           ) : (
-                            <span className="font-sans text-[12px] text-muted">{t('stockBuyUnknown')}</span>
+                            <span className="font-sans text-xs text-muted">{t('stockBuyUnknown')}</span>
                           )}
                         </td>
                         <td className={cx(td, 'font-mono tabular-nums')}>{row.cost != null ? money(row.cost) : <span className="font-sans text-muted">—</span>}</td>
@@ -191,7 +191,7 @@ export default async function StockPage() {
                     </tr>
                   </tfoot>
                 </table>
-                {overview.unknownPrice && <p className="text-[12px] text-muted">{t('stockShopUnknownPrice')}</p>}
+                {overview.unknownPrice && <p className="text-xs text-muted">{t('stockShopUnknownPrice')}</p>}
               </>
             ) : (
               <p className="m-0 text-muted">{t('stockShopNone')}</p>

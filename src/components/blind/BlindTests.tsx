@@ -1,5 +1,6 @@
 'use client';
 
+import { confirmAction } from '@/components/ui/Confirm';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -99,12 +100,12 @@ function TestRunner({ test, nl, onBack }: { test: BlindTest; nl: boolean; onBack
 
   return (
     <div className="max-w-[880px]">
-      <button type="button" onClick={onBack} className="mb-3 inline-flex items-center gap-1.5 text-[13px] text-muted hover:text-ink">
+      <button type="button" onClick={onBack} className="mb-3 inline-flex items-center gap-1.5 text-sm text-muted hover:text-ink">
         <ArrowLeft className="size-4" aria-hidden="true" />
         {nl ? 'Alle blindtests' : 'All blind tests'}
       </button>
-      <h2 className="m-0 text-[20px] font-semibold tracking-tight">{test.title || (nl ? 'Blindtest' : 'Blind test')}</h2>
-      <p className="mt-1 mb-5 text-[13px] text-muted">
+      <h2 className="m-0 text-xl font-semibold tracking-tight">{test.title || (nl ? 'Blindtest' : 'Blind test')}</h2>
+      <p className="mt-1 mb-5 text-sm text-muted">
         {new Date(test.created_at).toLocaleDateString(loc, { day: 'numeric', month: 'long', year: 'numeric' })}, {test.items.length} {nl ? 'stalen' : 'samples'}
       </p>
 
@@ -112,43 +113,43 @@ function TestRunner({ test, nl, onBack }: { test: BlindTest; nl: boolean; onBack
         <ol className="m-0 grid list-none gap-2 p-0">
           {ranking(test.items, test.ratings ?? {}, test.winner).map((item, index) => (
             <li key={item.code} className={cx('flex items-start gap-4 rounded-card border bg-solid p-4 shadow-soft', item.code === test.winner ? 'border-warn/50' : 'border-line')}>
-              <span className="grid size-9 shrink-0 place-items-center rounded-full bg-fill font-mono text-[13px] font-semibold text-muted tabular-nums">{index + 1}</span>
+              <span className="grid size-9 shrink-0 place-items-center rounded-full bg-fill font-mono text-sm font-semibold text-muted tabular-nums">{index + 1}</span>
               <div className="min-w-0 flex-1">
                 <p className="m-0 flex flex-wrap items-center gap-2">
                   {item.kind === 'batch' && item.ref ? (
-                    <Link href={`/app/batches/${item.ref}`} className="text-[15px] font-semibold text-ink hover:text-accent-ink">
+                    <Link href={`/app/batches/${item.ref}`} className="text-md font-semibold text-ink hover:text-accent-ink">
                       {item.label}
                     </Link>
                   ) : (
-                    <span className="text-[15px] font-semibold text-ink">{item.label}</span>
+                    <span className="text-md font-semibold text-ink">{item.label}</span>
                   )}
-                  <span className="font-mono text-[12px] text-muted">#{item.code}</span>
+                  <span className="font-mono text-xs text-muted">#{item.code}</span>
                   {item.code === test.winner && (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-warn/12 px-2 py-0.5 text-[11.5px] font-medium text-warn">
+                    <span className="inline-flex items-center gap-1 rounded-full bg-warn/12 px-2 py-0.5 text-xs font-medium text-warn">
                       <Crown className="size-3" aria-hidden="true" />
                       {nl ? 'Je favoriet' : 'Your favourite'}
                     </span>
                   )}
                 </p>
-                {item.words && <p className="m-0 mt-1 text-[13.5px] text-ink/85">{item.words}</p>}
+                {item.words && <p className="m-0 mt-1 text-sm text-ink/85">{item.words}</p>}
               </div>
-              <span className="shrink-0 text-[15px] font-semibold text-ink tabular-nums">{item.score != null ? `${item.score}/5` : '—'}</span>
+              <span className="shrink-0 text-md font-semibold text-ink tabular-nums">{item.score != null ? `${item.score}/5` : '—'}</span>
             </li>
           ))}
         </ol>
       ) : stage === 'prep' ? (
         <section className="rounded-card border border-line bg-solid p-5 shadow-soft" aria-labelledby="prep-title">
-          <h3 id="prep-title" className="m-0 text-[16px] font-semibold">{nl ? 'Zet de codes op je stalen' : 'Put the codes on your samples'}</h3>
-          <p className="mt-1 mb-4 text-[13.5px] text-muted">
+          <h3 id="prep-title" className="m-0 text-md font-semibold">{nl ? 'Zet de codes op je stalen' : 'Put the codes on your samples'}</h3>
+          <p className="mt-1 mb-4 text-sm text-muted">
             {nl
               ? 'Schrijf elke code op een strookje of flesje. Het eerlijkst is als iemand anders dit voor je doet en jij niet kijkt.'
               : 'Write each code on a blotter or vial. It is fairest when someone else does this while you look away.'}
           </p>
           <ul className="m-0 mb-5 grid list-none gap-2 p-0 sm:grid-cols-2">
             {test.items.map((item) => (
-              <li key={item.code} className="flex items-center gap-3 rounded-[10px] bg-fill/60 px-3 py-2.5">
-                <span className="font-mono text-[22px] font-semibold tracking-wider text-ink tabular-nums">{item.code}</span>
-                <span className="min-w-0 truncate text-[13.5px] text-muted">{item.label}</span>
+              <li key={item.code} className="flex items-center gap-3 rounded-card bg-fill/60 px-3 py-2.5">
+                <span className="font-mono text-xl font-semibold tracking-wider text-ink tabular-nums">{item.code}</span>
+                <span className="min-w-0 truncate text-sm text-muted">{item.label}</span>
               </li>
             ))}
           </ul>
@@ -159,7 +160,7 @@ function TestRunner({ test, nl, onBack }: { test: BlindTest; nl: boolean; onBack
         </section>
       ) : (
         <>
-          <p className="mt-0 mb-4 text-[13.5px] text-muted">
+          <p className="mt-0 mb-4 text-sm text-muted">
             {nl
               ? 'Ruik elke code zonder te weten wat het is. Geef sterren, schrijf op wat je ruikt en kies je favoriet. Je oordeel bewaart vanzelf; kom gerust later terug.'
               : 'Smell each code without knowing what it is. Give stars, write what you smell and pick your favourite. Your verdict saves itself; come back later if you like.'}
@@ -168,7 +169,7 @@ function TestRunner({ test, nl, onBack }: { test: BlindTest; nl: boolean; onBack
             {order.map((item) => (
               <li key={item.code} className={cx('rounded-card border bg-solid p-4 shadow-soft', winner === item.code ? 'border-warn/60' : 'border-line')}>
                 <div className="mb-2 flex items-center justify-between gap-2">
-                  <span className="font-mono text-[26px] font-semibold tracking-wider text-ink tabular-nums">{item.code}</span>
+                  <span className="font-mono text-2xl font-semibold tracking-wider text-ink tabular-nums">{item.code}</span>
                   <button
                     type="button"
                     onClick={() => {
@@ -177,7 +178,7 @@ function TestRunner({ test, nl, onBack }: { test: BlindTest; nl: boolean; onBack
                     }}
                     aria-pressed={winner === item.code}
                     className={cx(
-                      'inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[12px] transition-colors',
+                      'inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs transition-colors',
                       winner === item.code ? 'bg-warn/15 font-medium text-warn' : 'text-muted hover:bg-fill hover:text-ink',
                     )}
                   >
@@ -185,7 +186,7 @@ function TestRunner({ test, nl, onBack }: { test: BlindTest; nl: boolean; onBack
                     {nl ? 'Favoriet' : 'Favourite'}
                   </button>
                 </div>
-                {peek && <p className="m-0 mb-2 text-[12.5px] text-muted">{item.label}</p>}
+                {peek && <p className="m-0 mb-2 text-sm text-muted">{item.label}</p>}
                 <Stars value={ratings[item.code]?.score ?? null} onChange={(score) => setRating(item.code, { score })} label={nl ? `Sterren voor ${item.code}` : `Stars for ${item.code}`} />
                 <Textarea
                   className="mt-2"
@@ -204,13 +205,21 @@ function TestRunner({ test, nl, onBack }: { test: BlindTest; nl: boolean; onBack
               <Eye className="size-4" aria-hidden="true" />
               {nl ? 'Onthullen' : 'Reveal'}
             </Button>
-            <span className="text-[13px] text-muted">
+            <span className="text-sm text-muted">
               {nl ? `${rated} van ${test.items.length} beoordeeld` : `${rated} of ${test.items.length} rated`}
             </span>
             <button
               type="button"
-              className="ml-auto text-[12.5px] text-muted underline-offset-2 hover:text-ink hover:underline"
-              onClick={() => (peek ? setPeek(false) : window.confirm(nl ? 'De namen tonen? Dan is de test niet meer blind.' : 'Show the names? The test is then no longer blind.') && setPeek(true))}
+              className="ml-auto text-sm text-muted underline-offset-2 hover:text-ink hover:underline"
+              onClick={async () => {
+                if (peek) return setPeek(false);
+                const ok = await confirmAction({
+                  title: nl ? 'De namen tonen?' : 'Show the names?',
+                  body: nl ? 'Dan is de test niet meer blind.' : 'The test is then no longer blind.',
+                  confirmLabel: nl ? 'Namen tonen' : 'Show names',
+                });
+                if (ok) setPeek(true);
+              }}
             >
               {peek ? (nl ? 'Namen verbergen' : 'Hide names') : nl ? 'Toch spieken' : 'Peek anyway'}
             </button>
@@ -275,7 +284,7 @@ export default function BlindTests({ tests, batches, nl, openId }: { tests: Blin
   };
 
   const remove = async (test: BlindTest) => {
-    if (!window.confirm(nl ? 'Deze blindtest verwijderen?' : 'Delete this blind test?')) return;
+    if (!(await confirmAction({ title: nl ? 'Deze blindtest verwijderen?' : 'Delete this blind test?', body: nl ? 'Dit kan niet ongedaan worden gemaakt.' : 'This can’t be undone.', confirmLabel: nl ? 'Verwijderen' : 'Delete', danger: true }))) return;
     const result = await deleteBlindTest(test.id).catch(() => ({ ok: false }));
     if (!result.ok) pushToast({ message: nl ? 'Verwijderen lukte niet.' : 'Could not delete.', tone: 'bad' });
     router.refresh();
@@ -292,7 +301,7 @@ export default function BlindTests({ tests, batches, nl, openId }: { tests: Blin
         description={nl ? 'Kies twee tot zes stalen. Elke staal krijgt een willekeurige code, zodat je beoordeelt wat je ruikt en niet wat je verwacht.' : 'Choose two to six samples. Each gets a random code, so you judge what you smell, not what you expect.'}
         size="sm"
       >
-        <label className="mb-3 grid gap-1.5 text-[13px] font-medium text-ink">
+        <label className="mb-3 grid gap-1.5 text-sm font-medium text-ink">
           {nl ? 'Wat test je?' : 'What are you testing?'}
           <Input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={120} placeholder={nl ? 'bv. Zomeravond v2 tegen v3' : 'e.g. Summer evening v2 vs v3'} />
         </label>
@@ -300,7 +309,7 @@ export default function BlindTests({ tests, batches, nl, openId }: { tests: Blin
         {samples.length > 0 && (
           <ul className="m-0 mb-3 grid list-none gap-1.5 p-0">
             {samples.map((sample, index) => (
-              <li key={`${sample.label}-${index}`} className="flex items-center gap-2 rounded-[10px] bg-fill/60 px-3 py-2 text-[13.5px]">
+              <li key={`${sample.label}-${index}`} className="flex items-center gap-2 rounded-card bg-fill/60 px-3 py-2 text-sm">
                 <span className="min-w-0 flex-1 truncate">{sample.label}</span>
                 <button
                   type="button"
@@ -362,8 +371,8 @@ export default function BlindTests({ tests, batches, nl, openId }: { tests: Blin
               return (
                 <li key={test.id} className="flex items-center gap-3 rounded-card border border-line bg-solid p-4 shadow-soft">
                   <button type="button" onClick={() => open(test.id)} className="min-w-0 flex-1 text-left">
-                    <span className="block truncate text-[14.5px] font-semibold text-ink hover:text-accent-ink">{test.title || (nl ? 'Blindtest' : 'Blind test')}</span>
-                    <span className="mt-0.5 block truncate text-[12.5px] text-muted">
+                    <span className="block truncate text-base font-semibold text-ink hover:text-accent-ink">{test.title || (nl ? 'Blindtest' : 'Blind test')}</span>
+                    <span className="mt-0.5 block truncate text-sm text-muted">
                       {new Date(test.created_at).toLocaleDateString(loc, { day: 'numeric', month: 'short' })},{' '}
                       {test.revealed_at
                         ? win
@@ -387,8 +396,8 @@ export default function BlindTests({ tests, batches, nl, openId }: { tests: Blin
           </ul>
         ) : (
           <div className="rounded-card border border-dashed border-line p-8 text-center">
-            <p className="m-0 text-[15px] font-medium text-ink">{nl ? 'Nog geen blindtests.' : 'No blind tests yet.'}</p>
-            <p className="mx-auto mt-1.5 mb-0 max-w-[420px] text-[13.5px] text-muted">
+            <p className="m-0 text-md font-medium text-ink">{nl ? 'Nog geen blindtests.' : 'No blind tests yet.'}</p>
+            <p className="mx-auto mt-1.5 mb-0 max-w-[420px] text-sm text-muted">
               {nl
                 ? 'Twijfel je tussen twee versies? Test ze blind. Je neus is eerlijker als je niet weet welke welke is.'
                 : 'Torn between two versions? Test them blind. Your nose is more honest when it does not know which is which.'}

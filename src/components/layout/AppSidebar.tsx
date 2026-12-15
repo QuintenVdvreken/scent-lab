@@ -11,7 +11,7 @@ import UserMenu from '@/components/layout/UserMenu';
 import NotificationBell from '@/components/layout/NotificationBell';
 import { NewIdeaLink } from '@/components/formulas/NewIdeaDialog';
 import type { NotifyItem } from '@/lib/notifications';
-import { Drawer, cx } from '@/components/ui';
+import { Drawer, buttonClass, cx } from '@/components/ui';
 
 export interface NavItem {
   href: string;
@@ -20,8 +20,6 @@ export interface NavItem {
   exact?: boolean;
   disabled?: boolean;
   hint?: string;
-  /** Kleur van het icoontje, zodat elk deel van de app zijn eigen kleur heeft. */
-  tone?: string;
 }
 
 interface AppSidebarProps {
@@ -33,13 +31,12 @@ interface AppSidebarProps {
   notifications?: NotifyItem[];
 }
 
-/** Een lijnicoon; met een kleur krijgt elk onderdeel een rustig eigen accent, zonder kleurvlak. */
-function Icon({ name, tone }: { name: string; tone?: string }) {
+/** Een lijnicoon in de kleur van de tekst; het actieve onderdeel krijgt de accentkleur. */
+function Icon({ name }: { name: string }) {
   return (
     <svg
       viewBox="0 0 24 24"
       className="size-[18px] shrink-0 fill-none stroke-current stroke-[1.7] [stroke-linecap:round] [stroke-linejoin:round]"
-      style={tone ? { color: tone } : undefined}
       aria-hidden="true"
     >
       <path d={ICONS[name]} />
@@ -47,25 +44,26 @@ function Icon({ name, tone }: { name: string; tone?: string }) {
   );
 }
 
-function Navigation({ groups, onNavigate }: {
+function Navigation({ groups, onNavigate, label }: {
   groups: AppSidebarProps['groups'];
   onNavigate?: () => void;
+  label: string;
 }) {
   return (
-    <nav className="flex flex-col gap-5 rail:gap-3" aria-label="Hoofdnavigatie">
+    <nav className="flex flex-col gap-5 rail:gap-3" aria-label={label}>
       {groups.map((group, index) => (
         <div key={group.label}>
-          <p className="mb-1 px-2.5 text-[12px] font-medium text-muted rail:sr-only">{group.label}</p>
+          <p className="mb-1 px-2.5 text-xs font-medium text-muted rail:sr-only">{group.label}</p>
           {index > 0 && <hr className="mx-auto mb-3 hidden w-8 border-line rail:block" aria-hidden="true" />}
           <div className="flex flex-col gap-0.5">
             {group.items.map((entry) =>
               entry.disabled ? (
                 <span
                   key={entry.href}
-                  className="flex h-9 items-center gap-2.5 rounded-[12px] px-2.5 text-[13px] whitespace-nowrap text-muted/55"
+                  className="flex h-8 items-center gap-2.5 rounded-control px-2.5 text-sm whitespace-nowrap text-muted/55"
                   aria-disabled="true"
                 >
-                  <Icon name={entry.icon} tone={entry.tone} />
+                  <Icon name={entry.icon} />
                   {entry.label}
                 </span>
               ) : (
@@ -74,7 +72,7 @@ function Navigation({ groups, onNavigate }: {
                   href={entry.href}
                   label={entry.label}
                   exact={entry.exact}
-                  icon={<Icon name={entry.icon} tone={entry.tone} />}
+                  icon={<Icon name={entry.icon} />}
                   onNavigate={onNavigate}
                 />
               ),
@@ -123,9 +121,9 @@ function PhoneDock({ groups, moreLabel, onMore, menuOpen }: { groups: AppSidebar
             key={item.href}
             href={item.href}
             aria-current={active ? 'page' : undefined}
-            className="flex min-w-0 flex-col items-center justify-center gap-0.5 rounded-[22px] text-[10px] font-medium tracking-[-.01em] text-ink/70 transition-colors hover:no-underline aria-[current=page]:bg-accent/12 aria-[current=page]:text-accent-ink"
+            className="flex min-w-0 flex-col items-center justify-center gap-0.5 rounded-shell text-2xs font-medium tracking-[-.01em] text-ink/70 transition-colors hover:no-underline aria-[current=page]:bg-accent/12 aria-[current=page]:text-accent-ink"
           >
-            <Icon name={item.icon} tone={active ? undefined : item.tone} />
+            <Icon name={item.icon} />
             <span className="max-w-full truncate">{item.label}</span>
           </Link>
         );
@@ -135,7 +133,7 @@ function PhoneDock({ groups, moreLabel, onMore, menuOpen }: { groups: AppSidebar
         onClick={onMore}
         aria-expanded={menuOpen}
         className={cx(
-          'flex min-w-0 flex-col items-center justify-center gap-0.5 rounded-[22px] text-[10px] font-medium tracking-[-.01em] text-ink/70 transition-colors',
+          'flex min-w-0 flex-col items-center justify-center gap-0.5 rounded-shell text-2xs font-medium tracking-[-.01em] text-ink/70 transition-colors',
           !inDock && 'bg-accent/12 text-accent-ink',
         )}
       >
@@ -159,7 +157,7 @@ export default function AppSidebar({ brand, groups, account, newLabel, searchLab
     <>
       {/* Telefoon: dunne glazen balk bovenaan, tabbalk onderaan */}
       <header className="sticky top-0 z-40 flex h-12 items-center gap-1 border-b border-line/60 bg-[var(--glass)] px-3 backdrop-blur-2xl backdrop-saturate-[1.8] md:hidden">
-        <Link href="/app" className="flex items-center gap-2 text-[15px] font-semibold tracking-[-.02em] text-ink hover:no-underline">
+        <Link href="/app" className="flex items-center gap-2 text-md font-semibold tracking-[-.02em] text-ink hover:no-underline">
           <LogoMark size={20} />
           {brand}
         </Link>
@@ -174,7 +172,7 @@ export default function AppSidebar({ brand, groups, account, newLabel, searchLab
         >
           {LOUPE}
         </button>
-        <NewIdeaLink className="grid size-9 place-items-center rounded-full bg-accent text-on-accent shadow-soft hover:no-underline">
+        <NewIdeaLink className="grid size-9 place-items-center rounded-full text-ink transition-colors hover:bg-fill hover:no-underline">
           {PLUS}
           <span className="sr-only">{newLabel}</span>
         </NewIdeaLink>
@@ -191,30 +189,28 @@ export default function AppSidebar({ brand, groups, account, newLabel, searchLab
         bodyClassName="flex flex-col gap-4 p-3 pb-5"
         className="md:hidden"
       >
-        <Navigation groups={groups} onNavigate={() => setOpen(false)} />
+        <Navigation groups={groups} onNavigate={() => setOpen(false)} label={nl ? 'Hoofdnavigatie' : 'Main navigation'} />
         <div className="border-t border-line pt-3">
           <UserMenu name={account.name} email={account.email} locale={account.locale} L={account.L} />
         </div>
       </Drawer>
 
       {/* Tablet en groter: zwevende glazen zijbalk, smal op een tablet of als je hem inklapt */}
-      <aside className="sticky top-0 z-30 hidden h-dvh p-2.5 pr-0 md:block">
-        <div className="glass flex h-full flex-col rounded-[24px]">
+      <aside className="sticky top-0 z-30 hidden h-dvh border-r border-line bg-solid/55 md:block">
+        <div className="flex h-full flex-col">
           <div className="px-3 pt-3.5 pb-3 rail:px-2">
             <div className="flex items-center gap-1 rail:flex-col rail:gap-2">
               <Link
                 href="/app"
                 title={brand}
-                className="flex min-w-0 flex-1 items-center gap-2.5 rounded-[12px] px-2 py-1.5 text-[15px] font-semibold tracking-[-.02em] text-ink transition-colors hover:bg-fill hover:no-underline rail:flex-none rail:px-1.5"
+                className="flex min-w-0 flex-1 items-center gap-2.5 rounded-control px-2 py-1.5 text-md font-semibold tracking-[-.02em] text-ink transition-colors hover:bg-fill hover:no-underline rail:flex-none rail:px-1.5"
               >
                 <LogoMark size={24} />
                 <span className="rail:sr-only">{brand}</span>
               </Link>
               <NotificationBell items={notifications} nl={nl} />
             </div>
-            <NewIdeaLink
-              className="mt-3 flex h-9 items-center justify-center gap-1.5 rounded-full bg-accent text-[13px] font-medium text-on-accent shadow-soft transition-all hover:brightness-110 hover:no-underline active:scale-[.98] rail:mx-auto rail:size-10"
-            >
+            <NewIdeaLink className={buttonClass('secondary', 'md', 'mt-3 w-full rail:mx-auto rail:size-10 rail:px-0')}>
               {PLUS}
               <span className="rail:sr-only">{newLabel}</span>
             </NewIdeaLink>
@@ -222,22 +218,22 @@ export default function AppSidebar({ brand, groups, account, newLabel, searchLab
               type="button"
               onClick={openSearch}
               title={searchLabel}
-              className="mt-2 flex h-9 w-full items-center gap-2 rounded-full bg-fill/70 px-3 text-[12.5px] text-muted transition-colors hover:bg-fill hover:text-ink rail:mx-auto rail:size-10 rail:justify-center rail:px-0"
+              className="mt-2 flex h-9 w-full items-center gap-2 rounded-control bg-fill px-3 text-sm text-muted transition-colors hover:text-ink rail:mx-auto rail:size-10 rail:justify-center rail:px-0"
             >
               {LOUPE}
               <span className="flex-1 text-left rail:sr-only">{searchLabel}</span>
-              <kbd className="rounded-full bg-solid/80 px-1.5 py-px font-sans text-[10px] text-muted rail:hidden">⌘K</kbd>
+              <kbd className="rounded-sm border border-line bg-solid px-1.5 py-px font-sans text-2xs text-muted rail:hidden">⌘K</kbd>
             </button>
           </div>
           <div className="flex-1 overflow-y-auto px-3 pb-4 rail:px-2">
-            <Navigation groups={groups} />
+            <Navigation groups={groups} label={nl ? 'Hoofdnavigatie' : 'Main navigation'} />
           </div>
-          <div className="flex flex-col gap-1 border-t border-line/70 p-2.5">
+          <div className="flex flex-col gap-1 border-t border-line p-2.5">
             <UserMenu name={account.name} email={account.email} locale={account.locale} L={account.L} />
             <button
               type="button"
               onClick={() => setRail(document.documentElement.dataset.rail !== '1')}
-              className="hidden h-8 items-center gap-2 rounded-[10px] px-2 text-[12px] text-muted transition-colors hover:bg-fill hover:text-ink lg:flex rail:justify-center"
+              className="hidden h-8 items-center gap-2 rounded-control px-2 text-xs text-muted transition-colors hover:bg-fill hover:text-ink lg:flex rail:justify-center"
               title={nl ? 'Zijbalk in- of uitklappen' : 'Collapse or expand the sidebar'}
             >
               <PanelLeft className="size-4 shrink-0" aria-hidden="true" />

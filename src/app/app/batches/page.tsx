@@ -116,8 +116,8 @@ export default async function BatchesPage() {
           <p>{t('boardEmpty')}</p>
           <div className="my-4 grid gap-2.5">
             {STEPS.map(([number, key]) => (
-              <div key={number} className="flex items-start gap-2.5 text-[13px]">
-                <b className="grid size-[22px] shrink-0 place-items-center rounded-full bg-tint text-[11px] font-semibold text-accent-ink">{number}</b>
+              <div key={number} className="flex items-start gap-2.5 text-sm">
+                <b className="grid size-[22px] shrink-0 place-items-center rounded-full bg-tint text-2xs font-semibold text-accent-ink">{number}</b>
                 <span>{key === 'batchEmptyFlow' ? `${t('bsBottled')} → ${t('bsMacerating')} → ${t('bsReview')} → ${t('bsFinished')}` : t(key)}</span>
               </div>
             ))}
@@ -138,9 +138,9 @@ export default async function BatchesPage() {
             {rejected.map((batch) => (
               <li key={batch.id} className="border-b border-line last:border-0">
                 <Link href={`/app/batches/${batch.id}`} className="flex items-center gap-3 px-3 py-2 no-underline hover:bg-fill">
-                  <span className="font-mono text-[13px] text-accent-ink">{batch.number}</span>
+                  <span className="font-mono text-sm text-accent-ink">{batch.number}</span>
                   <span className="min-w-0 flex-1">{batch.snapshot?.formula_name ?? batch.product_name ?? ''}</span>
-                  <span className="text-[12px] text-muted">{t('bsRejected')}</span>
+                  <span className="text-xs text-muted">{t('bsRejected')}</span>
                 </Link>
               </li>
             ))}

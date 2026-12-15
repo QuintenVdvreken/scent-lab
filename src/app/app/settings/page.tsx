@@ -39,7 +39,7 @@ export default async function Settings() {
         <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-9 pb-24">
           <SettingsForm
             L={dict[l]}
-            p={profile}
+            p={{ ...profile, locale: l }}
             level={level}
             calendarUrl={`https://${host}/api/calendar/${profile.calendar_token}.ics`}
             emailReady={emailConfigured()}

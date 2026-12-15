@@ -59,12 +59,12 @@ function CustomChange({ lines, library, nl, onPick }: { lines: RoundLine[]; libr
         ))}
       </Select>
       {action !== 'remove' && (
-        <label className="flex items-center gap-2 text-[13px] text-muted">
+        <label className="flex items-center gap-2 text-sm text-muted">
           <Input inputMode="decimal" value={amount} onChange={(event) => setAmount(event.target.value)} className="w-24" aria-label={action === 'add' ? 'gram' : '%'} />
           {action === 'add' ? (nl ? 'gram in de formule' : 'grams in the formula') : '%'}
         </label>
       )}
-      <Button size="sm" variant="tinted" disabled={!change} onClick={() => change && onPick(change)}>
+      <Button size="sm" variant="secondary" disabled={!change} onClick={() => change && onPick(change)}>
         {nl ? 'Deze verandering' : 'Use this change'}
       </Button>
     </div>
@@ -153,13 +153,13 @@ export default function RoundDialog({
       }
     >
       <ol className="m-0 grid list-none gap-3 p-0">
-        <li className="flex items-center gap-3 rounded-[16px] border border-line bg-solid p-3">
-          <span className={cx('grid h-12 w-8 shrink-0 place-items-center rounded-[6px] text-[15px] font-semibold', STRIP_TONE.A)} aria-hidden="true">
+        <li className="flex items-center gap-3 rounded-shell border border-line bg-solid p-3">
+          <span className={cx('grid h-12 w-8 shrink-0 place-items-center rounded-sm text-md font-semibold', STRIP_TONE.A)} aria-hidden="true">
             A
           </span>
           <span className="min-w-0">
-            <strong className="block text-[14px] text-ink">{nl ? `Versie ${versionNumber} zoals ze is` : `Version ${versionNumber} as it is`}</strong>
-            <span className="text-[12.5px] text-muted">{nl ? 'Je vergelijkt alles hiermee.' : 'Everything is compared with this.'}</span>
+            <strong className="block text-base text-ink">{nl ? `Versie ${versionNumber} zoals ze is` : `Version ${versionNumber} as it is`}</strong>
+            <span className="text-sm text-muted">{nl ? 'Je vergelijkt alles hiermee.' : 'Everything is compared with this.'}</span>
           </span>
         </li>
 
@@ -167,23 +167,23 @@ export default function RoundDialog({
           const mod = index === 0 ? 'B' : 'C';
           const other = picks[index === 0 ? 1 : 0] ?? null;
           return (
-            <li key={mod} className="rounded-[16px] border border-line bg-solid p-3">
+            <li key={mod} className="rounded-shell border border-line bg-solid p-3">
               <div className="flex items-start gap-3">
-                <span className={cx('grid h-12 w-8 shrink-0 place-items-center rounded-[6px] text-[15px] font-semibold', STRIP_TONE[mod])} aria-hidden="true">
+                <span className={cx('grid h-12 w-8 shrink-0 place-items-center rounded-sm text-md font-semibold', STRIP_TONE[mod])} aria-hidden="true">
                   {mod}
                 </span>
                 <div className="min-w-0 flex-1">
                   {pick ? (
                     <>
-                      <strong className="block text-[14px] text-ink">{label(pick)}</strong>
-                      <span className="text-[12.5px] text-muted">
+                      <strong className="block text-base text-ink">{label(pick)}</strong>
+                      <span className="text-sm text-muted">
                         {suggestions.find((s) => sameChange(s.change, pick))?.why[nl ? 'nl' : 'en'] ?? (nl ? 'Je eigen verandering.' : 'Your own change.')}
                       </span>
                     </>
                   ) : (
                     <>
-                      <strong className="block text-[14px] text-ink">{nl ? `Variant ${mod}: wat verander je?` : `Variant ${mod}: what do you change?`}</strong>
-                      <span className="text-[12.5px] text-muted">{nl ? 'Eén verandering per variant, dan weet je wat het verschil maakt.' : 'One change per variant, so you know what made the difference.'}</span>
+                      <strong className="block text-base text-ink">{nl ? `Variant ${mod}: wat verander je?` : `Variant ${mod}: what do you change?`}</strong>
+                      <span className="text-sm text-muted">{nl ? 'Eén verandering per variant, dan weet je wat het verschil maakt.' : 'One change per variant, so you know what made the difference.'}</span>
                     </>
                   )}
                 </div>
@@ -230,7 +230,7 @@ export default function RoundDialog({
       )}
 
       <div className="mt-5 border-t border-line pt-4">
-        <p className="m-0 mb-2 text-[13px] font-medium text-ink">{nl ? 'Hoeveel per proefje' : 'How much per sample'}</p>
+        <p className="m-0 mb-2 text-sm font-medium text-ink">{nl ? 'Hoeveel per proefje' : 'How much per sample'}</p>
         <div className="flex flex-wrap items-center gap-2">
           <Segmented<string>
             value={String(size)}
@@ -238,7 +238,7 @@ export default function RoundDialog({
             onChange={(value) => setSize(Number(value))}
             options={[1, 2, 5].map((g) => ({ value: String(g), label: `${g} g` }))}
           />
-          <span className="text-[12.5px] text-muted">
+          <span className="text-sm text-muted">
             {nl
               ? `Alleen de grondstoffen, zonder alcohol. Samen ${fmt(size * (picks.length + 1))} g.`
               : `Only the materials, no alcohol. ${fmt(size * (picks.length + 1))} g in total.`}

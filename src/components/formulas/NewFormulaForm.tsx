@@ -2,7 +2,7 @@
 
 import { useActionState, useRef, useState } from 'react';
 import { createFormula, type FormulaState } from '@/app/actions/formulas';
-import { Button, Card, ErrorSummary, Field, Input, cx, describedBy } from '@/components/ui';
+import { Actions, Button, Card, ErrorSummary, Field, Input, cx, describedBy } from '@/components/ui';
 
 /**
  * Een idee begin je met een naam, meer niet. Eén zin over wat je wil maken mag, maar hoeft niet:
@@ -10,7 +10,7 @@ import { Button, Card, ErrorSummary, Field, Input, cx, describedBy } from '@/com
  */
 export default function NewFormulaForm({
   L,
-  locale = 'nl',
+  locale = 'en',
   bare = false,
 }: {
   L: Record<string, string>;
@@ -72,16 +72,16 @@ export default function NewFormulaForm({
       </Field>
 
       {state.error && !state.errors && (
-        <p role="alert" className="mt-0 mb-3 rounded-control border border-danger/30 bg-danger/10 px-3 py-2 text-[12.5px] text-danger">
+        <p role="alert" className="mt-0 mb-3 rounded-control border border-danger/30 bg-danger/10 px-3 py-2 text-sm text-danger">
           {state.error}
         </p>
       )}
 
-      <div className="flex justify-end">
+      <Actions inDrawer={Boolean(bare)}>
         <Button type="submit" variant="primary" aria-busy={pending} disabled={pending} className={cx(pending && 'opacity-60')}>
           {pending ? L.loading : nl ? 'Idee starten' : 'Start idea'}
         </Button>
-      </div>
+      </Actions>
     </>
   );
 

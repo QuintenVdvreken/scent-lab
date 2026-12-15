@@ -21,10 +21,10 @@ export default async function ModuleGate({ module, children }: { module: keyof M
     <>
       <PageHeader title={name} />
       <Empty className="max-w-xl">
-        <p className="m-0 text-[14px] text-ink">
+        <p className="m-0 text-md text-ink">
           {nl ? `${name} staat uit.` : `${name} is turned off.`}
         </p>
-        <p className="m-0 mt-1 text-[13px]">
+        <p className="m-0 mt-1 text-sm">
           {module === 'mixlab'
             ? nl
               ? 'Mixlab hoort bij Collectie. Je zet hem aan bij Instellingen, onder Modules.'

@@ -20,7 +20,7 @@ const year = 60 * 60 * 24 * 365;
 async function me() { const s = await createClient(); const { data: { user } } = await s.auth.getUser(); if (!user) redirect('/login'); return { s, user }; }
 
 export async function setLocale(fd: FormData) {
-  const l = fd.get('locale') === 'en' ? 'en' : 'nl';
+  const l = fd.get('locale') === 'nl' ? 'nl' : 'en';
   (await cookies()).set('locale', l, { path: '/', maxAge: year });
   try { const s = await createClient(); const { data: { user } } = await s.auth.getUser(); if (user) await s.from('profiles').update({ locale: l }).eq('id', user.id); } catch { /* geen sessie */ }
   revalidatePath('/', 'layout');

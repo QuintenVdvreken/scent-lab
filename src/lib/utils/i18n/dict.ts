@@ -55,7 +55,7 @@ const enBase: Record<keyof typeof nlBase, string> = {
   forgotLink: 'Forgot your password?', forgotTitle: 'Forgot password', forgotBtn: 'Send reset link', noAccount: 'No account yet?', haveAccount: 'Already have an account?',
   checkEmail: 'Check your mailbox to confirm your account.', resetSent: 'If this address exists, a reset link has been sent.',
   errCreds: 'Email or password is incorrect.', errValid: 'Enter a valid email and a password of at least 8 characters.', errGeneric: 'Something went wrong. Please try again.',
-  dashboard: 'Dashboard', mixlab: 'Blend lab', collection: 'Collection', atelier: 'Atelier', materials: 'Raw materials', stock: 'Stock', batches: 'Batches', journal: 'Scent journal', settings: 'Settings',
+  dashboard: 'Dashboard', mixlab: 'Blend lab', collection: 'Collection', atelier: 'Atelier', materials: 'Materials', stock: 'Stock', batches: 'Batches', journal: 'Scent journal', settings: 'Settings',
   soon: 'soon', welcome: 'Welcome back', welcomeKicker: 'Your atelier', welcomeSub: 'Your stock, formulas and batches at a glance.',
   statPerfumes: 'Perfumes', statMixes: 'Blends', statMaterials: 'Materials', statFormulas: 'Formulas', statBatches: 'Batches',
   nextTitle: 'First steps', next1: 'Set your preferences (language, weighing, IFRA category)', next2: 'Import your collection from the old Geurlab version', next3: 'The blend lab and collection follow in phase 2',

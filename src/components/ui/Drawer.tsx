@@ -113,7 +113,7 @@ export function Drawer({
               sheet
                 ? // Telefoon: een blad van onder, tot net onder de bovenrand. Het veert een haar voorbij zijn rust:
                   // de "bleed" eronder vult dat gat met dezelfde kleur.
-                  'inset-x-0 bottom-0 max-h-[calc(100dvh-2.5rem)] rounded-t-[22px] border-b-0 [--closed-transform:translate3d(0,calc(100%+2px),0)] after:pointer-events-none after:absolute after:inset-x-0 after:top-full after:h-12 after:bg-[var(--glass-thick)]'
+                  'inset-x-0 bottom-0 max-h-[calc(100dvh-2.5rem)] rounded-t-shell border-b-0 [--closed-transform:translate3d(0,calc(100%+2px),0)] after:pointer-events-none after:absolute after:inset-x-0 after:top-full after:h-12 after:bg-[var(--glass-thick)]'
                 : // Een paneel over de volle hoogte, 8 px los van de rand: dicht schuift het die 8 px extra weg.
                   cx(
                     'top-2 bottom-2 rounded-shell',
@@ -136,11 +136,11 @@ export function Drawer({
               ) : (
                 <div className="flex shrink-0 items-start justify-between gap-3 border-b border-line px-5 py-3.5">
                   <div className="min-w-0">
-                    <D.Title className="m-0 text-base font-semibold text-ink">{title}</D.Title>
-                    {description && <D.Description className="m-0 mt-0.5 text-[12.5px] text-muted">{description}</D.Description>}
+                    <D.Title className="m-0 text-md font-semibold text-ink">{title}</D.Title>
+                    {description && <D.Description className="m-0 mt-0.5 text-sm text-muted">{description}</D.Description>}
                   </div>
                   <D.Close
-                    aria-label="Sluiten"
+                    aria-label={typeof document !== 'undefined' && document.documentElement.lang === 'nl' ? 'Sluiten' : 'Close'}
                     className="-mr-1.5 grid size-8 shrink-0 place-items-center rounded-full text-muted transition-colors hover:bg-fill hover:text-ink"
                   >
                     <X className="size-4" aria-hidden="true" />
@@ -164,4 +164,26 @@ export function Drawer({
       </D.Portal>
     </D.Root>
   );
+}
+
+/**
+ * De knoppenbalk onderaan een formulier in een paneel. Plakt aan de onderrand terwijl de inhoud scrolt
+ * en ziet eruit als de vaste `footer` van het paneel, zodat elk paneel op dezelfde plek eindigt.
+ */
+export function DrawerActions({ children, className }: { children: ReactNode; className?: string }) {
+  return (
+    <div
+      className={cx(
+        'sticky bottom-0 z-10 -mx-5 mt-5 -mb-5 flex flex-wrap items-center justify-end gap-2 border-t border-line bg-[var(--glass-thick)] px-5 py-3.5 pb-[max(0.875rem,env(safe-area-inset-bottom))] backdrop-blur-xl',
+        className,
+      )}
+    >
+      {children}
+    </div>
+  );
+}
+
+/** Knoppen onder een formulier: in een paneel de vaste balk onderaan, op een pagina rechts uitgelijnd. */
+export function Actions({ inDrawer, children }: { inDrawer: boolean; children: ReactNode }) {
+  return inDrawer ? <DrawerActions>{children}</DrawerActions> : <div className="mt-2 flex flex-wrap items-center justify-end gap-2">{children}</div>;
 }

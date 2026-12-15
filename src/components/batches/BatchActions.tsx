@@ -78,7 +78,7 @@ export default function BatchActions({
   showPackaging = true,
   formula = null,
   defaultMaturationDays = null,
-  locale = 'nl',
+  locale = 'en',
   collectionOn = false,
   L,
 }: {
@@ -300,7 +300,7 @@ export default function BatchActions({
       {/* Card 1: Huidige fase & volgende actie */}
       <section className={panel} aria-labelledby="ba">
         <div className="mb-3 flex items-center justify-between gap-2">
-          <h2 id="ba" className="text-[15px] font-semibold">
+          <h2 id="ba" className="text-md font-semibold">
             {L.nextStep}
           </h2>
           <Pill tone={stage === 'review' || stage === 'finished' ? 'ok' : rejected ? 'bad' : 'accent'}>
@@ -309,7 +309,7 @@ export default function BatchActions({
         </div>
 
         {rejected && formula?.id && (
-          <ButtonLink href={`/app/atelier/${formula.id}?tab=lab`} variant="outline" className="w-full">
+          <ButtonLink href={`/app/atelier/${formula.id}?tab=lab`} variant="secondary" className="w-full">
             {L.openEditor}
           </ButtonLink>
         )}
@@ -318,7 +318,7 @@ export default function BatchActions({
           <div className="space-y-3">
             {totalItems > 0 && (
               <div>
-                <div className="mb-1.5 flex items-baseline justify-between text-[12px]">
+                <div className="mb-1.5 flex items-baseline justify-between text-xs">
                   <span className="text-muted">{L.summaryWeighed}</span>
                   <span className="font-mono font-semibold text-ink tabular-nums">
                     {weighedItems} / {totalItems}
@@ -334,7 +334,7 @@ export default function BatchActions({
             )}
             {(weighedItems < totalItems || (nextStageInFlow && nextStageInFlow !== 'weighed')) && (
               <Button
-                variant="tinted"
+                variant="secondary"
                 onClick={() => move(nextStageInFlow ?? 'weighed')}
                 aria-busy={busy}
                 className="w-full"
@@ -400,13 +400,13 @@ export default function BatchActions({
         {stage === 'macerating' && (
           <div className="space-y-3">
             {batch.maturation_until && (
-              <div className="flex items-center justify-between gap-2 rounded-control border border-line bg-solid px-3 py-2.5 text-[13px]">
+              <div className="flex items-center justify-between gap-2 rounded-control border border-line bg-solid px-3 py-2.5 text-sm">
                 <span className="inline-flex items-center gap-2 font-medium text-ink">
                   <Calendar className="size-4 text-accent-ink" aria-hidden="true" />
                   {new Date(batch.maturation_until).toLocaleDateString(loc)}
                 </span>
                 {daysRemaining != null && (
-                  <span className="font-mono text-[12px] font-medium text-muted tabular-nums">
+                  <span className="font-mono text-xs font-medium text-muted tabular-nums">
                     {daysRemaining <= 0
                       ? L.matReadyToday
                       : L.matDaysRemaining.replace('{n}', String(daysRemaining))}
@@ -428,7 +428,7 @@ export default function BatchActions({
         {stage === 'review' && (
           <div className="space-y-3">
             {formula && !ideaClosed && (
-              <label className="flex cursor-pointer items-start gap-2.5 rounded-control border border-line/70 bg-fill/30 px-3 py-2.5 text-[13px]">
+              <label className="flex cursor-pointer items-start gap-2.5 rounded-control border border-line/70 bg-fill/30 px-3 py-2.5 text-sm">
                 <input
                   type="checkbox"
                   checked={closeIdeaOnFinish}
@@ -437,7 +437,7 @@ export default function BatchActions({
                 />
                 <span>
                   <span className="block font-medium text-ink">{L.bCloseIdea}</span>
-                  <small className="block text-[11px] leading-snug text-muted">{L.bCloseIdeaHint}</small>
+                  <small className="block text-2xs leading-snug text-muted">{L.bCloseIdeaHint}</small>
                 </span>
               </label>
             )}
@@ -451,7 +451,7 @@ export default function BatchActions({
               {L.toFinished}
             </Button>
             {collectionOn && (
-              <ButtonLink href={`/app/collection/edit/new?fromBatch=${batch.id}`} variant="outline" className="w-full">
+              <ButtonLink href={`/app/collection/edit/new?fromBatch=${batch.id}`} variant="secondary" className="w-full">
                 <BookOpen className="size-4" aria-hidden="true" />
                 {L.bSaveToCollection}
               </ButtonLink>
@@ -468,14 +468,14 @@ export default function BatchActions({
               </ButtonLink>
             )}
             {!batch.locked && (
-              <Button variant="outline" onClick={() => void handleReopenBatch()} aria-busy={busy} className="w-full">
+              <Button variant="secondary" onClick={() => void handleReopenBatch()} aria-busy={busy} className="w-full">
                 <RotateCcw className="size-4" aria-hidden="true" />
                 {L.reopenBatch}
               </Button>
             )}
             {formula && (
               <Button
-                variant={ideaClosed ? 'quiet' : 'tinted'}
+                variant={ideaClosed ? 'quiet' : 'secondary'}
                 onClick={() => void handleToggleIdea()}
                 aria-busy={ideaBusy}
                 className="w-full"
@@ -499,14 +499,14 @@ export default function BatchActions({
 
       {/* Vroege verpakkingssamenvatting als flessen al gekozen werden bij aanmaak */}
       {index < 2 && batch.bottles != null && batch.bottle_ml != null && (
-        <section className="flex items-center justify-between gap-3 rounded-card border border-line bg-surface px-4 py-3 text-[13px] backdrop-blur-xl">
+        <section className="flex items-center justify-between gap-3 rounded-card border border-line bg-surface px-4 py-3 text-sm backdrop-blur-xl">
           <span className="inline-flex items-center gap-2 text-muted">
             <Package className="size-4 text-accent-ink" aria-hidden="true" />
             <strong className="font-mono text-ink tabular-nums">
               {batch.bottles} × {batch.bottle_ml} ml
             </strong>
           </span>
-          <span className="font-mono text-[12px] text-muted tabular-nums">
+          <span className="font-mono text-xs text-muted tabular-nums">
             {L.packTotal.replace('{n}', String(Math.round(batch.bottles * batch.bottle_ml * 10) / 10))}
           </span>
         </section>
@@ -516,7 +516,7 @@ export default function BatchActions({
       {index >= 2 && showPackaging && (
         <section className={panel} aria-labelledby="lbl-card">
           <div className="mb-3 flex items-center justify-between gap-2">
-            <h2 id="lbl-card" className="text-[15px] font-semibold">
+            <h2 id="lbl-card" className="text-md font-semibold">
               {L.labelTitle}
             </h2>
           </div>
@@ -524,12 +524,12 @@ export default function BatchActions({
           {/* Verpakking */}
           {packReady ? (
             <div className="mb-3 rounded-control border border-line bg-solid px-3 py-2.5">
-              <div className="flex items-center justify-between gap-3 text-[13px]">
+              <div className="flex items-center justify-between gap-3 text-sm">
                 <p className="m-0 font-mono tabular-nums">
                   <strong className="text-ink">
                     {bottles} × {ml} ml
                   </strong>{' '}
-                  <span className="text-[12px] text-muted">{L.packTotal.replace('{n}', String(packTotalMl))}</span>
+                  <span className="text-xs text-muted">{L.packTotal.replace('{n}', String(packTotalMl))}</span>
                 </p>
                 {!batch.locked && (
                   <Button size="sm" variant="quiet" onClick={() => setEditPack(true)}>
@@ -539,7 +539,7 @@ export default function BatchActions({
                 )}
               </div>
               {totalGrams > 0 && estimatedMl > 0 && (
-                <p className="m-0 mt-1 text-[11px] text-muted tabular-nums">
+                <p className="m-0 mt-1 text-2xs text-muted tabular-nums">
                   {L.bVolumeEstHint
                     .replace('{g}', totalGrams.toLocaleString(loc, { maximumFractionDigits: 1 }))
                     .replace('{ml}', estimatedMl.toLocaleString(loc, { maximumFractionDigits: 1 }))}
@@ -549,14 +549,14 @@ export default function BatchActions({
           ) : (
             <div className="mb-3 space-y-2 rounded-control border border-line bg-solid p-3">
               <div className="flex items-center justify-between">
-                <span className="text-[12px] font-medium text-muted">
+                <span className="text-xs font-medium text-muted">
                   {L.bottles}
                 </span>
                 {num(bottles) != null && num(ml) != null && (
                   <button
                     type="button"
                     onClick={() => setEditPack(false)}
-                    className="text-[11px] font-medium text-accent-ink hover:underline"
+                    className="text-2xs font-medium text-accent-ink hover:underline"
                   >
                     {L.bIngrEditDone}
                   </button>
@@ -594,7 +594,7 @@ export default function BatchActions({
                 </Field>
               </div>
               {totalGrams > 0 && estimatedMl > 0 && (
-                <p className="m-0 text-[11px] text-muted tabular-nums">
+                <p className="m-0 text-2xs text-muted tabular-nums">
                   {L.bVolumeEstHint
                     .replace('{g}', totalGrams.toLocaleString(loc, { maximumFractionDigits: 1 }))
                     .replace('{ml}', estimatedMl.toLocaleString(loc, { maximumFractionDigits: 1 }))}
@@ -606,14 +606,14 @@ export default function BatchActions({
           {/* Automatische ingrediënten voor QR/veiligheid */}
           <div className="mb-4 rounded-control border border-line/70 bg-fill/40 px-3 py-2.5">
             <div className="mb-1 flex items-center justify-between gap-2">
-              <span className="text-[12px] font-medium text-muted">
+              <span className="text-xs font-medium text-muted">
                 {L.ingredients}
               </span>
               {!batch.locked && (
                 <button
                   type="button"
                   onClick={() => setEditIngredients((v) => !v)}
-                  className="text-[11px] font-medium text-accent-ink hover:underline"
+                  className="text-2xs font-medium text-accent-ink hover:underline"
                 >
                   {editIngredients ? L.bIngrEditDone : L.bIngrEdit}
                 </button>
@@ -635,16 +635,16 @@ export default function BatchActions({
                     schedulePackSave({ bottles, ml, ingredients: v });
                   }}
                 />
-                {errors.ingr && <p className="mt-1 text-[11px] text-danger">{errors.ingr}</p>}
-                <p className="mt-1 mb-0 text-[11px] text-muted">{L.labelHelp}</p>
+                {errors.ingr && <p className="mt-1 text-2xs text-danger">{errors.ingr}</p>}
+                <p className="mt-1 mb-0 text-2xs text-muted">{L.labelHelp}</p>
               </div>
             ) : (
-              <p className="m-0 text-[12px] leading-relaxed text-ink">
+              <p className="m-0 text-xs leading-relaxed text-ink">
                 {ingredients || 'PARFUM'}
               </p>
             )}
             {Boolean(suggestion?.missing.length) && (
-              <p className="mt-1.5 mb-0 text-[11px] text-muted">
+              <p className="mt-1.5 mb-0 text-2xs text-muted">
                 {L.labelMissing.replace('{names}', suggestion!.missing.join(', '))}
               </p>
             )}
@@ -664,12 +664,12 @@ export default function BatchActions({
         !rejected &&
         (rejecting ? (
           <div className={cx('rounded-card border border-danger/30 bg-danger/10 p-4')} role="alertdialog">
-            <p className="m-0 text-[13px] font-medium text-ink">{L.rejectHelp}</p>
+            <p className="m-0 text-sm font-medium text-ink">{L.rejectHelp}</p>
             <div className="mt-3 flex gap-2">
               <Button variant="danger" size="sm" onClick={reject} aria-busy={busy}>
                 {L.toRejected}
               </Button>
-              <Button size="sm" variant="outline" onClick={() => setRejecting(false)}>
+              <Button size="sm" variant="secondary" onClick={() => setRejecting(false)}>
                 {L.cancel}
               </Button>
             </div>
@@ -679,7 +679,7 @@ export default function BatchActions({
             <button
               type="button"
               onClick={() => setRejecting(true)}
-              className="text-[12px] font-medium text-muted transition-colors hover:text-danger"
+              className="text-xs font-medium text-muted transition-colors hover:text-danger"
             >
               {L.bRejectAsk}
             </button>

@@ -49,7 +49,7 @@ export default function NotesPyramid({
               );
             })}
         </div>
-        <div className="mt-1.5 flex items-center justify-between gap-2 text-[11px] tabular-nums">
+        <div className="mt-1.5 flex items-center justify-between gap-2 text-2xs tabular-nums">
           {tiers.map(([tier, labelKey]) => (
             <span key={tier} className="inline-flex items-baseline gap-1 whitespace-nowrap">
               <span className={cx('font-medium', TIER_TEXT_CLS[tier])}>{L[labelKey]}</span>
@@ -68,8 +68,8 @@ export default function NotesPyramid({
           return (
             <div key={tier} className="py-2.5 first:pt-0 last:pb-0">
               <div className="mb-1 flex items-baseline justify-between gap-2">
-                <span className={cx('text-[12px] font-semibold', TIER_TEXT_CLS[tier])}>{L[labelKey]}</span>
-                <span className="font-mono text-[11px] text-muted tabular-nums">
+                <span className={cx('text-xs font-semibold', TIER_TEXT_CLS[tier])}>{L[labelKey]}</span>
+                <span className="font-mono text-2xs text-muted tabular-nums">
                   {notes.length ? `${tierShare}%` : '–'}
                 </span>
               </div>
@@ -82,10 +82,10 @@ export default function NotesPyramid({
                         <button
                           type="button"
                           onClick={() => onFocusRow(note.key)}
-                          className="group grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 bg-transparent p-0 text-left text-[12px]"
+                          className="group grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 bg-transparent p-0 text-left text-xs"
                         >
                           <span className="truncate font-medium text-ink transition-colors group-hover:text-accent-ink">{note.name}</span>
-                          <span className="font-mono text-[10.5px] text-muted tabular-nums">
+                          <span className="font-mono text-2xs text-muted tabular-nums">
                             {pctOfNotes >= 1 ? Math.round(pctOfNotes) : '<1'}%
                           </span>
                           <span className="col-span-2 mt-0.5 h-1 overflow-hidden rounded-full bg-fill">
@@ -100,7 +100,7 @@ export default function NotesPyramid({
                   })}
                 </ul>
               ) : (
-                <p className="m-0 text-[11.5px] text-muted">
+                <p className="m-0 text-xs text-muted">
                   {nl ? 'Nog geen noten' : 'No notes yet'}
                 </p>
               )}
@@ -109,7 +109,7 @@ export default function NotesPyramid({
         })}
 
         {analysis.unplaced.length > 0 && (
-          <div className="pt-2 text-[11px] text-muted">
+          <div className="pt-2 text-2xs text-muted">
             {L.unplaced.replace('{names}', analysis.unplaced.join(', '))}
           </div>
         )}
@@ -118,18 +118,18 @@ export default function NotesPyramid({
       {familyProfile.length > 0 && (
         <div className="mt-3.5 border-t border-line pt-3">
           <div className="mb-2 flex items-baseline justify-between gap-2">
-            <h3 className="text-[12px] font-semibold text-ink">
+            <h3 className="text-xs font-semibold text-ink">
               {nl ? 'Geurprofiel' : 'Scent profile'}
             </h3>
-            <span className="text-[10.5px] text-muted">
+            <span className="text-2xs text-muted">
               {nl ? 'puur gewicht' : 'pure weight'}
             </span>
           </div>
           <div className="space-y-1.5">
             {familyProfile.slice(0, 5).map((fam) => (
-              <div key={fam.key} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 text-[11.5px]">
+              <div key={fam.key} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 text-xs">
                 <span className="truncate text-ink">{fam.label}</span>
-                <span className="font-mono text-[10.5px] text-muted tabular-nums">
+                <span className="font-mono text-2xs text-muted tabular-nums">
                   {Math.round(fam.share * 100)}%
                 </span>
                 <div className="col-span-2 mt-0.5 h-1 overflow-hidden rounded-full bg-fill">

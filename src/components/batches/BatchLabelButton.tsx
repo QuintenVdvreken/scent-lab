@@ -19,7 +19,7 @@ export default function BatchLabelButton({
 
   return (
     <>
-      <Button variant="outline" onClick={() => setOpen(true)}>
+      <Button variant="secondary" onClick={() => setOpen(true)}>
         <QrCode className="size-4" aria-hidden="true" />
         {label}
       </Button>

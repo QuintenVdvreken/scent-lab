@@ -32,7 +32,7 @@ export default function EvaporationTimeline({
 }) {
   if (!points.length) {
     return (
-      <p className="m-0 text-[12px] text-muted">
+      <p className="m-0 text-xs text-muted">
         {nl ? 'Voeg grondstoffen met gewicht toe om het verloop te zien.' : 'Add weighted materials to preview wear progression.'}
       </p>
     );
@@ -144,7 +144,7 @@ export default function EvaporationTimeline({
       </svg>
 
       {/* Quiet inline legend */}
-      <div className="mt-1 mb-2.5 flex items-center gap-3 text-[10.5px] text-muted">
+      <div className="mt-1 mb-2.5 flex items-center gap-3 text-2xs text-muted">
         {hasTop && <span className="font-medium text-tier-top">— {L.noteTop}</span>}
         {hasHeart && <span className="font-medium text-tier-heart">— {L.noteHeart}</span>}
         {hasBase && <span className="font-medium text-tier-base">— {L.noteBase}</span>}
@@ -153,8 +153,8 @@ export default function EvaporationTimeline({
       {/* 3 clean milestone summaries */}
       <div className="divide-y divide-line border-t border-line">
         {milestones.map((m) => (
-          <div key={m.phase} className="py-1.5 text-[11.5px] last:pb-0">
-            <span className="block font-mono text-[10px] text-muted tabular-nums">{phaseLabel(m)}</span>
+          <div key={m.phase} className="py-1.5 text-xs last:pb-0">
+            <span className="block font-mono text-2xs text-muted tabular-nums">{phaseLabel(m)}</span>
             {m.leaders.length > 0 ? (
               <p className="mt-0.5 mb-0 flex flex-wrap items-baseline gap-x-1 gap-y-0.5 leading-snug text-ink">
                 {m.leaders.map((leader, idx) => (

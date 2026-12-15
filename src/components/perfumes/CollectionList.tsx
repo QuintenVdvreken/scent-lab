@@ -83,7 +83,7 @@ export default function CollectionList({ rows, L }: { rows: PerfumeRow[]; L: Rec
                   className="flex h-full flex-col items-center gap-3 rounded-card border border-line bg-solid px-4 pt-6 pb-4 text-center text-ink no-underline shadow-soft transition-[box-shadow,border-color] duration-300 hover:border-accent/30 hover:no-underline hover:shadow-lift focus-visible:outline-2 focus-visible:outline-accent"
                 >
                   <span
-                    className="grid h-[92px] w-full place-items-center rounded-[10px]"
+                    className="grid h-[92px] w-full place-items-center rounded-card"
                     style={{ background: `color-mix(in srgb, ${row.color} 14%, transparent)` }}
                   >
                     <span className="block w-[38px] transition-transform duration-500 ease-[cubic-bezier(0.32,0.72,0,1)] group-hover:-translate-y-1">
@@ -91,10 +91,10 @@ export default function CollectionList({ rows, L }: { rows: PerfumeRow[]; L: Rec
                     </span>
                   </span>
                   <span className="min-w-0">
-                    <strong className="block text-[14px] leading-snug font-semibold">{row.name}</strong>
-                    <small className="block text-[12.5px] text-muted">{row.house}</small>
+                    <strong className="block text-base leading-snug font-semibold">{row.name}</strong>
+                    <small className="block text-sm text-muted">{row.house}</small>
                   </span>
-                  {notes.length > 0 && <span className="mt-auto line-clamp-1 text-[12px] text-muted capitalize">{notes.join(', ')}</span>}
+                  {notes.length > 0 && <span className="mt-auto line-clamp-1 text-xs text-muted capitalize">{notes.join(', ')}</span>}
                   {row.note_check && <Pill>{L.checkName}</Pill>}
                 </Link>
                 <button

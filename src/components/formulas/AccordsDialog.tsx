@@ -50,10 +50,10 @@ export default function AccordsDialog({
       <div className="space-y-4">
         {/* Save current aromatic blend as reusable accord */}
         <div className="rounded-control border border-line bg-fill/25 p-3">
-          <p className="m-0 text-[12px] font-medium text-ink">
+          <p className="m-0 text-xs font-medium text-ink">
             {nl ? 'Huidige geurnoten opslaan als akkoord' : 'Save current notes as accord'}
           </p>
-          <p className="mt-0.5 mb-2 text-[11px] text-muted">
+          <p className="mt-0.5 mb-2 text-2xs text-muted">
             {canSaveCurrent
               ? nl
                 ? `Bewaart de verhoudingen van ${currentAromaticCount} actieve ${currentAromaticCount === 1 ? 'grondstof' : 'grondstoffen'} (zonder oplosmiddel).`
@@ -76,7 +76,7 @@ export default function AccordsDialog({
                   void handleSave();
                 }
               }}
-              className="!h-8 text-[12.5px]"
+              className="!h-8 text-sm"
             />
             <Button
               size="sm"
@@ -107,10 +107,10 @@ export default function AccordsDialog({
                 <li key={accord.id} className="px-3 py-2.5">
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
-                      <span className="block truncate text-[13px] font-medium text-ink">
+                      <span className="block truncate text-sm font-medium text-ink">
                         {accord.name}
                       </span>
-                      <span className="block truncate text-[11px] text-muted">
+                      <span className="block truncate text-2xs text-muted">
                         {preview}
                         {extra}
                       </span>
@@ -126,7 +126,7 @@ export default function AccordsDialog({
                     </button>
                   </div>
                   <div className="mt-2 flex items-center justify-end gap-1.5">
-                    <label className="inline-flex items-center gap-1 text-[11px] text-muted">
+                    <label className="inline-flex items-center gap-1 text-2xs text-muted">
                       <span>{nl ? 'Laad' : 'Add'}</span>
                       <Input
                         type="text"
@@ -135,13 +135,13 @@ export default function AccordsDialog({
                         onChange={(e) =>
                           setInsertG((cur) => ({ ...cur, [accord.id]: e.target.value }))
                         }
-                        className="!h-7 !w-14 !px-1.5 text-right font-mono text-[11.5px] tabular-nums"
+                        className="!h-7 !w-14 !px-1.5 text-right font-mono text-xs tabular-nums"
                       />
                       <span>g</span>
                     </label>
                     <Button
                       size="sm"
-                      variant="tinted"
+                      variant="secondary"
                       disabled={!valid}
                       onClick={() => {
                         if (!valid) return;
@@ -158,7 +158,7 @@ export default function AccordsDialog({
             })}
           </ul>
         ) : (
-          <p className="m-0 py-3 text-center text-[12px] text-muted">
+          <p className="m-0 py-3 text-center text-xs text-muted">
             {nl
               ? 'Nog geen opgeslagen akkoorden. Bewaar een combinatie (bv. amber- of citrusbasis) om ze later als blok te laden.'
               : 'No saved accords yet. Save a blend (e.g. an amber or citrus base) to reuse it as a building block.'}

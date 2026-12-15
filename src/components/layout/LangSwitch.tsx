@@ -11,7 +11,7 @@ export async function LangSwitch() {
           name="locale"
           value={locale}
           aria-pressed={locale === l}
-          className="rounded-md px-2 py-0.5 text-[12px] text-muted transition-colors aria-pressed:bg-fill aria-pressed:font-semibold aria-pressed:text-ink"
+          className="rounded-control px-2 py-0.5 text-xs text-muted transition-colors aria-pressed:bg-fill aria-pressed:font-semibold aria-pressed:text-ink"
         >
           {locale.toUpperCase()}
         </button>

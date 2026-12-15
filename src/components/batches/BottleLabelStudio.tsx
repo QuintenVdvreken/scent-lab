@@ -268,7 +268,7 @@ function IconToggle({ pressed, onClick, label, children }: { pressed: boolean; o
       aria-label={label}
       title={label}
       onClick={onClick}
-      className="grid size-8 place-items-center rounded-[7px] text-muted transition-colors hover:text-ink aria-pressed:bg-solid aria-pressed:text-ink aria-pressed:shadow-[0_1px_3px_rgba(0,0,0,.14)]"
+      className="grid size-8 place-items-center rounded-[7px] text-muted transition-colors hover:text-ink aria-pressed:bg-solid aria-pressed:text-ink aria-pressed:shadow-soft"
     >
       {children}
     </button>
@@ -291,7 +291,7 @@ export default function BottleLabelStudio({
   qrPath,
   embedded = false,
   onClose,
-  locale = 'nl',
+  locale = 'en',
   L,
 }: BottleLabelStudioProps) {
   const nl = locale === 'nl';
@@ -1200,15 +1200,15 @@ export default function BottleLabelStudio({
           ))}
         </ul>
         <div className="grid grid-cols-3 gap-1.5 pt-1">
-          <Button size="sm" variant="outline" onClick={addText} className="justify-center">
+          <Button size="sm" variant="secondary" onClick={addText} className="justify-center">
             <Type className="size-3.5" aria-hidden="true" />
             {nl ? 'Tekst' : 'Text'}
           </Button>
-          <Button size="sm" variant="outline" onClick={addLogo} className="justify-center">
+          <Button size="sm" variant="secondary" onClick={addLogo} className="justify-center">
             <ImageIcon className="size-3.5" aria-hidden="true" />
             Logo
           </Button>
-          <Button size="sm" variant="outline" onClick={addLine} className="justify-center">
+          <Button size="sm" variant="secondary" onClick={addLine} className="justify-center">
             <SeparatorHorizontal className="size-3.5" aria-hidden="true" />
             {nl ? 'Lijn' : 'Line'}
           </Button>
@@ -1318,7 +1318,7 @@ export default function BottleLabelStudio({
                   aria-pressed={sel.font === f}
                   onClick={() => updateEl(sel.id, { font: f })}
                   style={{ fontFamily: LABEL_FONTS[f] }}
-                  className="h-8 rounded-[7px] text-[14px] text-muted transition-colors aria-pressed:bg-solid aria-pressed:text-ink aria-pressed:shadow-[0_1px_3px_rgba(0,0,0,.14)]"
+                  className="h-8 rounded-[7px] text-[14px] text-muted transition-colors aria-pressed:bg-solid aria-pressed:text-ink aria-pressed:shadow-soft"
                 >
                   {f === 'sans' ? 'Sans' : f === 'serif' ? 'Serif' : 'Mono'}
                 </button>
@@ -1431,7 +1431,7 @@ export default function BottleLabelStudio({
               <span className="text-[12.5px] text-muted">{nl ? 'Nog geen logo gekozen' : 'No logo chosen yet'}</span>
             )}
           </div>
-          <Button size="sm" variant="outline" onClick={() => fileRef.current?.click()} className="w-full justify-center">
+          <Button size="sm" variant="secondary" onClick={() => fileRef.current?.click()} className="w-full justify-center">
             <ImageIcon className="size-3.5" aria-hidden="true" />
             {logo ? (nl ? 'Ander logo kiezen' : 'Choose another logo') : nl ? 'Logo kiezen' : 'Choose logo'}
           </Button>
@@ -1694,11 +1694,11 @@ export default function BottleLabelStudio({
                 <Printer className="size-4" aria-hidden="true" />
                 {copies === 1 ? (nl ? 'Afdrukken' : 'Print') : nl ? `${copies} afdrukken` : `Print ${copies}`}
               </Button>
-              <Button variant="outline" onClick={downloadPng} aria-busy={downloading} title={nl ? 'PNG op 300 dpi, echte maat' : 'PNG at 300 dpi, actual size'}>
+              <Button variant="secondary" onClick={downloadPng} aria-busy={downloading} title={nl ? 'PNG op 300 dpi, echte maat' : 'PNG at 300 dpi, actual size'}>
                 <Download className="size-3.5" aria-hidden="true" />
                 PNG
               </Button>
-              <Button variant="outline" onClick={downloadSvg} title={nl ? 'SVG in echte maat, om verder te bewerken' : 'SVG at actual size, for further editing'}>
+              <Button variant="secondary" onClick={downloadSvg} title={nl ? 'SVG in echte maat, om verder te bewerken' : 'SVG at actual size, for further editing'}>
                 SVG
               </Button>
             </div>

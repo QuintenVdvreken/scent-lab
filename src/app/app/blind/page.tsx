@@ -25,7 +25,7 @@ export default async function BlindPage({ searchParams }: { searchParams: Promis
       <PageHeader
         title={nl ? 'Blindtest' : 'Blind test'}
         sub={nl ? 'Vergelijk stalen zonder te weten welke welke is. Pas na je oordeel zie je wat je rook.' : 'Compare samples without knowing which is which. Only after your verdict do you see what you smelled.'}
-        actions={<NewBlindButton nl={nl} />}
+        actions={!error && tests?.length ? <NewBlindButton nl={nl} /> : undefined}
       />
       <BlindTests tests={(error ? [] : (tests ?? [])) as unknown as BlindTest[]} batches={choices} nl={nl} openId={t && /^[0-9a-f-]{36}$/i.test(t) ? t : undefined} />
     </>
