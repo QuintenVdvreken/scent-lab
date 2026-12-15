@@ -45,8 +45,10 @@ test('allergenen: drempel op het eindproduct en ontbrekende data', () => {
 });
 test('batchnummer: formaat en volgnummer', () => {
   const d = new Date(2026, 10, 20);
-  assert.equal(formatBatchNumber('GL-{YY}{MM}{DD}-{CODE}-{NN}', { date: d, code: 'orch', seq: 1 }), 'GL-261120-ORCH-01');
-  assert.equal(nextBatchNumber('GL-{YY}{MM}{DD}-{CODE}-{NN}', d, 'ORCH', ['GL-261120-ORCH-01', 'GL-261120-ORCH-02']), 'GL-261120-ORCH-03');
+  assert.equal(formatBatchNumber('{CODE}-{YY}{MM}{DD}-{NN}', { date: d, code: 'orch', seq: 1 }), 'ORCH-261120-01');
+  assert.equal(nextBatchNumber('{CODE}-{YY}{MM}{DD}-{NN}', d, 'ORCH', ['ORCH-261120-01', 'ORCH-261120-02']), 'ORCH-261120-03');
+  /* Een eigen formaat met het oude voorvoegsel blijft gewoon werken. */
+  assert.equal(nextBatchNumber('GL-{YY}{MM}{DD}-{CODE}-{NN}', d, 'ORCH', ['GL-261120-ORCH-01']), 'GL-261120-ORCH-02');
   assert.equal(formatBatchNumber('{YYYY}/{CODE}/{NNN}', { date: d, code: 'a-b!', seq: 7 }), '2026/AB/007');
 });
 import { sanitizeActions } from '@/lib/ai/jarvis';

@@ -152,7 +152,7 @@ export async function createBatch(versionId: string, targetG: number, pack?: { b
   const { data: prof } = await s.from('profiles').select('batch_format').single();
   const taken = new Set((existing ?? []).map((r) => String(r.number)));
   for (let attempt = 0; attempt < 3; attempt++) {
-    const number = nextBatchNumber(prof?.batch_format ?? 'GL-{YY}{MM}{DD}-{CODE}-{NN}', new Date(), String(f.code), taken);
+    const number = nextBatchNumber(prof?.batch_format ?? '{CODE}-{YY}{MM}{DD}-{NN}', new Date(), String(f.code), taken);
     const { data: b, error } = await s.from('batches').insert({ number, formula_version_id: versionId, product_name: f.name, ifra_category: v.ifra_category, snapshot, target_g: round3(targetG), ...packCols }).select('id').single();
     if (error || !b) {
       if (error?.code === '23505') { taken.add(number); continue; }

@@ -3,7 +3,8 @@ import { getT } from '@/lib/i18n';
 import { createClient } from '@/lib/db/server';
 import { accordShare } from '@/components/atelier/AccordStrip';
 import IdeaGrid, { type IdeaCard } from '@/components/atelier/IdeaGrid';
-import { NEXT_STEP_LABEL, nextIdeaStep, nextStepTab } from '@/lib/formulas/ideaProgress';
+import { NEXT_STEP_LABEL, countEvaluationsAfterSmell, nextIdeaStep, nextStepTab, smellDateReached, type IdeaBatchFacts, type IdeaEvaluationFacts } from '@/lib/formulas/ideaProgress';
+import { dayIn, userTimeZone } from '@/lib/utils/tz';
 import { buttonClass, Empty, PageHeader, cx, segBar, segItem } from '@/components/ui';
 import { NewIdeaLink } from '@/components/formulas/NewIdeaDialog';
 
@@ -39,7 +40,7 @@ export default async function Atelier({ searchParams }: { searchParams: Promise<
       .select('id,code,name,status,created_at,updated_at,board,scent_ideas,formula_versions(id,version,notes,created_at)')
       .order('created_at', { ascending: false }),
     supabase.from('formula_items').select('version_id,material_id,grams'),
-    supabase.from('batches').select('id,formula_version_id,status,created_at'),
+    supabase.from('batches').select('id,formula_version_id,status,created_at,maturation_until'),
     supabase.from('materials').select('id,note_position'),
     supabase.from('evaluations').select('formula_version_id,batch_id,created_at'),
   ]);
@@ -55,18 +56,25 @@ export default async function Atelier({ searchParams }: { searchParams: Promise<
     linesPer.set(item.version_id as string, list);
   }
 
-  const batchesPer = new Map<string, { status: string; created_at: string }[]>();
+  const tz = await userTimeZone();
+  const today = dayIn(new Date(), tz);
+  const batchesPer = new Map<string, (IdeaBatchFacts & { created_at: string })[]>();
   const versionOfBatch = new Map<string, string>();
   for (const batch of batchRows ?? []) {
     const versionId = batch.formula_version_id as string | null;
     if (!versionId) continue;
     versionOfBatch.set(batch.id as string, versionId);
-    batchesPer.set(versionId, [...(batchesPer.get(versionId) ?? []), { status: batch.status as string, created_at: batch.created_at as string }]);
+    batchesPer.set(versionId, [
+      ...(batchesPer.get(versionId) ?? []),
+      { id: batch.id as string, status: batch.status as string, created_at: batch.created_at as string, maturationUntil: (batch.maturation_until as string | null) ?? null },
+    ]);
   }
-  const evalsPer = new Map<string, string[]>();
+  const evalsPer = new Map<string, (IdeaEvaluationFacts & { at: string })[]>();
   for (const evaluation of evalRows ?? []) {
     const versionId = (evaluation.formula_version_id as string | null) ?? versionOfBatch.get(evaluation.batch_id as string);
-    if (versionId) evalsPer.set(versionId, [...(evalsPer.get(versionId) ?? []), evaluation.created_at as string]);
+    const at = evaluation.created_at as string;
+    if (versionId)
+      evalsPer.set(versionId, [...(evalsPer.get(versionId) ?? []), { batchId: (evaluation.batch_id as string | null) ?? null, createdAt: dayIn(at, tz), at }]);
   }
 
   const nl = l === 'nl';
@@ -91,9 +99,11 @@ export default async function Atelier({ searchParams }: { searchParams: Promise<
       batchStatuses: batches.map((batch) => batch.status),
       evaluations: evals.length,
       status: formula.status,
+      smellDateReached: smellDateReached(batches, today),
+      evaluationsAfterSmell: countEvaluationsAfterSmell(evals, batches),
     });
     const versionNumber = latest?.version ?? 1;
-    const editedAt = [formula.updated_at ?? formula.created_at, ...versions.map((v) => v.created_at), ...batches.map((b) => b.created_at), ...evals]
+    const editedAt = [formula.updated_at ?? formula.created_at, ...versions.map((v) => v.created_at), ...batches.map((b) => b.created_at), ...evals.map((e) => e.at)]
       .filter(Boolean)
       .reduce((a, b) => (a > b ? a : b), formula.created_at);
     return {

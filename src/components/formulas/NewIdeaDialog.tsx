@@ -46,7 +46,8 @@ export default function NewIdeaDialog({ L, locale }: { L: Record<string, string>
 
   return (
     <Dialog open={open} onClose={() => setOpen(false)} title={nl ? 'Nieuw idee' : 'New idea'} size="sm">
-      <NewFormulaForm key={round} L={L} locale={locale} bare />
+      {/* NewFormulaForm zet zijn knoppen in DrawerActions: Annuleren links, Idee maken rechts. */}
+      <NewFormulaForm key={round} L={L} locale={locale} bare onCancel={() => setOpen(false)} />
     </Dialog>
   );
 }

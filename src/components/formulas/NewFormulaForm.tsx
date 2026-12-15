@@ -12,11 +12,14 @@ export default function NewFormulaForm({
   L,
   locale = 'en',
   bare = false,
+  onCancel,
 }: {
   L: Record<string, string>;
   locale?: string;
   /** In een dialoog: zonder kaartkader. */
   bare?: boolean;
+  /** In een paneel: Annuleren links van de hoofdknop. */
+  onCancel?: () => void;
 }) {
   const [state, action, pending] = useActionState<FormulaState, FormData>(createFormula, {});
   const [name, setName] = useState('');
@@ -78,8 +81,13 @@ export default function NewFormulaForm({
       )}
 
       <Actions inDrawer={Boolean(bare)}>
+        {onCancel && (
+          <Button variant="secondary" onClick={onCancel} disabled={pending} className="mr-auto">
+            {L.cancel}
+          </Button>
+        )}
         <Button type="submit" variant="primary" aria-busy={pending} disabled={pending} className={cx(pending && 'opacity-60')}>
-          {pending ? L.loading : nl ? 'Idee starten' : 'Start idea'}
+          {pending ? L.loading : L.cCreateIdea}
         </Button>
       </Actions>
     </>
