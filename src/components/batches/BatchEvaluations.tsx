@@ -2,11 +2,16 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Trash2 } from 'lucide-react';
-import { addEvaluation, deleteEvaluation } from '@/app/actions/evaluations';
+import { ArrowUpRight, Trash2 } from 'lucide-react';
+import { addEvaluation, createVersionFromDrydown, deleteEvaluation } from '@/app/actions/evaluations';
 import { num } from '@/lib/materials';
+import { scentLabel } from '@/lib/materials/families';
+import { drydownWantsVersion, type Drydown } from '@/lib/smell';
+import { makeFormat } from '@/lib/utils/format';
+import type { Locale } from '@/lib/utils/i18n/dict';
 import { useToast } from '@/components/common/useToast';
 import { Button, Field, Input, Textarea, chipClass, cx, table, td, th } from '@/components/ui';
+import SmellSchedule, { type SmellScheduleInput } from './SmellSchedule';
 
 export interface EvalRow {
   id: string;
@@ -32,12 +37,18 @@ export default function BatchEvaluations({
   stageNum = 0,
   L,
   locale,
+  drydowns = {},
+  schedule,
 }: {
   batchId: string;
   rows: EvalRow[];
   stageNum?: number;
   L: Record<string, string>;
   locale: string;
+  /** Drydown-notities per evaluatie-id (WP-F). */
+  drydowns?: Record<string, Drydown>;
+  /** Met dit veld toont de kaart het ruikschema (WP-F). */
+  schedule?: SmellScheduleInput;
 }) {
   const router = useRouter();
   const { flash, node } = useToast();
@@ -47,7 +58,37 @@ export default function BatchEvaluations({
   const [notes, setNotes] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const loc = locale === 'nl' ? 'nl-BE' : 'en-GB';
+  const loc: Locale = locale === 'nl' ? 'nl' : 'en';
+  const f = makeFormat(loc);
+  const [making, setMaking] = useState<string | null>(null);
+
+  /* Een drydown-notitie in één regel, met dezelfde woorden als het formulier. */
+  const drydownText = (d: Drydown) =>
+    [
+      d.medium === 'skin' ? L.fSkin : L.fBlotter,
+      d.opening.length ? `${L.fOpening}: ${d.opening.map((w) => scentLabel(w, loc)).join(', ')}` : '',
+      d.heart.length ? `${L.fHeart}: ${d.heart.map((w) => scentLabel(w, loc)).join(', ')}` : '',
+      d.drydown.length ? `${L.fDrydown}: ${d.drydown.map((w) => scentLabel(w, loc)).join(', ')}` : '',
+      d.longevityH != null ? `${L.fLongevityShort} ${L.fHours.replace('{h}', f.num(d.longevityH, 1))}` : '',
+      d.projection != null ? `${L.fProjection} ${L.fScaleOf.replace('{n}', String(d.projection))}` : '',
+      d.rating != null ? `${L.fRating} ${L.fScaleOf.replace('{n}', String(d.rating))}` : '',
+      d.offNotes ? `${L.fOffNotes}: ${d.offNotes}` : '',
+      d.verdict ? `${L.fVerdict}: ${d.verdict === 'keep' ? L.fKeep : d.verdict === 'adjust' ? L.fAdjust : L.fReject}` : '',
+    ]
+      .filter(Boolean)
+      .join(' · ');
+
+  const makeVersion = async (evaluationId: string) => {
+    if (making) return;
+    setMaking(evaluationId);
+    const res = await createVersionFromDrydown(evaluationId);
+    setMaking(null);
+    if (!res.ok || !res.formulaId) {
+      flash(L.fMakeVersionErr, 'bad');
+      return;
+    }
+    router.push(`/app/atelier/${res.formulaId}?tab=lab&v=${res.version ?? ''}`);
+  };
 
   /* Na een dag leest niemand nog "168 uur": rijping denk je in dagen en weken. */
   const when = (minutes: number) => {
@@ -58,14 +99,14 @@ export default function BatchEvaluations({
     }
     if (value >= 24) {
       const days = Math.round((value / 24) * 10) / 10;
-      return `${days} ${days === 1 ? L.day : L.days}`;
+      return `${f.num(days, 1)} ${days === 1 ? L.day : L.days}`;
     }
-    return `${Math.round(value * 10) / 10} ${L.hours}`;
+    return `${f.num(value, 1)} ${L.hours}`;
   };
 
   const rated = rows.filter((r) => r.intensity != null);
   const avgIntensity = rated.length
-    ? (rated.reduce((sum, r) => sum + (r.intensity ?? 0), 0) / rated.length).toFixed(1)
+    ? f.num(rated.reduce((sum, r) => sum + (r.intensity ?? 0), 0) / rated.length, 1)
     : null;
 
   const add = async () => {
@@ -101,6 +142,16 @@ export default function BatchEvaluations({
   };
 
   return (
+    <>
+    {schedule && (
+      <SmellSchedule
+        batchId={batchId}
+        schedule={schedule}
+        evals={rows.map((r) => ({ created_at: r.created_at, drydown: drydowns[r.id] ?? null }))}
+        L={L}
+        locale={loc}
+      />
+    )}
     <section className="card rounded-card p-5" aria-labelledby="ev">
       <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
         <h2 id="ev" className="m-0 text-md font-semibold">
@@ -126,19 +177,38 @@ export default function BatchEvaluations({
               </tr>
             </thead>
             <tbody>
-              {rows.map((evaluation) => (
+              {rows.map((evaluation) => {
+                const dd = drydowns[evaluation.id] ?? null;
+                return (
                 <tr key={evaluation.id} className="hover:bg-fill/25">
                   <td className={cx(td, 'whitespace-nowrap')}>
-                    <strong className="font-mono text-sm tabular-nums">{when(evaluation.timepoint_min)}</strong>
+                    <strong className="font-mono text-sm tabular-nums">
+                      {dd ? `${L.fDay} ${dd.day}` : when(evaluation.timepoint_min)}
+                    </strong>
                     <small className="block text-2xs text-muted">
-                      {new Date(evaluation.created_at).toLocaleDateString(loc)}
+                      {f.date(evaluation.created_at)}
                     </small>
                   </td>
                   <td className={cx(td, 'whitespace-nowrap font-mono text-sm tabular-nums')}>
                     {evaluation.intensity != null ? `${evaluation.intensity} / 5` : <span className="text-muted">—</span>}
                   </td>
                   <td className={cx(td, 'min-w-[160px] text-sm')}>
-                    {evaluation.notes || <span className="text-muted">—</span>}
+                    {dd ? drydownText(dd) : evaluation.notes || <span className="text-muted">—</span>}
+                    {dd && drydownWantsVersion(dd) && schedule?.nextVersion != null && (
+                      <div className="mt-1.5">
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          onClick={() => void makeVersion(evaluation.id)}
+                          aria-busy={making === evaluation.id}
+                          disabled={making != null}
+                          title={L.fMakeVersionHelp}
+                        >
+                          {L.fMakeVersion.replace('{next}', String(schedule.nextVersion))}
+                          <ArrowUpRight className="size-3.5" aria-hidden="true" />
+                        </Button>
+                      </div>
+                    )}
                   </td>
                   <td className={cx(td, 'text-right')}>
                     <button
@@ -151,7 +221,8 @@ export default function BatchEvaluations({
                     </button>
                   </td>
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         </div>
@@ -235,6 +306,7 @@ export default function BatchEvaluations({
         </Field>
 
         <div className="flex justify-end">
+          {/* Secundair: de enige hoofdactie van de batchpagina hoort bij de fase (BatchActions). */}
           <Button variant="secondary" size="sm" onClick={add} aria-busy={busy}>
             {L.evalAdd}
           </Button>
@@ -243,5 +315,6 @@ export default function BatchEvaluations({
 
       {node}
     </section>
+    </>
   );
 }

@@ -6,7 +6,7 @@ const esc = (value: string) =>
   value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 export function buildDigestEmail(items: NotifyItem[], { nl, name, origin }: { nl: boolean; name?: string | null; origin: string }) {
-  const mature = items.filter((item) => item.kind === 'mature');
+  const mature = items.filter((item) => item.kind === 'mature' || item.kind === 'smell'); // WP-F: ruikschema hoort bij de batches
   const stock = items.filter((item) => item.kind === 'stock');
   const subject =
     mature.length && stock.length

@@ -47,6 +47,8 @@ export interface NotifyPrefs {
   soonDays: number;
   /** Elke ochtend een e-mail met wat nieuw is. */
   email: boolean;
+  /** Ruikschema: dag 1, dag 7 en einde rijping. */
+  smell: boolean; // WP-F
 }
 
 /** Een eigen concentratieknop in The Lab, bv. „EDP” op 18%. */
@@ -92,7 +94,7 @@ export const DEFAULT_PREFS: AccountPrefs = {
   tolerancePct: null,
   concentrations: DEFAULT_CONCENTRATIONS.map((c) => ({ ...c })),
   lumen: { length: 'short', style: 'balanced', initiative: 'normal' },
-  notify: { mature: true, stock: true, soonDays: 3, email: false },
+  notify: { mature: true, stock: true, soonDays: 3, email: false, smell: true }, // WP-F: smell
 };
 
 const pick = <T extends string>(list: readonly T[], v: unknown, fallback: T): T =>
@@ -115,7 +117,7 @@ function parseLumen(raw: unknown): LumenPrefs {
 
 function parseNotify(raw: unknown): NotifyPrefs {
   const r = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
-  return { mature: r.mature !== false, stock: r.stock !== false, soonDays: soon(r.soonDays), email: r.email === true };
+  return { mature: r.mature !== false, stock: r.stock !== false, soonDays: soon(r.soonDays), email: r.email === true, smell: r.smell !== false }; // WP-F: smell
 }
 
 export const isAccent = (v: unknown): v is Accent => typeof v === 'string' && (ACCENTS as readonly string[]).includes(v);
@@ -205,6 +207,7 @@ export function prefsFromForm(fd: FormData): AccountPrefs {
       stock: get('notify_stock') === 'on',
       soonDays: soon(get('notify_soon_days')),
       email: get('notify_email') === 'on',
+      smell: get('notify_smell') === 'on', // WP-F
     },
   };
 }
