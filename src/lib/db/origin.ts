@@ -78,3 +78,24 @@ export function safeNextPath(next: string | null | undefined, fallback = '/app')
   if (next.startsWith('/') && !next.startsWith('//') && !next.includes('\\')) return next;
   return fallback;
 }
+
+/**
+ * Origin for links that leave the app (confirmation and reset emails, OAuth return URL).
+ * A configured APP_URL always wins: request headers can be set by the caller, and an
+ * email link must never point at a host someone else chose.
+ */
+export function publicOrigin(h: Headers, fallbackUrl?: string): string {
+  return configuredAppUrl() ?? resolveOrigin(h, fallbackUrl);
+}
+
+type CookieOptions = Record<string, unknown>;
+
+/**
+ * Session cookies stay SameSite=Lax (the Supabase default), which blocks cross-site
+ * form posts from riding on the session. Only an app that must run inside an iframe on
+ * another site opts in to SameSite=None with EMBED_COOKIES=1, and only over https.
+ */
+export function sessionCookieOptions<T extends CookieOptions>(options: T, https: boolean): T {
+  if (process.env.EMBED_COOKIES === '1' && https) return { ...options, sameSite: 'none', secure: true, partitioned: true };
+  return options;
+}

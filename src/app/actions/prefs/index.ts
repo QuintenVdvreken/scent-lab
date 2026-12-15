@@ -20,7 +20,7 @@ const year = 60 * 60 * 24 * 365;
 async function me() { const s = await createClient(); const { data: { user } } = await s.auth.getUser(); if (!user) redirect('/login'); return { s, user }; }
 
 export async function setLocale(fd: FormData) {
-  const l = fd.get('locale') === 'en' ? 'en' : 'nl';
+  const l = fd.get('locale') === 'nl' ? 'nl' : 'en';
   (await cookies()).set('locale', l, { path: '/', maxAge: year });
   try { const s = await createClient(); const { data: { user } } = await s.auth.getUser(); if (user) await s.from('profiles').update({ locale: l }).eq('id', user.id); } catch { /* geen sessie */ }
   revalidatePath('/', 'layout');
@@ -100,8 +100,8 @@ export async function saveBatchWorkflow(payload: z.input<typeof WorkflowSchema>)
 
 export async function updatePassword(_: FormState, fd: FormData): Promise<FormState> {
   const { t } = await getT(); const { s } = await me();
-  const pw = z.string().min(8).safeParse(fd.get('password'));
-  if (!pw.success) return { error: t('errValid') };
+  const pw = z.string().min(8).max(72).safeParse(fd.get('password'));
+  if (!pw.success) return { error: t('errPassword') };
   const { error } = await s.auth.updateUser({ password: pw.data });
   return error ? { error: t('errGeneric') } : { info: t('passwordDone') };
 }
