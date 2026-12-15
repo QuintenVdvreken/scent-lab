@@ -3,11 +3,23 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Camera, Lightbulb, MapPin, Mic, MicOff, Pencil, Search, Trash2, X } from 'lucide-react';
+import { Camera, Lightbulb, MapPin, Mic, MicOff, Pencil, Plus, Search, Trash2, X } from 'lucide-react';
 import { deleteJournalEntry, journalToIdea, saveJournalEntry } from '@/app/actions/journal';
 import { shrinkPhoto } from '@/lib/media/shrink';
 import { pushToast } from '@/components/ui/ToastProvider';
-import { Button, Input, Textarea, chipClass, cx } from '@/components/ui';
+import { Button, Dialog, Input, Textarea, chipClass, cx } from '@/components/ui';
+
+const NEW_EVENT = 'scent:journal-new';
+
+/** Knop in de paginakop: opent het paneel om een geur vast te leggen. */
+export function NewJournalButton({ nl }: { nl: boolean }) {
+  return (
+    <Button variant="primary" onClick={() => window.dispatchEvent(new Event(NEW_EVENT))}>
+      <Plus className="size-4" aria-hidden="true" />
+      {nl ? 'Geur vastleggen' : 'Capture a scent'}
+    </Button>
+  );
+}
 
 export interface JournalEntry {
   id: string;
@@ -87,6 +99,7 @@ export default function JournalBoard({ entries, nl }: { entries: JournalEntry[];
   const formRef = useRef<HTMLFormElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
+  const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<JournalEntry | null>(null);
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
@@ -123,7 +136,22 @@ export default function JournalBoard({ entries, nl }: { entries: JournalEntry[];
     setPlace(entry.place ?? '');
     setDate(entry.smelled_on);
     setMoods(entry.moods);
-    formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    setFormOpen(true);
+  };
+
+  useEffect(() => {
+    const open = () => {
+      reset();
+      setFormOpen(true);
+    };
+    window.addEventListener(NEW_EVENT, open);
+    return () => window.removeEventListener(NEW_EVENT, open);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const closeForm = () => {
+    setFormOpen(false);
+    reset();
   };
 
   const pickPhoto = async (file: File | undefined) => {
@@ -170,7 +198,7 @@ export default function JournalBoard({ entries, nl }: { entries: JournalEntry[];
       return;
     }
     pushToast({ message: editing ? (nl ? 'Notitie bijgewerkt.' : 'Note updated.') : nl ? 'Geur vastgelegd.' : 'Scent captured.', tone: 'ok' });
-    reset();
+    closeForm();
     router.refresh();
   };
 
@@ -205,18 +233,9 @@ export default function JournalBoard({ entries, nl }: { entries: JournalEntry[];
   const photoShown = photo?.preview ?? (!removePhoto ? editing?.photo_url : null) ?? null;
 
   return (
-    <div className="grid gap-6 xl:grid-cols-[minmax(320px,400px)_minmax(0,1fr)] xl:items-start">
-      <form ref={formRef} onSubmit={submit} className="scroll-mt-6 rounded-card border border-line bg-solid p-5 shadow-soft xl:sticky xl:top-6" aria-labelledby="journal-form-title">
-        <div className="mb-3 flex items-center justify-between gap-2">
-          <h2 id="journal-form-title" className="m-0 text-[16px] font-semibold tracking-tight">
-            {editing ? (nl ? 'Notitie bewerken' : 'Edit note') : nl ? 'Wat rook je?' : 'What did you smell?'}
-          </h2>
-          {editing && (
-            <button type="button" onClick={reset} className="rounded-control p-1 text-muted hover:bg-fill hover:text-ink" aria-label={nl ? 'Stoppen met bewerken' : 'Stop editing'}>
-              <X className="size-4" aria-hidden="true" />
-            </button>
-          )}
-        </div>
+    <div>
+      <Dialog open={formOpen} onClose={closeForm} title={editing ? (nl ? 'Notitie bewerken' : 'Edit note') : nl ? 'Wat rook je?' : 'What did you smell?'} size="sm">
+      <form ref={formRef} onSubmit={submit}>
         <div className="grid gap-3">
           <label className="grid gap-1.5 text-[13px] font-medium text-ink">
             {nl ? 'Kort, in je eigen woorden' : 'Briefly, in your own words'}
@@ -322,11 +341,15 @@ export default function JournalBoard({ entries, nl }: { entries: JournalEntry[];
               </button>
             )}
           </div>
-          <Button type="submit" variant="primary" disabled={busy || !title.trim()} aria-busy={busy}>
-            {editing ? (nl ? 'Wijzigingen bewaren' : 'Save changes') : nl ? 'Vastleggen' : 'Capture'}
-          </Button>
+          <div className="flex justify-end gap-2 pt-1">
+            <Button onClick={closeForm}>{nl ? 'Annuleren' : 'Cancel'}</Button>
+            <Button type="submit" variant="primary" disabled={busy || !title.trim()} aria-busy={busy}>
+              {editing ? (nl ? 'Wijzigingen bewaren' : 'Save changes') : nl ? 'Vastleggen' : 'Capture'}
+            </Button>
+          </div>
         </div>
       </form>
+      </Dialog>
 
       <section aria-label={nl ? 'Je notities' : 'Your notes'}>
         {entries.length > 0 && (
@@ -410,6 +433,10 @@ export default function JournalBoard({ entries, nl }: { entries: JournalEntry[];
                 ? 'Leg geuren vast die je onderweg tegenkomt: een markt, regen, een kast van vroeger. Later worden ze het begin van een idee.'
                 : 'Capture scents you come across: a market, rain, an old cupboard. Later they become the start of an idea.'}
             </p>
+            <Button variant="primary" className="mt-4" onClick={() => setFormOpen(true)}>
+              <Plus className="size-4" aria-hidden="true" />
+              {nl ? 'Eerste geur vastleggen' : 'Capture your first scent'}
+            </Button>
           </div>
         )}
       </section>

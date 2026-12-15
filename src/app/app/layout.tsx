@@ -1,10 +1,12 @@
 import { redirect } from 'next/navigation';
 import { getT } from '@/lib/i18n';
-import { dict } from '@/lib/i18n/dict';
+import { dict, AXES_NAMES } from '@/lib/i18n/dict';
 import { getUser, createClient } from '@/lib/db/server';
 import AppSidebar, { type NavItem } from '@/components/AppSidebar';
 import CommandPalette from '@/components/CommandPalette';
 import NewIdeaDialog from '@/components/formulas/NewIdeaDialog';
+import CreateDrawers from '@/components/common/CreateDrawers';
+import { parseFamilies } from '@/lib/materials/tags';
 import { loadNotifications } from '@/lib/notifications';
 import { loadModules } from '@/lib/modules-server';
 
@@ -67,6 +69,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       />
       <CommandPalette L={dict[l]} />
       <NewIdeaDialog L={dict[l]} locale={l} />
+      <CreateDrawers L={dict[l]} locale={l} axes={AXES_NAMES[l]} ownFamilies={parseFamilies(profile?.layout)} />
       <div className="min-w-0 max-w-[1560px] px-[clamp(16px,3.5vw,32px)] pt-5 pb-16 lg:pt-7">{children}</div>
     </div>
   );

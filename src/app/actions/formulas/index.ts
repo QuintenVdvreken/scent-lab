@@ -192,6 +192,8 @@ export interface MatState {
   errors?: Record<string, string>;
   error?: string;
   duplicate?: { id: string; name: string; cas: string | null };
+  /** Alleen bij then=stay of then=open: welke grondstof net bewaard is. */
+  saved?: { id: string; name: string };
 }
 
 export async function saveMaterial(_: MatState, fd: FormData): Promise<MatState> {
@@ -287,6 +289,13 @@ export async function saveMaterial(_: MatState, fd: FormData): Promise<MatState>
     }
   }
   refresh();
+  /* Vanuit het paneel: geef terug wat bewaard is; het paneel beslist zelf waarheen. */
+  const then = String(fd.get('then') ?? '');
+  if (then === 'stay' || then === 'open') {
+    const newId = String(fd.get('new_id') ?? '').trim();
+    const savedId = id || mergeInto || (uuid.safeParse(newId).success ? newId : '');
+    if (savedId) return { saved: { id: savedId, name: savedName } };
+  }
   const returnTo = String(fd.get('return_to') ?? '').trim();
   if (returnTo.startsWith('/app/') && !returnTo.startsWith('//')) {
     const sep = returnTo.includes('?') ? '&' : '?';

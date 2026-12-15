@@ -15,11 +15,16 @@ export default function PerfumeForm({
   axes,
   initial,
   defaultColor,
+  onCancel,
+  onSaved,
 }: {
   L: Record<string, string>;
   axes: string[];
   initial: PerfumeRow | null;
   defaultColor: string;
+  /** In een paneel: sluit in plaats van terug te gaan naar de collectie. */
+  onCancel?: () => void;
+  onSaved?: (name: string) => void;
 }) {
   const [state, action, pending] = useActionState<PerfumeState, FormData>(savePerfume, {});
   const [name, setName] = useState(initial?.name ?? '');
@@ -47,6 +52,8 @@ export default function PerfumeForm({
 
   useEffect(() => {
     if (state.errors || state.error) summary.current?.focus();
+    if (state.saved) onSaved?.(state.saved.name);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state]);
 
   const touch = <T,>(set: (value: T) => void) => (value: T) => {
@@ -111,7 +118,8 @@ export default function PerfumeForm({
   }
 
   return (
-    <form action={action} onSubmit={submit} noValidate className="max-w-[600px]">
+    <form action={action} onSubmit={submit} noValidate className={onCancel ? undefined : 'max-w-[600px]'}>
+      {onSaved && <input type="hidden" name="then" value="stay" />}
       <ErrorSummary ref={summary} title={state.error ?? L.summaryTitle} errors={allErrors} prefix="f-" />
       <input type="hidden" name="id" value={initial?.id ?? ''} />
       <input type="hidden" name="pyramid_src" value={source} />
@@ -292,9 +300,15 @@ export default function PerfumeForm({
         <div className="mb-4 rounded-card bg-danger/10 p-4" role="alertdialog" aria-label={L.unsaved}>
           <strong>{L.unsaved}</strong>
           <div className="mt-2 flex gap-2">
-            <ButtonLink href="/app/collection" variant="danger" size="sm">
-              {L.discard}
-            </ButtonLink>
+            {onCancel ? (
+              <Button variant="danger" size="sm" onClick={onCancel}>
+                {L.discard}
+              </Button>
+            ) : (
+              <ButtonLink href="/app/collection" variant="danger" size="sm">
+                {L.discard}
+              </ButtonLink>
+            )}
             <Button size="sm" onClick={() => setLeaving(false)}>
               {L.keepEditing}
             </Button>
@@ -307,6 +321,8 @@ export default function PerfumeForm({
         </Button>
         {dirty ? (
           <Button onClick={() => setLeaving(true)}>{L.cancel}</Button>
+        ) : onCancel ? (
+          <Button onClick={onCancel}>{L.cancel}</Button>
         ) : (
           <ButtonLink href="/app/collection">{L.cancel}</ButtonLink>
         )}

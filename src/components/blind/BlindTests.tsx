@@ -7,7 +7,19 @@ import { ArrowLeft, Crown, Eye, EyeOff, Plus, Star, Trash2, X } from 'lucide-rea
 import { createBlindTest, deleteBlindTest, saveBlindRatings } from '@/app/actions/blind';
 import { ranking, type BlindItem, type BlindRating } from '@/lib/blind/codes';
 import { pushToast } from '@/components/ui/ToastProvider';
-import { Button, Input, Select, Textarea, cx } from '@/components/ui';
+import { Button, Dialog, Input, Select, Textarea, cx } from '@/components/ui';
+
+const NEW_EVENT = 'scent:blind-new';
+
+/** Knop in de paginakop: opent het paneel voor een nieuwe blindtest. */
+export function NewBlindButton({ nl }: { nl: boolean }) {
+  return (
+    <Button variant="primary" onClick={() => window.dispatchEvent(new Event(NEW_EVENT))}>
+      <Plus className="size-4" aria-hidden="true" />
+      {nl ? 'Nieuwe blindtest' : 'New blind test'}
+    </Button>
+  );
+}
 
 export interface BlindTest {
   id: string;
@@ -218,6 +230,13 @@ export default function BlindTests({ tests, batches, nl, openId }: { tests: Blin
   const [pick, setPick] = useState('');
   const [free, setFree] = useState('');
   const [busy, setBusy] = useState(false);
+  const [formOpen, setFormOpen] = useState(false);
+
+  useEffect(() => {
+    const show = () => setFormOpen(true);
+    window.addEventListener(NEW_EVENT, show);
+    return () => window.removeEventListener(NEW_EVENT, show);
+  }, []);
 
   const current = useMemo(() => tests.find((test) => test.id === active) ?? null, [tests, active]);
   const open = (id: string | null) => {
@@ -250,6 +269,7 @@ export default function BlindTests({ tests, batches, nl, openId }: { tests: Blin
     }
     setTitle('');
     setSamples([]);
+    setFormOpen(false);
     open(result.id);
     router.refresh();
   };
@@ -264,16 +284,14 @@ export default function BlindTests({ tests, batches, nl, openId }: { tests: Blin
   if (current) return <TestRunner key={current.id} test={current} nl={nl} onBack={() => open(null)} />;
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[minmax(320px,420px)_minmax(0,1fr)] lg:items-start">
-      <section className="rounded-card border border-line bg-solid p-5 shadow-soft" aria-labelledby="new-blind">
-        <h2 id="new-blind" className="m-0 text-[16px] font-semibold tracking-tight">
-          {nl ? 'Nieuwe blindtest' : 'New blind test'}
-        </h2>
-        <p className="mt-1 mb-4 text-[13px] text-muted">
-          {nl
-            ? 'Kies twee tot zes stalen. Elke staal krijgt een willekeurige code, zodat je beoordeelt wat je ruikt en niet wat je verwacht.'
-            : 'Choose two to six samples. Each gets a random code, so you judge what you smell, not what you expect.'}
-        </p>
+    <div>
+      <Dialog
+        open={formOpen}
+        onClose={() => setFormOpen(false)}
+        title={nl ? 'Nieuwe blindtest' : 'New blind test'}
+        description={nl ? 'Kies twee tot zes stalen. Elke staal krijgt een willekeurige code, zodat je beoordeelt wat je ruikt en niet wat je verwacht.' : 'Choose two to six samples. Each gets a random code, so you judge what you smell, not what you expect.'}
+        size="sm"
+      >
         <label className="mb-3 grid gap-1.5 text-[13px] font-medium text-ink">
           {nl ? 'Wat test je?' : 'What are you testing?'}
           <Input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={120} placeholder={nl ? 'bv. Zomeravond v2 tegen v3' : 'e.g. Summer evening v2 vs v3'} />
@@ -334,7 +352,7 @@ export default function BlindTests({ tests, batches, nl, openId }: { tests: Blin
         <Button variant="primary" className="mt-4 w-full" onClick={create} disabled={busy || samples.length < 2} aria-busy={busy}>
           {samples.length < 2 ? (nl ? `Nog ${2 - samples.length} ${2 - samples.length === 1 ? 'staal' : 'stalen'} nodig` : `${2 - samples.length} more needed`) : nl ? 'Start de blindtest' : 'Start the blind test'}
         </Button>
-      </section>
+      </Dialog>
 
       <section aria-label={nl ? 'Je blindtests' : 'Your blind tests'}>
         {tests.length ? (
@@ -375,6 +393,10 @@ export default function BlindTests({ tests, batches, nl, openId }: { tests: Blin
                 ? 'Twijfel je tussen twee versies? Test ze blind. Je neus is eerlijker als je niet weet welke welke is.'
                 : 'Torn between two versions? Test them blind. Your nose is more honest when it does not know which is which.'}
             </p>
+            <Button variant="primary" className="mt-4" onClick={() => setFormOpen(true)}>
+              <Plus className="size-4" aria-hidden="true" />
+              {nl ? 'Eerste blindtest' : 'First blind test'}
+            </Button>
           </div>
         )}
       </section>

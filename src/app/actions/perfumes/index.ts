@@ -6,7 +6,8 @@ import { createClient } from '@/lib/db/server';
 import { getT } from '@/lib/i18n';
 import { listFrom } from '@/lib/formulas/profile';
 import { COLORS, PERFUME_COLS, type PerfumeRow } from '@/lib/types/perfumes';
-export interface PerfumeState { errors?: { name?: string; house?: string }; error?: string }
+import { perfumeDraftFromBatch } from '@/lib/perfumes/fromBatch';
+export interface PerfumeState { errors?: { name?: string; house?: string }; error?: string; saved?: { name: string } }
 const PyrZ = z.object({ top: z.array(z.string()), heart: z.array(z.string()), base: z.array(z.string()) });
 const Perfume = z.object({
   name: z.string().trim().min(1).max(120), house: z.string().trim().min(1).max(120), color: z.string().regex(/^#[0-9A-Fa-f]{6}$/), is_tester: z.boolean(),
@@ -32,7 +33,15 @@ export async function savePerfume(_: PerfumeState, fd: FormData): Promise<Perfum
   const { error } = id ? await s.from('perfumes').update({ ...parsed.data, note_check: false }).eq('id', id) : await s.from('perfumes').insert(parsed.data);
   if (error) return { error: t('errSave') };
   revalidatePath('/app', 'layout');
+  if (fd.get('then') === 'stay') return { saved: { name: parsed.data.name } };
   redirect(`/app/collection?saved=${encodeURIComponent(parsed.data.name)}`);
+}
+
+/** Voorstel voor een nieuw parfum uit een batch, voor het paneel. */
+export async function perfumeDraft(batchId: string): Promise<PerfumeRow | null> {
+  const s = await auth();
+  const { t } = await getT();
+  return perfumeDraftFromBatch(s, batchId, t('ownStudioHouse'));
 }
 export async function deletePerfume(id: string) { const s = await auth(); const { error } = await s.from('perfumes').delete().eq('id', id); revalidatePath('/app', 'layout'); return { ok: !error }; }
 export async function restorePerfume(row: PerfumeRow) { const s = await auth(); const { error } = await s.from('perfumes').insert(row); revalidatePath('/app', 'layout'); return { ok: !error }; }

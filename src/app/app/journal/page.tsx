@@ -1,7 +1,7 @@
 import { getT } from '@/lib/i18n';
 import { createClient } from '@/lib/db/server';
 import { MEDIA_BUCKET } from '@/lib/media/paths';
-import JournalBoard, { type JournalEntry } from '@/components/journal/JournalBoard';
+import JournalBoard, { NewJournalButton, type JournalEntry } from '@/components/journal/JournalBoard';
 import { PageHeader } from '@/components/ui';
 
 export const metadata = { title: 'Geurdagboek' };
@@ -42,6 +42,7 @@ export default async function JournalPage() {
       <PageHeader
         title={nl ? 'Geurdagboek' : 'Scent journal'}
         sub={nl ? 'Geuren uit het echte leven, voor je ze vergeet. Elke notitie kan het begin van een idee worden.' : 'Scents from real life, before you forget them. Every note can become the start of an idea.'}
+        actions={<NewJournalButton nl={nl} />}
       />
       <JournalBoard entries={entries} nl={nl} />
     </>
