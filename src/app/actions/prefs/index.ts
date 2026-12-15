@@ -100,8 +100,8 @@ export async function saveBatchWorkflow(payload: z.input<typeof WorkflowSchema>)
 
 export async function updatePassword(_: FormState, fd: FormData): Promise<FormState> {
   const { t } = await getT(); const { s } = await me();
-  const pw = z.string().min(8).safeParse(fd.get('password'));
-  if (!pw.success) return { error: t('errValid') };
+  const pw = z.string().min(8).max(72).safeParse(fd.get('password'));
+  if (!pw.success) return { error: t('errPassword') };
   const { error } = await s.auth.updateUser({ password: pw.data });
   return error ? { error: t('errGeneric') } : { info: t('passwordDone') };
 }

@@ -5,7 +5,7 @@ export async function LangSwitch() {
   const { l } = await getT();
   return (
     <form action={setLocale} className="flex gap-0.5">
-      {(['nl', 'en'] as const).map((locale) => (
+      {(['en', 'nl'] as const).map((locale) => (
         <button
           key={locale}
           name="locale"

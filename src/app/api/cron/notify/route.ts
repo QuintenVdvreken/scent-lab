@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createClient as createAdmin } from '@supabase/supabase-js';
-import { resolveOrigin } from '@/lib/db/origin';
+import { publicOrigin } from '@/lib/db/origin';
 import { loadNotifications } from '@/lib/notifications';
 import { buildDigestEmail, emailConfigured, freshItems } from '@/lib/notifyEmail';
 
@@ -19,7 +19,7 @@ export async function GET(req: Request) {
   const admin = createAdmin(process.env.NEXT_PUBLIC_SUPABASE_URL as string, process.env.SUPABASE_SERVICE_ROLE_KEY as string, {
     auth: { persistSession: false },
   });
-  const origin = resolveOrigin(req.headers, req.url);
+  const origin = publicOrigin(req.headers, req.url);
 
   const { data: profiles, error } = await admin
     .from('profiles')

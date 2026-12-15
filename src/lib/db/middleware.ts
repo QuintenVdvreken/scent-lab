@@ -1,6 +1,6 @@
 import { createServerClient } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
-import { isHttpsOrigin, resolveOrigin } from '@/lib/db/origin';
+import { isHttpsOrigin, resolveOrigin, sessionCookieOptions } from '@/lib/db/origin';
 
 export async function updateSession(req: NextRequest) {
   let res = NextResponse.next({ request: req });
@@ -13,20 +13,23 @@ export async function updateSession(req: NextRequest) {
       setAll: (list) => {
         list.forEach(({ name, value }) => req.cookies.set(name, value));
         res = NextResponse.next({ request: req });
-        list.forEach(({ name, value, options }) =>
-          res.cookies.set(
-            name,
-            value,
-            https ? { ...options, sameSite: 'none', secure: true, partitioned: true } : options,
-          ),
-        );
+        list.forEach(({ name, value, options }) => res.cookies.set(name, value, sessionCookieOptions(options, https)));
       },
     },
   });
   const { data: { user } } = await supabase.auth.getUser();
   const path = req.nextUrl.pathname;
-  const go = (to: string) => { const u = req.nextUrl.clone(); u.pathname = to; return NextResponse.redirect(u); };
-  if (!user && path.startsWith('/app')) return go('/login');
-  if (user && (path === '/login' || path === '/signup')) return go('/app');
+  const go = (to: string, keep?: string) => {
+    const u = req.nextUrl.clone();
+    u.pathname = to;
+    u.search = '';
+    if (keep) u.searchParams.set('next', keep);
+    const out = NextResponse.redirect(u);
+    res.cookies.getAll().forEach((cookie) => out.cookies.set(cookie)); // een ververste sessie niet kwijtraken
+    return out;
+  };
+  /* Wie uitgelogd een link in de app opent, komt na het inloggen terug op die pagina. */
+  if (!user && path.startsWith('/app')) return go('/login', path + req.nextUrl.search);
+  if (user && (path === '/login' || path === '/signup' || path === '/forgot')) return go('/app');
   return res;
 }

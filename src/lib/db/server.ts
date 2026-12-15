@@ -1,6 +1,6 @@
 import { createServerClient } from '@supabase/ssr';
 import { cookies, headers } from 'next/headers';
-import { isHttpsOrigin, resolveOrigin } from '@/lib/db/origin';
+import { isHttpsOrigin, resolveOrigin, sessionCookieOptions } from '@/lib/db/origin';
 
 export async function createClient() {
   const [store, h] = await Promise.all([cookies(), headers()]);
@@ -10,9 +10,7 @@ export async function createClient() {
       getAll: () => store.getAll(),
       setAll: (list) => {
         try {
-          list.forEach(({ name, value, options }) =>
-            store.set(name, value, https ? { ...options, sameSite: 'none', secure: true, partitioned: true } : options),
-          );
+          list.forEach(({ name, value, options }) => store.set(name, value, sessionCookieOptions(options, https)));
         } catch {
           /* server component: middleware ververst de sessie */
         }
