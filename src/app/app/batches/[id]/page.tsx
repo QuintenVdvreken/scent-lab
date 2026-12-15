@@ -30,6 +30,7 @@ import { BatchCardPanel, type CardFeedback } from '@/components/batches/BatchCar
 import BatchNotesCard from '@/components/batches/BatchNotesCard';
 import BatchActions from '@/components/batches/BatchActions';
 import BatchEvaluations from '@/components/batches/BatchEvaluations';
+import { loadModules } from '@/lib/modules-server';
 import BatchLabelButton from '@/components/batches/BatchLabelButton';
 import { BatchWorkflowButton } from '@/components/batches/BatchWorkflowDialog';
 import PrintButton from '@/components/ui/PrintButton';
@@ -77,6 +78,7 @@ interface BatchRow {
 export default async function BatchPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const { t, l } = await getT();
+  const modules = await loadModules();
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
 
   const supabase = await createClient();
@@ -395,6 +397,7 @@ export default async function BatchPage({ params }: { params: Promise<{ id: stri
         </div>
 
         <BatchActions
+          collectionOn={modules.collection}
           batch={{
             id: batch.id,
             status: batch.status,

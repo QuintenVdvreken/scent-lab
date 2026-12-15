@@ -80,6 +80,7 @@ export default function BatchActions({
   formula = null,
   defaultMaturationDays = null,
   locale = 'nl',
+  collectionOn = false,
   L,
 }: {
   batch: BatchInfo;
@@ -93,6 +94,8 @@ export default function BatchActions({
   formula?: { id: string; status: string } | null;
   defaultMaturationDays?: number | null;
   locale?: string;
+  /** Collectie-module: alleen dan kan een batch als fles in je collectie. */
+  collectionOn?: boolean;
   L: Record<string, string>;
 }) {
   const router = useRouter();
@@ -454,19 +457,23 @@ export default function BatchActions({
               <CheckCircle2 className="size-4" aria-hidden="true" />
               {L.toFinished}
             </Button>
-            <ButtonLink href={`/app/collection/edit/new?fromBatch=${batch.id}`} variant="outline" className="w-full">
-              <BookOpen className="size-4" aria-hidden="true" />
-              {L.bSaveToCollection}
-            </ButtonLink>
+            {collectionOn && (
+              <ButtonLink href={`/app/collection/edit/new?fromBatch=${batch.id}`} variant="outline" className="w-full">
+                <BookOpen className="size-4" aria-hidden="true" />
+                {L.bSaveToCollection}
+              </ButtonLink>
+            )}
           </div>
         )}
 
         {stage === 'finished' && (
           <div className="space-y-3">
-            <ButtonLink href={`/app/collection/edit/new?fromBatch=${batch.id}`} variant="primary" className="w-full">
-              <BookOpen className="size-4" aria-hidden="true" />
-              {L.bSaveToCollection}
-            </ButtonLink>
+            {collectionOn && (
+              <ButtonLink href={`/app/collection/edit/new?fromBatch=${batch.id}`} variant="primary" className="w-full">
+                <BookOpen className="size-4" aria-hidden="true" />
+                {L.bSaveToCollection}
+              </ButtonLink>
+            )}
             {!batch.locked && (
               <Button variant="outline" onClick={() => void handleReopenBatch()} aria-busy={busy} className="w-full">
                 <RotateCcw className="size-4" aria-hidden="true" />

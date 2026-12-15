@@ -6,6 +6,7 @@ import AppSidebar, { type NavItem } from '@/components/AppSidebar';
 import CommandPalette from '@/components/CommandPalette';
 import NewIdeaDialog from '@/components/formulas/NewIdeaDialog';
 import { loadNotifications } from '@/lib/notifications';
+import { loadModules } from '@/lib/modules-server';
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const user = await getUser();
@@ -28,8 +29,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   }
 
   const notifications = await loadNotifications(supabase, { nl: l === 'nl' }).catch(() => []);
-  const layout = profile?.layout as Record<string, unknown> | null;
-  const mixlabOn = layout?.mixlab === true;
+  const modules = await loadModules();
 
   const lab: NavItem[] = [
     { href: '/app', label: t('dashboard'), icon: 'grid', exact: true, tone: '#3b6fd4' },
@@ -39,20 +39,20 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     { href: '/app/log', label: t('logTitle'), icon: 'list', tone: '#7a7a82' },
   ];
   /* Je neus: alles wat over ruiken, onthouden en eerlijk beoordelen gaat. */
-  const nose: NavItem[] = [
+  const nose: NavItem[] = !modules.nose ? [] : [
     { href: '/app/journal', label: l === 'nl' ? 'Geurdagboek' : 'Scent journal', icon: 'book', tone: '#b0607a' },
     { href: '/app/training', label: l === 'nl' ? 'Neustraining' : 'Nose training', icon: 'target', tone: '#2f8f83' },
     { href: '/app/blind', label: l === 'nl' ? 'Blindtest' : 'Blind test', icon: 'blind', tone: '#5d6fb8' },
   ];
-  const collection: NavItem[] = [
+  const collection: NavItem[] = !modules.collection ? [] : [
     { href: '/app/collection', label: t('collection'), icon: 'bottle', tone: '#c0506f' },
-    ...(mixlabOn ? [{ href: '/app/mixlab', label: t('mixlab'), icon: 'spark', tone: '#3a8f8f' }] : []),
+    ...(modules.mixlab ? [{ href: '/app/mixlab', label: t('mixlab'), icon: 'spark', tone: '#3a8f8f' }] : []),
   ];
   const groups = [
     { label: 'Lab', items: lab },
     { label: l === 'nl' ? 'Je neus' : 'Your nose', items: nose },
     { label: l === 'nl' ? 'Collectie' : 'Collection', items: collection },
-  ];
+  ].filter((group) => group.items.length > 0);
 
   return (
     <div className="relative isolate min-h-dvh lg:grid lg:grid-cols-[236px_minmax(0,1fr)]">

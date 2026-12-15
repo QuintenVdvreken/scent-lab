@@ -1,6 +1,6 @@
 'use client';
 
-import { useActionState, useCallback, useEffect, useRef, useState, useTransition, type ReactNode } from 'react';
+import { useActionState, useCallback, useEffect, useRef, useState, useTransition, type ChangeEvent, type ReactNode } from 'react';
 import { ArrowDown, ArrowUp, Check, Copy, Download, LayoutGrid, Loader2, Plus, RotateCcw, X } from 'lucide-react';
 import { saveSettings, updatePassword, importLegacy, deleteAccount } from '@/app/actions/prefs';
 import type { FormState } from '@/app/actions/auth';
@@ -11,6 +11,7 @@ import { useUnsavedChanges } from '@/lib/utils/hooks';
 import { readPreferredAiModel } from '@/lib/ai/providers';
 import { ACCENTS, CONC_RANGE, DEFAULT_CONCENTRATIONS, MAX_CONCENTRATIONS, parseAccountPrefs, type Accent } from '@/lib/prefs';
 import AiModelPicker from '@/components/ai/AiModelPicker';
+import type { Modules } from '@/lib/modules';
 import { cx, ButtonLink, Input, Button, Select, Textarea, type SaveState } from '@/components/ui';
 import { pushToast } from '@/components/ui/ToastProvider';
 
@@ -55,7 +56,7 @@ export function settingsSections(nl: boolean) {
     { id: 'batches', label: 'Batches' },
     { id: 'meldingen', label: nl ? 'Meldingen' : 'Notifications' },
     { id: 'lumen', label: 'Lumen' },
-    { id: 'extra', label: nl ? 'Modules & agenda' : 'Modules & calendar' },
+    { id: 'modules', label: nl ? 'Modules & agenda' : 'Modules & calendar' },
     { id: 'ideeenbord', label: nl ? 'Ideeënbord' : 'Idea board' },
     { id: 'families', label: nl ? 'Families & tags' : 'Families & tags' },
     { id: 'account', label: 'Account' },
@@ -171,7 +172,19 @@ export function Row({
   );
 }
 
-function Switch({ id, name, defaultChecked, label }: { id: string; name: string; defaultChecked?: boolean; label?: string }) {
+function Switch({
+  id,
+  name,
+  defaultChecked,
+  label,
+  onChange,
+}: {
+  id: string;
+  name: string;
+  defaultChecked?: boolean;
+  label?: string;
+  onChange?: (event: ChangeEvent<HTMLInputElement>) => void;
+}) {
   return (
     <span className="relative inline-flex shrink-0">
       <input
@@ -181,6 +194,7 @@ function Switch({ id, name, defaultChecked, label }: { id: string; name: string;
         role="switch"
         aria-label={label}
         defaultChecked={defaultChecked}
+        onChange={onChange}
         className="peer absolute inset-0 z-10 m-0 cursor-pointer opacity-0"
       />
       <span
@@ -311,11 +325,14 @@ export function SettingsForm({
   level,
   calendarUrl,
   emailReady,
+  modules,
 }: {
   L: L;
   p: ProfileData;
   level: string;
   calendarUrl: string;
+  /** Wat nu aan staat (ook voor wie nog nooit koos). */
+  modules: Modules;
   /** Kan de server e-mails versturen (Resend en een afzender ingesteld)? */
   emailReady: boolean;
 }) {
@@ -331,6 +348,7 @@ export function SettingsForm({
   const [conc, setConc] = useState(() => prefs.concentrations.map((c, i) => ({ key: i, label: c.label, pct: String(c.pct) })));
   const concKey = useRef(conc.length);
   const [copied, setCopied] = useState(false);
+  const [collectionOn, setCollectionOn] = useState(modules.collection);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const formatOk = /\{(NN|NNN)\}/.test(format);
 
@@ -816,10 +834,37 @@ export function SettingsForm({
           </Row>
         </Section>
 
-        <Section id="extra" title={nl ? 'Modules & agenda' : 'Modules & calendar'}>
-          <Row label={L.sMixlab} htmlFor="mixlab" help={nl ? 'Combineer afgewerkte parfums tot een eigen layering.' : 'Combine finished perfumes into your own layering.'} end>
-            <Switch id="mixlab" name="mixlab" defaultChecked={p.layout?.mixlab === true} />
+        <Section
+          id="modules"
+          title={nl ? 'Modules & agenda' : 'Modules & calendar'}
+          description={nl ? 'Het lab staat altijd aan. Deze delen zet je erbij als je ze gebruikt; uitzetten wist niets.' : 'The lab is always on. Add these when you use them; turning one off deletes nothing.'}
+        >
+          <Row
+            label={nl ? 'Je neus' : 'Your nose'}
+            htmlFor="module_nose"
+            help={nl ? 'Geurdagboek, neustraining en blindtests.' : 'Scent journal, nose training and blind tests.'}
+            end
+          >
+            <Switch id="module_nose" name="module_nose" defaultChecked={modules.nose} />
           </Row>
+          <Row
+            label={nl ? 'Collectie' : 'Collection'}
+            htmlFor="module_collection"
+            help={nl ? 'Parfums die je hebt, en afgewerkte batches als fles in je rek.' : 'Perfumes you own, and finished batches as a bottle on your shelf.'}
+            end
+          >
+            <Switch
+              id="module_collection"
+              name="module_collection"
+              defaultChecked={modules.collection}
+              onChange={(event) => setCollectionOn(event.currentTarget.checked)}
+            />
+          </Row>
+          {collectionOn && (
+            <Row label={L.sMixlab} htmlFor="mixlab" help={nl ? 'Parfums uit je collectie samen sprayen tot een eigen layering.' : 'Spray perfumes from your collection together into your own layering.'} end>
+              <Switch id="mixlab" name="mixlab" defaultChecked={modules.mixlab} />
+            </Row>
+          )}
           <Row label={L.sCalendar} help={L.sCalendarHelp} wide>
             <div className="flex gap-2">
               <Input readOnly value={calendarUrl} aria-label={L.sCalendar} onFocus={(event) => event.target.select()} className="min-w-0 flex-1 text-[12.5px] text-muted" />

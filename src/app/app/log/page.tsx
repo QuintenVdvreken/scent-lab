@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { loadModules } from '@/lib/modules-server';
 import { BookmarkPlus, Droplet, FlaskConical, GitBranch, Lightbulb, PackageCheck, Sparkles, Star } from 'lucide-react';
 import { getT } from '@/lib/i18n';
 import { createClient } from '@/lib/db/server';
@@ -26,6 +27,7 @@ const TINT: Record<ActivityGroup, string> = {
 
 export default async function LogPage({ searchParams }: { searchParams: Promise<{ f?: string }> }) {
   const { l } = await getT();
+  const modules = await loadModules();
   const nl = l === 'nl';
   const loc = nl ? 'nl-BE' : 'en-GB';
   const { f } = await searchParams;
@@ -39,8 +41,8 @@ export default async function LogPage({ searchParams }: { searchParams: Promise<
     supabase.from('batches').select('id,number,product_name,created_at,released_at,formula_version_id'),
     supabase.from('evaluations').select('id,batch_id,timepoint_min,intensity,notes,created_at'),
     supabase.from('materials').select('id,name,created_at'),
-    supabase.from('perfumes').select('id,name,house,created_at'),
-    supabase.from('mixes').select('id,name,created_at'),
+    modules.collection ? supabase.from('perfumes').select('id,name,house,created_at') : Promise.resolve({ data: [] }),
+    modules.mixlab ? supabase.from('mixes').select('id,name,created_at') : Promise.resolve({ data: [] }),
   ]);
   const source = {
     formulas: formulas.data ?? [],

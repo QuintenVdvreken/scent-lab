@@ -9,6 +9,7 @@ import { type Key } from '@/lib/i18n/dict';
 import { createClient } from '@/lib/db/server';
 import { stageOf } from '@/lib/batches/calc';
 import { milestones, nextMilestone } from '@/lib/milestones';
+import { loadModules } from '@/lib/modules-server';
 import { lowStock } from '@/lib/formulas/stock';
 import { ButtonLink, buttonClass, Card, Empty, PageHeader, cx, flatList, flatRow, listCard, listRow } from '@/components/ui';
 
@@ -68,6 +69,7 @@ const STATUS_KEY: Record<string, Key> = {
 export default async function DashboardPage({ searchParams }: { searchParams: Promise<{ edit?: string }> }) {
   const sp = await searchParams;
   const { t, l } = await getT();
+  const modules = await loadModules();
   const nl = l === 'nl';
   const supabase = await createClient();
   const locale = nl ? 'nl-BE' : 'en-GB';
@@ -146,7 +148,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
       maxVersions: Math.max(0, ...formulaRows.map((f) => f.formula_versions?.length ?? 0)),
     },
     l === 'nl',
-  );
+  ).filter((m) => modules.collection || m.key !== 'collector');
   const upcoming = nextMilestone(earned);
 
   const today = new Date();
@@ -284,7 +286,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         <Empty>
           <h2 className="text-ink">{t('onboardTitle')}</h2>
           <ul className={`mt-4 ${listCard}`}>
-            {ONBOARD.map(([href, key]) => (
+            {ONBOARD.filter(([href]) => modules.collection || href !== '/app/collection').map(([href, key]) => (
               <li key={key} className={listRow}>
                 <span>{t(key)}</span>
                 <ButtonLink href={href} size="sm">

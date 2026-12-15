@@ -50,6 +50,12 @@ export async function saveSettings(_: FormState, fd: FormData): Promise<FormStat
   const layout = {
     ...((cur?.layout as Record<string, unknown> | null) ?? {}),
     mixlab: fd.get('mixlab') === 'on',
+    /* Modules: wie hier iets aan of uit zet, heeft gekozen; vanaf dan geldt die keuze. */
+    app_modules: {
+      nose: fd.get('module_nose') === 'on',
+      collection: fd.get('module_collection') === 'on',
+      mixlab: fd.get('module_collection') === 'on' && fd.get('mixlab') === 'on',
+    },
     ...(aiModel ? { ai_model: aiModel } : {}),
     ...(board.length ? { board: parseBoard({ board }) } : {}),
     prefs: prefsFromForm(fd),

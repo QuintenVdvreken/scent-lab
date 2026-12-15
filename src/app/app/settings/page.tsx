@@ -10,6 +10,7 @@ import { BoardQuestionSettings, FamilyTagSettings } from '@/components/settings/
 import { parseBoardQuestions } from '@/lib/formulas/ideaBoard';
 import { materialsHaveTags, parseFamilies, tagCounts } from '@/lib/materials/tags';
 import { emailConfigured } from '@/lib/notifyEmail';
+import { loadModules } from '@/lib/modules-server';
 
 export default async function Settings() {
   const { t, l } = await getT();
@@ -27,6 +28,7 @@ export default async function Settings() {
   const level = isLevel(user.user_metadata?.experience) ? String(user.user_metadata.experience) : '';
   const nl = l === 'nl';
   const tagsReady = await materialsHaveTags(supabase);
+  const modules = await loadModules();
   const tagRows = tagsReady ? ((await supabase.from('materials').select('tags').eq('user_id', user.id)).data ?? []) : [];
 
   return (
@@ -41,6 +43,7 @@ export default async function Settings() {
             level={level}
             calendarUrl={`https://${host}/api/calendar/${profile.calendar_token}.ics`}
             emailReady={emailConfigured()}
+            modules={modules}
           />
           <BoardQuestionSettings nl={nl} initial={parseBoardQuestions(profile.layout)} />
           <FamilyTagSettings

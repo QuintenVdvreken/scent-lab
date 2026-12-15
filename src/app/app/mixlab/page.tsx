@@ -1,4 +1,3 @@
-import { redirect } from 'next/navigation';
 import { getT } from '@/lib/i18n';
 import { dict, AXES_NAMES } from '@/lib/i18n/dict';
 import { createClient } from '@/lib/db/server';
@@ -19,7 +18,6 @@ export default async function MixLabPage({ searchParams }: { searchParams: Promi
     supabase.from('mixes').select('id,name,items,dominant,created_at').order('created_at', { ascending: false }),
   ]);
 
-  if ((profile?.layout as Record<string, unknown> | null)?.mixlab !== true) redirect('/app');
 
   const perfumes = (rows ?? []) as unknown as PerfumeRow[];
   let initialMix: Record<string, number> = {};
