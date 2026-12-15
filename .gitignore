@@ -5,3 +5,7 @@ node_modules
 .next
 *.tsbuildinfo
 .DS_Store
+
+# Local Supabase CLI state
+supabase/.temp/
+supabase/.branches/
