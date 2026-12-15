@@ -278,7 +278,7 @@ export default async function IdeaPage({ params, searchParams }: { params: Promi
       case 'done':
         return { text: nl ? 'tevreden? Rond het idee af. Nog niet? Zet in een proefronde een of twee varianten naast deze versie en ruik welke beter is.' : 'happy with it? Finish the idea. Not yet? Put one or two variants next to this version in a trial round and smell which is better.', cta: nl ? 'Proefronde' : 'Trial round', action: { kind: 'round' } };
       default:
-        return { text: nl ? 'Deze geur is af. Mooi werk.' : 'This scent is finished. Nice work.', action: { kind: 'none' } };
+        return { text: nl ? 'Deze geur is afgerond. Wil je verder schaven, open dan het idee opnieuw.' : 'This scent is finished. To keep refining, reopen the idea.', action: { kind: 'none' } };
     }
   })();
   const journey = <IdeaJourney formulaId={formula.id as string} steps={journeySteps} next={journeyNext} nl={nl} celebrate={accountPrefs.playful} />;
@@ -326,7 +326,7 @@ export default async function IdeaPage({ params, searchParams }: { params: Promi
         formulaCode={formula.code as string}
         versionNumber={version.version}
         initialTab={tab}
-        sub={`${statusLabel[formula.status] ?? formula.status} · ${t('version')} ${version.version} · ${new Date(version.created_at).toLocaleDateString(loc)}`}
+        sub={`${statusLabel[formula.status] ?? formula.status}, ${t('version').toLowerCase()} ${version.version} van ${new Date(version.created_at).toLocaleDateString(loc, { day: 'numeric', month: 'long', year: 'numeric' })}`.replace(' van ', nl ? ' van ' : ' from ')}
         navLabel={t('atelier')}
         backLabel={t('atTitle')}
         batchNewLabel={t('batchNew')}

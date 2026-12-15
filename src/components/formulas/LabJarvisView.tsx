@@ -305,7 +305,7 @@ export default function LabJarvisView({
                   : 'Lumen is currently turned off in your account settings.'}
               </p>
               <Link href="/app/settings" className="font-medium text-accent-ink hover:underline">
-                {nl ? 'Inschakelen bij Instellingen →' : 'Enable in Settings →'}
+                {nl ? 'Inschakelen bij Instellingen' : 'Enable in Settings'}
               </Link>
             </div>
           ) : (

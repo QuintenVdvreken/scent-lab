@@ -177,8 +177,8 @@ export default function IdeaBoard({
       }
       description={
         nl
-          ? 'Hier groeit je idee: losse gedachten, vragen en kaartjes. Jij schrijft, Lumen vraagt door.'
-          : 'This is where your idea grows: loose thoughts, questions and cards. You write, Lumen asks.'
+          ? 'Losse gedachten, vragen en kaartjes over deze geur. Lumen stelt vragen bij wat je opschrijft.'
+          : 'Loose thoughts, questions and cards about this scent. Lumen asks about what you write down.'
       }
       actions={
         <>

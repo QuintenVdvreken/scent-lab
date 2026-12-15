@@ -105,7 +105,7 @@ function TestRunner({ test, nl, onBack }: { test: BlindTest; nl: boolean; onBack
       </button>
       <h2 className="m-0 text-[20px] font-semibold tracking-tight">{test.title || (nl ? 'Blindtest' : 'Blind test')}</h2>
       <p className="mt-1 mb-5 text-[13px] text-muted">
-        {new Date(test.created_at).toLocaleDateString(loc, { day: 'numeric', month: 'long', year: 'numeric' })} · {test.items.length} {nl ? 'stalen' : 'samples'}
+        {new Date(test.created_at).toLocaleDateString(loc, { day: 'numeric', month: 'long', year: 'numeric' })}, {test.items.length} {nl ? 'stalen' : 'samples'}
       </p>
 
       {revealed ? (
@@ -364,7 +364,7 @@ export default function BlindTests({ tests, batches, nl, openId }: { tests: Blin
                   <button type="button" onClick={() => open(test.id)} className="min-w-0 flex-1 text-left">
                     <span className="block truncate text-[14.5px] font-semibold text-ink hover:text-accent-ink">{test.title || (nl ? 'Blindtest' : 'Blind test')}</span>
                     <span className="mt-0.5 block truncate text-[12.5px] text-muted">
-                      {new Date(test.created_at).toLocaleDateString(loc, { day: 'numeric', month: 'short' })} ·{' '}
+                      {new Date(test.created_at).toLocaleDateString(loc, { day: 'numeric', month: 'short' })},{' '}
                       {test.revealed_at
                         ? win
                           ? nl

@@ -282,11 +282,11 @@ export default async function BatchPage({ params }: { params: Promise<{ id: stri
               .replace('{cat}', String(batch.ifra_category))}
             {batch.target_g != null && (
               <span className="font-mono tabular-nums">
-                {' · '}
+                {', '}
                 {Number(batch.target_g).toLocaleString(locale)} g
               </span>
             )}
-            {' · '}
+            {', '}
             {new Date(batch.created_at).toLocaleDateString(locale)}
           </>
         }

@@ -423,9 +423,9 @@ export default function IdeaCanvas({
           <div className="grid place-items-center px-1 py-4 text-center sm:absolute sm:inset-0 sm:px-4">
             <div className="relative w-full max-w-[480px] rounded-[8px] bg-[#fffdf9] px-5 pt-7 pb-5 text-[#2b2620] shadow-[0_8px_22px_rgba(20,18,15,.12)]">
               <span className="pushpin" style={{ '--pin': '#c8564f' } as CSSProperties} aria-hidden="true" />
-              <p className="m-0 text-[15px] font-semibold">{nl ? 'Nog geen idee? Begin met spelen.' : 'No idea yet? Start by playing.'}</p>
+              <p className="m-0 text-[15px] font-semibold">{nl ? 'Het bord is nog leeg' : 'The board is still empty'}</p>
               <p className="mt-1 mb-0 text-[12.5px] leading-relaxed text-[#2b2620]/65">
-                {nl ? 'Jij bedenkt, het bord vangt het op. Lumen denkt pas mee als er iets van jou staat.' : 'You come up with it, the board catches it. Lumen joins in once something of yours is here.'}
+                {nl ? 'Schrijf een herinnering, een plek of een geur op. Lumen reageert pas als er iets van jou op staat.' : 'Write down a memory, a place or a scent. Lumen responds once something of yours is on it.'}
               </p>
               <div className="mt-5 grid gap-3 text-left sm:grid-cols-2">
                 <button

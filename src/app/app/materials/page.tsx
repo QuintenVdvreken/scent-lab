@@ -87,18 +87,11 @@ export default async function MaterialsPage({
           sub={
             rows.length > 0 && (
               <span className="tabular-nums">
-            {nl ? `${rows.length} grondstoffen` : `${rows.length} materials`}
-            <span aria-hidden="true"> · </span>
-            {nl
-              ? `${ifraCovered} IFRA ${category} gedekt`
-              : `${ifraCovered} IFRA ${category} covered`}
+            {nl ? `${rows.length} grondstoffen, ${ifraCovered} met een IFRA-limiet voor categorie ${category}` : `${rows.length} materials, ${ifraCovered} with an IFRA limit for category ${category}`}
             {ifraMissing > 0 && (
-              <>
-                <span aria-hidden="true"> · </span>
-                <span className="text-[#B25E00]">
-                  {nl ? `${ifraMissing} onbekend` : `${ifraMissing} unknown`}
-                </span>
-              </>
+              <span className="text-warn-ink">
+                {nl ? `. Bij ${ifraMissing} is die nog onbekend.` : `. ${ifraMissing} still unknown.`}
+              </span>
             )}
               </span>
             )

@@ -213,36 +213,34 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
       href: '/app/batches',
       value: activeBatches.length,
       label: nl ? 'Actieve batches' : 'Active batches',
-      detail: nl ? `${plannedCount} te wegen · ${maturingBatches.length} in rijping` : `${plannedCount} to weigh · ${maturingBatches.length} maturing`,
+      detail: nl ? `${plannedCount} te wegen, ${maturingBatches.length} rijpen` : `${plannedCount} to weigh, ${maturingBatches.length} maturing`,
       icon: Beaker,
     },
     {
       href: '/app/batches',
       value: reviewOrReady.length,
-      label: nl ? 'Klaar om te beoordelen' : 'Ready for review',
-      detail: reviewOrReady.length
-        ? nl ? 'Beoordeel geur en sluit af' : 'Evaluate and finish'
-        : nl ? 'Niets om te beoordelen' : 'Nothing awaiting review',
+      label: nl ? 'Te beoordelen' : 'To evaluate',
+      detail: reviewOrReady.length ? (nl ? 'Klaar om te ruiken' : 'Ready to smell') : nl ? 'Niets te doen' : 'Nothing to do',
       icon: PackageCheck,
     },
     {
       href: '/app/stock',
       value: alerts.length,
-      label: nl ? 'Voorraadwaarschuwingen' : 'Stock alerts',
+      label: nl ? 'Voorraad' : 'Stock',
       detail: alerts.length
         ? nl
-          ? `${outCount} op · ${lowOrShortCount} laag/tekort`
-          : `${outCount} out · ${lowOrShortCount} low/short`
+          ? `${outCount} op, ${lowOrShortCount} bijna op`
+          : `${outCount} out, ${lowOrShortCount} low`
         : nl
-          ? 'Voorraad op peil'
-          : 'Stock levels healthy',
+          ? 'Alles op peil'
+          : 'All stocked',
       icon: ShieldAlert,
     },
     {
       href: '/app/atelier',
       value: formulaRows.length,
       label: t('statFormulas'),
-      detail: nl ? `${materials.length} grondstoffen in bib` : `${materials.length} materials in library`,
+      detail: nl ? `${materials.length} grondstoffen` : `${materials.length} materials`,
       icon: FlaskConical,
     },
   ];
@@ -303,26 +301,20 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
           initial={parseDashboard(profile?.layout)}
           blocks={[
             { key: 'kpis', label: nl ? 'Kerncijfers' : 'Key figures', node: (
-          <div className="grid grid-cols-2 gap-3.5 lg:grid-cols-4">
-            {kpis.map((kpi) => {
-              const Icon = kpi.icon;
-              return (
-                <Link
-                  key={kpi.label}
-                  href={kpi.href}
-                  className="group rounded-card border border-line bg-surface p-4 text-ink no-underline shadow-soft backdrop-blur-xl transition-all duration-150 hover:border-accent/50 hover:no-underline hover:shadow-lift"
-                >
-                  <div className="flex items-center justify-between gap-2 text-muted">
-                    <span className="text-[12px] font-medium">{kpi.label}</span>
-                    <Icon className="size-4 text-accent-ink opacity-80" aria-hidden="true" />
-                  </div>
-                  <b className="mt-1.5 block font-mono text-[1.85rem] font-bold leading-none tracking-tight text-ink tabular-nums">
-                    {kpi.value}
-                  </b>
-                  <span className="mt-2 block truncate text-[12px] text-muted">{kpi.detail}</span>
-                </Link>
-              );
-            })}
+          <div className="grid grid-cols-2 overflow-hidden rounded-[18px] border border-line bg-solid shadow-soft lg:grid-cols-4">
+            {kpis.map((kpi) => (
+              <Link
+                key={kpi.label}
+                href={kpi.href}
+                className="-mt-px -ml-px flex items-baseline gap-3 border-t border-l border-line px-4 py-3.5 text-ink no-underline transition-colors hover:bg-fill/60 hover:no-underline"
+              >
+                <b className="font-mono text-[1.6rem] leading-none font-semibold tracking-tight tabular-nums">{kpi.value}</b>
+                <span className="min-w-0">
+                  <span className="block truncate text-[13px] font-medium">{kpi.label}</span>
+                  <span className="block truncate text-[12px] text-muted">{kpi.detail}</span>
+                </span>
+              </Link>
+            ))}
           </div>
             ) },
             { key: 'today', label: nl ? 'Vandaag in het lab' : 'Today in the lab', node: (
@@ -389,9 +381,9 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
                           className="block px-5 py-3 text-ink no-underline transition-colors hover:bg-fill/40 hover:no-underline"
                         >
                           <div className="flex items-center justify-between gap-2 text-[13px]">
-                            <span className="min-w-0 truncate font-medium">
-                              <span className="font-mono">{batch.number}</span>
-                              {batch.product_name ? ` · ${batch.product_name}` : ''}
+                            <span className="min-w-0 truncate">
+                              <span className="font-medium">{batch.product_name ?? batch.number}</span>
+                              {batch.product_name && <span className="ml-2 font-mono text-[12px] text-muted">{batch.number}</span>}
                             </span>
                             <span className={cx('shrink-0 font-mono text-[12px] tabular-nums', ready ? 'font-semibold text-success' : 'text-muted')}>
                               {ready
@@ -440,17 +432,17 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
                           <div className="min-w-0 flex-1">
                             <span className="text-[13px] font-medium">
                               {batch ? (
-                                <Link href={`/app/batches/${batch.id}`} className="font-mono text-ink hover:text-accent-ink">
-                                  {batch.number}
+                                <Link href={`/app/batches/${batch.id}`} className="text-ink hover:text-accent-ink">
+                                  {batch.product_name ?? batch.number}
+                                  {batch.product_name && <span className="ml-2 font-mono text-[12px] font-normal text-muted">{batch.number}</span>}
                                 </Link>
-                              ) : '—'}
-                              {batch?.product_name ? ` · ${batch.product_name}` : ''}
+                              ) : null}
                             </span>
                             {evaluation.notes && <p className="m-0 mt-0.5 truncate text-[12px] text-muted">{evaluation.notes}</p>}
                           </div>
                           <span className="font-mono text-[12px] text-muted tabular-nums">
                             {t('evalAt').replace('{h}', String(hours))}
-                            {evaluation.intensity != null ? ` · ${evaluation.intensity}/5` : ''}
+                            {evaluation.intensity != null ? `, ${evaluation.intensity}/5` : ''}
                           </span>
                         </li>
                       );
@@ -468,7 +460,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
                       <span className="text-[12px] text-muted tabular-nums">{latestFormula.code}</span>
                       <h3 className="mt-0.5 truncate text-base font-semibold text-ink">{latestFormula.name}</h3>
                       <p className="m-0 mt-1 text-[12px] text-muted">
-                        {t('version')} {latestVersion?.version ?? 1} · {t(STATUS_KEY[latestFormula.status] ?? 'stDraft')}
+                        {t('version')} {latestVersion?.version ?? 1}, {t(STATUS_KEY[latestFormula.status] ?? 'stDraft').toLowerCase()}
                       </p>
                     </div>
                   </div>
@@ -517,7 +509,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
                     <div className="flex items-baseline justify-between gap-2 text-[13px]">
                       <span className="min-w-0 truncate">
                         <span className="font-medium text-ink">{upcoming.label}</span>
-                        <span className="text-muted"> · {upcoming.hint}</span>
+                        <span className="block text-muted">{upcoming.hint}</span>
                       </span>
                       <span className="shrink-0 text-[12px] text-muted tabular-nums">
                         {upcoming.value}/{upcoming.goal}
@@ -528,7 +520,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
                     </div>
                   </div>
                 ) : (
-                  <p className="m-0 mt-3 text-[13px] text-muted">{nl ? 'Alles behaald. Indrukwekkend.' : 'All earned. Impressive.'}</p>
+                  <p className="m-0 mt-3 text-[13px] text-muted">{nl ? 'Je hebt ze allemaal.' : 'You have them all.'}</p>
                 )}
               </Card>
             ) }] : []),
@@ -569,7 +561,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
                           {alert.name}
                         </Link>
                         <span className={cx('font-mono text-[12px] tabular-nums', alert.reason === 'low' ? 'text-warn-ink' : 'font-semibold text-danger')}>
-                          {grams(alert.stock)} g · {alert.reason === 'out' ? t('stockAlertOut') : alert.reason === 'short' ? t('stockAlertShort') : t('stockAlertLow')}
+                          {grams(alert.stock)} g, {alert.reason === 'out' ? t('stockAlertOut') : alert.reason === 'short' ? t('stockAlertShort') : t('stockAlertLow')}
                         </span>
                       </li>
                     ))}
@@ -597,7 +589,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
                           {f.name}
                         </Link>
                         <span className="shrink-0 text-[12px] text-muted">
-                          <span className="font-mono">{f.code}</span> · {t(STATUS_KEY[f.status] ?? 'stDraft')}
+                          <span className="font-mono">{f.code}</span>, {t(STATUS_KEY[f.status] ?? 'stDraft').toLowerCase()}
                         </span>
                       </li>
                     ))}
