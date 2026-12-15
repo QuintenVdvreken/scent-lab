@@ -531,7 +531,7 @@ export default function LabJarvisView({
     <div
       data-lumen-dock="float"
       className={cx(
-        'pointer-events-none fixed z-50 right-3 bottom-3.5 sm:right-4 transition-[width,max-width,transform,opacity] duration-[380ms] ease-[cubic-bezier(0.32,0.72,0,1)]',
+        'pointer-events-none fixed z-50 right-3 bottom-[calc(var(--dock)+14px)] sm:right-4 transition-[width,max-width,transform,opacity] duration-[380ms] ease-[cubic-bezier(0.32,0.72,0,1)]',
         open
           ? 'w-[min(420px,calc(100vw-1.5rem))]'
           : canSpeak ? 'w-[min(252px,calc(100vw-1.5rem))]' : 'w-[min(220px,calc(100vw-1.5rem))]',

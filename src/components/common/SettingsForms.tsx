@@ -887,7 +887,7 @@ function SaveStatus({ status, problem, nl, onRetry }: { status: SaveState; probl
   if (status === 'idle') return null;
   const busy = status === 'pending' || status === 'saving';
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-5 z-40 flex justify-center px-4 lg:justify-end lg:pr-8">
+    <div className="pointer-events-none fixed inset-x-0 bottom-[calc(var(--dock)+20px)] z-40 flex justify-center px-4 lg:justify-end lg:pr-8">
       <div
         role="status"
         className={cx(

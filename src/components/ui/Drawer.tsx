@@ -107,13 +107,13 @@ export function Drawer({
           <D.Popup
             initialFocus={initialFocus}
             className={cx(
-              'pointer-events-auto fixed z-[70] flex min-h-0 flex-col border border-line bg-solid text-ink shadow-lift outline-none will-change-transform select-text data-swiping:select-none',
+              'pointer-events-auto fixed z-[70] flex min-h-0 flex-col border border-line glass-thick text-ink outline-none will-change-transform select-text data-swiping:select-none',
               /* Laat Base UI de exit-transitie afwachten (zoals shadcn/ui). */
               'data-ending-style:opacity-[0.9999]',
               sheet
                 ? // Telefoon: een blad van onder, tot net onder de bovenrand. Het veert een haar voorbij zijn rust:
                   // de "bleed" eronder vult dat gat met dezelfde kleur.
-                  'inset-x-0 bottom-0 max-h-[calc(100dvh-2.5rem)] rounded-t-[22px] border-b-0 [--closed-transform:translate3d(0,calc(100%+2px),0)] after:pointer-events-none after:absolute after:inset-x-0 after:top-full after:h-12 after:bg-solid'
+                  'inset-x-0 bottom-0 max-h-[calc(100dvh-2.5rem)] rounded-t-[22px] border-b-0 [--closed-transform:translate3d(0,calc(100%+2px),0)] after:pointer-events-none after:absolute after:inset-x-0 after:top-full after:h-12 after:bg-[var(--glass-thick)]'
                 : // Een paneel over de volle hoogte, 8 px los van de rand: dicht schuift het die 8 px extra weg.
                   cx(
                     'top-2 bottom-2 rounded-shell',

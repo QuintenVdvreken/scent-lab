@@ -57,7 +57,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   ].filter((group) => group.items.length > 0);
 
   return (
-    <div className="relative isolate min-h-dvh lg:grid lg:grid-cols-[236px_minmax(0,1fr)]">
+    <div className="app-shell relative isolate">
       <div className="pointer-events-none fixed inset-0 -z-10 bg-app/70" aria-hidden="true" />
       <AppSidebar
         brand={t('brand')}
@@ -70,7 +70,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       <CommandPalette L={dict[l]} />
       <NewIdeaDialog L={dict[l]} locale={l} />
       <CreateDrawers L={dict[l]} locale={l} axes={AXES_NAMES[l]} ownFamilies={parseFamilies(profile?.layout)} />
-      <div className="min-w-0 max-w-[1560px] px-[clamp(16px,3.5vw,32px)] pt-5 pb-16 lg:pt-7">{children}</div>
+      <div className="min-w-0 max-w-[1560px] px-[clamp(16px,3.5vw,32px)] pt-5 pb-[calc(var(--dock)+40px)] md:pt-7">{children}</div>
     </div>
   );
 }

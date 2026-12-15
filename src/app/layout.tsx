@@ -16,12 +16,14 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const theme = jar.get('theme')?.value;
   const accent = jar.get('accent')?.value;
   const density = jar.get('density')?.value;
+  const rail = jar.get('rail')?.value === '1';
   return (
     <html
       lang={l}
       data-theme={theme === 'light' || theme === 'dark' ? theme : 'system'}
       data-accent={isAccent(accent) ? accent : 'blue'}
       data-density={isDensity(density) ? density : 'comfortable'}
+      data-rail={rail ? '1' : '0'}
     >
       <head>
         <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />

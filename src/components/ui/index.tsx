@@ -21,7 +21,7 @@ const SIZES: Record<Size, string> = {
 };
 
 const BUTTON = [
-  'inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-control font-medium',
+  'inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-full font-medium',
   'transition-[background,filter,transform] duration-150 hover:no-underline active:scale-[.97]',
   'disabled:pointer-events-none disabled:opacity-40 aria-busy:pointer-events-none aria-busy:opacity-60',
 ].join(' ');
@@ -258,14 +258,14 @@ interface SegmentedProps<T extends string> {
 
 export function Segmented<T extends string>({ value, options, onChange, label }: SegmentedProps<T>) {
   return (
-    <div role="group" aria-label={label} className="inline-flex rounded-[9px] bg-fill p-0.5">
+    <div role="group" aria-label={label} className="inline-flex rounded-full bg-fill p-0.5">
       {options.map((option) => (
         <button
           key={option.value}
           type="button"
           aria-pressed={value === option.value}
           onClick={() => onChange(option.value)}
-          className="h-[26px] rounded-[7px] px-3 text-[13px] font-medium whitespace-nowrap text-muted transition-colors aria-pressed:bg-solid aria-pressed:text-ink aria-pressed:shadow-[0_1px_3px_rgba(0,0,0,.14)]"
+          className="h-[26px] rounded-full px-3 text-[13px] font-medium whitespace-nowrap text-muted transition-colors aria-pressed:bg-solid aria-pressed:text-ink aria-pressed:shadow-[0_1px_3px_rgba(0,0,0,.14)]"
         >
           {option.label}
         </button>
@@ -290,11 +290,12 @@ export const flatList = 'm-0 -mx-5 -mb-5 list-none border-t border-line p-0';
 export const flatRow = 'flex items-center justify-between gap-3 border-b border-line px-5 py-3 last:border-0';
 export const listRow = 'flex items-center justify-between gap-3 border-b border-line px-4 py-2 last:border-0';
 export const toolbar = 'mb-3 flex flex-wrap items-end gap-3';
-export const tabBar = 'mb-4 flex gap-1 border-b border-line';
+/* Tabs als glazen segment: een capsule met binnenin capsules (concentrische hoeken). */
+export const tabBar = 'glass mb-5 flex w-fit max-w-full gap-0.5 overflow-x-auto rounded-full p-1 [scrollbar-width:none]';
 export const tabItem = (active: boolean) =>
   cx(
-    'rounded-t-control px-3 py-2 font-semibold no-underline transition-colors hover:no-underline',
-    active ? 'bg-fill text-ink shadow-[inset_0_-2px_0_var(--blue-ink)]' : 'text-muted hover:bg-fill',
+    'h-8 shrink-0 rounded-full px-3.5 text-[13px] font-medium whitespace-nowrap no-underline transition-[background,color,box-shadow] hover:no-underline',
+    active ? 'bg-solid text-ink shadow-[0_1px_4px_rgba(0,0,0,.12)]' : 'text-muted hover:text-ink',
   );
 export const stepList = 'mb-4 flex list-none flex-wrap gap-x-3 gap-y-1 p-0';
 export const stepItem = (state: 'done' | 'now' | 'todo') =>
