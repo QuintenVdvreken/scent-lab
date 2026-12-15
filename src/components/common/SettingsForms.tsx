@@ -9,7 +9,7 @@ import { formatBatchNumber } from '@/lib/batches/batch';
 import { LEVELS, LEVEL_LABEL } from '@/lib/experience';
 import { useUnsavedChanges } from '@/lib/utils/hooks';
 import { readPreferredAiModel } from '@/lib/ai/providers';
-import { ACCENTS, CONC_RANGE, DEFAULT_CONCENTRATIONS, MAX_CONCENTRATIONS, parseAccountPrefs, type Accent } from '@/lib/prefs';
+import { ACCENTS, CONC_RANGE, DEFAULT_CONCENTRATIONS, MAX_CONCENTRATIONS, parseAccountPrefs, type Accent, type Look } from '@/lib/prefs';
 import AiModelPicker from '@/components/ai/AiModelPicker';
 import type { Modules } from '@/lib/modules';
 import { cx, ButtonLink, Input, Button, Select, Textarea, type SaveState } from '@/components/ui';
@@ -260,6 +260,34 @@ const ACCENT_SWATCH: Record<Accent, { color: string; nl: string; en: string }> =
   graphite: { color: '#55555a', nl: 'Grafiet', en: 'Graphite' },
 };
 
+/** Kleine voorvertoning van een uitstraling: dekkende vlakken of glas over een gloed. */
+function LookTile({ value, label, current, onPick }: { value: Look; label: string; current: Look; onPick: (v: Look) => void }) {
+  const liquid = value === 'liquid';
+  const pane = liquid
+    ? 'bg-white/55 shadow-[inset_0_1px_0_rgba(255,255,255,.9),0_2px_6px_rgba(40,30,10,.08)] backdrop-blur-sm'
+    : 'bg-white shadow-[0_1px_2px_rgba(40,30,10,.06)]';
+  return (
+    <label className="group flex cursor-pointer flex-col items-center gap-1.5">
+      <input type="radio" name="look" value={value} defaultChecked={current === value} onChange={() => onPick(value)} className="peer sr-only" />
+      <span className="relative block h-[58px] w-full overflow-hidden rounded-card border border-line ring-accent ring-offset-2 ring-offset-solid transition-shadow peer-checked:ring-2 peer-focus-visible:ring-2">
+        <span
+          className="absolute inset-0"
+          style={{
+            background: liquid
+              ? 'radial-gradient(70% 90% at 15% 10%, color-mix(in srgb, var(--blue) 45%, transparent), transparent 70%), radial-gradient(60% 80% at 95% 30%, rgba(255,170,120,.5), transparent 70%), radial-gradient(70% 70% at 60% 110%, rgba(120,210,200,.5), transparent 70%), #f6f5f3'
+              : '#f6f5f3',
+          }}
+        />
+        <span className={cx('absolute top-2 left-2 h-[calc(100%-16px)] w-6', liquid ? 'rounded-[7px]' : 'rounded-sm', pane)} />
+        <span className={cx('absolute top-2 right-2 left-10 h-3', liquid ? 'rounded-[7px]' : 'rounded-sm', pane)} />
+        <span className={cx('absolute top-7 right-2 left-10 h-6', liquid ? 'rounded-[7px]' : 'rounded-sm', pane)} />
+        <span className="absolute top-3 left-3 h-1 w-4 rounded-full bg-accent" />
+      </span>
+      <span className="text-sm text-muted peer-checked:font-semibold peer-checked:text-ink">{label}</span>
+    </label>
+  );
+}
+
 function ThemeTile({ value, label, current, onPick }: { value: string; label: string; current: string; onPick: (v: string) => void }) {
   const light = (
     <span className="absolute inset-0 bg-[#f5f5f7]">
@@ -399,8 +427,8 @@ export function SettingsForm({
     return () => clearTimeout(t);
   }, [status]);
 
-  /* Thema, accent en dichtheid zie je meteen, nog voor de server antwoordt. */
-  const preview = (key: 'theme' | 'accent' | 'density', value: string) => {
+  /* Thema, uitstraling, accent en dichtheid zie je meteen, nog voor de server antwoordt. */
+  const preview = (key: 'theme' | 'accent' | 'density' | 'look', value: string) => {
     document.documentElement.dataset[key] = value;
   };
 
@@ -478,6 +506,17 @@ export function SettingsForm({
         </Section>
 
         <Section id="weergave" title={nl ? 'Weergave' : 'Appearance'} description={nl ? 'Je ziet elke keuze meteen.' : 'Every choice shows right away.'}>
+          <Row
+            label={nl ? 'Stijl' : 'Style'}
+            labelId="look-label"
+            help={nl ? 'Klassiek is rustig en dekkend. Liquid glass maakt vlakken doorschijnend boven een zachte gloed in je accentkleur.' : 'Classic is calm and solid. Liquid glass turns surfaces translucent over a soft glow in your accent colour.'}
+            wide
+          >
+            <div role="radiogroup" aria-labelledby="look-label" className="grid max-w-[420px] grid-cols-2 gap-3">
+              <LookTile value="classic" label={nl ? 'Klassiek' : 'Classic'} current={prefs.look} onPick={(v) => preview('look', v)} />
+              <LookTile value="liquid" label="Liquid glass" current={prefs.look} onPick={(v) => preview('look', v)} />
+            </div>
+          </Row>
           <Row label={L.sTheme} labelId="theme-label" wide>
             <div role="radiogroup" aria-labelledby="theme-label" className="grid max-w-[420px] grid-cols-3 gap-3">
               <ThemeTile value="system" label={nl ? 'Automatisch' : 'Automatic'} current={p.theme} onPick={(v) => preview('theme', v)} />

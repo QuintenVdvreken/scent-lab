@@ -6,6 +6,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { Loader2 } from 'lucide-react';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { cx, tabBar, tabItem } from '@/components/ui';
+import { Glide, GlideItem } from '@/components/ui/Glide';
 
 export interface RouteTabItem {
   href: string;
@@ -34,24 +35,27 @@ export default function RouteTabs({ items, header, children }: { items: RouteTab
     <>
       {header}
       <div className={tabBar} role="tablist">
-        {items.map((item) => {
-          const active = activeHref === item.href;
-          const loadingThis = switching && pendingHref === item.href;
-          return (
-            <button
-              key={item.href}
-              type="button"
-              role="tab"
-              aria-selected={active}
-              aria-busy={loadingThis}
-              onClick={() => navigate(item.href)}
-              className={cx(tabItem(active), 'inline-flex items-center gap-1.5')}
-            >
-              <span>{item.label}</span>
-              {loadingThis && <Loader2 className="size-3.5 animate-spin text-accent-ink" aria-hidden="true" />}
-            </button>
-          );
-        })}
+        <Glide value={activeHref} kind="tab">
+          {items.map((item) => {
+            const active = activeHref === item.href;
+            const loadingThis = switching && pendingHref === item.href;
+            return (
+              <GlideItem key={item.href} value={item.href} className="-mb-px flex shrink-0">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  aria-busy={loadingThis}
+                  onClick={() => navigate(item.href)}
+                  className={cx(tabItem(active, true), 'inline-flex items-center gap-1.5')}
+                >
+                  <span>{item.label}</span>
+                  {loadingThis && <Loader2 className="size-3.5 animate-spin text-accent-ink" aria-hidden="true" />}
+                </button>
+              </GlideItem>
+            );
+          })}
+        </Glide>
       </div>
 
       {switching ? (

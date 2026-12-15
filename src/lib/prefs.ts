@@ -11,6 +11,10 @@ export type Accent = (typeof ACCENTS)[number];
 export const DENSITIES = ['comfortable', 'compact'] as const;
 export type Density = (typeof DENSITIES)[number];
 
+/** Uitstraling: het rustige werkschrift (classic) of doorschijnend glas over een zachte kleurgloed (liquid). */
+export const LOOKS = ['classic', 'liquid'] as const;
+export type Look = (typeof LOOKS)[number];
+
 export const START_PAGES = {
   dashboard: '/app',
   atelier: '/app/atelier',
@@ -61,6 +65,7 @@ export const CONC_RANGE = [0.5, 100] as const;
 export interface AccountPrefs {
   accent: Accent;
   density: Density;
+  look: Look;
   startPage: StartPage;
   /** Mijlpalen, badges en het kleine feestje bij een gehaalde stap. */
   playful: boolean;
@@ -77,6 +82,7 @@ export interface AccountPrefs {
 export const DEFAULT_PREFS: AccountPrefs = {
   accent: 'blue',
   density: 'comfortable',
+  look: 'classic',
   startPage: 'dashboard',
   playful: false,
   defaultTargetG: null,
@@ -113,6 +119,7 @@ function parseNotify(raw: unknown): NotifyPrefs {
 
 export const isAccent = (v: unknown): v is Accent => typeof v === 'string' && (ACCENTS as readonly string[]).includes(v);
 export const isDensity = (v: unknown): v is Density => typeof v === 'string' && (DENSITIES as readonly string[]).includes(v);
+export const isLook = (v: unknown): v is Look => typeof v === 'string' && (LOOKS as readonly string[]).includes(v);
 export const isStartPage = (v: unknown): v is StartPage => typeof v === 'string' && v in START_PAGES;
 
 /** Bereiken: dezelfde grenzen als de instellingen per idee. */
@@ -162,6 +169,7 @@ export function parseAccountPrefs(layout: unknown): AccountPrefs {
   return {
     accent: isAccent(p.accent) ? p.accent : DEFAULT_PREFS.accent,
     density: isDensity(p.density) ? p.density : DEFAULT_PREFS.density,
+    look: isLook(p.look) ? p.look : DEFAULT_PREFS.look,
     startPage: isStartPage(p.startPage) ? p.startPage : DEFAULT_PREFS.startPage,
     playful: p.playful === true,
     defaultTargetG: num(p.defaultTargetG, PREF_RANGES.defaultTargetG),
@@ -180,6 +188,7 @@ export function prefsFromForm(fd: FormData): AccountPrefs {
   return {
     accent: isAccent(get('accent')) ? (get('accent') as Accent) : DEFAULT_PREFS.accent,
     density: isDensity(get('density')) ? (get('density') as Density) : DEFAULT_PREFS.density,
+    look: isLook(get('look')) ? (get('look') as Look) : DEFAULT_PREFS.look,
     startPage: isStartPage(get('start_page')) ? (get('start_page') as StartPage) : DEFAULT_PREFS.startPage,
     playful: get('playful') === 'on',
     defaultTargetG: num(get('default_target_g'), PREF_RANGES.defaultTargetG),

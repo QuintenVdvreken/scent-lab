@@ -25,6 +25,12 @@ Licht/donker schakelt via `data-theme` op `<html>`; `dark:` volgt hetzelfde attr
 
 Maat: `--spacing: 4px`, schaduw `shadow-soft` en `shadow-lift`, beweging 150–300 ms met `cubic-bezier(.32,.72,0,1)`; valt weg bij `prefers-reduced-motion`.
 
+## Stijl: Klassiek of Liquid glass
+
+In Instellingen > Weergave kiest elke gebruiker een stijl (`prefs.look`, cookie `look`, `data-look` op `<html>`). Liquid glass verandert alleen tokens in `globals.css`: vlakken (`bg-solid`, `bg-surface`) worden doorschijnend met vervaging en een lichte bovenrand, de achtergrond krijgt een trage gloed in de accentkleur, hoeken worden ronder (control 10, card 16, shell 24) en accentvlakken krijgen glans. Regels, typeschaal en componenten blijven dezelfde. Bij `prefers-reduced-transparency` worden vlakken weer dekkend.
+
+Beweging: het gekozen segment (`Segmented`) en de tabstreep (`RouteTabs`) glijden mee via `Glide` (Animate UI Highlight op Motion). Panelen gebruiken de Animate UI-drawer.
+
 ## Regels
 
 - **Knoppen**: `primary` = de ene hoofdactie van een scherm of paneel; `secondary` = elke andere knop; `quiet` = lichte actie in een rij of kop; `danger` = verwijderen of afwijzen. In een lege toestand staat de actie in de lege toestand, niet ook nog in de kop.

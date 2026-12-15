@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { cookies } from 'next/headers';
 import { getT } from '@/lib/i18n';
 import { ToastProvider } from '@/components/ui/ToastProvider';
-import { isAccent, isDensity } from '@/lib/prefs';
+import { isAccent, isDensity, isLook } from '@/lib/prefs';
 import './globals.css';
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -16,6 +16,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const theme = jar.get('theme')?.value;
   const accent = jar.get('accent')?.value;
   const density = jar.get('density')?.value;
+  const look = jar.get('look')?.value;
   const rail = jar.get('rail')?.value === '1';
   return (
     <html
@@ -23,6 +24,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       data-theme={theme === 'light' || theme === 'dark' ? theme : 'system'}
       data-accent={isAccent(accent) ? accent : 'blue'}
       data-density={isDensity(density) ? density : 'comfortable'}
+      data-look={isLook(look) ? look : 'classic'}
       data-rail={rail ? '1' : '0'}
     >
       <head>

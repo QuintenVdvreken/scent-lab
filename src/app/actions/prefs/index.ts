@@ -66,8 +66,9 @@ export async function saveSettings(_: FormState, fd: FormData): Promise<FormStat
   if (isLevel(experience)) await s.auth.updateUser({ data: { experience } });
   const c = await cookies();
   c.set('locale', p.data.locale, { path: '/', maxAge: year }); c.set('theme', p.data.theme, { path: '/', maxAge: year });
-  /* Accent en dichtheid staan ook in een cookie: de root-layout zet ze zonder databasevraag op <html>. */
+  /* Accent, dichtheid en uitstraling staan ook in een cookie: de root-layout zet ze zonder databasevraag op <html>. */
   c.set('accent', layout.prefs.accent, { path: '/', maxAge: year }); c.set('density', layout.prefs.density, { path: '/', maxAge: year });
+  c.set('look', layout.prefs.look, { path: '/', maxAge: year });
   revalidatePath('/', 'layout');
   return { info: t('saved') };
 }
