@@ -512,8 +512,10 @@ export async function createFormula(_: FormulaState, fd: FormData): Promise<Form
 const Product = z.object({ kind: z.enum(PRODUCT_KINDS), pct: z.number().min(PCT_RANGE[0]).max(PCT_RANGE[1]), carrierId: z.string().uuid().nullable() });
 const Save = z.object({ notes: z.string().max(2000), ifra_category: z.enum(IFRA_CATS as [string, ...string[]]), items: z.array(z.object({ material_id: z.string().uuid(), grams: z.number().min(0).max(1_000_000), flag: z.enum(['strong', 'weak']).nullable() })).max(80), product: Product.optional() });
 /** Bewaart het concentraat van een versie, en wat het wordt: soort, concentratie en drager. */
-export async function saveVersion(versionId: string, payload: z.input<typeof Save>): Promise<{ ok: boolean }> {
+export async function saveVersion(versionId: string, payload: z.input<typeof Save>): Promise<{ ok: boolean; locked?: boolean }> {
   const s = await auth(); const p = Save.safeParse(payload); if (!p.success || !z.string().uuid().safeParse(versionId).success) return { ok: false };
+  /* Een goedgekeurde of gewogen versie ligt vast: maak een nieuwe versie om te wijzigen. */
+  if ((await versionLock(s, versionId)).lockedAt) return { ok: false, locked: true };
   const items = p.data.items.map((i, position) => ({ ...i, grams: Math.round(i.grams * 1000) / 1000, position, flag: i.flag ?? '' }));
   const { error } = await s.rpc('replace_formula_items', { p_version: versionId, p_notes: p.data.notes, p_ifra: p.data.ifra_category, p_items: items });
   if (error) return { ok: false };
@@ -537,6 +539,32 @@ export async function ensureAlcohol(): Promise<{ ok: boolean; id?: string; name?
   if (error || !data) return { ok: false };
   refresh(); return { ok: true, id: String(data.id), name: String(data.name) };
 }
+/** Slot van een versie (migratie 0017). Zonder die kolom is niets vergrendeld. */
+async function versionLock(s: Awaited<ReturnType<typeof auth>>, versionId: string): Promise<{ lockedAt: string | null; reason: 'approved' | 'batch' | null }> {
+  const { data, error } = await s.from('formula_versions').select('locked_at,locked_reason').eq('id', versionId).maybeSingle();
+  if (error || !data) return { lockedAt: null, reason: null };
+  const row = data as { locked_at: string | null; locked_reason: string | null };
+  return { lockedAt: row.locked_at, reason: row.locked_reason === 'approved' || row.locked_reason === 'batch' ? row.locked_reason : null };
+}
+
+/** Voor de editor: is deze versie vergrendeld, en is dit de eerste batch van het idee? */
+export async function labVersionState(versionId: string): Promise<{ lockedAt: string | null; reason: 'approved' | 'batch' | null; firstBatch: boolean }> {
+  const s = await auth();
+  if (!z.string().uuid().safeParse(versionId).success) return { lockedAt: null, reason: null, firstBatch: false };
+  const lock = await versionLock(s, versionId);
+  const { data: v } = await s.from('formula_versions').select('formula_id').eq('id', versionId).maybeSingle();
+  let firstBatch = false;
+  if (v?.formula_id) {
+    const { data: vers } = await s.from('formula_versions').select('id').eq('formula_id', v.formula_id);
+    const ids = (vers ?? []).map((x) => String(x.id));
+    const { count } = ids.length
+      ? await s.from('batches').select('id', { count: 'exact', head: true }).in('formula_version_id', ids).neq('status', 'rejected')
+      : { count: 0 };
+    firstBatch = (count ?? 0) === 0;
+  }
+  return { ...lock, firstBatch };
+}
+
 export async function newVersion(fromVersionId: string): Promise<{ ok: boolean; id?: string; version?: number }> {
   const s = await auth(); if (!z.string().uuid().safeParse(fromVersionId).success) return { ok: false };
   const { data, error } = await s.rpc('clone_formula_version', { p_from: fromVersionId }); if (error || !data) return { ok: false };

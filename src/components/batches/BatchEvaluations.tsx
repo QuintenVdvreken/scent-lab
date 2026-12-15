@@ -235,7 +235,7 @@ export default function BatchEvaluations({
         </Field>
 
         <div className="flex justify-end">
-          <Button variant="primary" size="sm" onClick={add} aria-busy={busy}>
+          <Button variant="secondary" size="sm" onClick={add} aria-busy={busy}>
             {L.evalAdd}
           </Button>
         </div>

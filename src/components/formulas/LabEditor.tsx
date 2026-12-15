@@ -64,6 +64,10 @@ import {
   type MaterialMetaSnapshot,
 } from '@/app/actions/formulas';
 import { createBatch } from '@/app/actions/batches';
+import { labVersionState } from '@/app/actions/formulas';
+import { pctEdit } from '@/lib/formulas/pctEdit';
+import { makeFormat } from '@/lib/utils/format';
+import type { EffectiveIfra } from '@/lib/ifra/effectiveTypes';
 import { IFRA_CATS, num } from '@/lib/materials';
 import { scentKey, scentLabel } from '@/lib/materials/families';
 import { COLORS } from '@/lib/types';
@@ -79,7 +83,7 @@ import MaterialOrgan, {
 import EvaporationTimeline from '@/components/formulas/EvaporationTimeline';
 import AccordsDialog from '@/components/formulas/AccordsDialog';
 import LabJarvisDrawer, { LumenEmblem, type JarvisUndoToken } from '@/components/formulas/LabJarvisDrawer';
-import { Button, Drawer, Input, Select, cx } from '@/components/ui';
+import { Button, Drawer, Input, Notice, Select, cx } from '@/components/ui';
 
 interface Row {
   key: string;
@@ -107,6 +111,23 @@ const MAX_HISTORY = 30;
 
 let seq = 0;
 const nextKey = () => `l${++seq}`;
+
+/** Effectieve IFRA van een grondstof; zonder serverwaarde afgeleid uit je eigen gegevens (nooit "goed" bij twijfel). */
+function effOf(m: Mat): EffectiveIfra {
+  if (m.eff) return m.eff;
+  return {
+    basis: m.ifra ? 'yours' : m.noStandard ? 'no_standard' : 'not_verified',
+    limits: m.ifra,
+    indicative: false,
+    prohibited: Boolean(m.ifra && Object.values(m.ifra).length && Object.values(m.ifra).every((v) => v === 0)),
+    specification: false,
+    matchedName: null,
+    matchedCas: null,
+    fcfHint: false,
+    constituents: [],
+    reason: m.ifra || m.noStandard ? null : 'no_match',
+  };
+}
 
 import NotesPyramid from '@/components/formulas/lab/NotesPyramid';
 import TelemetryBar, { IFRA_STATUS_CLS, IFRA_STATUS_ICON } from '@/components/formulas/lab/TelemetryBar';
@@ -136,6 +157,8 @@ export default function LabEditor({
   currency,
   locale,
   L,
+  firstBatch: firstBatchProp,
+  lock: lockProp,
 }: {
   formula: { id: string; code: string; name: string };
   version: { id: string; version: number; notes: string | null; ifra_category: string; created_at: string; target_concentrate_pct?: number | null; product_kind?: string | null; solvent?: string | null };
@@ -159,6 +182,10 @@ export default function LabEditor({
   currency: string;
   locale: string;
   L: Record<string, string>;
+  /** Nog geen batch van dit idee: de batchdialoog begint bij 10 g eindproduct. Zonder prop vraagt de editor het zelf op. */
+  firstBatch?: boolean;
+  /** Vergrendelde versie (goedgekeurd of gewogen batch). Zonder prop vraagt de editor het zelf op. */
+  lock?: { lockedAt: string | null; reason: 'approved' | 'batch' | null } | null;
 }) {
   const nl = locale === 'nl';
   const locKey = nl ? 'nl' : 'en';
@@ -200,6 +227,24 @@ export default function LabEditor({
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [pctDraft, setPctDraft] = useState<Record<string, string>>({});
   const [pctErrors, setPctErrors] = useState<Record<string, string>>({});
+  const [lock, setLock] = useState(lockProp ?? null);
+  const [firstBatch, setFirstBatch] = useState(Boolean(firstBatchProp));
+  const locked = Boolean(lock?.lockedAt);
+  /* Zonder props van de pagina vragen we het slot en "eerste batch" zelf op. */
+  useEffect(() => {
+    if (lockProp !== undefined && firstBatchProp !== undefined) return;
+    let alive = true;
+    void labVersionState(version.id)
+      .then((state) => {
+        if (!alive) return;
+        if (lockProp === undefined) setLock({ lockedAt: state.lockedAt, reason: state.reason });
+        if (firstBatchProp === undefined) setFirstBatch(state.firstBatch);
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [version.id, lockProp, firstBatchProp]);
   const [highlightKey, setHighlightKey] = useState<string | null>(null);
   const [editingRowKey, setEditingRowKey] = useState<string | null>(null);
   const [focusedRowKey, setFocusedRowKey] = useState<string | null>(null);
@@ -351,11 +396,11 @@ export default function LabEditor({
 
 
   const loc = nl ? 'nl-BE' : 'en-GB';
-  const fmt = (value: number, digits = 2) =>
-    value.toLocaleString(loc, { minimumFractionDigits: digits, maximumFractionDigits: digits });
+  const F = makeFormat(nl ? 'nl' : 'en');
+  /** Vast aantal decimalen, zonder eenheid. */
+  const fmt = (value: number, digits = 2) => F.g(value, { dp: digits, fixed: true }).replace(/\s*g$/, '');
   /** Zonder overbodige nullen: voor subtotalen en knoppen, waar 1,8 g leesbaarder is dan 1,800g. */
-  const fmtT = (value: number, digits = decimals) =>
-    value.toLocaleString(loc, { minimumFractionDigits: 0, maximumFractionDigits: digits });
+  const fmtT = (value: number, digits = decimals) => F.num(value, digits);
   const money = (value: number, digits = 2) => {
     try {
       return new Intl.NumberFormat(loc, {
@@ -747,6 +792,10 @@ export default function LabEditor({
   // JARVIS actions handler (volledig deterministisch + 1-klik undo, inclusief grondstofmetadata)
   const applyJarvisActions = async (actions: LabJarvisAction[], source: 'lumen' | 'voice' = 'lumen'): Promise<JarvisUndoToken | undefined> => {
     if (!actions.length) return undefined;
+    if (locked) {
+      flash(L.bLockedErr);
+      return undefined;
+    }
     const beforeSnap = captureSnapshot();
     /* De drager rekent de app zelf: "concentratie" zet je productkeuze, aanvullen met oplosmiddel bestaat niet meer. */
     const concentrateAction = [...actions].reverse().find((a): a is Extract<LabJarvisAction, { t: 'set_concentrate' }> => a.t === 'set_concentrate');
@@ -924,18 +973,17 @@ export default function LabEditor({
   const applyPct = (row: Row) => {
     const raw = pctDraft[row.key];
     if (raw === undefined) return;
-    const pct = num(raw);
-    const others = activeRows
-      .filter((item) => item.key !== row.key)
-      .reduce((sum, item) => sum + (num(item.grams) ?? 0), 0);
-
-    if (pct == null || pct < 0 || pct > 100 || (pct >= 100 && others > 0) || (others === 0 && pct < 100)) {
-      setPctErrors((current) => ({ ...current, [row.key]: L.errMatPct }));
+    const otherRows = activeRows.filter((item) => item.key !== row.key);
+    const others = otherRows.reduce((sum, item) => sum + Math.max(0, num(item.grams) ?? 0), 0);
+    // Deel van het concentraat: de andere stoffen blijven staan, deze schuift mee.
+    const result = pctEdit(raw, { grams: Math.max(0, num(row.grams) ?? 0), othersGrams: others, otherLines: otherRows.length });
+    if (!result.ok) {
+      const message = { nan: L.bPctNan, range: L.bPctRange, full: L.bPctFull, single: L.bPctSingle, zeroOthers: L.bPctZeroOthers }[result.error];
+      setPctErrors((current) => ({ ...current, [row.key]: message }));
       return;
     }
-
-    // Deel van het concentraat: de andere stoffen blijven staan, deze schuift mee.
-    const grams = others === 0 ? Math.max(num(row.grams) ?? 0, 1) : (pct / (100 - pct)) * others;
+    if (locked) return;
+    const grams = result.grams;
 
     pushUndo();
     setRows((current) =>
@@ -951,6 +999,10 @@ export default function LabEditor({
   };
 
   async function save(silent = false): Promise<boolean> {
+    if (locked) {
+      if (!silent) flash(L.bLockedErr);
+      return false;
+    }
     const next: Record<string, string> = {};
     rows.forEach((row) => {
       const message = rowError(row);
@@ -1209,17 +1261,33 @@ export default function LabEditor({
 
   /* Wat er in een batch komt: alle regels zoals ze bewaard worden, per grondstof samengeteld. */
   const batchLines = useMemo(() => {
-    const byMat = new Map<string, { id: string; name: string; grams: number; pricePerG: number | null; stock: number | null }>();
+    const byMat = new Map<string, { id: string; name: string; grams: number; pricePerG: number | null; stock: number | null; dilutionPct: number; isSolvent: boolean; eff: EffectiveIfra; composition: { cas: string; pct: number; name?: string }[] | null }>();
     for (const row of rows) {
       const grams = num(row.grams) ?? 0;
       const material = by.get(row.material_id);
+      /* Regels met 0 g gaan niet mee: niet in de kosten, de voorraad of de weeglijst. */
       if (!material || grams <= 0) continue;
       const cur = byMat.get(material.id);
       if (cur) cur.grams += grams;
-      else byMat.set(material.id, { id: material.id, name: material.name, grams, pricePerG: material.pricePerG, stock: stock[material.id] ?? null });
+      else {
+        const raw = rawById.get(material.id);
+        const annex = annexByMaterial?.[material.id] ?? (raw?.parent_id ? annexByMaterial?.[raw.parent_id] : undefined);
+        byMat.set(material.id, {
+          id: material.id,
+          name: material.name,
+          grams,
+          pricePerG: material.pricePerG,
+          stock: stock[material.id] ?? null,
+          dilutionPct: material.dilutionPct,
+          isSolvent: material.isSolvent,
+          eff: effOf(material),
+          composition: material.allergens == null && !annex?.length ? null : (mergeComposition(material.allergens, annex) ?? []),
+        });
+      }
     }
     return [...byMat.values()];
-  }, [rows, by, stock]);
+  }, [rows, by, stock, rawById, annexByMaterial]);
+  const zeroLines = useMemo(() => rows.filter((row) => row.material_id && (num(row.grams) ?? 0) <= 0).length, [rows]);
 
   /* Voor een proefronde: de grondstoffen met hun plek in de piramide, en wat je nog zou kunnen toevoegen. */
   const roundLines = useMemo(
@@ -1659,7 +1727,7 @@ export default function LabEditor({
                         type="button"
                         onMouseDown={(e) => e.preventDefault()}
                         onClick={() => nudgeRow(row, { factor: 0.9 })}
-                        className="h-6 rounded border border-line bg-solid px-2 font-mono text-2xs text-muted tabular-nums hover:border-ink/30 hover:text-ink"
+                        className="h-7 rounded border border-line bg-solid px-2 font-mono text-2xs text-muted tabular-nums hover:border-ink/30 hover:text-ink"
                       >
                         −10%
                       </button>
@@ -1667,7 +1735,7 @@ export default function LabEditor({
                         type="button"
                         onMouseDown={(e) => e.preventDefault()}
                         onClick={() => nudgeRow(row, { factor: 1.1 })}
-                        className="h-6 rounded border border-line bg-solid px-2 font-mono text-2xs text-muted tabular-nums hover:border-ink/30 hover:text-ink"
+                        className="h-7 rounded border border-line bg-solid px-2 font-mono text-2xs text-muted tabular-nums hover:border-ink/30 hover:text-ink"
                       >
                         +10%
                       </button>
@@ -1678,7 +1746,7 @@ export default function LabEditor({
                     onMouseDown={(e) => e.preventDefault()}
                     onClick={() => nudgeRow(row, { delta: dropG })}
                     title={`+${fmt(dropG, decimals)} g (${dropsPerMl} ${nl ? 'dr/ml' : 'drops/ml'})`}
-                    className="h-6 rounded border border-line bg-solid px-2 font-mono text-2xs text-muted tabular-nums hover:border-ink/30 hover:text-ink"
+                    className="h-7 rounded border border-line bg-solid px-2 font-mono text-2xs text-muted tabular-nums hover:border-ink/30 hover:text-ink"
                   >
                     +1 {nl ? 'dr' : 'drop'}
                   </button>
@@ -1686,17 +1754,17 @@ export default function LabEditor({
                     type="button"
                     onMouseDown={(e) => e.preventDefault()}
                     onClick={() => nudgeRow(row, { delta: 0.1 })}
-                    className="h-6 rounded border border-line bg-solid px-2 font-mono text-2xs text-muted tabular-nums hover:border-ink/30 hover:text-ink"
+                    className="h-7 rounded border border-line bg-solid px-2 font-mono text-2xs text-muted tabular-nums hover:border-ink/30 hover:text-ink"
                   >
-                    +0,1g
+                    {F.signed(0.1, 'g', 1)}
                   </button>
                   <button
                     type="button"
                     onMouseDown={(e) => e.preventDefault()}
                     onClick={() => nudgeRow(row, { delta: 0.5 })}
-                    className="h-6 rounded border border-line bg-solid px-2 font-mono text-2xs text-muted tabular-nums hover:border-ink/30 hover:text-ink"
+                    className="h-7 rounded border border-line bg-solid px-2 font-mono text-2xs text-muted tabular-nums hover:border-ink/30 hover:text-ink"
                   >
-                    +0,5g
+                    {F.signed(0.5, 'g', 1)}
                   </button>
                 </div>
               </div>
@@ -1709,6 +1777,19 @@ export default function LabEditor({
 
   return (
     <>
+      {locked && (
+        <div className="mb-4">
+          <Notice tone="warn" role="status">
+            <span className="flex flex-wrap items-center justify-between gap-3">
+              <span>{lock?.reason === 'approved' ? L.bLockedApproved : L.bLockedBatch}</span>
+              <Button variant="primary" size="sm" onClick={() => void more()} aria-busy={navPending} disabled={navPending}>
+                <Plus className="size-3.5" aria-hidden="true" />
+                {L.bNewVersion}
+              </Button>
+            </span>
+          </Notice>
+        </div>
+      )}
       {/* Sleek single-row Studio Control Ribbon */}
       <div className="card mb-5 rounded-card px-3.5 py-2.5 sm:px-4">
         <div className="flex flex-wrap items-center justify-between gap-2.5">
@@ -1754,19 +1835,21 @@ export default function LabEditor({
             )}
 
             <span className="hidden text-xs text-muted whitespace-nowrap md:inline">
-              {new Date(version.created_at).toLocaleDateString(loc)}
+              {F.date(version.created_at)}
             </span>
 
-            <Button
-              size="sm"
-              variant="secondary"
-              className="!h-8 !px-2.5 text-xs"
-              onClick={more}
-              disabled={saving || navPending}
-            >
-              <Plus className="size-3.5" aria-hidden="true" />
-              {L.newVersion}
-            </Button>
+            {!locked && (
+              <Button
+                size="sm"
+                variant="secondary"
+                className="!h-8 !px-2.5 text-xs"
+                onClick={more}
+                disabled={saving || navPending}
+              >
+                <Plus className="size-3.5" aria-hidden="true" />
+                {L.newVersion}
+              </Button>
+            )}
 
             {versions.length > 1 && (
               <div className="flex items-center gap-1 border-l border-line pl-2">
@@ -1819,6 +1902,7 @@ export default function LabEditor({
               <span className="whitespace-nowrap">{L.ifraCategory}</span>
               <Select
                 value={category}
+                disabled={locked}
                 aria-label={L.ifraCategory}
                 className="!h-8 !w-auto !px-2 text-xs font-medium text-ink"
                 onChange={(event) => {
@@ -1843,6 +1927,7 @@ export default function LabEditor({
               <span className="whitespace-nowrap">{nl ? 'getoetst op' : 'checked at'}</span>
               <Select
                 value={String(product.pct)}
+                disabled={locked}
                 aria-label={nl ? 'IFRA getoetst op sterkte' : 'IFRA checked at strength'}
                 className="!h-8 !w-auto !px-2 text-xs font-medium text-ink"
                 onChange={(event) => setProduct({ ...product, pct: Number(event.target.value) })}
@@ -1937,7 +2022,8 @@ export default function LabEditor({
       >
         {/* LEFT: Formula Scale */}
         <div className="min-w-0 space-y-4">
-          {/* Primary Formula Scale Card */}
+          {/* Primary Formula Scale Card (alleen-lezen als de versie vergrendeld is) */}
+          <fieldset disabled={locked} className="m-0 min-w-0 border-0 p-0">
           <section
             className="card overflow-hidden rounded-card"
             aria-labelledby="lab-scale"
@@ -2346,6 +2432,7 @@ export default function LabEditor({
 
             </div>
           </section>
+          </fieldset>
 
           {/* Inline Lumen Portal Slot (when docked below the formula scale) */}
           {aiBarDocked && <div ref={setLumenDockEl} />}
@@ -2791,7 +2878,7 @@ export default function LabEditor({
           tierFilter={organTier}
           onTierFilterChange={setOrganTier}
           searchInputRef={organSearchRef}
-          onAdd={addMaterial}
+          onAdd={(id: string) => (locked ? flash(L.bLockedErr) : addMaterial(id))}
           onFocusExisting={focusMaterialInFormula}
           onCollapse={() => setOrganOpen(false)}
           locale={locale}
@@ -2859,7 +2946,7 @@ export default function LabEditor({
         versionNumber={version.version}
         lines={roundLines}
         library={roundLibrary}
-        beforeCreate={async () => (dirty || convertNote ? save(true) : true)}
+        beforeCreate={async () => (locked ? true : dirty || convertNote ? save(true) : true)}
         nl={nl}
       />
 
@@ -2870,18 +2957,23 @@ export default function LabEditor({
         formulaName={formula.name}
         versionNumber={version.version}
         initial={product}
-        solvents={solventMats.map((m) => ({ id: m.id, name: m.name, pricePerG: m.pricePerG, stock: stock[m.id] ?? null }))}
+        solvents={solventMats.map((m) => ({ id: m.id, name: m.name, pricePerG: m.pricePerG, stock: stock[m.id] ?? null, inci: rawById.get(m.id)?.inci ?? null }))}
         presets={concentrations}
         lines={batchLines}
         maxPct={safeMaxPct != null && safeMaxPct < 40 ? safeMaxPct : null}
         category={category}
         defaultBottleMl={defaults?.defaultBottleMl ?? 30}
         density={FINISHED_DENSITY}
-        beforeCreate={async () => (dirty || convertNote ? save(true) : true)}
+        beforeCreate={async () => (locked ? true : dirty || convertNote ? save(true) : true)}
         onAddAlcohol={addAlcohol}
         fmt={fmt}
         money={money}
         nl={nl}
+        L={L}
+        firstBatch={firstBatch}
+        zeroLines={zeroLines}
+        byCas={constituents ?? {}}
+        readOnly={locked}
       />
 
       {node}

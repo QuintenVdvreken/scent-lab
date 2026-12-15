@@ -1519,6 +1519,7 @@ export default function BottleLabelStudio({
         accept="image/png,image/jpeg,image/webp,image/svg+xml"
         className="sr-only"
         tabIndex={-1}
+        aria-label={L.bLogoUpload ?? (nl ? 'Logo uploaden' : 'Upload logo')}
         onChange={(e) => void onLogoFile(e.target.files?.[0])}
       />
 
@@ -1530,9 +1531,16 @@ export default function BottleLabelStudio({
           </Link>
         )}
         <div className="min-w-0 flex-1">
-          <h2 id="label-dialog-title" className="m-0 truncate text-[15px] font-semibold text-ink">
-            {nl ? `Etiket voor ${headTitle}` : `Label for ${headTitle}`}
-          </h2>
+          {/* Op de eigen etiketpagina is dit de paginatitel (h1); in het venster een kop van het venster. */}
+          {embedded ? (
+            <h2 id="label-dialog-title" className="m-0 truncate text-[15px] font-semibold text-ink">
+              {nl ? `Etiket voor ${headTitle}` : `Label for ${headTitle}`}
+            </h2>
+          ) : (
+            <h1 id="label-dialog-title" className="m-0 truncate text-[15px] font-semibold text-ink">
+              {nl ? `Etiket voor ${headTitle}` : `Label for ${headTitle}`}
+            </h1>
+          )}
           <p className="m-0 truncate text-[12px] text-muted tabular-nums">{number}</p>
         </div>
         <div className="flex items-center gap-0.5">

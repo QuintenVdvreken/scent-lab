@@ -1,22 +1,17 @@
 import { notFound } from 'next/navigation';
-import { createClient as createAdmin } from '@supabase/supabase-js';
 import { Calendar, Clock, Droplets, Quote, ShieldCheck, Sparkles } from 'lucide-react';
 import { getT } from '@/lib/i18n';
 import { createClient } from '@/lib/db/server';
-import { withDefaultAllergenRefs } from '@/lib/materials/catalog';
-import {
-  buildBatchLabelSummary,
-  concentrationClass,
-  type BatchLabelPayload,
-} from '@/lib/batches/label';
+import { concentrationClass } from '@/lib/batches/label';
+import { concText, type PublicCard } from '@/lib/batches/snapshot';
+import { makeFormat } from '@/lib/utils/format';
 import { SiteHeader } from '@/components/SiteHeader';
 import { Pill, cx } from '@/components/ui';
 import { FeedbackForm } from '@/components/batches/FeedbackForm';
 
-// Publieke batchpagina voor de QR-code op het etiket. Toont nooit geheime gewichten, formulepercentages of notities.
-// Alles komt uit de RPC public_card (security definer, alleen veilige velden). De service-rol wordt enkel gebruikt
-// om voor oudere batches zonder etiketgegevens de ingrediëntenlijst te berekenen, strikt binnen die ene batch en
-// met de allergenenlijst van de eigenaar.
+// Publieke batchpagina voor de QR-code op het etiket. Toont nooit grammen, formulepercentages of notities.
+// Alles komt uit de RPC public_card (security definer): alleen het publieke deel van de snapshot plus de kaart.
+// Geen service-rol en geen huidige grondstoffen meer: wat er niet is, tonen we niet, maar de pagina werkt altijd.
 interface PublicCardRow {
   number: string;
   product_name: string | null;
@@ -26,76 +21,14 @@ interface PublicCardRow {
   status: string;
   ifra_category?: string | null;
   version?: number | null;
-  label: BatchLabelPayload | null;
+  /** Het publieke deel. Oudere batches: een vaste witte lijst uit het etiket (legacy). */
+  public: (Partial<PublicCard> & { legacy?: boolean }) | null;
   story: string;
   maker: string | null;
   feedback_open: boolean;
 }
 
 const PUBLIC_STATUSES = ['bottled', 'maturing', 'released'];
-
-/** Ingrediënten en allergenen voor een batch zonder etiketgegevens. Geeft null als de service-sleutel ontbreekt. */
-async function labelFallback(token: string): Promise<BatchLabelPayload | null> {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!url || !key) return null;
-  const admin = createAdmin(url, key, { auth: { persistSession: false } });
-  const { data: b } = await admin
-    .from('batches')
-    .select('id,user_id,created_at')
-    .eq('public_token', token)
-    .in('status', PUBLIC_STATUSES)
-    .maybeSingle();
-  if (!b) return null;
-  const [{ data: bItems }, { data: refs }] = await Promise.all([
-    admin
-      .from('batch_items')
-      .select('planned_g,actual_g,materials(name,inci,dilution_pct,is_solvent,allergens,note_position,strength,tenacity_hours)')
-      .eq('batch_id', b.id)
-      .eq('user_id', b.user_id),
-    admin.from('allergen_refs').select('inci,cas,threshold_leave_on,threshold_rinse_off').eq('user_id', b.user_id),
-  ]);
-  type JoinedItem = {
-    planned_g: number;
-    actual_g: number | null;
-    materials: {
-      name: string;
-      inci: string | null;
-      dilution_pct: number;
-      is_solvent: boolean;
-      allergens: { cas: string; pct: number }[] | null;
-      note_position: 'top' | 'heart' | 'base' | null;
-      strength: number | null;
-      tenacity_hours: number | null;
-    } | null;
-  };
-  const typed = ((bItems ?? []) as unknown as JoinedItem[]).filter((it) => it.materials);
-  if (!typed.length) return null;
-  const summary = buildBatchLabelSummary(
-    typed.map((it) => {
-      const m = it.materials!;
-      return {
-        name: m.name,
-        inci: m.inci,
-        dilutionPct: Number(m.dilution_pct ?? 100),
-        isSolvent: Boolean(m.is_solvent),
-        grams: Number(it.actual_g ?? it.planned_g ?? 0),
-        composition: m.allergens ? m.allergens.map((a) => ({ cas: a.cas, pct: a.pct })) : null,
-        notePosition: m.note_position,
-        strength: m.strength == null ? null : Number(m.strength),
-        tenacityHours: m.tenacity_hours == null ? null : Number(m.tenacity_hours),
-      };
-    }),
-    withDefaultAllergenRefs(refs).map((r) => ({
-      cas: String(r.cas),
-      inci: String(r.inci),
-      thresholdLeaveOn: Number(r.threshold_leave_on),
-      thresholdRinseOff: Number(r.threshold_rinse_off),
-    })),
-    { created_on: String(b.created_at ?? '').slice(0, 10) || undefined },
-  );
-  return summary.payload;
-}
 
 export default async function PublicBatch({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
@@ -104,27 +37,24 @@ export default async function PublicBatch({ params }: { params: Promise<{ token:
 
   const { data } = await (await createClient()).rpc('public_card', { p_token: token });
   const batch = (data as PublicCardRow | null) ?? null;
+  /* Alleen een batch die nog niet gebotteld is, of een onbekende code, geeft een 404. */
   if (!batch || !PUBLIC_STATUSES.includes(batch.status)) notFound();
 
-  let info: BatchLabelPayload = batch.label ?? {};
-  if (!info.ingredients?.length || info.concentrate_pct == null || !info.pyramid) {
-    const fallback = await labelFallback(token);
-    if (fallback) info = { ...fallback, ...info };
-  }
-  if (!info.ingredients?.length && !batch.label) notFound();
-
+  const info: Partial<PublicCard> = batch.public ?? {};
+  const f = makeFormat(l);
   const card = { story: batch.story ?? '', maker: batch.maker ?? null, feedback_open: batch.feedback_open ?? true };
   const canReact = card.feedback_open;
   const maker = card.maker?.trim() || null;
 
-  const loc = l === 'nl' ? 'nl-BE' : 'en-GB';
-  const fmtDate = (iso?: string | null) =>
-    iso ? new Date(iso).toLocaleDateString(loc, { day: 'numeric', month: 'long', year: 'numeric' }) : '—';
+  const fmtDate = (iso?: string | null) => (iso ? f.date(iso) : '—');
 
   const productName = batch.product_name ?? batch.number;
   const version = info.version ?? batch.version ?? null;
   const concentratePct = info.concentrate_pct ?? null;
-  const concClass = concentratePct != null && concentratePct > 0 ? concentrationClass(concentratePct) : null;
+  /* Klasse uit wat je maakte (snapshot). Oudere kaarten zonder soort: uit de bewaarde sterkte. */
+  const concClass = info.kind !== undefined
+    ? concText({ kind: info.kind ?? null, conc_class: info.conc_class ?? null }, l === 'nl')
+    : concentratePct != null && concentratePct > 0 ? concentrationClass(concentratePct) : null;
   const inspiration = card.story.trim() || info.inspiration || null;
   const pyramid = info.pyramid;
   const hasPyramid = Boolean(pyramid && (pyramid.top.length || pyramid.heart.length || pyramid.base.length));
@@ -170,10 +100,10 @@ export default async function PublicBatch({ params }: { params: Promise<{ token:
                 <p className="mt-1.5 mb-0 text-[15px] text-muted">
                   {[
                     concClass
-                      ? `${concClass}${concentratePct != null && concentratePct > 0 ? ` · ${Math.round(concentratePct)}%` : ''}`
+                      ? `${concClass}${concentratePct != null && concentratePct > 0 ? ` · ${f.pct(concentratePct, 0)}` : ''}`
                       : null,
                     batch.volume_ml != null
-                      ? `${Number(batch.volume_ml).toLocaleString(loc, { maximumFractionDigits: 1 })} ml`
+                      ? `${f.num(Number(batch.volume_ml), 1)} ml`
                       : null,
                   ]
                     .filter(Boolean)
@@ -189,7 +119,7 @@ export default async function PublicBatch({ params }: { params: Promise<{ token:
                   {t('volume')}
                 </dt>
                 <dd className="mt-1 m-0 font-mono text-[14px] font-semibold text-ink tabular-nums">
-                  {batch.volume_ml != null ? `${Number(batch.volume_ml).toLocaleString(loc, { maximumFractionDigits: 1 })} ml` : '—'}
+                  {batch.volume_ml != null ? `${f.num(Number(batch.volume_ml), 1)} ml` : '—'}
                 </dd>
               </div>
 
@@ -199,7 +129,7 @@ export default async function PublicBatch({ params }: { params: Promise<{ token:
                   {t('pubConcentration')}
                 </dt>
                 <dd className="mt-1 m-0 font-mono text-[14px] font-semibold text-ink tabular-nums">
-                  {concentratePct != null && concentratePct > 0 ? `${concentratePct.toLocaleString(loc, { maximumFractionDigits: 1 })}%` : '—'}
+                  {concentratePct != null && concentratePct > 0 ? f.pct(concentratePct, 1) : '—'}
                 </dd>
               </div>
 
@@ -281,7 +211,7 @@ export default async function PublicBatch({ params }: { params: Promise<{ token:
                         <div className="mb-1.5 flex items-baseline justify-between text-[13px]">
                           <span className="text-muted">{t('projectionEst')}</span>
                           <span className="font-mono font-semibold text-ink tabular-nums">
-                            {projection.toLocaleString(loc, { maximumFractionDigits: 1 })} / 5
+                            {f.num(projection, 1)} / 5
                           </span>
                         </div>
                         <div className="grid grid-cols-5 gap-1.5" aria-hidden="true">
@@ -306,7 +236,7 @@ export default async function PublicBatch({ params }: { params: Promise<{ token:
                             {t('longevityEst')}
                           </span>
                           <span className="font-mono font-semibold text-ink tabular-nums">
-                            ~{longevityHours.toLocaleString(loc, { maximumFractionDigits: 1 })} {t('hours')}
+                            ~{f.num(longevityHours, 1)} {t('hours')}
                           </span>
                         </div>
                         <div className="h-2 overflow-hidden rounded-full bg-fill" aria-hidden="true">
@@ -335,7 +265,7 @@ export default async function PublicBatch({ params }: { params: Promise<{ token:
                   {t('ingredients')}
                 </h3>
                 <p className="m-0 font-mono text-[13px] leading-relaxed text-ink">
-                  {info.ingredients?.length ? info.ingredients.join(', ') : 'PARFUM'}
+                  {info.ingredients?.length ? info.ingredients.join(', ') : t('bIngrNotPublished')}
                 </p>
               </div>
 

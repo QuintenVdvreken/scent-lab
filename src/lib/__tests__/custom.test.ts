@@ -281,7 +281,10 @@ test('etiketeditor: vastklikken aan het midden en waarschuwingen', () => {
   assert.equal(s.guideX, 25);
   const free = snapDelta({ x: 10, y: 10, w: 2, h: 2 }, 3, 3, [], 50, 30, 3, 0.5);
   assert.equal(free.guideX, null);
-  const d = autoDesign(30, 10, VALS);
+  /* Het standaardontwerp verbergt een te kleine QR (geen eigen waarschuwing bij openen); zichtbaar gemaakt wordt hij wel gemeld. */
+  const auto = autoDesign(30, 10, VALS);
+  assert.deepEqual(designIssues(auto, {}), []);
+  const d = { ...auto, els: auto.els.map((e) => ({ ...e, hidden: false })) };
   const issues = designIssues(d, { name: { x: -2, y: 1, w: 10, h: 3 } }).map((i) => i.kind);
   assert.ok(issues.includes('qr-small'));
   assert.ok(issues.includes('outside'));
