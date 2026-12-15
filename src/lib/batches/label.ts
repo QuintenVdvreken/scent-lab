@@ -62,6 +62,28 @@ export function defaultBottleSplitFromGrams(grams: number, density = FINISHED_DE
   };
 }
 
+/** Wat de batch is, zoals in de snapshot: een product met een sterkte, of een proefje van alleen het concentraat. */
+export type SnapProductKind = 'spray' | 'oil' | 'home' | 'trial';
+
+/**
+ * De klasse op het etiket komt uit wat je maakte, niet uit een berekening op de regels.
+ * Alleen een spray met een sterkte krijgt een klasse (EdT, EdP, Extrait). Olie en iets voor in huis krijgen
+ * geen parfumklasse. Een proefje of concentraat is "niet voor de huid" en krijgt ook geen klasse.
+ */
+export function concentrationFor(product: { kind?: string | null; pct?: number | null } | null | undefined): {
+  kind: SnapProductKind | null;
+  cls: string | null;
+  pct: number | null;
+  concentrate: boolean;
+} {
+  const kind = product?.kind;
+  if (!product || kind === 'trial' || kind == null) return { kind: kind === 'trial' ? 'trial' : null, cls: null, pct: null, concentrate: true };
+  const pct = product.pct != null && Number(product.pct) > 0 ? Number(product.pct) : null;
+  if (kind === 'spray') return { kind: 'spray', cls: pct != null ? concentrationClass(pct) : null, pct, concentrate: false };
+  if (kind === 'oil' || kind === 'home') return { kind, cls: null, pct, concentrate: false };
+  return { kind: null, cls: null, pct: null, concentrate: true };
+}
+
 export function concentrationClass(pct: number): string {
   if (pct >= 20) return 'Extrait de Parfum';
   if (pct >= 15) return 'Eau de Parfum';

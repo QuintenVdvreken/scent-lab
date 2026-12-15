@@ -5,9 +5,11 @@ import { z } from 'zod';
 import { createClient } from '@/lib/db/server';
 import { nextBatchNumber } from '@/lib/batches/batch';
 import { BATCH_MODULES, DB_STATUS, STAGES, isStage, parseStageModules, parseStages, stageIndex } from '@/lib/batches/calc';
-import { buildBatchLabelSummary, defaultBottleSplitFromGrams } from '@/lib/batches/label';
+import { defaultBottleSplitFromGrams } from '@/lib/batches/label';
 import { batchSchema } from '@/lib/batches/schema';
-import { withDefaultAllergenRefs } from '@/lib/materials/catalog';
+import { blockingChecks, openChecks, type BatchPurpose, type PreflightCode } from '@/lib/batches/preflight';
+import { finishSnapshot, loadMaterialContext, reconstructSnapshot, refsFor, serverPreflight, snapItem } from '@/lib/batches/snapshotServer';
+import { actualByMaterial, asSnapshot, hasFullSnapshot } from '@/lib/batches/snapshot';
 import { concentrateFor, isProductKind, pickCarrier, type ProductKind } from '@/lib/formulas/product';
 async function auth() { const s = await createClient(); const { data: { user } } = await s.auth.getUser(); if (!user) redirect('/login'); return s; }
 const refresh = () => revalidatePath('/app', 'layout');
@@ -20,11 +22,31 @@ const Choice = z.union([
   z.object({ kind: z.enum(['spray', 'oil', 'home']), pct: z.number().min(0.5).max(60), carrierId: z.string().uuid() }),
 ]);
 
-export type CreateBatchResult = { ok: true; id: string } | { ok: false; reason: 'empty' | 'schema' | 'db' | 'carrier'; detail?: string };
+export type CreateBatchResult =
+  | { ok: true; id: string }
+  | { ok: false; reason: 'empty' | 'schema' | 'db' | 'carrier' | 'preflight'; detail?: string; codes?: PreflightCode[] };
 const round3 = (n: number) => Math.round(n * 1000) / 1000;
+
+/** Wat de batchdialoog meegeeft over de controle "Voor je weegt". */
+const PreflightOpts = z.object({
+  purpose: z.enum(['me', 'gift', 'sale']).optional(),
+  override: z.boolean().optional(),
+  specConfirmed: z.array(z.string().uuid()).max(80).optional(),
+});
+
+/** Leest een formuleversie, ook als migratie 0017 (locked_at) er nog niet is. */
+async function versionRow(s: Awaited<ReturnType<typeof createClient>>, versionId: string) {
+  const cols = 'formula_id,version,ifra_category,notes,target_concentrate_pct,product_kind,solvent';
+  const first = await s.from('formula_versions').select(`${cols},locked_at`).eq('id', versionId).single();
+  if (!first.error) return first.data as typeof first.data & { locked_at: string | null };
+  const second = await s.from('formula_versions').select(cols).eq('id', versionId).single();
+  return second.data ? { ...second.data, locked_at: null as string | null } : null;
+}
 
 /**
  * Maakt een batch met automatisch batchnummer, met een onveranderlijke kopie van de formule.
+ * Regels met 0 g gaan niet mee: niet op de weeglijst, het werkblad, het etiket of in de kosten.
+ * De controle "Voor je weegt" loopt hier opnieuw; "Te koop" met blokkerende punten wordt geweigerd.
  * Bewust zonder databasefunctie: die ontbrak op omgevingen waar migratie 0003 niet was toegepast.
  */
 export async function createBatch(versionId: string, targetG: number, pack?: { bottles?: number; bottle_ml?: number }, choiceInput?: BatchChoice, extra?: Record<string, unknown>): Promise<CreateBatchResult> {
@@ -34,17 +56,23 @@ export async function createBatch(versionId: string, targetG: number, pack?: { b
   const parsedChoice = choiceInput === undefined ? null : Choice.safeParse(choiceInput);
   if (parsedChoice && !parsedChoice.success) return { ok: false, reason: 'db', detail: 'ongeldige keuze' };
   const choice = parsedChoice?.data ?? null;
+  const pre = PreflightOpts.safeParse(extra ?? {});
+  const purpose: BatchPurpose = pre.success && pre.data.purpose ? pre.data.purpose : 'me';
+  const specConfirmed = pre.success ? (pre.data.specConfirmed ?? []) : [];
+  const override = pre.success ? Boolean(pre.data.override) : false;
   /* De verpakking die je bij "batch maken" koos, gaat meteen mee: op de batchpagina word je niet opnieuw gevraagd. */
   const packCols = pack && Number.isInteger(pack.bottles) && (pack.bottles ?? 0) >= 1 && (pack.bottle_ml ?? 0) > 0
     ? { bottles: pack.bottles as number, bottle_ml: Math.round((pack.bottle_ml as number) * 100) / 100 }
     : {};
-  const { data: v } = await s.from('formula_versions').select('formula_id,version,ifra_category,notes,target_concentrate_pct,product_kind,solvent').eq('id', versionId).single();
+  const v = await versionRow(s, versionId);
   if (!v) return { ok: false, reason: 'db', detail: 'versie niet gevonden' };
   const { data: f } = await s.from('formulas').select('code,name').eq('id', v.formula_id).single();
   if (!f) return { ok: false, reason: 'db', detail: 'formule niet gevonden' };
-  const { data: formulaItems } = await s.from('formula_items').select('material_id,grams,position').eq('version_id', versionId).order('position');
-  const total = (formulaItems ?? []).reduce((a, i) => a + Number(i.grams), 0);
-  if (!formulaItems?.length || total <= 0) return { ok: false, reason: 'empty' };
+  const { data: formulaRows } = await s.from('formula_items').select('material_id,grams,position').eq('version_id', versionId).order('position');
+  /* Regels met 0 g zijn geen regels om te wegen. */
+  const formulaItems = (formulaRows ?? []).filter((i) => Number(i.grams) > 0);
+  const total = formulaItems.reduce((a, i) => a + Number(i.grams), 0);
+  if (!formulaItems.length || total <= 0) return { ok: false, reason: 'empty' };
   /* De formule zijn de grondstoffen. Bij een product komt de drager erbij op de gekozen sterkte; een proefje is alleen de formule.
      Zonder keuze geldt wat bij de versie bewaard is; oudere versies hadden de alcohol nog in de formule en worden gewoon geschaald. */
   let carrier: { id: string; grams: number } | null = null;
@@ -55,8 +83,8 @@ export async function createBatch(versionId: string, targetG: number, pack?: { b
     if (!own) return { ok: false, reason: 'carrier' };
     product = { kind: choice.kind, pct: choice.pct };
     carrier = { id: choice.carrierId, grams: 0 };
-    /* Je keuze wordt de standaard voor de volgende batch van deze versie. */
-    await s.from('formula_versions').update({ product_kind: choice.kind, target_concentrate_pct: choice.pct, solvent: choice.carrierId }).eq('id', versionId);
+    /* Je keuze wordt de standaard voor de volgende batch van deze versie (niet bij een vergrendelde versie). */
+    if (!v.locked_at) await s.from('formula_versions').update({ product_kind: choice.kind, target_concentrate_pct: choice.pct, solvent: choice.carrierId }).eq('id', versionId);
   } else if (!choice) {
     const pct = v.target_concentrate_pct == null ? null : Number(v.target_concentrate_pct);
     if (isProductKind(v.product_kind) && pct != null && pct > 0 && pct < 100) {
@@ -78,15 +106,47 @@ export async function createBatch(versionId: string, targetG: number, pack?: { b
     ...(carrier ? [{ material_id: carrier.id, grams: 0, position: formulaItems.length, carrier: true }] : []),
   ];
   const plannedOf = (i: { grams: number; carrier: boolean }) => (carrier && i.carrier ? round3(carrier.grams) : round3(i.grams * fac));
-  const { data: mats } = await s.from('materials').select('id,name,inci,cas,dilution_pct,is_solvent').in('id', [...new Set(items.map((i) => i.material_id))]);
-  const byId = new Map((mats ?? []).map((m) => [m.id, m]));
-  const snapshot = {
-    formula_code: f.code, formula_name: f.name, version: v.version, ifra_category: v.ifra_category, notes: v.notes, factor: fac,
-    ...(carrier && product ? { product: { kind: product.kind, pct: product.pct, carrier_id: carrier.id } } : {}),
-    ...(choice?.kind === 'trial' ? { trial: true } : {}),
-    ...(extra && typeof extra.round === 'object' ? { round: extra.round } : {}),
-    items: items.map((i) => { const m = byId.get(i.material_id); return { material_id: i.material_id, name: m?.name ?? '', inci: m?.inci ?? null, cas: m?.cas ?? null, dilution_pct: m?.dilution_pct ?? 100, is_solvent: m?.is_solvent ?? false, grams: i.grams, planned_g: plannedOf(i) }; }),
-  };
+  const category = String(v.ifra_category ?? '4');
+  const ctx = await loadMaterialContext(s, items.map((i) => i.material_id));
+  const lineInputs = items.map((i) => ({ material_id: i.material_id, grams: i.grams, planned_g: plannedOf(i), carrier: i.carrier }));
+  const isTrial = choice?.kind === 'trial';
+  const checks = serverPreflight(ctx, {
+    items: lineInputs,
+    carrierId: carrier?.id ?? null,
+    weighFormula: total * fac,
+    weighCarrier: carrier?.grams ?? 0,
+    category,
+    purpose,
+    specConfirmed,
+    trial: isTrial,
+  });
+  const blocking = blockingChecks(checks);
+  if (blocking.length) return { ok: false, reason: 'preflight', codes: [...new Set(blocking.map((c) => c.code))] };
+  const open = openChecks(checks);
+  const snapItems = lineInputs.map((i) => snapItem(ctx, i, category));
+  const carrierRow = carrier ? ctx.rows.get(carrier.id) : null;
+  const worst = open.some((c) => c.code === 'ifra_over' || c.code === 'ifra_prohibited' || c.code === 'ifra_cumulative')
+    ? 'over'
+    : open.some((c) => c.code === 'ifra_unverified')
+      ? 'unknown'
+      : open.some((c) => c.code === 'ifra_spec')
+        ? 'spec'
+        : 'ok';
+  const createdOn = new Date().toISOString().slice(0, 10);
+  const snapshot = finishSnapshot(
+    {
+      formula_code: f.code, formula_name: f.name, version: v.version, ifra_category: v.ifra_category, notes: v.notes, factor: fac,
+      ...(carrier && product ? { product: { kind: product.kind, pct: product.pct, carrier_id: carrier.id, carrier_inci: carrierRow?.inci ?? null } } : {}),
+      ...(isTrial ? { trial: true } : {}),
+      ...(extra && typeof extra.round === 'object' ? { round: extra.round } : {}),
+      items: snapItems,
+      refs: refsFor(snapItems, ctx.refs),
+      purpose,
+      ifra_worst: worst,
+      preflight: { purpose, open: [...new Set(open.map((c) => c.code))], checks: open.slice(0, 40), overridden: open.length > 0 && override, specConfirmed, at: new Date().toISOString() },
+    },
+    { createdOn },
+  );
   const schema = await batchSchema(s);
   const { data: existing } = await s.from('batches').select('number');
   const { data: prof } = await s.from('profiles').select('batch_format').single();
@@ -112,7 +172,12 @@ export async function createBatch(versionId: string, targetG: number, pack?: { b
     return { ok: false, reason: 'db', detail: (e instanceof Error ? e.message : 'onbekende fout').slice(0, 180) };
   }
 }
-const Weights = z.object({ items: z.array(z.object({ id: z.string().uuid(), actual_g: z.number().min(0).max(1_000_000).nullable(), lot_code: z.string().max(60) })).max(80), notes: z.string().max(2000).optional() });
+const Weights = z.object({
+  items: z.array(z.object({ id: z.string().uuid(), actual_g: z.number().min(0).max(1_000_000).nullable(), lot_code: z.string().max(60) })).max(80),
+  notes: z.string().max(2000).optional(),
+  /** Regels die "volgens plan" gevuld zijn, niet echt gemeten. Vervangt de lijst als hij meekomt. */
+  unmeasured: z.array(z.string().uuid()).max(80).optional(),
+});
 /** Boekt het verschil tussen de oude en nieuwe weging af op de loten (eerst wat het eerst verloopt). */
 async function adjustStock(
   s: Awaited<ReturnType<typeof createClient>>,
@@ -171,12 +236,18 @@ export async function saveWeights(batchId: string, payload: z.input<typeof Weigh
     const { error } = await s.from('batch_items').update(patch).eq('id', it.id).eq('batch_id', batchId);
     if (error) return { ok: false, detail: `${error.code ?? ''} ${error.message ?? ''}`.trim().slice(0, 180) };
   }
-  const { data: rows } = await s.from('batch_items').select('id,actual_g').eq('batch_id', batchId);
-  const missing = (rows ?? []).filter((r) => r.actual_g == null).length;
+  const { data: rows } = await s.from('batch_items').select('id,actual_g,planned_g').eq('batch_id', batchId);
+  /* Oudere batches hadden soms regels van 0 g: die hoeven niet gewogen te worden. */
+  const missing = (rows ?? []).filter((r) => r.actual_g == null && Number(r.planned_g) > 0).length;
   let st = String(b.status);
   if (!missing && b.status === 'planned') st = 'weighed';
   const patch: Record<string, unknown> = { status: st };
   if (schema.notes && p.data.notes !== undefined) patch.notes = p.data.notes;
+  if (p.data.unmeasured) {
+    const prevLabel = b.label && typeof b.label === 'object' ? (b.label as Record<string, unknown>) : {};
+    const known = new Set(before.map((r) => String(r.id)));
+    patch.label = { ...prevLabel, unmeasured: p.data.unmeasured.filter((id) => known.has(id)) };
+  }
   const { error } = await s.from('batches').update(patch).eq('id', batchId);
   if (error) return { ok: false, detail: `${error.code ?? ''} ${error.message ?? ''}`.trim().slice(0, 180) };
   const short = await adjustStock(s, (before ?? []) as unknown as { id: string; material_id: string; actual_g: number | null }[], effectiveItems);
@@ -433,6 +504,7 @@ export async function moveBatch(batchId: string, to: string, maturationDays?: nu
     .single();
   if (!b || b.locked || b.status === 'rejected') return { ok: false, reason: 'locked' };
   let filled = 0; let short = 0;
+  const filledIds: string[] = [];
   if (stageIndex(to) >= 1) {
     const { data: rows } = await s.from('batch_items').select('id,material_id,planned_g,actual_g').eq('batch_id', batchId);
     const list = (rows ?? []) as unknown as { id: string; material_id: string; planned_g: number; actual_g: number | null }[];
@@ -446,71 +518,35 @@ export async function moveBatch(batchId: string, to: string, maturationDays?: nu
       const after = list.map((r) => ({ id: r.id, actual_g: r.actual_g ?? r.planned_g }));
       short = await adjustStock(s, before, after);
       filled = missing.length;
+      filledIds.push(...missing.map((r) => String(r.id)));
     }
   }
   const patch: Record<string, unknown> = { status: DB_STATUS[to] };
   const prevLabel = (b.label && typeof b.label === 'object' ? { ...(b.label as Record<string, unknown>) } : null) as Record<string, unknown> | null;
   let nextLabel: Record<string, unknown> | null = prevLabel;
 
+  /* Vanaf bottelen: de publieke kaart en het etiket opnieuw uit de snapshot, met de echt gewogen grammen. */
+  const { data: weighedRows } = await s.from('batch_items').select('material_id,planned_g,actual_g').eq('batch_id', batchId);
+  const wrows = (weighedRows ?? []) as { material_id: string; planned_g: number; actual_g: number | null }[];
   if (stageIndex(to) >= 2) {
-    const needsEnrich = !prevLabel || prevLabel.concentrate_pct == null || !prevLabel.pyramid;
-    if (needsEnrich || b.bottles == null || b.bottle_ml == null) {
-      const [{ data: bItems }, { data: refs }] = await Promise.all([
-        s
-          .from('batch_items')
-          .select('planned_g,actual_g,materials(name,inci,dilution_pct,is_solvent,allergens,note_position,strength,tenacity_hours)')
-          .eq('batch_id', batchId),
-        s.from('allergen_refs').select('inci,cas,threshold_leave_on,threshold_rinse_off'),
-      ]);
-      type JoinedItem = {
-        planned_g: number;
-        actual_g: number | null;
-        materials: {
-          name: string;
-          inci: string | null;
-          dilution_pct: number;
-          is_solvent: boolean;
-          allergens: { cas: string; pct: number }[] | null;
-          note_position: 'top' | 'heart' | 'base' | null;
-          strength: number | null;
-          tenacity_hours: number | null;
-        };
-      };
-      const typedItems = (bItems ?? []) as unknown as JoinedItem[];
-      const snap = (b.snapshot ?? {}) as { version?: number; notes?: string | null };
-      const summary = buildBatchLabelSummary(
-        typedItems.map((it) => ({
-          name: it.materials.name,
-          inci: it.materials.inci,
-          dilutionPct: Number(it.materials.dilution_pct ?? 100),
-          isSolvent: Boolean(it.materials.is_solvent),
-          grams: Number(it.actual_g ?? it.planned_g ?? 0),
-          composition: it.materials.allergens ? it.materials.allergens.map((a) => ({ cas: a.cas, pct: a.pct })) : null,
-          notePosition: it.materials.note_position,
-          strength: it.materials.strength == null ? null : Number(it.materials.strength),
-          tenacityHours: it.materials.tenacity_hours == null ? null : Number(it.materials.tenacity_hours),
-        })),
-        withDefaultAllergenRefs(refs).map((r) => ({
-          cas: String(r.cas),
-          inci: String(r.inci),
-          thresholdLeaveOn: Number(r.threshold_leave_on),
-          thresholdRinseOff: Number(r.threshold_rinse_off),
-        })),
-        {
-          version: snap.version,
-          inspiration: snap.notes ?? null,
-          created_on: String(b.created_at ?? '').slice(0, 10) || undefined,
-        },
-      );
-      if (needsEnrich) {
-        nextLabel = prevLabel ? { ...summary.payload, ...prevLabel } : { ...summary.payload };
-      }
-      if (b.bottles == null || b.bottle_ml == null) {
-        const split = defaultBottleSplitFromGrams(summary.totalGrams);
-        patch.bottles = b.bottles ?? split.bottles;
-        patch.bottle_ml = b.bottle_ml ?? split.bottle_ml;
-      }
+    const snap = asSnapshot(b.snapshot);
+    if (hasFullSnapshot(snap)) {
+      patch.snapshot = finishSnapshot(snap, { actual: actualByMaterial(wrows), createdOn: snap.public?.created_on ?? (String(b.created_at ?? '').slice(0, 10) || null) });
+    } else {
+      /* Oudere batch: één keer reconstrueren uit de grondstoffen van nu (gemarkeerd als gereconstrueerd). */
+      const rebuilt = await reconstructSnapshot(s, batchId);
+      if (rebuilt) patch.snapshot = rebuilt;
     }
+    if (b.bottles == null || b.bottle_ml == null) {
+      const totalGrams = wrows.reduce((a, r) => a + Number(r.actual_g ?? r.planned_g ?? 0), 0);
+      const split = defaultBottleSplitFromGrams(totalGrams);
+      patch.bottles = b.bottles ?? split.bottles;
+      patch.bottle_ml = b.bottle_ml ?? split.bottle_ml;
+    }
+  }
+  if (filledIds.length) {
+    const prevUnmeasured = Array.isArray(prevLabel?.unmeasured) ? (prevLabel!.unmeasured as string[]) : [];
+    nextLabel = { ...(nextLabel ?? {}), unmeasured: [...new Set([...prevUnmeasured, ...filledIds])] };
   }
 
   let labelChanged = false;
@@ -526,9 +562,12 @@ export async function moveBatch(batchId: string, to: string, maturationDays?: nu
   }
 
   if (to === 'macerating') {
-    const days = Math.round(Number(maturationDays));
-    const d = new Date(); d.setDate(d.getDate() + (days >= 1 && days <= 365 ? days : 28));
+    const asked = Math.round(Number(maturationDays));
+    const days = asked >= 1 && asked <= 365 ? asked : 28;
+    const d = new Date(); d.setDate(d.getDate() + days);
     patch.maturation_until = d.toISOString().slice(0, 10);
+    /* Het ruikschema rekent vanaf de start van het rijpen: maturation_until min maturation_days. */
+    if ((await batchSchema(s)).maturationDays) patch.maturation_days = days;
   } else if (stageIndex(to) < 2) patch.maturation_until = null;
   if ((to === 'review' || to === 'finished') && !b.released_at) patch.released_at = new Date().toISOString();
   const { error } = await s.from('batches').update(patch).eq('id', batchId); refresh();
@@ -561,72 +600,32 @@ const Label = z.object({
   ingredients: z.array(z.string().trim().min(1).max(120)).min(1).max(120),
   allergens: z.array(z.string().trim().min(1).max(120)).max(120),
 });
-/** Etiketgegevens horen vanaf het bottelen bij de batch, niet pas bij het vrijgeven. */
+/**
+ * Etiketgegevens horen vanaf het bottelen bij de batch, niet pas bij het vrijgeven.
+ * Een met de hand aangepaste ingrediëntenlijst gaat in het publieke deel van de snapshot (edited), zodat etiket
+ * en QR-kaart dezelfde lijst tonen. Grondstoffen van nu worden hier niet meer gelezen.
+ */
 export async function saveLabel(batchId: string, payload: z.input<typeof Label>): Promise<{ ok: boolean }> {
   const s = await auth(); const p = Label.safeParse(payload);
   if (!p.success || !uuid.safeParse(batchId).success) return { ok: false };
   const { data: b } = await s.from('batches').select('status,locked,released_at,label,snapshot,created_at').eq('id', batchId).single();
   if (!b || b.locked || stageIndex(String(b.status), b.label as { finished_at?: string | null } | null) < 2) return { ok: false };
-  let prev = (b.label && typeof b.label === 'object' ? b.label : {}) as Record<string, unknown>;
-  if (prev.concentrate_pct == null || !prev.pyramid) {
-    const [{ data: bItems }, { data: refs }] = await Promise.all([
-      s
-        .from('batch_items')
-        .select('planned_g,actual_g,materials(name,inci,dilution_pct,is_solvent,allergens,note_position,strength,tenacity_hours)')
-        .eq('batch_id', batchId),
-      s.from('allergen_refs').select('inci,cas,threshold_leave_on,threshold_rinse_off'),
-    ]);
-    type JoinedItem = {
-      planned_g: number;
-      actual_g: number | null;
-      materials: {
-        name: string;
-        inci: string | null;
-        dilution_pct: number;
-        is_solvent: boolean;
-        allergens: { cas: string; pct: number }[] | null;
-        note_position: 'top' | 'heart' | 'base' | null;
-        strength: number | null;
-        tenacity_hours: number | null;
-      };
-    };
-    const typedItems = (bItems ?? []) as unknown as JoinedItem[];
-    const snap = (b.snapshot ?? {}) as { version?: number; notes?: string | null };
-    const summary = buildBatchLabelSummary(
-      typedItems.map((it) => ({
-        name: it.materials.name,
-        inci: it.materials.inci,
-        dilutionPct: Number(it.materials.dilution_pct ?? 100),
-        isSolvent: Boolean(it.materials.is_solvent),
-        grams: Number(it.actual_g ?? it.planned_g ?? 0),
-        composition: it.materials.allergens ? it.materials.allergens.map((a) => ({ cas: a.cas, pct: a.pct })) : null,
-        notePosition: it.materials.note_position,
-        strength: it.materials.strength == null ? null : Number(it.materials.strength),
-        tenacityHours: it.materials.tenacity_hours == null ? null : Number(it.materials.tenacity_hours),
-      })),
-      withDefaultAllergenRefs(refs).map((r) => ({
-        cas: String(r.cas),
-        inci: String(r.inci),
-        thresholdLeaveOn: Number(r.threshold_leave_on),
-        thresholdRinseOff: Number(r.threshold_rinse_off),
-      })),
-      {
-        version: snap.version,
-        inspiration: snap.notes ?? null,
-        created_on: String(b.created_at ?? '').slice(0, 10) || undefined,
-      },
-    );
-    prev = { ...summary.payload, ...prev };
-  }
+  const prev = (b.label && typeof b.label === 'object' ? b.label : {}) as Record<string, unknown>;
+  let snap = asSnapshot(b.snapshot);
+  if (!hasFullSnapshot(snap)) snap = (await reconstructSnapshot(s, batchId)) ?? snap;
   const patch: Record<string, unknown> = {
     bottles: p.data.bottles,
     bottle_ml: Math.round(p.data.bottle_ml * 10) / 10,
-    label: {
-      ...prev,
-      ingredients: p.data.ingredients,
-      allergens: p.data.allergens,
-    },
+    label: { ...prev, ingredients: p.data.ingredients, allergens: p.data.allergens },
   };
+  if (snap.public) {
+    const same = JSON.stringify(snap.public.ingredients) === JSON.stringify(p.data.ingredients);
+    patch.snapshot = {
+      ...snap,
+      inci_list: p.data.ingredients,
+      public: { ...snap.public, ingredients: p.data.ingredients, allergens: p.data.allergens, ...(same && !snap.public.edited ? {} : { edited: true }) },
+    };
+  }
   if (!b.released_at) patch.released_at = new Date().toISOString();
   const { error } = await s.from('batches').update(patch).eq('id', batchId);
   refresh(); return { ok: !error };

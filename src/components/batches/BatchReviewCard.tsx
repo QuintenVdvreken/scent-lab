@@ -669,7 +669,7 @@ export default function BatchReviewCard({
               )}
 
               <Button
-                variant="primary"
+                variant="secondary"
                 size="sm"
                 onClick={() => void handleCreateVersion(true)}
                 disabled={applyingAi || cloning}
@@ -705,7 +705,7 @@ export default function BatchReviewCard({
             )}
           </div>
           <Button
-            variant="primary"
+            variant="secondary"
             size="sm"
             onClick={() => void handleCreateVersion(false)}
             aria-busy={cloning}

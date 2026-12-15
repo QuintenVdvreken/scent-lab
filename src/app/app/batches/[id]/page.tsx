@@ -6,23 +6,14 @@ import { headers } from 'next/headers';
 import QRCode from 'qrcode';
 import { getT } from '@/lib/i18n';
 import { dict } from '@/lib/i18n/dict';
-import { withDefaultAllergenRefs } from '@/lib/materials/catalog';
 import { createClient } from '@/lib/db/server';
-import {
-  parseIdeaConfig,
-  resolveBatchWorkflow,
-  stageIndex,
-  stageOf,
-  suggestLabel,
-  type LabelItem,
-} from '@/lib/batches/calc';
-import {
-  buildBatchLabelSummary,
-  concentrationClass,
-  defaultBottleSplitFromGrams,
-  estimatedMlFromGrams,
-  type BatchLabelPayload,
-} from '@/lib/batches/label';
+import { parseIdeaConfig, resolveBatchWorkflow, stageIndex, stageOf } from '@/lib/batches/calc';
+import { defaultBottleSplitFromGrams, estimatedMlFromGrams, type BatchLabelPayload } from '@/lib/batches/label';
+import { actualByMaterial, asSnapshot, concText, hasFullSnapshot, labelFromSnapshot, publicFromSnapshot } from '@/lib/batches/snapshot';
+import { reconstructSnapshot } from '@/lib/batches/snapshotServer';
+import { makeFormat } from '@/lib/utils/format';
+import { preflightText } from '@/components/batches/preflightText';
+import type { PreflightCheck } from '@/lib/batches/preflight';
 import BatchWeigh, { type WeighItem } from '@/components/batches/BatchWeigh';
 import BatchComposition from '@/components/batches/BatchComposition';
 import BatchScentProfile from '@/components/batches/BatchScentProfile';
@@ -32,12 +23,10 @@ import BatchNotesCard from '@/components/batches/BatchNotesCard';
 import BatchActions from '@/components/batches/BatchActions';
 import BatchEvaluations from '@/components/batches/BatchEvaluations';
 import { loadModules } from '@/lib/modules-server';
-import BatchLabelButton from '@/components/batches/BatchLabelButton';
-import { BatchWorkflowButton } from '@/components/batches/BatchWorkflowDialog';
-import PrintButton from '@/components/ui/PrintButton';
+import BatchMoreMenu from '@/components/batches/BatchMoreMenu';
 import { batchSchema } from '@/lib/batches/schema';
 import BatchStepper from '@/components/batches/BatchStepper';
-import { ButtonLink, PageHeader } from '@/components/ui';
+import { ButtonLink, Notice, PageHeader, Pill } from '@/components/ui';
 
 interface Item {
   id: string;
@@ -50,10 +39,8 @@ interface Item {
     inci: string | null;
     dilution_pct: number;
     is_solvent: boolean;
-    allergens: { cas: string; name: string; pct: number }[] | null;
     note_position: 'top' | 'heart' | 'base' | null;
-    strength: number | null;
-    tenacity_hours: number | null;
+    density: number | null;
   };
 }
 
@@ -89,16 +76,21 @@ export default async function BatchPage({ params }: { params: Promise<{ id: stri
   const batch = batchRaw as unknown as BatchRow | null;
   if (!batch) notFound();
 
-  const itemCols = `id,material_id,planned_g,actual_g,${schema.lotCode ? 'lot_code,' : ''}materials(name,inci,dilution_pct,is_solvent,allergens,note_position,strength,tenacity_hours)`;
+  const itemCols = `id,material_id,planned_g,actual_g,${schema.lotCode ? 'lot_code,' : ''}materials(name,inci,dilution_pct,is_solvent,note_position,density)`;
   const itemQuery = supabase.from('batch_items').select(itemCols).eq('batch_id', id);
-  const [{ data: itemRows }, { data: refs }, { data: profile }, { data: evals }] = await Promise.all([
+  const [{ data: itemRows }, { data: profile }, { data: evals }] = await Promise.all([
     schema.position ? itemQuery.order('position') : itemQuery,
-    supabase.from('allergen_refs').select('inci,cas,threshold_leave_on,threshold_rinse_off'),
-    supabase.from('profiles').select('weigh_mode,layout,ai_enabled').single(),
+    supabase.from('profiles').select('weigh_mode,layout,ai_enabled,drops_per_ml').single(),
     supabase.from('evaluations').select('id,timepoint_min,intensity,notes,created_at').eq('batch_id', id).order('timepoint_min'),
   ]);
 
-  const items = (itemRows ?? []) as unknown as Item[];
+  const allItems = (itemRows ?? []) as unknown as Item[];
+  /* Regels van 0 g staan niet op de weeglijst (oudere batches konden ze nog hebben). */
+  const items = allItems.filter((item) => Number(item.planned_g) > 0 || (item.actual_g != null && Number(item.actual_g) > 0));
+  const f = makeFormat(l);
+  /* Etiket, kaart en geurprofiel komen alleen uit de snapshot. Een oudere batch: één keer reconstrueren. */
+  let snap = asSnapshot(batch.snapshot);
+  if (!hasFullSnapshot(snap)) snap = (await reconstructSnapshot(supabase, id)) ?? snap;
   const weigh: WeighItem[] = items.map((item) => ({
     id: item.id,
     name: item.materials.name,
@@ -107,15 +99,7 @@ export default async function BatchPage({ params }: { params: Promise<{ id: stri
     planned: Number(item.planned_g),
     actual: item.actual_g == null ? null : Number(item.actual_g),
     lot: item.lot_code ?? null,
-  }));
-
-  const labelItems: LabelItem[] = items.map((item) => ({
-    name: item.materials.name,
-    inci: item.materials.inci,
-    dilutionPct: item.materials.dilution_pct,
-    isSolvent: item.materials.is_solvent,
-    grams: Number(item.actual_g ?? item.planned_g),
-    composition: item.materials.allergens ? item.materials.allergens.map((allergen) => ({ cas: allergen.cas, pct: allergen.pct })) : null,
+    density: item.materials.density == null ? null : Number(item.materials.density),
   }));
 
   const { data: formulaVersion } = batch.formula_version_id
@@ -140,43 +124,21 @@ export default async function BatchPage({ params }: { params: Promise<{ id: stri
   const activeModules = stage ? stageModules[stage] : stageModules.review;
   const hasQr = stageNum >= 2 || Boolean(batch.label?.ingredients?.length);
 
-  const suggestion = hasQr
-    ? suggestLabel(
-        labelItems,
-        withDefaultAllergenRefs(refs).map((reference) => ({
-          cas: reference.cas as string,
-          inci: reference.inci as string,
-          thresholdLeaveOn: Number(reference.threshold_leave_on),
-          thresholdRinseOff: Number(reference.threshold_rinse_off),
-        })),
-      )
-    : null;
+  const computed = publicFromSnapshot(snap, { actual: actualByMaterial(allItems), createdOn: snap.public?.created_on ?? null });
+  const card = snap.public ?? computed.card;
+  const labelData = labelFromSnapshot({ ...snap, public: card });
+  const suggestion = hasQr ? { ingredients: card.ingredients, allergens: card.allergens, missing: computed.missing } : null;
+  const concLabelText = concText(card, l === 'nl');
 
-  const snapshot = (batch.snapshot ?? {}) as { formula_name?: string; version?: number; notes?: string | null };
+  const snapshot = snap as { formula_name?: string; version?: number; notes?: string | null };
   const roundOf = readRound(batch.snapshot);
   const weighed = items.filter((item) => item.actual_g != null).length;
 
   const ideaHref = formulaVersion?.formula_id ? `/app/atelier/${formulaVersion.formula_id as string}` : null;
-  const locale = l === 'nl' ? 'nl-BE' : 'en-GB';
   const totalGrams = items.reduce((sum, item) => sum + Number(item.actual_g ?? item.planned_g ?? 0), 0);
   const estimatedMl = estimatedMlFromGrams(totalGrams);
   const decimals = profile?.weigh_mode === 'g2' ? 2 : 3;
 
-  const computedSummary = buildBatchLabelSummary(
-    items.map((it) => ({
-      name: it.materials.name,
-      inci: it.materials.inci,
-      dilutionPct: Number(it.materials.dilution_pct ?? 100),
-      isSolvent: Boolean(it.materials.is_solvent),
-      grams: Number(it.actual_g ?? it.planned_g ?? 0),
-      composition: it.materials.allergens ? it.materials.allergens.map((a) => ({ cas: a.cas, pct: a.pct })) : null,
-      notePosition: it.materials.note_position,
-      strength: it.materials.strength == null ? null : Number(it.materials.strength),
-      tenacityHours: it.materials.tenacity_hours == null ? null : Number(it.materials.tenacity_hours),
-    })),
-    [],
-    { version: snapshot.version, inspiration: snapshot.notes ?? null },
-  );
 
   let labelModal:
     | {
@@ -206,7 +168,7 @@ export default async function BatchPage({ params }: { params: Promise<{ id: stri
         supabase.from('batch_feedback').select('id,name,rating,words,created_at').eq('batch_id', id).order('created_at', { ascending: false }).limit(100),
       ])
     : [{ data: null }, { data: null }];
-  const card = cardRow as { story: string; maker: string | null; feedback_open: boolean } | null;
+  const cardInfo = cardRow as { story: string; maker: string | null; feedback_open: boolean } | null;
 
   if (hasQr && batch.public_token) {
     const hdrs = await headers();
@@ -225,10 +187,10 @@ export default async function BatchPage({ params }: { params: Promise<{ id: stri
     }
     const qrPath = parts.join('');
 
-    const concentratePct = batch.label?.concentrate_pct ?? computedSummary.concentratePct;
+    const concentratePct = card.concentrate_pct;
     const split = defaultBottleSplitFromGrams(totalGrams || Number(batch.target_g ?? 10));
     const bottleMl = batch.bottle_ml == null ? split.bottle_ml : Number(batch.bottle_ml);
-    const concentrationLabel = concentratePct != null && concentratePct > 0 ? concentrationClass(concentratePct) : null;
+    const concentrationLabel = concLabelText;
 
     labelModal = {
       title: t('labelFor').replace('{number}', batch.number),
@@ -236,7 +198,7 @@ export default async function BatchPage({ params }: { params: Promise<{ id: stri
         batchId: batch.id,
         number: batch.number,
         productName: batch.product_name ?? snapshot.formula_name ?? batch.number,
-        version: batch.label?.version ?? snapshot.version ?? null,
+        version: labelData.version ?? snapshot.version ?? null,
         bottleMl,
         bottles: batch.bottles == null ? null : Number(batch.bottles),
         locale: l,
@@ -249,6 +211,10 @@ export default async function BatchPage({ params }: { params: Promise<{ id: stri
       },
     };
   }
+
+  /* Gemaakt met open controles: de codes staan in de snapshot, de zinnen maken we opnieuw. */
+  const preflightOpen: PreflightCheck[] = snap.preflight?.checks ?? (snap.preflight?.open ?? []).map((code) => ({ code, level: 'warn' as const }));
+  const purposeText = snap.preflight?.purpose === 'sale' ? t('bPurposeSale') : snap.preflight?.purpose === 'gift' ? t('bPurposeGift') : null;
 
   const showLots = activeModules.includes('lotNumbers');
   const showWeighTable = activeModules.includes('weighTable');
@@ -283,11 +249,11 @@ export default async function BatchPage({ params }: { params: Promise<{ id: stri
             {batch.target_g != null && (
               <span className="font-mono tabular-nums">
                 {', '}
-                {Number(batch.target_g).toLocaleString(locale)} g
+                {f.g(Number(batch.target_g))}
               </span>
             )}
             {', '}
-            {new Date(batch.created_at).toLocaleDateString(locale)}
+            {f.date(batch.created_at)}
           </>
         }
         actions={
@@ -297,24 +263,41 @@ export default async function BatchPage({ params }: { params: Promise<{ id: stri
                 {l === 'nl' ? `Proefronde, strip ${roundOf.mod}` : `Trial round, blotter ${roundOf.mod}`}
               </ButtonLink>
             )}
-            <BatchWorkflowButton
-              stages={board}
-              modules={stageModules}
-              activeStage={stage}
-              scope="batch"
-              batchId={batch.id}
-              hasOverride={workflow.source === 'batch'}
+            {/* Afdrukken, proces en etiket zitten in "Meer": de hoofdactie staat bij de fase. */}
+            <BatchMoreMenu
+              printLabel={t('bPrintSheet')}
+              workflow={{ stages: board, modules: stageModules, activeStage: stage, batchId: batch.id, hasOverride: workflow.source === 'batch' }}
+              label={labelModal ? { title: labelModal.title, text: t('labelOpen'), studio: labelModal.studio } : null}
               L={dict[l]}
             />
-            {labelModal && (
-              <BatchLabelButton title={labelModal.title} label={t('labelOpen')} studio={labelModal.studio} />
-            )}
-            <PrintButton label={t('bPrintSheet')} />
           </>
         }
       />
 
       <BatchStepper status={batch.status} label={batch.label} board={board} L={dict[l]} />
+
+      {preflightOpen.length > 0 && (
+        <div className="mb-4">
+          <Notice tone="warn" role="status">
+            <details>
+              <summary className="cursor-pointer">
+                {t('bMadeWithOpen').replace('{n}', String(preflightOpen.length))}
+                {purposeText ? ` · ${t('bMadeFor').replace('{p}', purposeText)}` : ''} · <span className="font-medium underline">{t('bShow')}</span>
+              </summary>
+              <ul className="m-0 mt-2 list-disc space-y-1 pl-5">
+                {preflightOpen.map((c, n) => (
+                  <li key={`${c.code}-${n}`}>{preflightText(c, dict[l], f, String(batch.ifra_category))}</li>
+                ))}
+              </ul>
+            </details>
+          </Notice>
+        </div>
+      )}
+      {labelData.reconstructed && hasQr && (
+        <p className="m-0 mb-4">
+          <Pill tone="warn">{t('bReconstructed')}</Pill>
+        </p>
+      )}
 
       <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
         <div className="min-w-0 space-y-4">
@@ -332,6 +315,10 @@ export default async function BatchPage({ params }: { params: Promise<{ id: stri
               L={dict[l]}
               decimals={decimals}
               locale={l}
+              weighMode={String(profile?.weigh_mode ?? 'g3')}
+              dropsPerMl={profile?.drops_per_ml != null && Number(profile.drops_per_ml) > 0 ? Number(profile.drops_per_ml) : 20}
+              unmeasured={Array.isArray((batch.label as { unmeasured?: unknown } | null)?.unmeasured) ? ((batch.label as { unmeasured: string[] }).unmeasured) : []}
+              printLabel={t('bPrintSheet')}
             />
           )}
 
@@ -361,6 +348,7 @@ export default async function BatchPage({ params }: { params: Promise<{ id: stri
           {showComposition && (
             <BatchComposition
               items={weigh}
+              concentratePct={card.concentrate_pct}
               showLotNumbers={showLots}
               decimals={decimals}
               locale={l}
@@ -370,10 +358,11 @@ export default async function BatchPage({ params }: { params: Promise<{ id: stri
 
           {showScentProfile && (
             <BatchScentProfile
-              pyramid={batch.label?.pyramid ?? computedSummary.pyramid}
-              concentratePct={batch.label?.concentrate_pct ?? computedSummary.concentratePct}
-              projection={batch.label?.projection ?? computedSummary.projection}
-              longevityHours={batch.label?.longevity_hours ?? computedSummary.longevityHours}
+              pyramid={labelData.pyramid ?? { top: [], heart: [], base: [] }}
+              concentratePct={card.concentrate_pct}
+              concLabel={concLabelText}
+              projection={labelData.projection ?? null}
+              longevityHours={labelData.longevity_hours ?? null}
               locale={l}
               L={dict[l]}
             />
@@ -383,10 +372,10 @@ export default async function BatchPage({ params }: { params: Promise<{ id: stri
             <BatchCardPanel
               batchId={batch.id}
               publicPath={`/b/${batch.public_token}`}
-              story={card?.story ?? ''}
-              maker={card?.maker ?? ''}
-              feedbackOpen={card?.feedback_open ?? true}
-              fallbackStory={batch.label?.inspiration ?? snapshot.notes ?? null}
+              story={cardInfo?.story ?? ''}
+              maker={cardInfo?.maker ?? ''}
+              feedbackOpen={cardInfo?.feedback_open ?? true}
+              fallbackStory={labelData.inspiration ?? snapshot.notes ?? null}
               feedback={(feedbackRows ?? []) as CardFeedback[]}
               canReact={['bottled', 'maturing', 'released'].includes(batch.status)}
               nl={l === 'nl'}
@@ -423,6 +412,7 @@ export default async function BatchPage({ params }: { params: Promise<{ id: stri
           showPackaging={showPackaging}
           formula={formulaRow ? { id: String(formulaRow.id), status: String(formulaRow.status) } : null}
           defaultMaturationDays={ideaConfig.prefs.defaultMaturationDays ?? null}
+          evalCount={(evals ?? []).length}
           locale={l}
           L={dict[l]}
         />

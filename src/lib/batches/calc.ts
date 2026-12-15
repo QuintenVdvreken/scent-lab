@@ -312,13 +312,67 @@ export function resolveBatchWorkflow({
 /** Afwijking in procent tegenover het plan. */
 export const deviationPct = (planned: number, actual: number | null) => (actual == null || planned <= 0 ? null : ((actual - planned) / planned) * 100);
 export type DevLevel = 'ok' | 'warn' | 'over';
+/** @deprecated Alleen procent: te streng voor kleine hoeveelheden. Gebruik devBand. */
 export const devLevel = (pct: number, tol = 1): DevLevel => (Math.abs(pct) <= tol ? 'ok' : Math.abs(pct) <= tol * 3 ? 'warn' : 'over');
-export interface LabelItem { name: string; inci: string | null; dilutionPct: number; isSolvent: boolean; grams: number; composition: { cas: string; pct: number }[] | null }
-/** Voorstel voor de etiketlijst: oplosmiddelen op gewicht, dan PARFUM, dan de allergenen boven de drempel. De gebruiker controleert en past aan. */
-export function suggestLabel(items: LabelItem[], refs: AllergenRef[]) {
-  const lines = items.map((i, n) => ({ id: String(n), grams: i.grams, dilutionPct: i.dilutionPct, isSolvent: i.isSolvent, name: i.name, composition: i.composition }));
+
+export type WeighMode = 'g3' | 'g2' | 'drops';
+/**
+ * Resolutie van je weegschaal in gram: 0,001 g of 0,01 g. In druppelmodus is de kleinste stap één druppel,
+ * dat is dichtheid / druppels per ml (een druppel van 1/20 ml bij dichtheid 0,9 weegt 0,045 g).
+ */
+export function weighRes(mode: string | null | undefined, density?: number | null, dropsPerMl?: number | null): number {
+  if (mode === 'drops') {
+    const d = density != null && density > 0 ? density : 0.9;
+    const per = dropsPerMl != null && dropsPerMl > 0 ? dropsPerMl : 20;
+    return d / per;
+  }
+  return mode === 'g2' ? 0.01 : 0.001;
+}
+/** Toegestane afwijking in gram: het percentage van het plan, maar nooit minder dan twee stappen van je weegschaal. */
+export const tolG = (planned: number, pct: number, res: number) => Math.max((Math.max(0, planned) * Math.max(0, pct)) / 100, 2 * res);
+/** Band van een weging: ok binnen de tolerantie, warn tot drie keer, daarboven over. */
+export function devBand(planned: number, actual: number, pct: number, res: number): DevLevel {
+  const tol = tolG(planned, pct, res);
+  const d = Math.abs(actual - planned);
+  const eps = 1e-9;
+  return d <= tol + eps ? 'ok' : d <= 3 * tol + eps ? 'warn' : 'over';
+}
+
+export interface LabelItem {
+  name: string;
+  inci: string | null;
+  dilutionPct: number;
+  isSolvent: boolean;
+  grams: number;
+  composition: { cas: string; pct: number }[] | null;
+  /** De drager van de batch (alcohol, olie): de enige stof die apart op het etiket staat. */
+  carrier?: boolean;
+}
+
+/**
+ * INCI-lijst voor het etiket, op dalend gewicht. Alle geurstoffen samen (ook het oplosmiddel van verdunningen)
+ * vormen één PARFUM-regel op hun totale gewicht; alleen de drager van de batch staat apart. Daarna de allergenen
+ * boven de drempel. Oudere batches zonder dragervlag: oplosmiddelen staan apart, zoals vroeger.
+ * Een concentraat (proefje) is PARFUM plus allergenen. Regels met 0 g tellen niet mee.
+ */
+export function suggestLabel(items: LabelItem[], refs: AllergenRef[], opts?: { concentrate?: boolean }) {
+  const real = items.filter((i) => i.grams > 0);
+  const lines = real.map((i, n) => ({ id: String(n), grams: i.grams, dilutionPct: i.dilutionPct, isSolvent: i.isSolvent || Boolean(i.carrier), name: i.name, composition: i.composition }));
   const { declared, missing } = allergenDeclaration(lines, refs);
-  const solvents = items.filter((i) => i.isSolvent).sort((a, b) => b.grams - a.grams).map((i) => i.inci ?? i.name);
+  const flagged = real.some((i) => i.carrier);
+  const apart = (i: LabelItem) => !opts?.concentrate && (flagged ? Boolean(i.carrier) : i.isSolvent);
+  const parts = new Map<string, number>();
+  let parfum = 0;
+  for (const i of real) {
+    if (apart(i)) {
+      const key = (i.inci ?? i.name).trim();
+      parts.set(key, (parts.get(key) ?? 0) + i.grams);
+    } else parfum += i.grams;
+  }
+  const entries = [...parts.entries()].map(([name, w]) => ({ name, w }));
+  if (parfum > 0) entries.push({ name: 'PARFUM', w: parfum });
+  /* Bij gelijk gewicht komt PARFUM eerst: het is de reden van het product. */
+  entries.sort((a, b) => b.w - a.w || (a.name === 'PARFUM' ? -1 : b.name === 'PARFUM' ? 1 : 0));
   const allergens = declared.map((d) => d.inci);
-  return { ingredients: [...solvents, 'PARFUM', ...allergens], allergens, missing };
+  return { ingredients: [...entries.map((e) => e.name), ...allergens.filter((a) => !parts.has(a))], allergens, missing };
 }
