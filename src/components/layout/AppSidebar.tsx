@@ -136,7 +136,7 @@ export default function AppSidebar({ brand, groups, account, newLabel, searchLab
         size="xs"
         hideHeader
         bodyClassName="flex flex-col p-3 pb-5"
-        className="bg-solid/95 backdrop-blur-xl lg:hidden"
+        className="lg:hidden"
       >
             <div className="mb-4 flex items-center justify-between px-1 py-1">
               <Link href="/app" className="flex items-center gap-2 text-[15px] font-semibold tracking-[-.02em] text-ink hover:no-underline" onClick={() => setOpen(false)}>
