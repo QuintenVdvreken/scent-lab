@@ -59,28 +59,28 @@ export function createDb(opts: { user?: { id: string; email?: string } | null; a
   };
 
   const storageBucket = {
-    upload: vi.fn(async () => ({ data: { path: 'p' }, error: null })),
-    remove: vi.fn(async () => ({ data: [], error: null })),
-    download: vi.fn(async () => ({ data: new Blob(['x']), error: null })),
+    upload: vi.fn(async (..._a: any[]) => ({ data: { path: 'p' }, error: null })),
+    remove: vi.fn(async (..._a: any[]) => ({ data: [], error: null })),
+    download: vi.fn(async (..._a: any[]) => ({ data: new Blob(['x']), error: null })),
     createSignedUrl: vi.fn(async (path: string) => ({ data: { signedUrl: `https://signed/${path}` }, error: null })),
     createSignedUrls: vi.fn(async (paths: string[]) => ({ data: paths.map((path) => ({ path, signedUrl: `https://signed/${path}`, error: null })), error: null })),
     getPublicUrl: vi.fn((path: string) => ({ data: { publicUrl: `https://public/${path}` } })),
-    list: vi.fn(async () => ({ data: [], error: null })),
+    list: vi.fn(async (..._a: any[]) => ({ data: [], error: null })),
   };
 
   const auth = {
-    getUser: vi.fn(async () => ({ data: { user }, error: opts.authError ?? null })),
-    getSession: vi.fn(async () => ({ data: { session: user ? { user } : null }, error: null })),
-    signInWithPassword: vi.fn(async () => ({ data: {}, error: null })),
-    signUp: vi.fn(async () => ({ data: { user, session: null }, error: null })),
-    signOut: vi.fn(async () => ({ error: null })),
-    resetPasswordForEmail: vi.fn(async () => ({ data: {}, error: null })),
-    updateUser: vi.fn(async () => ({ data: { user }, error: null })),
-    exchangeCodeForSession: vi.fn(async () => ({ data: {}, error: null })),
-    verifyOtp: vi.fn(async () => ({ data: {}, error: null })),
-    signInWithOAuth: vi.fn(async () => ({ data: { url: 'https://oauth' }, error: null })),
-    resend: vi.fn(async () => ({ data: {}, error: null })),
-    onAuthStateChange: vi.fn(() => ({ data: { subscription: { unsubscribe: vi.fn() } } })),
+    getUser: vi.fn(async (..._a: any[]) => ({ data: { user }, error: opts.authError ?? null })),
+    getSession: vi.fn(async (..._a: any[]) => ({ data: { session: user ? { user } : null }, error: null })),
+    signInWithPassword: vi.fn(async (..._a: any[]) => ({ data: {}, error: null })),
+    signUp: vi.fn(async (..._a: any[]) => ({ data: { user, session: null }, error: null })),
+    signOut: vi.fn(async (..._a: any[]) => ({ error: null })),
+    resetPasswordForEmail: vi.fn(async (..._a: any[]) => ({ data: {}, error: null })),
+    updateUser: vi.fn(async (..._a: any[]) => ({ data: { user }, error: null })),
+    exchangeCodeForSession: vi.fn(async (..._a: any[]) => ({ data: {}, error: null })),
+    verifyOtp: vi.fn(async (..._a: any[]) => ({ data: {}, error: null })),
+    signInWithOAuth: vi.fn(async (..._a: any[]) => ({ data: { url: 'https://oauth' }, error: null })),
+    resend: vi.fn(async (..._a: any[]) => ({ data: {}, error: null })),
+    onAuthStateChange: vi.fn((..._a: any[]) => ({ data: { subscription: { unsubscribe: vi.fn() } } })),
   };
 
   const client = {
