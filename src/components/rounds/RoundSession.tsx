@@ -167,8 +167,8 @@ export default function RoundSession({
         {dippedAt && !winner && (
           <p className="m-0 max-w-[34ch] text-sm text-muted sm:text-right">
             {nl
-              ? `Gedoopt om ${makeFormat('nl').time(dippedAt)}. ${moment.next ? `${MOMENTS.find((x) => x.min === moment.next!.min)?.nl} is het volgende moment.` : 'Alle momenten zijn voorbij.'}`
-              : `Dipped at ${makeFormat('en').time(dippedAt)}. ${moment.next ? `${MOMENTS.find((x) => x.min === moment.next!.min)?.en} is the next moment.` : 'All moments have passed.'}`}
+              ? `Gedoopt om ${makeFormat('nl').time(dippedAt)}. ${moment.next ? `${MOMENTS.find((x) => x.min === moment.next!.min)!.nl} is het volgende moment.` : 'Alle momenten zijn voorbij.'}`
+              : `Dipped at ${makeFormat('en').time(dippedAt)}. ${moment.next ? `${MOMENTS.find((x) => x.min === moment.next!.min)!.en} is the next moment.` : 'All moments have passed.'}`}
           </p>
         )}
         {!winner && (
@@ -347,7 +347,8 @@ export default function RoundSession({
 }
 
 function WeighSheet({ strips, labelOf, ticked, setTicked, nl }: { strips: Strip[]; labelOf: (s: Strip) => string; ticked: Set<string>; setTicked: (s: Set<string>) => void; nl: boolean }) {
-  const a = strips.find((s) => s.mod === 'A') ?? strips[0];
+  /* Elke ronde heeft een strip A: de formule zoals ze is. */
+  const a = strips.find((s) => s.mod === 'A')!;
   const names = new Map<string, string>();
   for (const strip of strips) for (const item of strip.items) names.set(item.material_id, item.name);
   const rows = [...names.entries()];
@@ -460,7 +461,7 @@ function MomentPanel({
   const early = dueAt > now;
   const wait = (ms: number) => {
     const min = Math.ceil(ms / 60000);
-    if (min < 60) return nl ? `${min} min` : `${min} min`;
+    if (min < 60) return `${min} min`;
     const h = Math.floor(min / 60);
     return nl ? `${h} u ${min % 60} min` : `${h} h ${min % 60} min`;
   };
