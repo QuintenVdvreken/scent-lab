@@ -25,10 +25,10 @@ export function checkIfra(lines: IfraLine[], category: string) {
   const t = totals(lines);
   /* Een drager met een eigen standaard (benzylbenzoaat) telt wel mee: de hele regel is dan pure stof. */
   const solventWithLimit = (l: IfraLine) => l.isSolvent && typeof l.eff?.limits?.[category] === 'number';
-  const results: IfraResult[] = lines.filter((l) => !l.isSolvent || solventWithLimit(l)).map((l) => {
+  const results: IfraResult[] = lines.flatMap((l, i) => (!l.isSolvent || solventWithLimit(l) ? [{ l, i }] : [])).map(({ l, i }) => {
     const actualPct = l.isSolvent
       ? (t.totalGrams ? ((l.grams * l.dilutionPct) / 100 / t.totalGrams) * 100 : 0)
-      : t.perLine.find((p) => p.id === l.id)?.purePct ?? 0;
+      : t.perLine[i].purePct;
     if (l.eff) {
       const { status, limitPct } = ifraStatusFor(l.eff, category, actualPct);
       return { id: l.id, name: l.name, actualPct, limitPct, status, basis: l.eff.basis, indicative: l.eff.indicative, matchedName: l.eff.matchedName, prohibited: limitPct === 0 };

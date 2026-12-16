@@ -41,7 +41,7 @@ function sheetRows(xml: string, shared: string[]): Record<string, string>[] {
     const cells: Record<string, string> = {};
     for (const c of row[1].matchAll(/<c r="([A-Z]+)\d+"([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
       const col = c[1];
-      const attrs = c[2] ?? '';
+      const attrs = c[2]; // the attribute group always matches, possibly empty
       const body = c[3] ?? '';
       const isShared = /t="s"/.test(attrs);
       const inline = /t="inlineStr"/.test(attrs);
@@ -165,8 +165,7 @@ export function ifraLimitsByCas(standards: IfraStandard[]): { rows: IfraStandard
   const byName = new Map<string, IfraStandardRow>();
   for (const st of standards) {
     if (!st.cas.length || !Object.keys(st.limits).length) continue;
-    const target = byCas.get(st.cas[0]);
-    if (!target) continue;
+    const target = byCas.get(st.cas[0])!; // filled for every CAS in the loop above
     for (const n of [st.name, ...st.synonyms]) {
       const k = normName(n);
       if (k.length >= 4 && !byName.has(k)) byName.set(k, target);
