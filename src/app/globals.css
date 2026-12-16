@@ -63,6 +63,9 @@
     rgba(255, 255, 255, 0) 70%,
     light-dark(rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0.03))
   );
+  /* Zwevende vlakken (menu's, popovers, meldingen, dialogen): altijd dekkend genoeg om te lezen. */
+  --popover: light-dark(#ffffff, #2a2a2d);
+  --popover-blur: none;
   --dock: 0px;
 }
 
@@ -289,6 +292,33 @@ html[data-look="liquid"] .sidebar {
   box-shadow: inset -1px 0 0 var(--card-rim);
 }
 
+/*
+ * Zwevend vlak: menu, keuzelijst, popover, melding of dialoog boven de inhoud.
+ * Bewust buiten een laag, zodat het wint van "kaart in een kaart" (die zou het vlak grijs doorzichtig maken).
+ */
+.popover {
+  background-color: var(--popover);
+  -webkit-backdrop-filter: var(--popover-blur);
+  backdrop-filter: var(--popover-blur);
+}
+/* Binnen een vervaagd vlak (zijbalk, balk, paneel) ziet de eigen vervaging alleen dat vlak, niet de inhoud erachter: dan dekkend. */
+:where(.sidebar, .glass, .glass-thick, [class*="backdrop-blur"]) .popover {
+  background-color: light-dark(#ffffff, #2c2c30);
+}
+.card.popover {
+  box-shadow: inset 0 1px 0 var(--card-rim), var(--shadow-m), 0 0 0 0.5px var(--glass-rim);
+}
+html[data-look="liquid"] .card .card.popover::before,
+html[data-look="liquid"] .card .card.popover::after {
+  content: "";
+}
+/* Uitklaplijst van een gewone keuzelijst: de browser tekent die met de achtergrond van het veld, dus dekkend maken. */
+select option,
+select optgroup {
+  background-color: light-dark(#ffffff, #2a2a2d);
+  color: var(--ink);
+}
+
 /* ---------- Laden ---------- */
 
 /* Skeletbotje: grijze vorm met een trage, zachte lichtveeg die pas na 150 ms begint. */
@@ -302,8 +332,13 @@ html[data-look="liquid"] .sidebar {
   position: absolute;
   inset: 0;
   transform: translateX(-100%);
-  background: linear-gradient(90deg, transparent, light-dark(rgba(255, 255, 255, 0.75), rgba(255, 255, 255, 0.07)), transparent);
-  animation: skel-sweep 1.6s ease-in-out 0.15s infinite;
+  background: linear-gradient(
+    90deg,
+    transparent 15%,
+    light-dark(rgba(255, 255, 255, 0.6), rgba(255, 255, 255, 0.06)) 50%,
+    transparent 85%
+  );
+  animation: skel-sweep 1.8s cubic-bezier(0.4, 0, 0.2, 1) 0.15s infinite;
 }
 @keyframes skel-sweep {
   to {
@@ -399,7 +434,10 @@ html[data-look="liquid"] {
   --line: light-dark(rgba(60, 60, 67, 0.12), rgba(235, 235, 245, 0.1));
   --fill: light-dark(rgba(118, 118, 128, 0.1), rgba(118, 118, 128, 0.2));
   --glass: light-dark(rgba(255, 255, 255, 0.48), rgba(36, 36, 40, 0.52));
-  --glass-thick: light-dark(rgba(255, 255, 255, 0.8), rgba(30, 30, 32, 0.82));
+  --glass-thick: light-dark(rgba(255, 255, 255, 0.9), rgba(32, 32, 35, 0.9));
+  /* Menu's en popovers: bijna dekkend glas met sterke vervaging, zodat tekst eronder niet meeleest. */
+  --popover: light-dark(rgba(255, 255, 255, 0.9), rgba(44, 44, 48, 0.9));
+  --popover-blur: blur(40px) saturate(1.8);
   --card-rim: light-dark(rgba(255, 255, 255, 0.9), rgba(255, 255, 255, 0.12));
   /* Kaarten zonder vervaging: gemeten te duur bij scrollen; echte vervaging blijft voor de zwevende laag. */
   --card-blur: none;
@@ -547,6 +585,8 @@ html[data-look="liquid"] .app-backdrop::before {
 @media (prefers-reduced-transparency: reduce) {
   html[data-look="liquid"] {
     --solid: light-dark(#fff, #1e1e20);
+    --popover: light-dark(#fff, #2a2a2d);
+    --popover-blur: none;
     --glass: var(--glass-thick);
     --card-blur: none;
   }

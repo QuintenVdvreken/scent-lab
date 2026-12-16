@@ -231,7 +231,7 @@ export default function BatchBoard({
                           {nl ? 'Andere fase' : 'Other stage'}
                         </button>
                         {menu === item.id && (
-                          <ul role="menu" className="absolute top-full right-0 z-20 m-0 mt-1 min-w-[170px] list-none rounded-control border border-line bg-solid p-1 shadow-lift">
+                          <ul role="menu" className="absolute top-full right-0 z-20 m-0 mt-1 min-w-[170px] list-none rounded-control border border-line bg-solid popover p-1 shadow-lift">
                             {options.map((entry) => (
                               <li key={entry.key} role="none">
                                 <button

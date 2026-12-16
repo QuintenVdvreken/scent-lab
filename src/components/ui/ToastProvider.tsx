@@ -102,7 +102,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
               <div
                 key={item.id}
                 role="status"
-                className="glass pointer-events-auto flex w-full animate-fade-up items-center gap-2.5 rounded-card px-3.5 py-2.5 text-sm text-ink"
+                className="glass popover pointer-events-auto flex w-full animate-fade-up items-center gap-2.5 rounded-card px-3.5 py-2.5 text-sm text-ink"
               >
                 <Icon className={cx('size-4 shrink-0', TONE_CLS[item.tone])} aria-hidden="true" />
                 <span className="min-w-0 flex-1 leading-snug">{item.message}</span>

@@ -936,8 +936,8 @@ function SaveStatus({ status, problem, nl, onRetry }: { status: SaveState; probl
       <div
         role="status"
         className={cx(
-          'pointer-events-auto flex max-w-[min(440px,100%)] animate-pop-in items-center gap-2 rounded-full border px-4 py-2 text-sm shadow-lift backdrop-blur-xl',
-          status === 'error' ? 'border-danger/30 bg-solid text-danger' : 'border-line bg-solid/90 text-ink',
+          'popover pointer-events-auto flex max-w-[min(440px,100%)] animate-pop-in items-center gap-2 rounded-full border px-4 py-2 text-sm shadow-lift',
+          status === 'error' ? 'border-danger/30 text-danger' : 'border-line text-ink',
         )}
       >
         {busy && <Spinner size={14} className="text-muted" />}
