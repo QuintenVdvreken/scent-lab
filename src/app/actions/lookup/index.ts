@@ -119,7 +119,8 @@ export async function lookupMaterial(query: string): Promise<{ ok: true; hit: Ma
   const euAllergen = cas ? findEuAllergenByCas(cas) : null;
   let baseAllergens: { name: string; cas: string; pct: number }[] | null = null;
   if (euAllergen || catalog?.allergen) {
-    const aName = catalog?.inci ?? euAllergen?.name ?? catalog?.name ?? q;
+    /* Met een catalogustreffer is er altijd een naam, anders komt hij uit de EU-lijst. */
+    const aName = (catalog?.inci ?? euAllergen?.name ?? catalog?.name)!;
     if (cas) baseAllergens = [{ name: aName, cas, pct: 100 }];
   }
   const allergens = unified.constituents.length
@@ -289,7 +290,7 @@ export async function parseMaterialPdfs(
 
   /* Automatische verrijking via eigen catalogus, officiële IFRA 51-databank en PubChem zodra CAS of stofnaam bekend is */
   const shouldCrossEnrich = Boolean(cas) || kind !== 'fragrance_oil';
-  const catalog = shouldCrossEnrich ? findCatalogMatch(cas ?? name ?? '') : undefined;
+  const catalog = shouldCrossEnrich ? findCatalogMatch(cas ?? name) : undefined;
   if (catalog) sources.push('catalog');
 
   if (!kind && catalog) {
@@ -308,12 +309,12 @@ export async function parseMaterialPdfs(
 
   const pubchem =
     shouldCrossEnrich && (resolvedCas || name)
-      ? await lookupPubChem(resolvedCas ?? name ?? '').catch(() => null)
+      ? await lookupPubChem(resolvedCas ?? name).catch(() => null)
       : null;
 
   if (!ifra && kind !== 'fragrance_oil' && (resolvedCas || name)) {
     const unified = resolveUnifiedIfra({
-      name: name ?? catalog?.name ?? '',
+      name,
       cas: resolvedCas,
       isSolvent: kind === 'solvent' || Boolean(catalog?.solvent),
       materialType: kind === 'essential' ? 'essential oil' : null,
