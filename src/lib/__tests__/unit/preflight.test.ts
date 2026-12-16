@@ -48,3 +48,11 @@ describe('buildPreflight', () => {
     expect(r.some((c) => c.code === 'ifra_cumulative')).toBe(false);
   });
 });
+
+test('cumulative groups under the limit are ignored', () => {
+  const r = buildPreflight(input({
+    byCas: { '2': { label: 'G', limits: { '4': 50 } }, '3': { label: 'G', limits: { '4': 50 } } },
+    lines: [line({ composition: [{ cas: '2', pct: 1 }, { cas: '3', pct: 1 }] })],
+  }));
+  expect(r.some((c) => c.code === 'ifra_cumulative')).toBe(false);
+});

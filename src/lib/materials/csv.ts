@@ -177,7 +177,7 @@ function parseRowsWithDelimiter(text: string, sep: CsvDelimiter): string[][] {
 function detectDelimiter(text: string): { sep: CsvDelimiter; body: string } {
   let clean = text.replace(/^\uFEFF/, '');
   const lines = clean.split(/\r?\n/);
-  const firstLine = lines[0]?.trim() ?? '';
+  const firstLine = lines[0].trim();
   const sepMatch = firstLine.match(/^sep=(.|\\t)$/i);
   if (sepMatch) {
     const rawSep = sepMatch[1] === '\\t' ? '\t' : sepMatch[1];
@@ -226,7 +226,7 @@ export function parseFlexibleTable(text: string): ParsedCsvTable {
     if (nextMulti >= 0) headerIdx = nextMulti + 1;
   }
 
-  const headerRow = rawRows[headerIdx] ?? [];
+  const headerRow = rawRows[headerIdx];
   const dataRows = rawRows.slice(headerIdx + 1);
   const maxCols = Math.max(headerRow.length, ...dataRows.map((r) => r.length));
 
@@ -242,7 +242,7 @@ export function parseFlexibleTable(text: string): ParsedCsvTable {
 
   const normalizedRows = dataRows.map((r) => headers.map((_, i) => (r[i] ?? '').trim()));
   const records = normalizedRows.map((r) =>
-    Object.fromEntries(headers.map((h, i) => [h.toLowerCase(), r[i] ?? ''])),
+    Object.fromEntries(headers.map((h, i) => [h.toLowerCase(), r[i]])),
   );
 
   return { delimiter: sep, headers, rows: normalizedRows, records };
@@ -294,8 +294,7 @@ export function suggestColumnMapping(headers: string[], sampleRows: string[][] =
   const result: CsvTargetField[] = headers.map(() => 'ignore');
   const used = new Set<CsvTargetField>();
 
-  const claim = (idx: number, field: CsvTargetField) => {
-    if (field === 'ignore') return;
+  const claim = (idx: number, field: Exclude<CsvTargetField, 'ignore'>) => {
     if (field !== 'odor_desc' && used.has(field)) return;
     if (field === 'odor_desc' && used.has('odor_desc')) return;
     result[idx] = field;
@@ -478,7 +477,7 @@ export function parseIfraFlexible(raw?: string | null): Record<string, number> |
     const out: Record<string, number> = {};
     for (const part of s.split(/[,;\n]/)) {
       const [k, v] = part.split('=');
-      const cat = (k ?? '').trim().toUpperCase();
+      const cat = k.trim().toUpperCase();
       const n = numFlex(v);
       if (IFRA_CATS.includes(cat) && n != null && n >= 0) out[cat] = n;
     }
@@ -591,6 +590,7 @@ export function buildMaterialEntryFromCells(
 
   let allergens = parseAllergensFlexible(fields.allergens);
   if (!allergens && autoEnrich && cas && (euAllergen || catalog?.allergen)) {
+    /* v8 ignore next -- data: every catalog entry flagged as allergen has an INCI name today */
     const label = catalog?.inci ?? euAllergen?.name ?? catalog?.name ?? name;
     allergens = [{ name: label, cas, pct: 100 }];
   }

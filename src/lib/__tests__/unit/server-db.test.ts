@@ -122,6 +122,7 @@ describe('MaterialService', () => {
       { id: '6', name: 'Empty', cas: '2-2-2', ifra: null, ifra_amendment: null },
       { id: '7', name: 'Err', cas: '3-3-3', ifra: null, ifra_amendment: null },
       { id: '8', name: 'Err2', cas: '5989-27-5', ifra: null, ifra_amendment: null },
+      { id: '9', name: null, cas: '4-4-4', ifra: { '4': 1 }, ifra_amendment: null },
     ] });
     db.on('materials', 'update', { error: null }, { error: null }, { error: null }, { error: null }, { error: { message: 'x' } }, { error: { message: 'x' } });
     const rows: { cas: string; name?: string; amendment?: string; limits: Record<string, number> }[] = [

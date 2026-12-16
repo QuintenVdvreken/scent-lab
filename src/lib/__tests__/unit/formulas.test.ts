@@ -307,5 +307,7 @@ describe('knowledge', () => {
     expect(heart[0].reason).toContain(nl ? 'hart' : 'heart');
     const reverse = suggestPairings(new Set(['v']), [c({ id: 'v', name: 'Active', cas: '8014-09-3', position: 'base' }), c({ id: 'cv', name: 'Cand', cas: '32388-55-9' })], nl);
     expect(reverse[0].reason).toContain('Active');
+    const plain = suggestPairings(new Set(['p']), [c({ id: 'p', name: 'Plain' }), c({ id: 't', name: 'T', position: 'top' })], nl);
+    expect(plain[0].id).toBe('t');
   });
 });

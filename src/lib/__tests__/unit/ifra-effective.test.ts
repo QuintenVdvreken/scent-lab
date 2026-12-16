@@ -53,3 +53,8 @@ describe('effectiveIfra with controlled resolutions', () => {
     expect(effectiveComposition({ name: 'Oil', cas: null, allergens: null })).toEqual([]);
   });
 });
+
+test('a user value equal to IFRA is neither stricter nor looser', () => {
+  h.res = () => res({ source: 'direct_standard', limits: { '4': 1 } });
+  expect(effectiveIfra(m({ ifra: { '4': 1 } })).limits).toEqual({ '4': 1 });
+});
