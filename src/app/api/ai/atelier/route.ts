@@ -539,7 +539,8 @@ Extra vraag/focus: ${data.instruction?.trim() || '(geen)'}`;
         }
         return {
           material_id: mid,
-          name: nameById.get(mid) ?? mid,
+          /* validMatIds en nameById komen uit dezelfde twee lijsten. */
+          name: nameById.get(mid)!,
           action: act as 'increase' | 'decrease' | 'keep' | 'remove' | 'add',
           suggested_grams: round(act === 'remove' ? 0 : g, decimals),
           reason: String(c?.reason ?? '').trim().slice(0, 160),
