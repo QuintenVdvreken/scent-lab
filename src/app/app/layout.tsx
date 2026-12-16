@@ -10,9 +10,12 @@ import CreateDrawers from '@/components/common/CreateDrawers';
 import { parseFamilies } from '@/lib/materials/tags';
 import { loadNotifications } from '@/lib/notifications';
 import { loadModules } from '@/lib/modules-server';
-import { parseAccountPrefs } from '@/lib/prefs';
+import { parseAccountPrefs, type AccountPrefs } from '@/lib/prefs';
 import LookSync from '@/components/layout/LookSync';
 import NavProgress from '@/components/ui/NavProgress';
+
+/** Uitstraling en glassterkte uit je profiel, voor LookSync. */
+const lookOf = ({ look, glass }: AccountPrefs) => ({ look, glass });
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const user = await getUser();
@@ -58,7 +61,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     <div className="app-shell relative isolate">
       <div className="app-backdrop pointer-events-none fixed inset-0 -z-10 bg-app/70" aria-hidden="true" />
       <NavProgress />
-      <LookSync look={parseAccountPrefs(profile?.layout).look} />
+      <LookSync {...lookOf(parseAccountPrefs(profile?.layout))} />
       <AppSidebar
         brand={t('brand')}
         groups={groups}

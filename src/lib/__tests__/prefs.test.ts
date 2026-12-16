@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DEFAULT_PREFS, parseAccountPrefs, prefsFromForm, withAccountDefaults } from '../prefs';
+import { DEFAULT_GLASS, DEFAULT_PREFS, parseAccountPrefs, parseGlass, prefsFromForm, withAccountDefaults } from '../prefs';
 
 test('leeg of ongeldig profiel valt terug op de standaard', () => {
   assert.deepEqual(parseAccountPrefs(null), DEFAULT_PREFS);
@@ -90,4 +90,18 @@ test('dashboard: oude indeling zonder activiteit krijgt het nieuwe blok op zijn 
 test('module aanzetten: Mixlab zet Collectie mee aan en laat Neus zoals het was', () => {
   assert.deepEqual(enableModule({ nose: false, collection: false, mixlab: false }, 'mixlab'), { nose: false, collection: true, mixlab: true });
   assert.deepEqual(enableModule({ nose: true, collection: true, mixlab: false }, 'nose'), { nose: true, collection: true, mixlab: false });
+});
+
+test('glassterkte: geheel getal tussen 0 en 100, anders de standaard', () => {
+  assert.equal(parseGlass(undefined), DEFAULT_GLASS);
+  assert.equal(parseGlass('abc'), DEFAULT_GLASS);
+  assert.equal(parseGlass(''), DEFAULT_GLASS);
+  assert.equal(parseGlass('40'), 40);
+  assert.equal(parseGlass(72.4), 72);
+  assert.equal(parseGlass(-5), 0);
+  assert.equal(parseGlass(250), 100);
+  const fd = new FormData();
+  fd.set('glass', '85');
+  assert.equal(prefsFromForm(fd).glass, 85);
+  assert.equal(parseAccountPrefs({ prefs: { glass: 30 } }).glass, 30);
 });

@@ -69,6 +69,7 @@ export async function saveSettings(_: FormState, fd: FormData): Promise<FormStat
   /* Accent, dichtheid en uitstraling staan ook in een cookie: de root-layout zet ze zonder databasevraag op <html>. */
   c.set('accent', layout.prefs.accent, { path: '/', maxAge: year }); c.set('density', layout.prefs.density, { path: '/', maxAge: year });
   c.set('look', layout.prefs.look, { path: '/', maxAge: year });
+  c.set('glass', String(layout.prefs.glass), { path: '/', maxAge: year });
   revalidatePath('/', 'layout');
   return { info: t('saved') };
 }
