@@ -55,8 +55,8 @@ export async function prepareDilution(input: z.input<typeof Prepare>): Promise<P
   const p = Prepare.safeParse(input);
   if (!p.success) return { ok: false };
   const { materialId, pct, totalG, solventId, solventName } = p.data;
-  const plan = planDilution(totalG, pct);
-  if (!plan) return { ok: false };
+  /* The schema already keeps pct strictly between 0 and 100 and totalG above 0, so there is always a plan. */
+  const plan = planDilution(totalG, pct)!;
 
   const { data: root } = await s.from('materials').select('id,name,parent_id,is_solvent,supplier_name').eq('id', materialId).single();
   if (!root || root.parent_id || root.is_solvent) return { ok: false };
