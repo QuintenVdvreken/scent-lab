@@ -30,7 +30,7 @@ export function SkeletonHeader({ crumb = false, actions = 1, sub = true }: { cru
     <div className="mb-6 flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
       <div className="min-w-0 flex-1">
         {crumb && <Bone className="mb-2.5 h-3 w-24" />}
-        <Bone className="h-7 w-[min(18rem,70%)] rounded-sm" />
+        <Bone className="h-7 w-[min(18rem,70%)]" />
         {sub && <Bone className="mt-3 h-3.5 w-[min(26rem,90%)]" />}
       </div>
       {actions > 0 && (
@@ -73,7 +73,7 @@ const LINE_WIDTHS = ['w-11/12', 'w-4/5', 'w-2/3', 'w-3/4', 'w-1/2'];
 /** Een kaart met titel en tekstregels (zoals Card). */
 export function SkeletonCard({ lines = 3, title = true, className }: { lines?: number; title?: boolean; className?: string }) {
   return (
-    <div className={cx('card mb-4 p-5', className)}>
+    <div className={cx('card mb-4 rounded-card p-5', className)}>
       {title && <Bone className="mb-4 h-3.5 w-36" />}
       <div className="space-y-2.5">
         {Array.from({ length: lines }, (_, index) => (
@@ -87,7 +87,7 @@ export function SkeletonCard({ lines = 3, title = true, className }: { lines?: n
 /** Lijst met rijen in een kaart (zoals listCard + listRow). */
 export function SkeletonList({ rows = 6, className }: { rows?: number; className?: string }) {
   return (
-    <div className={cx('card overflow-hidden', className)}>
+    <div className={cx('card overflow-hidden rounded-card', className)}>
       {Array.from({ length: rows }, (_, index) => (
         <div key={index} className="flex items-center gap-3 border-b border-line px-4 py-3 last:border-0">
           <Bone className="size-8 shrink-0 rounded-control" />
@@ -105,7 +105,7 @@ export function SkeletonList({ rows = 6, className }: { rows?: number; className
 /** Tabel met kop en rijen. */
 export function SkeletonTable({ rows = 8, cols = 5 }: { rows?: number; cols?: number }) {
   return (
-    <div className="card overflow-hidden">
+    <div className="card overflow-hidden rounded-card">
       <div className="flex gap-6 border-b border-line px-4 py-3">
         {Array.from({ length: cols }, (_, index) => (
           <Bone key={index} className={cx('h-2.5', index === 0 ? 'w-32' : 'w-16')} />
@@ -127,7 +127,7 @@ export function SkeletonGrid({ count = 6, media = false }: { count?: number; med
   return (
     <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
       {Array.from({ length: count }, (_, index) => (
-        <div key={index} className="card p-4">
+        <div key={index} className="card rounded-card p-4">
           {media && <Bone className="mb-4 h-28 w-full rounded-control" />}
           <Bone className="mb-3 h-3.5 w-2/3" />
           <Bone className="mb-2 h-2.5 w-11/12" />
@@ -141,10 +141,10 @@ export function SkeletonGrid({ count = 6, media = false }: { count?: number; med
 /** Rij met kerncijfers bovenaan het dashboard. */
 export function SkeletonStats({ count = 4 }: { count?: number }) {
   return (
-    <div className="card mb-5 grid grid-cols-2 overflow-hidden lg:grid-cols-4">
+    <div className="card mb-5 grid grid-cols-2 overflow-hidden rounded-card lg:grid-cols-4">
       {Array.from({ length: count }, (_, index) => (
         <div key={index} className="flex items-center gap-3 border-line px-4 py-4 max-lg:even:border-l lg:not-first:border-l">
-          <Bone className="h-6 w-6 rounded-sm" />
+          <Bone className="h-7 w-6 shrink-0" />
           <div className="space-y-2">
             <Bone className="h-3 w-24" />
             <Bone className="h-2.5 w-20" />
@@ -160,7 +160,7 @@ export function SkeletonForm({ sections = 2, fields = 3 }: { sections?: number; 
   return (
     <div className="max-w-3xl">
       {Array.from({ length: sections }, (_, section) => (
-        <div key={section} className="card mb-4 p-5">
+        <div key={section} className="card mb-4 rounded-card p-5">
           <Bone className="mb-5 h-3.5 w-32" />
           {Array.from({ length: fields }, (_, index) => (
             <div key={index} className="mb-4 last:mb-0">
@@ -281,7 +281,7 @@ export function PageSkeleton({ kind, tabs = 0, label }: { kind: PageSkeletonKind
         <>
           <SkeletonHeader crumb actions={2} />
           <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
-            <div className="card h-[min(60vh,560px)] p-5">
+            <div className="card h-[min(60vh,560px)] rounded-card p-5">
               <Bone className="mb-5 h-3.5 w-40" />
               <div className="space-y-3">
                 {Array.from({ length: 7 }, (_, index) => (
