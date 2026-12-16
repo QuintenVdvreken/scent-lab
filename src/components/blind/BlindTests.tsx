@@ -253,21 +253,21 @@ export default function BlindTests({ tests, batches, nl, openId }: { tests: Blin
     window.history.replaceState(null, '', url);
   };
 
+  /* De knoppen staan uit zonder keuze, en verdwijnen bij zes stalen. */
   const addBatch = () => {
-    const batch = batches.find((b) => b.id === pick);
-    if (!batch || samples.length >= 6) return;
+    const batch = batches.find((b) => b.id === pick)!;
     setSamples([...samples, { label: batch.label, kind: 'batch', ref: batch.id }]);
     setPick('');
   };
   const addFree = () => {
     const label = free.trim().slice(0, 80);
-    if (!label || samples.length >= 6) return;
+    if (!label) return;
     setSamples([...samples, { label, kind: 'free' }]);
     setFree('');
   };
 
+  /* De startknop staat uit tot er twee stalen zijn. */
   const create = async () => {
-    if (samples.length < 2) return;
     setBusy(true);
     const result = await createBlindTest({ title: title.trim(), samples }).catch(() => ({ ok: false }) as { ok: boolean; id?: string });
     setBusy(false);
