@@ -29,6 +29,8 @@ const CHAIN = [
 export function createDb(opts: { user?: { id: string; email?: string } | null; authError?: unknown } = {}) {
   const responses = new Map<string, Responder[]>();
   const queries: Query[] = [];
+  /** Keys whose last (sticky) response was already served: a later on() replaces it instead of queueing behind it. */
+  const used = new Set<string>();
   let user = opts.user === undefined ? { id: 'user-1', email: 'me@example.com' } : opts.user;
 
   const respond = (q: Query, tail: 'single' | 'maybeSingle' | null): Result => {
@@ -36,6 +38,7 @@ export function createDb(opts: { user?: { id: string; email?: string } | null; a
     const list = responses.get(key) ?? responses.get(`${q.table}:*`);
     let r: Result = { data: null, error: null };
     if (list && list.length) {
+      if (list.length === 1) used.add(responses.get(key) ? key : `${q.table}:*`);
       const next = list.length > 1 ? list.shift()! : list[0];
       r = typeof next === 'function' ? next(q) : next;
     }
@@ -104,13 +107,15 @@ export function createDb(opts: { user?: { id: string; email?: string } | null; a
     /** Register a response for `table:op` (op may be '*'); for rpc use on('rpc:name', 'rpc', ...). */
     on(table: string, op: Query['op'] | '*', ...results: Responder[]) {
       const key = `${table}:${op}`;
-      responses.set(key, [...(responses.get(key) ?? []), ...results]);
+      const prev = used.has(key) ? [] : (responses.get(key) ?? []);
+      used.delete(key);
+      responses.set(key, [...prev, ...results]);
       return this;
     },
     setUser(next: { id: string; email?: string } | null) { user = next; },
     /** All queries for a table (and optionally an operation). */
     find(table: string, op?: Query['op']) { return queries.filter((q) => q.table === table && (!op || q.op === op)); },
-    reset() { responses.clear(); queries.length = 0; },
+    reset() { responses.clear(); used.clear(); queries.length = 0; },
   };
 }
 
