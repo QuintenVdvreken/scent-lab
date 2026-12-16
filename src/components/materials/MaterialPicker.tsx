@@ -42,8 +42,8 @@ interface MaterialPickerProps {
   onCancel?: () => void;
 }
 
-const norm = (v: string | null | undefined) =>
-  String(v ?? '')
+const norm = (v: string) =>
+  v
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase();
@@ -56,8 +56,8 @@ const TIER_CLS: Record<Tier, string> = {
 
 const TIER_ORDER: Record<string, number> = { top: 0, heart: 1, base: 2 };
 
+/* Only called from effects and event listeners, so document always exists. */
 function measureBottomDock(): number {
-  if (typeof document === 'undefined') return 120;
   const el = document.querySelector<HTMLElement>('[data-lumen-dock="float"]');
   if (!el) return 96;
   const r = el.getBoundingClientRect();
@@ -107,8 +107,8 @@ export default function MaterialPicker({
   /* Het menu hangt aan body met vaste coördinaten: geen clipping door tabellen,
      altijd binnen de viewport, en vrij van de zwevende Lumen-balk onderaan. */
   const place = () => {
-    const rect = field.current?.getBoundingClientRect();
-    if (!rect) return;
+    /* place runs from the open effect and its listeners, which are removed on unmount, so the field is mounted. */
+    const rect = field.current!.getBoundingClientRect();
     const vw = window.innerWidth;
     const vh = window.innerHeight;
     const maxWidth = Math.min(420, vw - 16);
@@ -135,7 +135,7 @@ export default function MaterialPicker({
 
   useEffect(() => {
     if (autoFocus) {
-      inputRef.current?.focus();
+      inputRef.current!.focus();
     }
   }, [autoFocus]);
 
@@ -144,7 +144,8 @@ export default function MaterialPicker({
     place();
     const away = (event: MouseEvent) => {
       const target = event.target as Node;
-      if (!field.current?.contains(target) && !popover.current?.contains(target)) {
+      /* The listener is added after the open render, and place() has already set the box, so the popover is mounted. */
+      if (!field.current!.contains(target) && !popover.current!.contains(target)) {
         setOpen(false);
         setQuery('');
         setTier('all');
@@ -155,13 +156,13 @@ export default function MaterialPicker({
     window.addEventListener('scroll', place, true);
     window.addEventListener('resize', place);
     const dock = document.querySelector('[data-lumen-dock="float"]');
-    const ro = dock ? new ResizeObserver(() => place()) : null;
-    if (dock && ro) ro.observe(dock);
+    const ro = new ResizeObserver(() => place());
+    if (dock) ro.observe(dock);
     return () => {
       document.removeEventListener('mousedown', away);
       window.removeEventListener('scroll', place, true);
       window.removeEventListener('resize', place);
-      ro?.disconnect();
+      ro.disconnect();
     };
   }, [open, onCancel]);
 
@@ -335,7 +336,7 @@ export default function MaterialPicker({
                               <span className="text-ink/75">{metaParts.join(' · ')}</span>
                             )}
                             {metaParts.length > 0 && option.odor ? ' · ' : ''}
-                            {option.odor ?? ''}
+                            {option.odor}
                           </p>
                         )}
                       </button>
