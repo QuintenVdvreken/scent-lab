@@ -99,7 +99,8 @@ export default function RoundDialog({
   const [size, setSize] = useState(2);
   const [busy, setBusy] = useState(false);
 
-  const nameOf = (id: string) => lines.find((line) => line.material_id === id)?.name ?? library.find((m) => m.id === id)?.name ?? '?';
+  /* Een verandering gaat altijd over een regel uit de formule of (bij "erbij") een grondstof uit je bibliotheek. */
+  const nameOf = (id: string) => lines.find((line) => line.material_id === id)?.name ?? library.find((m) => m.id === id)!.name;
   const label = (change: Change) => describeChange(change, nameOf, nl);
   const ready = picks.filter(Boolean) as Change[];
   const valid = ready.length === picks.length && ready.length > 0 && !(ready.length === 2 && sameChange(ready[0], ready[1]));
@@ -109,8 +110,8 @@ export default function RoundDialog({
     setCustom(null);
   };
 
+  /* De startknop staat uit zolang de keuze niet geldig is. */
   const start = async () => {
-    if (!valid) return;
     setBusy(true);
     const saved = await beforeCreate().catch(() => false);
     if (!saved) {
