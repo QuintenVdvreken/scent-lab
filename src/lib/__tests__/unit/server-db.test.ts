@@ -124,7 +124,7 @@ describe('MaterialService', () => {
       { id: '8', name: 'Err2', cas: '5989-27-5', ifra: null, ifra_amendment: null },
     ] });
     db.on('materials', 'update', { error: null }, { error: null }, { error: null }, { error: null }, { error: { message: 'x' } }, { error: { message: 'x' } });
-    const rows = [
+    const rows: { cas: string; name?: string; amendment?: string; limits: Record<string, number> }[] = [
       { cas: '5989-27-5 ', amendment: '51', limits: { '4': 2 } },
       { cas: '91-64-5', name: 'coumarin', limits: { '4': 1.6, '5A': 0.5 } },
       { cas: '2-2-2', limits: {} },

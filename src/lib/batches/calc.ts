@@ -82,8 +82,7 @@ export function parseStages(raw: unknown): BoardStage[] {
   }
   for (const key of STAGES) if (!seen.has(key)) out.push({ key });
   if (out.every((s) => s.hidden)) {
-    const first = out.find((s) => s.key === 'planned') ?? out[0];
-    if (first) first.hidden = false;
+    out.find((s) => s.key === 'planned')!.hidden = false; // every stage is in the list by now
   }
   return out;
 }
@@ -369,10 +368,12 @@ export function suggestLabel(items: LabelItem[], refs: AllergenRef[], opts?: { c
       parts.set(key, (parts.get(key) ?? 0) + i.grams);
     } else parfum += i.grams;
   }
-  const entries = [...parts.entries()].map(([name, w]) => ({ name, w }));
-  if (parfum > 0) entries.push({ name: 'PARFUM', w: parfum });
+  const entries = [...parts.entries()].map(([name, w]) => ({ name, w })).sort((a, b) => b.w - a.w);
   /* Bij gelijk gewicht komt PARFUM eerst: het is de reden van het product. */
-  entries.sort((a, b) => b.w - a.w || (a.name === 'PARFUM' ? -1 : b.name === 'PARFUM' ? 1 : 0));
+  if (parfum > 0) {
+    const at = entries.findIndex((e) => e.w <= parfum);
+    entries.splice(at < 0 ? entries.length : at, 0, { name: 'PARFUM', w: parfum });
+  }
   const allergens = declared.map((d) => d.inci);
   return { ingredients: [...entries.map((e) => e.name), ...allergens.filter((a) => !parts.has(a))], allergens, missing };
 }
