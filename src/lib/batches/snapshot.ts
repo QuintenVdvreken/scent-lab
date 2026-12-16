@@ -135,8 +135,8 @@ export function publicFromSnapshot(
   for (const i of items) plannedById.set(i.material_id, (plannedById.get(i.material_id) ?? 0) + i.planned_g);
   const gramsOf = (i: SnapItem) => {
     if (!actual?.has(i.material_id)) return i.planned_g;
-    const total = plannedById.get(i.material_id) ?? 0;
-    const got = actual.get(i.material_id) ?? 0;
+    const total = plannedById.get(i.material_id)!; // every item is in the plan map
+    const got = actual.get(i.material_id)!;
     return total > 0 ? (got * i.planned_g) / total : got;
   };
   const refs = opts?.refs ?? s.refs ?? [];

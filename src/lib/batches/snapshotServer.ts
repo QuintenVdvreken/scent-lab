@@ -134,11 +134,12 @@ export function serverPreflight(
         composition: ctx.cumulative.get(i.material_id) ?? null,
       };
     });
-  const c = input.carrierId ? ctx.rows.get(input.carrierId) : null;
+  const carrierId = input.carrierId;
+  const c = carrierId ? ctx.rows.get(carrierId) : null;
   return buildPreflight({
     lines,
-    carrier: c && input.carrierId
-      ? { materialId: input.carrierId, name: c.name, stock: ctx.stock.has(input.carrierId) ? (ctx.stock.get(input.carrierId) as number) : null, inci: c.inci }
+    carrier: c
+      ? { materialId: c.id, name: c.name, stock: ctx.stock.has(c.id) ? (ctx.stock.get(c.id) as number) : null, inci: c.inci }
       : null,
     weighFormula: input.weighFormula,
     weighCarrier: input.weighCarrier,
