@@ -101,7 +101,7 @@ describe('geminiStructured', () => {
     expect(g.generateContent.mock.calls[0][0].config.temperature).toBe(0.45);
     g.generateContent.mockResolvedValue({ text: '<think>x</think> sure: {"b":2} done' });
     expect((await geminiJson('p')).data).toEqual({ b: 2 });
-    expect(g.generateContent.mock.calls.at(-1)[0].config.temperature).toBe(0.5);
+    expect(g.generateContent.mock.calls.at(-1)![0].config.temperature).toBe(0.5);
   });
 
   test('openai-compatible providers with schema description', async () => {
