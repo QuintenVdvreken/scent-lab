@@ -1,5 +1,6 @@
 'use client';
 
+import { plural } from '@/lib/utils/i18n/plural';
 import { openLogSmell } from '@/lib/smell';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
@@ -247,7 +248,7 @@ export default function BatchActions({
     const missing = (weighProgress?.total ?? 0) - (weighProgress?.weighed ?? 0);
     if (index < 1 && stageIndexOf(to) >= 1 && missing > 0) {
       const ok = await confirmAction({
-        title: L.bFillTitle.replace('{n}', String(missing)),
+        title: plural(L, 'bFillTitle', missing),
         body: L.bFillBody,
         confirmLabel: L.bFillConfirm,
         cancelLabel: L.cancel,

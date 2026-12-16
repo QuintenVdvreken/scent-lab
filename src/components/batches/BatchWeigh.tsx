@@ -1,5 +1,6 @@
 'use client';
 
+import { plural } from '@/lib/utils/i18n/plural';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { CheckCheck, Lock, RotateCcw } from 'lucide-react';
@@ -260,7 +261,7 @@ export default function BatchWeigh({
     const empty = rows.filter((row) => num(row.actual) == null).map((row) => row.id);
     if (!empty.length) return;
     const ok = await confirmAction({
-      title: L.bFillTitle.replace('{n}', String(empty.length)),
+      title: plural(L, 'bFillTitle', empty.length),
       body: L.bFillBody,
       confirmLabel: L.bFillConfirm,
       cancelLabel: L.cancel,

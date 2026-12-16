@@ -165,7 +165,7 @@ export default function BenchMode({
       title={title}
       description={`${index + 1} / ${lines.length}`}
       size="md"
-      className="max-sm:h-[calc(100dvh-2.5rem)]"
+      className="max-sm:h-[calc(100dvh-2.5rem)] !bg-solid !backdrop-blur-none"
       footer={
         <div className="flex w-full items-center gap-2">
           <Button variant="secondary" className="!h-11 flex-1" onClick={() => void go(-1)} disabled={index === 0 || saving}>
@@ -228,7 +228,7 @@ export default function BenchMode({
             />
             <p id="bench-band" className={cx('m-0 mt-2 min-h-6 text-md font-medium', below ? 'text-danger' : band ? TONE[band] : 'text-muted')} aria-live="polite">
               {below ? L.bBenchBelow : bandText}
-              {!below && band && actual != null && <span className="ml-1 font-mono text-sm text-muted tabular-nums">({f.g(actual)})</span>}
+              {!below && band && actual != null && <>{" "}<span className="font-mono text-sm text-muted tabular-nums">({f.g(actual)})</span></>}
             </p>
           </div>
 

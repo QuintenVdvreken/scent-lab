@@ -1,7 +1,7 @@
 /* Teksten voor werkpakket F (ruikschema en drydown-notitie). Sleutels beginnen met 'f'. */
 export const nl = {
   fSchedTitle: 'Ruikschema',
-  fSchedEmpty: 'Start zodra je laat rijpen.',
+  fSchedEmpty: 'Geen rijpingsdatums voor deze batch. Het schema volgt de datums van Laten rijpen.',
   fRowD1: 'Dag 1 · {date}',
   fRowD7: 'Dag 7 · {date}',
   fRowEnd: 'Einde rijping · {date}',
@@ -56,7 +56,7 @@ export const nl = {
 } as const;
 export const en: Record<keyof typeof nl, string> = {
   fSchedTitle: 'Smell schedule',
-  fSchedEmpty: 'Starts when you start maturing.',
+  fSchedEmpty: 'No maturing dates for this batch. The schedule follows the dates of Start maturing.',
   fRowD1: 'Day 1 · {date}',
   fRowD7: 'Day 7 · {date}',
   fRowEnd: 'End of maturing · {date}',

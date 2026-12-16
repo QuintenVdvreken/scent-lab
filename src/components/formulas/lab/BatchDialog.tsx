@@ -1,5 +1,6 @@
 'use client';
 
+import { plural } from '@/lib/utils/i18n/plural';
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
@@ -328,7 +329,7 @@ export default function BatchDialog({
                 ? 'Even geduld…'
                 : 'One moment…'
               : blocking.length
-                ? L.bFixBlocking.replace('{n}', String(blocking.length))
+                ? plural(L, 'bFixBlocking', blocking.length)
                 : open_.length && expanded
                   ? L.bMakeAnyway
                   : L.bMake}
@@ -697,7 +698,7 @@ export default function BatchDialog({
                 className="inline-flex min-h-6 items-center gap-1.5 text-sm font-medium text-warn-ink hover:underline"
               >
                 <AlertTriangle className="size-3.5 shrink-0" aria-hidden="true" />
-                {L.bPfOpenN.replace('{n}', String(open_.length))} · {expanded ? L.bHide : L.bShow}
+                {plural(L, 'bPfOpenN', open_.length)} · {expanded ? L.bHide : L.bShow}
               </button>
             )}
             {shownChecks.length > 0 && (
@@ -711,7 +712,7 @@ export default function BatchDialog({
                         </span>
                         <span className="min-w-0 flex-1 text-ink">
                           {preflightText(c, L, f, category)}
-                          <span className="sr-only"> ({c.level === 'block' ? L.bFixBlocking.replace('{n}', '1') : c.level})</span>
+                          <span className="sr-only"> ({c.level === 'block' ? L.bPfBlockLevel : L.bPfWarnLevel})</span>
                         </span>
                         {c.code === 'ifra_spec' && c.materialId ? (
                           <CheckBox
@@ -731,7 +732,7 @@ export default function BatchDialog({
             )}
             {blocking.length > 0 && (
               <p id="batch-why" className="m-0 mt-2 text-sm text-danger" role="status">
-                {L.bFixBlocking.replace('{n}', String(blocking.length))}
+                {plural(L, 'bFixBlocking', blocking.length)}
               </p>
             )}
           </section>

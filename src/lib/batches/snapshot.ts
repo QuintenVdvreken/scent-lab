@@ -184,7 +184,8 @@ export function publicFromSnapshot(
     projection: summary.projection,
     longevity_hours: summary.longevityHours,
     version: s.version ?? null,
-    inspiration: s.notes ?? null,
+    /* Nooit de versienotities: die bevatten reviews, AI- en drydown-notities. Het verhaal komt alleen uit de kaart zelf. */
+    inspiration: null,
     created_on: opts?.createdOn ?? null,
     ...(s.reconstructed ? { reconstructed: true } : {}),
   };

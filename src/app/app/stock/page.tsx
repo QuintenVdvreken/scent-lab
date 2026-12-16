@@ -63,7 +63,7 @@ export default async function StockPage() {
   const stats = [
     [overview.rows.filter((row) => row.tracked).length, t('colStock')],
     [f.g(overview.rows.reduce((total, row) => total + row.stock, 0)), t('stockTotal')],
-    [money(totalValue), t('stockValue')],
+    [overview.rows.some((row) => row.value != null) ? money(totalValue) : '—', t('stockValue')],
     [overview.rows.filter((row) => row.status === 'out' || row.status === 'short' || row.status === 'low').length, t('stockAttention')],
   ] as const;
 

@@ -139,7 +139,13 @@ export function buildPreflight(input: PreflightInput): PreflightCheck[] {
 
   /* IFRA op het eindproduct, in de categorie van de batch. */
   if (input.trial) {
+    /* Een concentraat toetst geen %-limiet, maar verboden en niet-gecontroleerde stoffen blijven tellen. */
     push({ code: 'ifra_trial' });
+    for (const { line } of needBy.values()) {
+      const eff = line.eff;
+      if (eff?.prohibited) push({ code: 'ifra_prohibited', materialId: line.materialId, name: line.name, actual: 0, limit: 0, fix: 'ifra' });
+      else if (!line.isSolvent && (!eff || eff.basis === 'not_verified')) push({ code: 'ifra_unverified', materialId: line.materialId, name: line.name, fix: 'ifra' });
+    }
   } else if (totalG > 0) {
     for (const { line, need } of needBy.values()) {
       const eff = line.eff;

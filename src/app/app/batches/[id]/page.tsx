@@ -1,3 +1,4 @@
+import { plural } from '@/lib/utils/i18n/plural';
 import Link from 'next/link';
 import { readRound } from '@/lib/rounds';
 import { parseAccountPrefs, withAccountDefaults } from '@/lib/prefs';
@@ -283,7 +284,7 @@ export default async function BatchPage({ params }: { params: Promise<{ id: stri
           <Notice tone="warn" role="status">
             <details>
               <summary className="cursor-pointer">
-                {t('bMadeWithOpen').replace('{n}', String(preflightOpen.length))}
+                {plural(dict[l], 'bMadeWithOpen', preflightOpen.length)}
                 {purposeText ? ` · ${t('bMadeFor').replace('{p}', purposeText)}` : ''} · <span className="font-medium underline">{t('bShow')}</span>
               </summary>
               <ul className="m-0 mt-2 list-disc space-y-1 pl-5">

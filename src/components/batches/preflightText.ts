@@ -1,3 +1,4 @@
+import { plural } from '@/lib/utils/i18n/plural';
 import type { PreflightCheck } from '@/lib/batches/preflight';
 import type { Fmt } from '@/lib/utils/format';
 
@@ -10,13 +11,13 @@ export function preflightText(c: PreflightCheck, L: Record<string, string>, f: F
     case 'empty':
       return L.bEmptyHelp;
     case 'zero_lines':
-      return L.bPfZero.replace('{n}', String(c.n ?? 0));
+      return plural(L, 'bPfZero', c.n ?? 0);
     case 'stock':
       return L.bPfStock.replace('{name}', name).replace('{need}', g(c.need)).replace('{have}', g(c.have));
     case 'carrier_stock':
       return L.bPfCarrierStock.replace('{name}', name).replace('{need}', g(c.need)).replace('{have}', g(c.have));
     case 'stock_untracked':
-      return L.bPfUntracked.replace('{n}', String(c.n ?? 0));
+      return plural(L, 'bPfUntracked', c.n ?? 0);
     case 'ifra_over':
       return L.bPfOver.replace('{name}', name).replace('{actual}', pct(c.actual)).replace('{cat}', category).replace('{limit}', pct(c.limit));
     case 'ifra_prohibited':

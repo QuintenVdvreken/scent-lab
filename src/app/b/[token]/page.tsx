@@ -55,7 +55,8 @@ export default async function PublicBatch({ params }: { params: Promise<{ token:
   const concClass = info.kind !== undefined
     ? concText({ kind: info.kind ?? null, conc_class: info.conc_class ?? null }, l === 'nl')
     : concentratePct != null && concentratePct > 0 ? concentrationClass(concentratePct) : null;
-  const inspiration = card.story.trim() || info.inspiration || null;
+  /* Alleen het verhaal dat de maker zelf op de kaart zette: versienotities zijn privé. */
+  const inspiration = card.story.trim() || null;
   const pyramid = info.pyramid;
   const hasPyramid = Boolean(pyramid && (pyramid.top.length || pyramid.heart.length || pyramid.base.length));
   const projection = info.projection ?? null;
@@ -116,7 +117,7 @@ export default async function PublicBatch({ params }: { params: Promise<{ token:
               <div className="rounded-control bg-fill/45 px-3.5 py-2.5">
                 <dt className="flex items-center gap-1.5 text-[11px] font-medium text-muted">
                   <Droplets className="size-3.5 text-accent-ink" aria-hidden="true" />
-                  {t('volume')}
+                  {t('dVolumeLabel')}
                 </dt>
                 <dd className="mt-1 m-0 font-mono text-[14px] font-semibold text-ink tabular-nums">
                   {batch.volume_ml != null ? `${f.num(Number(batch.volume_ml), 1)} ml` : '—'}

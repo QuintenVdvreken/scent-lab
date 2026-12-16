@@ -1,5 +1,13 @@
 /* Teksten voor werkpakket B (batch, etiket, controle voor het wegen, weegmodus). Sleutels beginnen met 'b'. */
 export const nl = {
+  bFixBlocking1: 'Los eerst 1 blokkerende controle op',
+  bPfOpenN1: '1 open controle',
+  bPfZero1: '1 regel met 0 g blijft weg',
+  bPfUntracked1: 'Van 1 grondstof hou je geen voorraad bij',
+  bMadeWithOpen1: 'Gemaakt met 1 open controle',
+  bFillTitle1: '1 regel aanvullen volgens plan?',
+  bPfBlockLevel: 'blokkeert',
+  bPfWarnLevel: 'waarschuwing',
   /* Percentage in de formuletabel */
   bPctNan: 'Vul een getal in, bijvoorbeeld 12,5',
   bPctRange: 'Gebruik een getal van 0 tot 100',
@@ -87,6 +95,14 @@ export const nl = {
 } as const;
 
 export const en: Record<keyof typeof nl, string> = {
+  bFixBlocking1: 'Fix 1 blocking check first',
+  bPfOpenN1: '1 open check',
+  bPfZero1: '1 line at 0 g is left out',
+  bPfUntracked1: "1 material doesn't have stock tracked",
+  bMadeWithOpen1: 'Made with 1 open check',
+  bFillTitle1: 'Fill 1 line as planned?',
+  bPfBlockLevel: 'blocks',
+  bPfWarnLevel: 'warning',
   bPctNan: 'Enter a number, for example 12.5',
   bPctRange: 'Use a number from 0 to 100',
   bPctFull: "Can't be 100% while other lines have weight",

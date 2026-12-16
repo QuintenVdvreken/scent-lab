@@ -19,8 +19,15 @@ declare v_id uuid; is_locked boolean;
 begin
   if pg_trigger_depth() > 1 then return case when tg_op = 'DELETE' then old else new end; end if;
   -- Twee dubbele grondstoffen samenvoegen verandert alleen material_id: de formule blijft dezelfde.
+  -- Alleen als het echt dezelfde stof is (zelfde CAS, naam of moeder/verdunning), anders zou je zo een grondstof kunnen ruilen.
   if tg_op = 'UPDATE' and new.version_id = old.version_id and new.grams = old.grams
-     and new.position = old.position and new.flag is not distinct from old.flag and new.note is not distinct from old.note then
+     and new.position = old.position and new.flag is not distinct from old.flag and new.note is not distinct from old.note
+     and exists (
+       select 1 from public.materials a, public.materials b
+       where a.id = old.material_id and b.id = new.material_id
+         and ((a.cas is not null and a.cas <> '' and a.cas = b.cas) or regexp_replace(lower(a.name), '[^a-z0-9]+', '', 'g') = regexp_replace(lower(b.name), '[^a-z0-9]+', '', 'g')
+              or a.parent_id = b.id or b.parent_id = a.id or (a.parent_id is not null and a.parent_id = b.parent_id))
+     ) then
     return new;
   end if;
   v_id := case when tg_op = 'DELETE' then old.version_id else new.version_id end;
@@ -62,13 +69,29 @@ drop trigger if exists formula_versions_locked on public.formula_versions;
 create trigger formula_versions_locked before update on public.formula_versions
   for each row execute function public.guard_locked_version();
 
--- Goedkeuren vergrendelt de laatste versie van het idee.
+-- Een vergrendelde versie los verwijderen kan niet; een heel idee of account verwijderen (cascade) wel.
+create or replace function public.guard_locked_version_delete() returns trigger
+language plpgsql set search_path = '' as $$
+begin
+  if pg_trigger_depth() > 1 or old.locked_at is null then return old; end if;
+  raise exception 'Deze versie is vergrendeld en kan niet verwijderd worden.' using errcode = 'P0001';
+end $$;
+
+drop trigger if exists formula_versions_locked_delete on public.formula_versions;
+create trigger formula_versions_locked_delete before delete on public.formula_versions
+  for each row execute function public.guard_locked_version_delete();
+
+-- Goedkeuren vergrendelt de gemaakte versie van het idee.
 create or replace function public.lock_on_approve() returns trigger
 language plpgsql set search_path = '' as $$
 begin
   if new.status = 'approved' and old.status is distinct from 'approved' then
+    -- De versie die echt gemaakt is (laatste batch), anders de laatste versie.
     update public.formula_versions v set locked_at = now(), locked_reason = 'approved'
-    where v.id = (select id from public.formula_versions where formula_id = new.id order by version desc limit 1)
+    where v.id = coalesce(
+        (select b.formula_version_id from public.batches b join public.formula_versions x on x.id = b.formula_version_id
+          where x.formula_id = new.id order by b.created_at desc limit 1),
+        (select id from public.formula_versions where formula_id = new.id order by version desc limit 1))
       and v.locked_at is null;
   end if;
   return new;
@@ -94,6 +117,8 @@ create trigger batches_lock_version after insert or update of status on public.b
   for each row execute function public.lock_on_weighed();
 
 -- Bestaande gegevens: goedgekeurde ideeën en versies met een gewogen batch meteen vergrendelen.
+-- Zonder "laatst bewerkt" van al die ideeën te verschuiven (formula_versions_touch even uit).
+alter table public.formula_versions disable trigger user;
 update public.formula_versions v set locked_at = now(), locked_reason = 'batch'
 where v.locked_at is null and exists (
   select 1 from public.batches b
@@ -103,6 +128,7 @@ update public.formula_versions v set locked_at = now(), locked_reason = 'approve
 where v.locked_at is null
   and v.id = (select id from public.formula_versions x where x.formula_id = v.formula_id order by version desc limit 1)
   and exists (select 1 from public.formulas f where f.id = v.formula_id and f.status = 'approved');
+alter table public.formula_versions enable trigger user;
 
 -- Een nieuwe versie begint altijd open, ook als ze van een vergrendelde komt.
 create or replace function public.clone_formula_version(p_from uuid)
@@ -123,6 +149,7 @@ revoke execute on function public.guard_locked_version_items() from public, anon
 revoke execute on function public.guard_locked_version() from public, anon, authenticated;
 revoke execute on function public.lock_on_approve() from public, anon, authenticated;
 revoke execute on function public.lock_on_weighed() from public, anon, authenticated;
+revoke execute on function public.guard_locked_version_delete() from public, anon, authenticated;
 
 -- 2. Publieke geurkaart: alleen het publieke deel van de snapshot (ingrediënten, allergenen, klasse, piramide,
 --    projectie, houdbaarheid, versie, inspiratie, datum). Nooit grammen, nooit label.review (privé notities
@@ -142,7 +169,7 @@ as $$
     'ifra_category', b.ifra_category,
     'version', b.snapshot -> 'version',
     'public', coalesce(
-      b.snapshot -> 'public',
+      (b.snapshot -> 'public') - 'inspiration',
       case when b.label is null then null else jsonb_strip_nulls(jsonb_build_object(
         'ingredients', b.label -> 'ingredients',
         'allergens', b.label -> 'allergens',
@@ -151,7 +178,6 @@ as $$
         'projection', b.label -> 'projection',
         'longevity_hours', b.label -> 'longevity_hours',
         'version', b.label -> 'version',
-        'inspiration', b.label -> 'inspiration',
         'created_on', b.label -> 'created_on',
         'legacy', true
       )) end

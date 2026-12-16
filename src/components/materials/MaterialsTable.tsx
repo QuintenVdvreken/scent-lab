@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { MoreHorizontal, Search, X } from 'lucide-react';
 import { useToast } from '@/components/common/useToast';
+import StarterLoad from '@/components/materials/StarterLoad';
 import { deleteMaterial, makeDilution, mergeMaterials, restoreMaterial } from '@/app/actions/formulas';
 import { tagCounts, type OwnFamily } from '@/lib/materials/tags';
 import { SCENT_FAMILIES, scentKey, scentLabel } from '@/lib/materials/families';
@@ -419,6 +420,7 @@ export default function MaterialsTable({
     return (
       <Empty>
         <p>{L.matEmpty}</p>
+        {!rows.length && <StarterLoad L={L} count={STARTER.length} />}
       </Empty>
     );
   }

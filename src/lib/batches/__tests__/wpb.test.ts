@@ -156,6 +156,9 @@ test('pre-flight: IFRA op het eindproduct, per doel', () => {
   assert.equal(blockingChecks(buildPreflight({ ...spec, purpose: 'sale', specConfirmed: ['m'] })).length, 0);
   /* Een proefje (concentraat) wordt niet op het eindproduct getoetst. */
   assert.ok(buildPreflight({ ...over, trial: true }).every((c) => c.code !== 'ifra_over'));
+  /* Maar verboden blijft verboden, ook in een proefje (geschenk of te koop blokkeert). */
+  assert.equal(buildPreflight({ ...prohibited, purpose: 'gift', trial: true }).find((c) => c.code === 'ifra_prohibited')?.level, 'block');
+  assert.equal(buildPreflight({ ...unknown, purpose: 'sale', trial: true }).find((c) => c.code === 'ifra_unverified')?.level, 'block');
 });
 test('pre-flight: voorraad, ook drager met ~5% verlies; niet bijgehouden is nooit blokkerend', () => {
   const c = buildPreflight(input({ purpose: 'sale', lines: [line({ stock: 1 })], carrier: { materialId: 'c', name: 'Alcohol', stock: 8.2, inci: 'ALCOHOL DENAT.' } }));

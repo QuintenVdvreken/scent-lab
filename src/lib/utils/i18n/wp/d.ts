@@ -1,5 +1,6 @@
 /* Teksten voor werkpakket D (opmaak, toegankelijkheid, navigatie, dashboard). Sleutels beginnen met 'd'. */
 export const nl = {
+  dVolumeLabel: 'Volume',
   dMainNav: 'Hoofdnavigatie',
   dTabBar: 'Tabbalk',
   dBellLabel: 'Meldingen, {n} nieuw',
@@ -40,6 +41,7 @@ export const nl = {
   dAddPhoto: 'Foto toevoegen',
 } as const;
 export const en: Record<keyof typeof nl, string> = {
+  dVolumeLabel: 'Volume',
   dMainNav: 'Main navigation',
   dTabBar: 'Tab bar',
   dBellLabel: 'Notifications, {n} new',
