@@ -581,7 +581,7 @@ export default function MixLab({
         <div className="sticky bottom-3.5 z-20 mx-auto mt-6 max-w-[700px]">
           <section
             aria-label={L.jarvis}
-            className="overflow-hidden rounded-shell border border-[color-mix(in_srgb,var(--line)_95%,transparent)] bg-[color-mix(in_srgb,var(--solid)_78%,transparent)] shadow-[0_22px_54px_-16px_rgba(0,0,0,0.20),0_4px_14px_rgba(0,0,0,0.06),inset_0_1px_0_color-mix(in_srgb,var(--solid)_75%,rgba(255,255,255,0.14))] backdrop-blur-2xl backdrop-saturate-[185%] transition-all duration-200 ease-[cubic-bezier(0.32,0.72,0,1)]"
+            className="glass-thick overflow-hidden rounded-shell border border-line transition-all duration-200 ease-[cubic-bezier(0.32,0.72,0,1)]"
           >
             {open && (
               <div className="flex items-center justify-between gap-2 border-b border-line/70 px-4 py-2.5">
