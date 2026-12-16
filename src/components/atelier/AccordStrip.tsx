@@ -21,7 +21,8 @@ export function accordShare(lines: { grams: number; position: string | null | un
  */
 export function AccordStrip({ share, className, label }: { share: AccordShare; className?: string; label?: string }) {
   const total = share.top + share.heart + share.base;
-  const pct = (value: number) => (total ? Math.round((value / total) * 100) : 0);
+  /* Only used for the label when there is a total. */
+  const pct = (value: number) => Math.round((value / total) * 100);
   const parts = (
     [
       ['top', share.top, 'bg-tier-top'],
