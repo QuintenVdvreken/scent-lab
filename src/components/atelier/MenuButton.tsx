@@ -39,13 +39,14 @@ export function MenuButton({
   const menu = useRef<HTMLDivElement>(null);
   const id = useId();
 
-  const entries = () => [...(menu.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not([disabled])') ?? [])];
+  /* Only called while the menu is open (the effect below and the menu's own key handler), so the menu is mounted. */
+  const entries = () => [...menu.current!.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not([disabled])')];
 
   useEffect(() => {
     if (!open) return;
     entries()[0]?.focus();
     const onDown = (event: MouseEvent) => {
-      if (!wrap.current?.contains(event.target as Node)) setOpen(false);
+      if (!wrap.current!.contains(event.target as Node)) setOpen(false);
     };
     document.addEventListener('mousedown', onDown);
     return () => document.removeEventListener('mousedown', onDown);
@@ -53,7 +54,7 @@ export function MenuButton({
 
   const close = (refocus = true) => {
     setOpen(false);
-    if (refocus) trigger.current?.focus();
+    if (refocus) trigger.current!.focus();
   };
 
   const onKey = (event: React.KeyboardEvent) => {
