@@ -78,16 +78,16 @@ export default function WorkflowLayoutEditor({
   const visibleStages = stages.filter((s) => !s.hidden);
   const visibleCount = visibleStages.length;
 
+  /* De pijlen staan uit aan het begin en het einde van de lijst: het doel ligt altijd binnen de lijst. */
   const moveStage = (index: number, dir: -1 | 1) => {
     const target = index + dir;
-    if (target < 0 || target >= stages.length) return;
     const next = stages.slice();
     [next[index], next[target]] = [next[target], next[index]];
     onStagesChange(next);
   };
 
+  /* De laatste zichtbare stap kan niet uit: dat vinkje staat dan uit. */
   const toggleStageVisible = (index: number, show: boolean) => {
-    if (!show && visibleCount <= 1) return;
     const next = stages.slice();
     next[index] = { ...next[index], hidden: !show };
     onStagesChange(next);
@@ -106,9 +106,9 @@ export default function WorkflowLayoutEditor({
     onModulesChange({ ...modules, [selectedStage]: nextList });
   };
 
+  /* De knoppen komen uit WORKFLOW_PRESETS zelf, dus de preset bestaat altijd. */
   const applyPreset = (id: 'standard' | 'fast' | 'pro') => {
-    const preset = WORKFLOW_PRESETS.find((p) => p.id === id);
-    if (!preset) return;
+    const preset = WORKFLOW_PRESETS.find((p) => p.id === id)!;
     onStagesChange(preset.stages.map((s) => ({ ...s })));
     onModulesChange(cloneStageModules(preset.modules));
   };
