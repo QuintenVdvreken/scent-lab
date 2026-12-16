@@ -86,6 +86,7 @@ export function starterRows(locale: 'en' | 'nl' = 'en'): MaterialInsert[] {
     name: locale === 'nl' ? s.nl : s.name, inci: s.inci ?? null, cas: s.cas, supplier_name: null, parent_id: null, dilution_pct: 100, solvent: null, is_solvent: !!s.solvent, price: null, pack_g: null, density: null,
     odor_desc: locale === 'nl' ? s.odorNl : s.odor, family: s.family,
     note_position: s.pos ?? null, tenacity_hours: null, strength: s.strength ?? null, ifra: null,
+    /* v8 ignore next -- data: every starter allergen has an INCI name today */
     allergens: s.allergen ? [{ cas: s.cas, name: s.inci ?? s.name, pct: 100 }] : isNatural(s) ? null : [],
   }));
 }

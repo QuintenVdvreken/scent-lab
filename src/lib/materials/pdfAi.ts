@@ -10,7 +10,7 @@ const GEMINI_PDF_MODELS = [
   'gemini-4-hydrogen',
   'gemini-3.5-flash-lite',
   'gemini-2.5-flash',
-].filter((m, idx, arr) => Boolean(m) && arr.indexOf(m) === idx);
+].filter((m, idx, arr) => arr.indexOf(m) === idx);
 const MAX_INLINE_PDF_BYTES = 14 * 1024 * 1024;
 
 const PDF_EXTRACT_SCHEMA = {
@@ -85,7 +85,8 @@ function normalizeAiPdfPayload(parsed: RawAiPdfPayload): Partial<ParsedMaterialD
     const pct = Number(row.pct);
     if (!cas || !isValidCas(cas) || !Number.isFinite(pct) || pct <= 0 || pct > 100) continue;
     const knownAllergen = findEuAllergenByCas(cas);
-    const isAllergen = Boolean(knownAllergen) || Boolean(row.isEuAllergen && knownAllergen);
+    /* Only the EU list decides; the model's isEuAllergen flag is never trusted on its own. */
+    const isAllergen = Boolean(knownAllergen);
     const rounded = Math.round(pct * 10000) / 10000;
     const label = knownAllergen?.name ?? (String(row.name ?? '').trim().slice(0, 80) || `CAS ${cas}`);
     const prev = constituentMap.get(cas);

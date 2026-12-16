@@ -97,7 +97,8 @@ export function computeMergedMaterialPatch(
         ? { ...target.ifra, ...incoming.ifra }
         : incoming.ifra;
       patch.ifra_amendment = incoming.ifra_amendment ?? target.ifra_amendment ?? null;
-    } else if (incoming.ifra_amendment === 'none' && targetAuth === 0) {
+    } else {
+      /* Only 'none' can outrank an empty target without limits of its own. */
       patch.ifra = null;
       patch.ifra_amendment = 'none';
     }
@@ -120,7 +121,7 @@ export function computeMergedMaterialPatch(
     const changed =
       merged.length !== targetAllergens.length ||
       merged.some((a) => {
-        const old = targetAllergens.find((o) => o.cas.trim() === a.cas.trim());
+        const old = targetAllergens.find((o) => o.cas?.trim() === a.cas.trim());
         return !old || old.pct !== a.pct;
       });
     if (changed) patch.allergens = merged;

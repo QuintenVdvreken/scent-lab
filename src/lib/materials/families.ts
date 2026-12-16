@@ -31,8 +31,7 @@ const NON_SCENT: ScentFamily[] = [{ key: 'oplosmiddel', nl: 'Oplosmiddel', en: '
 const norm = (v: string) => v.trim().toLowerCase();
 
 /** Zoekt de familie bij een opgeslagen waarde. Oude vrije invoer ("Bloemig", "floral") valt ook goed. */
-function match(value: string | null | undefined) {
-  if (!value) return undefined;
+function match(value: string) {
   const v = norm(value);
   return [...SCENT_FAMILIES, ...NON_SCENT].find((f) => f.key === v || norm(f.nl) === v || norm(f.en) === v);
 }
