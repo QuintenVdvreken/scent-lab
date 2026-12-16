@@ -78,8 +78,8 @@ export default function BatchEvaluations({
       .filter(Boolean)
       .join(' · ');
 
+  /* Terwijl er een versie gemaakt wordt, staan alle knoppen uit: een tweede aanvraag kan niet. */
   const makeVersion = async (evaluationId: string) => {
-    if (making) return;
     setMaking(evaluationId);
     const res = await createVersionFromDrydown(evaluationId);
     setMaking(null);
@@ -106,7 +106,7 @@ export default function BatchEvaluations({
 
   const rated = rows.filter((r) => r.intensity != null);
   const avgIntensity = rated.length
-    ? f.num(rated.reduce((sum, r) => sum + (r.intensity ?? 0), 0) / rated.length, 1)
+    ? /* Alleen beoordeelde regels tellen mee. */ f.num(rated.reduce((sum, r) => sum + r.intensity!, 0) / rated.length, 1)
     : null;
 
   const add = async () => {
