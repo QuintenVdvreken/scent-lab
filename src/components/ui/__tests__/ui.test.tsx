@@ -90,12 +90,14 @@ describe('basic building blocks', () => {
         <Empty role="alert">nothing</Empty><Empty className="e">nothing2</Empty>
         <ErrorSummary title="Fix" errors={{ a: 'A wrong' }} prefix="f-" />
         <ErrorSummary title="None" errors={{}} />
+        <ErrorSummary title="Cleared" errors={{ a: undefined, b: '' }} />
       </>,
     );
     expect(screen.getByRole('heading', { name: 'T' })).toBeInTheDocument();
     expect(screen.getByText('Crumb')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'A wrong' })).toHaveAttribute('href', '#f-a');
     expect(screen.queryByText('None')).toBeNull();
+    expect(screen.queryByText('Cleared')).toBeNull();
     expect(container.querySelectorAll('[role=alert]')).toHaveLength(3);
   });
 
