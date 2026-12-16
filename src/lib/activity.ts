@@ -81,7 +81,7 @@ export function buildActivity(src: ActivitySource, nl: boolean): ActivityEvent[]
   for (const evaluation of src.evaluations) {
     const batch = evaluation.batch_id ? batchById.get(evaluation.batch_id) : undefined;
     const hours = evaluation.timepoint_min / 60;
-    const when = hours >= 24 ? `${Math.round((hours / 24) * 10) / 10} ${nl ? 'd' : 'd'}` : `${Math.round(hours * 10) / 10} ${nl ? 'u' : 'h'}`;
+    const when = hours >= 24 ? `${Math.round((hours / 24) * 10) / 10} d` : `${Math.round(hours * 10) / 10} ${nl ? 'u' : 'h'}`;
     events.push({
       id: `e${evaluation.id}`,
       kind: 'evaluation',
