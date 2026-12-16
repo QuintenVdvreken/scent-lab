@@ -128,8 +128,8 @@ export default function BatchWeigh({
     [L.errMatNum],
   );
 
+  /* Alleen bereikbaar met open gewichten: plannen, verlaten en opnieuw proberen houden een slot al tegen. */
   const runSave = useCallback(async () => {
-    if (weightsLocked) return;
     if (savingRef.current) {
       queuedRef.current = true;
       return;
@@ -173,7 +173,7 @@ export default function BatchWeigh({
       statusRef.current = result.status;
     }
     router.refresh();
-  }, [batchId, flash, weightsLocked, L.stockDeductShort, router, validateRows]);
+  }, [batchId, flash, L.stockDeductShort, router, validateRows]);
 
   const scheduleSave = useCallback(
     (nextRows: { id: string; actual: string; lot: string }[], nextNote: string, delay = 600) => {
@@ -256,10 +256,9 @@ export default function BatchWeigh({
   };
 
   /* "Volgens plan" is geen meting: eerst bevestigen, en de regels krijgen het label "niet gemeten". */
+  /* De knop staat er alleen met open gewichten en minstens één lege regel. */
   const fillPlanned = async () => {
-    if (weightsLocked) return;
     const empty = rows.filter((row) => num(row.actual) == null).map((row) => row.id);
-    if (!empty.length) return;
     const ok = await confirmAction({
       title: plural(L, 'bFillTitle', empty.length),
       body: L.bFillBody,
@@ -279,11 +278,12 @@ export default function BatchWeigh({
     });
   };
 
+  /*
+   * Het vinkje staat uit bij een slot, en vanaf fase 1 ook bij een regel met een gewicht: uitvinken kan dan niet.
+   * Aanvinken kan alleen bij een lege regel, dus die krijgt het geplande gewicht.
+   */
   const toggleAdded = (index: number, on: boolean) => {
-    if (weightsLocked) return;
     const item = items[index];
-    const currentVal = num(rows[index]?.actual ?? '');
-    if (!on && stageNum >= 1 && (item.actual != null || currentVal != null)) return;
     setErrors((current) => {
       const next = { ...current };
       delete next[item.id];
@@ -292,7 +292,7 @@ export default function BatchWeigh({
     setRows((current) => {
       const next = current.map((row, position) =>
         position === index
-          ? { ...row, actual: on ? (num(row.actual) != null ? row.actual : String(item.planned)) : '' }
+          ? { ...row, actual: on ? String(item.planned) : '' }
           : row,
       );
       scheduleSave(next, latestRef.current.note, 150);
