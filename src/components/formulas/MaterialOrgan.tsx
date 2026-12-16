@@ -54,8 +54,8 @@ export function StrengthBars({ level, title }: { level: number; title?: string }
   );
 }
 
-const norm = (v: string | null | undefined) =>
-  String(v ?? '')
+const norm = (v: string) =>
+  v
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase();
