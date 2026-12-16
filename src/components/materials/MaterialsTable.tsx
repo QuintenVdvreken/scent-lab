@@ -261,8 +261,9 @@ export default function MaterialsTable({
     setQ('');
     setPos('');
     setFam('');
+    setTag('');
     setStatusFilter('all');
-    syncUrl({ q: '', pos: '', fam: '', filter: 'all' });
+    syncUrl({ q: '', pos: '', fam: '', tag: '', filter: 'all' });
   };
 
   const menuRow = useMemo(
@@ -270,9 +271,9 @@ export default function MaterialsTable({
     [menuRowId, shown],
   );
 
+  /* Only called from the effect below while a menu is open, so menuRowId is set. */
   const placeMenu = useCallback(() => {
-    if (!menuRowId) return;
-    const btn = menuBtnRefs.current[menuRowId];
+    const btn = menuBtnRefs.current[menuRowId!];
     const rect = btn?.getBoundingClientRect();
     if (!rect) return;
     const vh = window.innerHeight;
@@ -368,11 +369,13 @@ export default function MaterialsTable({
       });
   }, [mergeSource, mergeQuery, visible]);
 
+  /* The merge button only shows inside the open dialog and is disabled until a target is picked.
+     Candidates come from the visible rows, so the target is always in byId. */
   const confirmManualMerge = async () => {
-    if (!mergeSource || !mergeTargetId) return;
-    const target = byId.get(mergeTargetId);
+    const source = mergeSource!;
+    const target = byId.get(mergeTargetId)!;
     setMergeBusy(true);
-    const res = await mergeMaterials(mergeTargetId, mergeSource.id);
+    const res = await mergeMaterials(mergeTargetId, source.id);
     setMergeBusy(false);
     if (!res.ok) {
       flash(
@@ -386,24 +389,22 @@ export default function MaterialsTable({
       );
       return;
     }
-    const droppedName = mergeSource.name;
-    setHidden((cur) => new Set(cur).add(mergeSource.id));
+    const droppedName = source.name;
+    setHidden((cur) => new Set(cur).add(source.id));
     setMergeSource(null);
     setMergeTargetId('');
     setMergeQuery('');
     flash(
       nl
-        ? `${droppedName} samengevoegd met ${target?.name ?? ''}.`
-        : `Merged ${droppedName} into ${target?.name ?? ''}.`,
+        ? `${droppedName} samengevoegd met ${target.name}.`
+        : `Merged ${droppedName} into ${target.name}.`,
     );
     router.refresh();
   };
 
   const formatGrams = (g: number) => fmtA.g(g, { dp: 3 });
 
-  const formatNum = (n: number, maxDigits = 3) => fmtA.num(n, maxDigits);
-
-  const filtered = Boolean(q.trim() || pos || fam || statusFilter !== 'all');
+  const filtered = Boolean(q.trim() || pos || fam || tag || statusFilter !== 'all');
 
   if (loadError) {
     return (
@@ -827,7 +828,9 @@ export default function MaterialsTable({
                   ? familyLabel(fam)
                   : pos
                     ? L[pos === 'top' ? 'noteTop' : pos === 'heart' ? 'noteHeart' : 'noteBase']
-                    : statusFilter === 'missing_ifra'
+                    : tag
+                      ? tag
+                      : statusFilter === 'missing_ifra'
                       ? A.aFilterNotVerified.toLowerCase()
                       : nl
                         ? 'lage voorraad'
@@ -929,7 +932,6 @@ export default function MaterialsTable({
 
       {menuRow &&
         menuBox &&
-        typeof document !== 'undefined' &&
         createPortal(
           <div
             ref={menuRef}
