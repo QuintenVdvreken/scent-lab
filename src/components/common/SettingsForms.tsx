@@ -386,9 +386,9 @@ export function SettingsForm({
 
   const flush = useCallback(() => {
     clearTimeout(timer.current);
-    const form = formRef.current;
-    if (!form) return;
-    if (!/\{(NN|NNN)\}/.test(String(new FormData(form).get('batch_format') ?? ''))) {
+    /* Alleen aangeroepen terwijl het formulier er staat; bij het weggaan wordt de timer gewist. */
+    const form = formRef.current!;
+    if (!/\{(NN|NNN)\}/.test(String(new FormData(form).get('batch_format')))) {
       setProblem(L.errBatch);
       setStatus('error');
       return;
@@ -435,8 +435,8 @@ export function SettingsForm({
   };
 
   const moveStage = (index: number, direction: -1 | 1) => {
+    /* De knoppen aan de uiteinden zijn uitgeschakeld, dus het doel ligt altijd binnen de lijst. */
     const target = index + direction;
-    if (target < 0 || target >= board.length) return;
     const next = board.slice();
     [next[index], next[target]] = [next[target], next[index]];
     setBoard(next);
@@ -452,7 +452,8 @@ export function SettingsForm({
     queue();
   };
   const addConc = () => {
-    setConc((current) => (current.length >= MAX_CONCENTRATIONS ? current : [...current, { key: concKey.current++, label: '', pct: '' }]));
+    /* De knop is uitgeschakeld bij MAX_CONCENTRATIONS. */
+    setConc((current) => [...current, { key: concKey.current++, label: '', pct: '' }]);
   };
   const resetConc = () => {
     setConc(DEFAULT_CONCENTRATIONS.map((c) => ({ key: concKey.current++, label: c.label, pct: String(c.pct) })));
@@ -942,8 +943,9 @@ function SaveStatus({ status, problem, nl, onRetry }: { status: SaveState; probl
       >
         {busy && <Spinner size={14} className="text-muted" />}
         {status === 'saved' && <Check className="size-3.5 text-success" aria-hidden="true" />}
+        {/* Elke fout zet ook een uitleg (problem), dus die staat er altijd bij. */}
         <span className="min-w-0 truncate">
-          {busy ? (nl ? 'Bewaren…' : 'Saving…') : status === 'saved' ? (nl ? 'Bewaard' : 'Saved') : problem || (nl ? 'Niet bewaard' : 'Not saved')}
+          {busy ? (nl ? 'Bewaren…' : 'Saving…') : status === 'saved' ? (nl ? 'Bewaard' : 'Saved') : problem}
         </span>
         {status === 'error' && (
           <button type="button" onClick={onRetry} className="shrink-0 font-semibold underline underline-offset-2">
@@ -957,13 +959,11 @@ function SaveStatus({ status, problem, nl, onRetry }: { status: SaveState; probl
 
 /* ---------- Account ---------- */
 
-function useFeedback(state: FormState, done?: string) {
-  const last = useRef<FormState | null>(null);
+/* Het effect loopt alleen als er een nieuw antwoord is; een fout staat al in de rij zelf. */
+function useFeedback(state: FormState) {
   useEffect(() => {
-    if (state === last.current) return;
-    last.current = state;
-    if (state.info) pushToast({ message: done ?? state.info, tone: 'ok' });
-  }, [state, done]);
+    if (state.info) pushToast({ message: state.info, tone: 'ok' });
+  }, [state]);
 }
 
 function PasswordRow({ L }: { L: L }) {
