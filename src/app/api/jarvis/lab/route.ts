@@ -3,6 +3,7 @@ import { lumenStyleRule, parseAccountPrefs } from '@/lib/prefs';
 import { Type, type Schema } from '@google/genai';
 import { z } from 'zod';
 import { createClient } from '@/lib/db/server';
+import { limitResponse, takeAi } from '@/lib/ai/limit'; // WP-E
 import { AiServiceError, geminiStructured } from '@/lib/ai/gemini';
 import {
   getProviderStatuses,
@@ -21,6 +22,7 @@ import {
   maxSafeGrams,
 } from '@/lib/formulas/knowledge';
 import { buildFormulaIfraMaps } from '@/lib/ifra';
+import { withEffectiveIfra } from '@/lib/ifra/effective';
 import { checkIfra } from '@/lib/ifra/check';
 import { IFRA_CATS } from '@/lib/materials';
 import { SCENT_FAMILIES } from '@/lib/materials/families';
@@ -165,6 +167,9 @@ export async function POST(req: Request) {
     .gte('created_at', since);
   if ((count ?? 0) >= 24) return err(429, 'local-rate-limit', { retryAfterSec: 20 });
 
+  const take = await takeAi(supabase, 'jarvis_lab'); // WP-E
+  if (!take.ok) return limitResponse(take); // WP-E
+
   if (!getProviderStatuses().some((p) => p.configured)) return err(503, 'no-key');
 
   const { formulaId, versionId, message, category, model: bodyModel, targetGrams, items, history } = parsed.data;
@@ -201,7 +206,8 @@ export async function POST(req: Request) {
     : { data: [] };
 
   const rawMaterials = (materialRows ?? []) as unknown as MaterialRow[];
-  const resolved = resolveMaterials(rawMaterials);
+  /* Effectieve IFRA (IFRA 51-referentie + eigen waarden), zodat de assistent dezelfde limieten ziet als de editor. */
+  const resolved = resolveMaterials(withEffectiveIfra(rawMaterials));
   const byId = new Map(resolved.map((m) => [m.id, m]));
   const rawById = new Map(rawMaterials.map((m) => [m.id, m]));
   const validIds = new Set(resolved.map((m) => m.id));
@@ -436,6 +442,7 @@ ${historyText ? `Eerder gesprek:\n${historyText}\n` : ''}Gebruiker: ${message}`;
             isSolvent: m.isSolvent,
             limits: m.ifra,
             noStandard: m.noStandard,
+            eff: m.eff,
           };
         });
 

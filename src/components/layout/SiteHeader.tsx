@@ -24,10 +24,10 @@ export async function SiteHeader() {
 
         {/* Zone 2: Concise navigation links (desktop) */}
         <nav className="hidden items-center gap-6 text-sm font-medium text-muted md:flex" aria-label={t('brand')}>
-          <a href="/#proces" className="whitespace-nowrap text-muted no-underline transition-colors hover:text-ink hover:no-underline">
+          <a href="/#process" className="whitespace-nowrap text-muted no-underline transition-colors hover:text-ink hover:no-underline">
             {nl ? 'Zo werkt het' : 'How it works'}
           </a>
-          <a href="/#functies" className="whitespace-nowrap text-muted no-underline transition-colors hover:text-ink hover:no-underline">
+          <a href="/#features" className="whitespace-nowrap text-muted no-underline transition-colors hover:text-ink hover:no-underline">
             {t('navFeatures')}
           </a>
         </nav>

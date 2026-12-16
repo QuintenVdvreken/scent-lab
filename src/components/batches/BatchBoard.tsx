@@ -1,5 +1,6 @@
 'use client';
 
+import { makeFormat } from '@/lib/utils/format';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -204,7 +205,7 @@ export default function BatchBoard({
                           {item.done}/{item.total}
                         </div>
                       )}
-                      <span className="text-xs text-muted tabular-nums">{item.target ? `${item.target.toLocaleString(loc)} g` : ''}</span>
+                      <span className="text-xs text-muted tabular-nums">{item.target ? makeFormat(nl ? 'nl' : 'en').g(item.target) : ''}</span>
                       <NextStep
                         item={item}
                         actual={actual}

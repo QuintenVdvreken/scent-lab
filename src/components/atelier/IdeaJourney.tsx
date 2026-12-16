@@ -1,13 +1,24 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useContext, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { currentStepIndex } from '@/lib/formulas/ideaProgress';
+import { useRouter } from 'next/navigation';
+import { currentStepIndex, withStates } from '@/lib/formulas/ideaProgress';
 import { PartyPopper } from 'lucide-react';
 import { Stepper } from '@/components/ui/Stepper';
 import { buttonClass, cx } from '@/components/ui';
+import { pushToast } from '@/components/ui/ToastProvider';
+import { setFormulaStatus } from '@/app/actions/formulas';
+import { AtelierTabContext } from './IdeaWorkspace';
 
-export type JourneyAction = { kind: 'tab'; tab: 'inspiration' | 'lab' | 'iterations' } | { kind: 'batch' } | { kind: 'round' } | { kind: 'href'; href: string } | { kind: 'none' };
+export type JourneyAction =
+  | { kind: 'tab'; tab: 'inspiration' | 'lab' | 'iterations' }
+  | { kind: 'batch' }
+  | { kind: 'round' }
+  | { kind: 'href'; href: string }
+  /** Het idee afronden: de hoofdactie van de laatste stap. */
+  | { kind: 'finish' }
+  | { kind: 'none' };
 
 export interface JourneyStep {
   id: string;
@@ -25,6 +36,8 @@ export default function IdeaJourney({
   next,
   nl,
   celebrate = true,
+  skippedLabel,
+  errorLabel,
 }: {
   formulaId: string;
   /** Uit te zetten in de instellingen (speelse elementen). */
@@ -32,26 +45,42 @@ export default function IdeaJourney({
   steps: JourneyStep[];
   next: { text: string; cta?: string; action: JourneyAction };
   nl: boolean;
+  /** Schermlezertekst achter een overgeslagen stap. */
+  skippedLabel?: string;
+  /** Tekst bij een mislukte opslag. */
+  errorLabel: string;
 }) {
+  const router = useRouter();
+  const activeTab = useContext(AtelierTabContext);
   const doneCount = steps.filter((step) => step.done).length;
   const current = currentStepIndex(steps);
   const finished = current === -1;
+  const furthest = finished ? steps.length - 1 : current - 1;
   const [fresh, setFresh] = useState<number | null>(null);
+  const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     const key = `scentlab:journey:${formulaId}`;
     const seen = Number(window.localStorage.getItem(key) ?? '-1');
     if (celebrate && seen >= 0 && doneCount > seen) {
-      setFresh(doneCount - 1);
+      setFresh(furthest >= 0 ? furthest : null);
       const timer = setTimeout(() => setFresh(null), 4200);
       window.localStorage.setItem(key, String(doneCount));
       return () => clearTimeout(timer);
     }
     window.localStorage.setItem(key, String(doneCount));
-  }, [formulaId, doneCount, celebrate]);
+  }, [formulaId, doneCount, celebrate, furthest]);
 
-  const run = () => {
+  const run = async () => {
     const action = next.action;
+    if (action.kind === 'finish') {
+      setBusy(true);
+      const res = await setFormulaStatus(formulaId, 'approved');
+      setBusy(false);
+      if (!res.ok) pushToast({ message: errorLabel, tone: 'bad' });
+      else router.refresh();
+      return;
+    }
     if (action.kind === 'tab') window.dispatchEvent(new CustomEvent('scentlab:atelier-tab', { detail: action.tab }));
     if (action.kind === 'batch') {
       window.dispatchEvent(new CustomEvent('scentlab:atelier-tab', { detail: 'lab' }));
@@ -80,12 +109,14 @@ export default function IdeaJourney({
       </p>
       {next.cta &&
         next.action.kind !== 'none' &&
+        /* Een knop naar het tabblad waar je al bent, helpt niet: dan staat alleen de uitleg er. */
+        !(next.action.kind === 'tab' && next.action.tab === activeTab) &&
         (next.action.kind === 'href' ? (
           <Link href={next.action.href} className={ctaClass}>
             {next.cta}
           </Link>
         ) : (
-          <button type="button" onClick={run} className={ctaClass}>
+          <button type="button" onClick={() => void run()} className={ctaClass} aria-busy={busy || undefined} disabled={busy}>
             {next.cta}
           </button>
         ))}
@@ -96,12 +127,9 @@ export default function IdeaJourney({
     <Stepper
       label={nl ? 'Voortgang van dit idee' : 'Progress of this idea'}
       doneLabel={nl ? '(klaar)' : '(done)'}
+      skippedLabel={skippedLabel}
       highlight={fresh}
-      steps={steps.map((step, index) => ({
-        key: step.id,
-        label: step.label,
-        state: step.done ? 'done' : index === current ? 'now' : 'todo',
-      }))}
+      steps={withStates(steps).map((step) => ({ key: step.id, label: step.label, state: step.state }))}
       footer={footer}
     />
   );

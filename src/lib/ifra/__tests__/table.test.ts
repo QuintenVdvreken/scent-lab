@@ -240,3 +240,4 @@ test('no_restriction krijgt altijd amendment "none" en CSV "No limit" wordt niet
   );
   assert.equal(check.results[0].status, 'none');
 });
+

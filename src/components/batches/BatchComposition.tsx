@@ -1,36 +1,40 @@
 import { FlaskConical } from 'lucide-react';
 import { Pill, cx, table, td, th } from '@/components/ui';
 import type { WeighItem } from '@/components/batches/BatchWeigh';
+import { makeFormat } from '@/lib/utils/format';
 
 export default function BatchComposition({
   items,
   showLotNumbers = false,
   decimals = 3,
   locale = 'en',
+  concentratePct: productPct,
   L,
 }: {
+  /** Sterkte van het product uit de snapshot; null bij een proefje (concentraat). Zonder prop: berekend. */
+  concentratePct?: number | null;
   items: WeighItem[];
   showLotNumbers?: boolean;
   decimals?: number;
   locale?: string;
   L: Record<string, string>;
 }) {
-  const loc = locale === 'nl' ? 'nl-BE' : 'en-GB';
-  const fmt = (value: number, digits = decimals) =>
-    value.toLocaleString(loc, { minimumFractionDigits: digits, maximumFractionDigits: digits });
+  const F = makeFormat(locale === 'nl' ? 'nl' : 'en');
+  const fmt = (value: number, digits = decimals) => F.g(value, { dp: digits, fixed: true }).replace(/\s*g$/, '');
 
   const resolved = items
     .map((item) => {
       const grams = item.actual ?? item.planned;
       return { ...item, grams };
     })
+    .filter((item) => item.grams > 0)
     .sort((a, b) => b.grams - a.grams);
 
   const totalGrams = resolved.reduce((sum, item) => sum + item.grams, 0);
   const aromaGrams = resolved
     .filter((item) => !item.isSolvent)
     .reduce((sum, item) => sum + item.grams, 0);
-  const concentratePct = totalGrams > 0 ? Math.round((aromaGrams / totalGrams) * 1000) / 10 : 0;
+  const concentratePct = productPct !== undefined ? productPct : totalGrams > 0 ? Math.round((aromaGrams / totalGrams) * 1000) / 10 : null;
 
   return (
     <section
@@ -47,9 +51,9 @@ export default function BatchComposition({
         </div>
         <div className="flex items-center gap-2">
           <Pill>{items.length} {L.ingredients.toLowerCase()}</Pill>
-          {totalGrams > 0 && (
+          {totalGrams > 0 && concentratePct != null && (
             <Pill tone="accent">
-              {concentratePct.toLocaleString(loc, { maximumFractionDigits: 1 })}%
+              {F.pct(concentratePct, 1)}
             </Pill>
           )}
         </div>
@@ -82,7 +86,7 @@ export default function BatchComposition({
                     {fmt(item.grams)}
                   </td>
                   <td className={cx(td, 'text-right font-mono text-xs text-muted tabular-nums')}>
-                    {pct.toLocaleString(loc, { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%
+                    {F.pct(pct, 1)}
                   </td>
                   {showLotNumbers && (
                     <td className={cx(td, 'font-mono text-xs text-muted')}>

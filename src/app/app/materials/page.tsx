@@ -4,7 +4,11 @@ import { createClient } from '@/lib/db/server';
 import { MATERIAL_COLS } from '@/lib/types/materials';
 import { materialsHaveTags, parseFamilies } from '@/lib/materials/tags';
 import type { MaterialRow } from '@/lib/types/materials';
-import { findDuplicateGroups, hasIfraLimits } from '@/lib/materials/duplicates';
+import { findDuplicateGroups } from '@/lib/materials/duplicates';
+import { ifraCoverage, withEffectiveIfra } from '@/lib/ifra/effective';
+import { ifraStrings } from '@/lib/ifra/effectiveTypes';
+import { makeFormat } from '@/lib/utils/format';
+import Link from 'next/link';
 import MaterialsTable from '@/components/materials/MaterialsTable';
 import DuplicatesPanel from '@/components/materials/DuplicatesPanel';
 import CsvImport from '@/components/materials/CsvImport';
@@ -37,7 +41,8 @@ export default async function MaterialsPage({
     supabase.from('material_lots').select('material_id,qty_g'),
   ]);
 
-  const rows = (data ?? []) as unknown as MaterialRow[];
+  /* Effectieve IFRA op de server: de IFRA 51-dataset blijft hier, de client krijgt alleen `eff_ifra`. */
+  const rows = withEffectiveIfra((data ?? []) as unknown as MaterialRow[]);
   /* Tags apart ophalen: zo werkt de lijst ook op een database zonder de tags-kolom. */
   const tags: Record<string, string[]> = {};
   if (await materialsHaveTags(supabase)) {
@@ -50,14 +55,10 @@ export default async function MaterialsPage({
     stock[lot.material_id as string] = (stock[lot.material_id as string] ?? 0) + Number(lot.qty_g ?? 0);
   }
 
-  const byId = new Map(rows.map((r) => [r.id, r]));
-  const ifraCovered = rows.filter((r) => {
-    const parent = r.parent_id ? byId.get(r.parent_id) : undefined;
-    const effIfra = r.ifra ?? parent?.ifra ?? null;
-    const effAmend = r.ifra_amendment ?? parent?.ifra_amendment ?? null;
-    return effIfra?.[category] != null || (!hasIfraLimits(effIfra) && (effAmend === 'none' || r.is_solvent));
-  }).length;
-  const ifraMissing = rows.length - ifraCovered;
+  /* Hetzelfde getal als op het dashboard: één functie, ifraCoverage. */
+  const coverage = ifraCoverage(rows);
+  const A = ifraStrings(l);
+  const f = makeFormat(l);
   const dupGroups = findDuplicateGroups(rows, stock, category, l);
 
   const sort =
@@ -87,12 +88,19 @@ export default async function MaterialsPage({
           sub={
             rows.length > 0 && (
               <span className="tabular-nums">
-            {nl ? `${rows.length} grondstoffen, ${ifraCovered} met een IFRA-limiet voor categorie ${category}` : `${rows.length} materials, ${ifraCovered} with an IFRA limit for category ${category}`}
-            {ifraMissing > 0 && (
-              <span className="text-warn-ink">
-                {nl ? `. Bij ${ifraMissing} is die nog onbekend.` : `. ${ifraMissing} still unknown.`}
-              </span>
-            )}
+                {A.aMatCount.replace('{n}', f.num(coverage.total))}
+                {' · '}
+                {A.aCovTitle.replace('{verified}', f.num(coverage.verified)).replace('{total}', f.num(coverage.total))}
+                {coverage.estimated > 0 && <> · {A.aCovEstimated.replace('{n}', f.num(coverage.estimated))}</>}
+                {coverage.notVerified > 0 && (
+                  <>
+                    {' · '}
+                    <span className="text-warn-ink">{A.aCovNotVerified.replace('{n}', f.num(coverage.notVerified))}</span>{' '}
+                    <Link href="/app/materials?filter=missing_ifra" className="inline-flex min-h-6 items-center font-medium text-accent-ink">
+                      {A.aCovShow}
+                    </Link>
+                  </>
+                )}
               </span>
             )
           }
@@ -107,6 +115,7 @@ export default async function MaterialsPage({
         <>
           <DuplicatesPanel groups={dupGroups} nl={nl} category={category} />
           <MaterialsTable
+            key={filter}
             rows={rows}
             L={dict[l]}
             locale={l}

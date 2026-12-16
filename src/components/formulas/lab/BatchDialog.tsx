@@ -1,12 +1,19 @@
 'use client';
 
+import { plural } from '@/lib/utils/i18n/plural';
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { AlertTriangle, Check, Droplets, ShieldAlert, ShieldCheck } from 'lucide-react';
+import Link from 'next/link';
+import { AlertTriangle, Check, Droplets, Info, ShieldAlert, ShieldCheck } from 'lucide-react';
 import { createBatch, type BatchChoice } from '@/app/actions/batches';
+import { buildPreflight, blockingChecks, fixHref, openChecks, type BatchPurpose, type PreflightCheck } from '@/lib/batches/preflight';
+import type { ConstituentLimit } from '@/lib/formulas/constituents';
+import type { EffectiveIfra } from '@/lib/ifra/effectiveTypes';
+import { makeFormat } from '@/lib/utils/format';
+import { preflightText } from '@/components/batches/preflightText';
 import { carrierOptions, clampPct, DEFAULT_PCT, PCT_RANGE, round1, type ProductKind, type ProductSpec } from '@/lib/formulas/product';
 import { concLabel, type ConcPreset } from '@/lib/prefs';
-import { Button, Drawer, Input, Segmented, Select, cx } from '@/components/ui';
+import { Button, Check as CheckBox, Drawer, Empty, Input, Segmented, Select, cx } from '@/components/ui';
 
 type Make = 'trial' | ProductKind;
 
@@ -34,6 +41,11 @@ export interface BatchLine {
   pricePerG: number | null;
   /** Wat je nog hebt; null als je de voorraad van deze stof niet bijhoudt. */
   stock: number | null;
+  /** Voor de controle "Voor je weegt". */
+  dilutionPct?: number;
+  isSolvent?: boolean;
+  eff?: EffectiveIfra | null;
+  composition?: { cas: string; pct: number; name?: string }[] | null;
 }
 
 const parse = (value: string) => {
@@ -64,6 +76,11 @@ export default function BatchDialog({
   fmt,
   money,
   nl,
+  L,
+  firstBatch = false,
+  zeroLines = 0,
+  byCas = {},
+  readOnly = false,
 }: {
   open: boolean;
   onClose: () => void;
@@ -71,7 +88,7 @@ export default function BatchDialog({
   formulaName: string;
   versionNumber: number;
   initial: ProductSpec;
-  solvents: { id: string; name: string; pricePerG: number | null; stock: number | null }[];
+  solvents: { id: string; name: string; pricePerG: number | null; stock: number | null; inci?: string | null }[];
   presets: readonly ConcPreset[];
   lines: BatchLine[];
   maxPct: number | null;
@@ -83,10 +100,22 @@ export default function BatchDialog({
   fmt: (value: number, digits?: number) => string;
   money: (value: number, digits?: number) => string;
   nl: boolean;
+  L: Record<string, string>;
+  /** Nog geen batch van dit idee: begin bij een test van 10 g eindproduct op je concentratie. */
+  firstBatch?: boolean;
+  /** Regels met 0 g in de formule: die gaan niet mee. */
+  zeroLines?: number;
+  /** IFRA-limieten per bestanddeel, voor de cumulatieve som. */
+  byCas?: Record<string, ConstituentLimit>;
+  /** Vergrendelde versie: niets bewaren voor het maken. */
+  readOnly?: boolean;
 }) {
   const router = useRouter();
   const lang = nl ? 'nl' : 'en';
-  const formulaG = lines.reduce((sum, line) => sum + line.grams, 0);
+  const f = makeFormat(lang);
+  const realLines = lines.filter((line) => line.grams > 0);
+  const formulaG = realLines.reduce((sum, line) => sum + line.grams, 0);
+  const empty = formulaG <= 0;
 
   const [make, setMake] = useState<Make>(initial.kind);
   const [pct, setPct] = useState(initial.pct);
@@ -100,14 +129,22 @@ export default function BatchDialog({
   const [busy, setBusy] = useState(false);
   const [addingAlcohol, setAddingAlcohol] = useState(false);
   const [error, setError] = useState('');
+  const [purpose, setPurpose] = useState<BatchPurpose>('me');
+  const [specConfirmed, setSpecConfirmed] = useState<string[]>([]);
+  const [expanded, setExpanded] = useState(false);
 
-  // Elke keer dat je hem opent, begin je bij je vorige keuze.
+  // Elke keer dat je hem opent, begin je bij je vorige keuze. De eerste batch van een idee: 10 g eindproduct.
   useEffect(() => {
     if (!open) return;
     setMake(initial.kind);
     setPct(initial.pct);
     setCarrierId(initial.carrierId);
     setTrialG(formulaG > 0 && formulaG <= 50 ? String(round1(formulaG)) : '5');
+    if (firstBatch) {
+      setAmountMode('g');
+      setGrams('10');
+    }
+    setExpanded(false);
     setError('');
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -117,7 +154,7 @@ export default function BatchDialog({
   const carrier = solvents.find((s) => s.id === carrierId && options.some((o) => o.id === s.id)) ?? options[0] ?? null;
   const chips =
     kind === 'spray'
-      ? presets.map((p) => ({ pct: p.pct, label: concLabel(p, nl) }))
+      ? presets.map((p) => ({ pct: p.pct, label: concLabel(p, makeFormat(nl ? 'nl' : 'en')) }))
       : OTHER_PRESETS.map((value) => ({ pct: value, label: `${value}%` }));
   const ifraCap = maxPct != null && maxPct < PCT_RANGE[1] ? maxPct : null;
   const overIfra = !isTrial && ifraCap != null && pct > ifraCap + 1e-9;
@@ -156,17 +193,48 @@ export default function BatchDialog({
     return count != null && Number.isInteger(count) && count >= 1 && ml != null && ml > 0 ? count * ml * density : null;
   }, [isTrial, trialG, amountMode, grams, bottles, bottleMl, density]);
 
-  const weighFormula = totalG == null ? 0 : isTrial ? totalG : (totalG * pct) / 100;
-  const weighCarrier = totalG == null || isTrial ? 0 : totalG - weighFormula;
+  /* Een lege formule weegt niets en kost niets: geen 4,86 g formule en 22,14 g alcohol uit het niets. */
+  const weighFormula = empty || totalG == null ? 0 : isTrial ? totalG : (totalG * pct) / 100;
+  const weighCarrier = empty || totalG == null || isTrial ? 0 : totalG - weighFormula;
   const factor = formulaG > 0 ? weighFormula / formulaG : 0;
 
-  const short = lines
+  const short = realLines
     .map((line) => ({ ...line, need: line.grams * factor }))
     .filter((line) => line.stock != null && line.need > line.stock + 0.0005);
   const carrierShort = carrier && carrier.stock != null && weighCarrier > carrier.stock + 0.0005;
-  const unpriced = lines.filter((line) => line.grams > 0 && line.pricePerG == null).length;
-  const cost =
-    lines.reduce((sum, line) => sum + line.grams * factor * (line.pricePerG ?? 0), 0) + weighCarrier * (carrier?.pricePerG ?? 0);
+  const unpriced = realLines.filter((line) => line.pricePerG == null).length;
+  const cost = empty
+    ? 0
+    : realLines.reduce((sum, line) => sum + line.grams * factor * (line.pricePerG ?? 0), 0) + weighCarrier * (carrier?.pricePerG ?? 0);
+
+  /* Voor je weegt: dezelfde controle als op de server. */
+  const checks: PreflightCheck[] = useMemo(() => {
+    const out = buildPreflight({
+      lines: realLines.map((line) => ({
+        materialId: line.id,
+        name: line.name,
+        grams: line.grams,
+        dilutionPct: line.dilutionPct ?? 100,
+        isSolvent: Boolean(line.isSolvent),
+        stock: line.stock,
+        eff: line.eff ?? null,
+        composition: line.composition === undefined ? [] : line.composition,
+      })),
+      carrier: carrier && !isTrial ? { materialId: carrier.id, name: carrier.name, stock: carrier.stock, inci: carrier.inci ?? null } : null,
+      weighFormula,
+      weighCarrier,
+      category,
+      byCas,
+      purpose,
+      specConfirmed,
+      trial: isTrial,
+    });
+    return zeroLines > 0 && !empty ? [{ code: 'zero_lines', level: 'info', n: zeroLines }, ...out] : out;
+  }, [realLines, carrier, isTrial, weighFormula, weighCarrier, category, byCas, purpose, specConfirmed, zeroLines, empty]); // eslint-disable-line react-hooks/exhaustive-deps
+  const open_ = openChecks(checks);
+  const blocking = blockingChecks(checks);
+  const shownChecks = expanded || blocking.length > 0 ? checks : checks.filter((c) => c.level === 'info');
+  const toggleSpec = (id: string, on: boolean) => setSpecConfirmed((cur) => (on ? [...new Set([...cur, id])] : cur.filter((x) => x !== id)));
 
   const addAlcohol = async () => {
     setAddingAlcohol(true);
@@ -177,6 +245,12 @@ export default function BatchDialog({
 
   const create = async () => {
     setError('');
+    /* Met open controles: eerst de lijst tonen; de knop heet dan "Toch maken". */
+    if (open_.length && !expanded) {
+      setExpanded(true);
+      return;
+    }
+    if (blocking.length) return;
     if (formulaG <= 0) {
       setError(nl ? 'Zet eerst grondstoffen op de weegschaal.' : 'Put materials on the scale first.');
       return;
@@ -190,7 +264,7 @@ export default function BatchDialog({
       return;
     }
     setBusy(true);
-    if (!(await beforeCreate())) {
+    if (!readOnly && !(await beforeCreate())) {
       setBusy(false);
       setError(nl ? 'Je formule bewaren lukte niet. Probeer opnieuw.' : 'Couldn’t save your formula. Try again.');
       return;
@@ -202,7 +276,11 @@ export default function BatchDialog({
       !isTrial && amountMode === 'bottles' && count != null && Number.isInteger(count) && count >= 1 && ml != null && ml > 0
         ? { bottles: count, bottle_ml: ml }
         : undefined;
-    const result = await createBatch(versionId, totalG, pack, choice);
+    const result = await createBatch(versionId, totalG, pack, choice, {
+      purpose,
+      override: open_.length > 0,
+      specConfirmed,
+    });
     if (!result.ok) {
       setBusy(false);
       setError(
@@ -210,6 +288,8 @@ export default function BatchDialog({
           ? nl
             ? 'Die drager vind ik niet bij je grondstoffen. Kies een andere.'
             : 'That carrier isn’t in your materials. Pick another one.'
+          : result.reason === 'preflight'
+            ? L.bPfRefused
           : result.reason === 'empty'
             ? nl
               ? 'Deze versie heeft nog geen grondstoffen.'
@@ -237,8 +317,22 @@ export default function BatchDialog({
           <Button variant="quiet" onClick={onClose}>
             {nl ? 'Annuleren' : 'Cancel'}
           </Button>
-          <Button variant="primary" onClick={create} disabled={busy || formulaG <= 0} aria-busy={busy}>
-            {busy ? (nl ? 'Even geduld…' : 'One moment…') : nl ? 'Maak batch en begin met wegen' : 'Make batch and start weighing'}
+          <Button
+            variant="primary"
+            onClick={create}
+            disabled={busy || empty || blocking.length > 0}
+            aria-busy={busy}
+            aria-describedby={empty || blocking.length ? 'batch-why' : undefined}
+          >
+            {busy
+              ? nl
+                ? 'Even geduld…'
+                : 'One moment…'
+              : blocking.length
+                ? plural(L, 'bFixBlocking', blocking.length)
+                : open_.length && expanded
+                  ? L.bMakeAnyway
+                  : L.bMake}
           </Button>
         </>
       }
@@ -490,7 +584,12 @@ export default function BatchDialog({
           )}
         </fieldset>
 
-        {/* Je weegt: het flesje vult zich met je formule en de drager. */}
+        {/* Je weegt: het flesje vult zich met je formule en de drager. Een lege formule: niets om te tonen. */}
+        {empty ? (
+          <Empty>
+            <p className="m-0" id="batch-why">{L.bEmptyHelp}</p>
+          </Empty>
+        ) : (
         <section className="grid grid-cols-[56px_minmax(0,1fr)] items-end gap-4 rounded-card border border-line bg-fill/30 p-4" aria-live="polite">
           <div
             className={cx(
@@ -559,6 +658,86 @@ export default function BatchDialog({
             )}
           </div>
         </section>
+
+        ) /* einde lege toestand */}
+
+        {/* Voor je weegt: controle met links om op te lossen, en het doel van de batch. */}
+        {!empty && (
+          <section aria-labelledby="pf-title" className="rounded-card bg-fill/40 p-4">
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+              <h3 id="pf-title" className="m-0 text-sm font-semibold text-ink">
+                {L.bPfTitle}
+                <span className="ml-2 text-xs font-normal text-muted">{L.bPfCategory.replace('{cat}', category)}</span>
+              </h3>
+              <Segmented
+                value={purpose}
+                onChange={(next) => {
+                  setPurpose(next);
+                  setExpanded(false);
+                }}
+                label={L.bPurpose}
+                options={[
+                  { value: 'me', label: L.bPurposeMe },
+                  { value: 'gift', label: L.bPurposeGift },
+                  { value: 'sale', label: L.bPurposeSale },
+                ]}
+              />
+            </div>
+            {purpose === 'sale' && <p className="m-0 mb-2 text-xs text-muted">{L.bPurposeSaleHelp}</p>}
+            {open_.length === 0 ? (
+              <p className="m-0 flex items-center gap-1.5 text-sm text-muted">
+                <Check className="size-3.5 shrink-0 text-success" aria-hidden="true" />
+                {L.bPfClear}
+              </p>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setExpanded((v) => !v)}
+                aria-expanded={expanded}
+                aria-controls="pf-list"
+                className="inline-flex min-h-6 items-center gap-1.5 text-sm font-medium text-warn-ink hover:underline"
+              >
+                <AlertTriangle className="size-3.5 shrink-0" aria-hidden="true" />
+                {plural(L, 'bPfOpenN', open_.length)} · {expanded ? L.bHide : L.bShow}
+              </button>
+            )}
+            {shownChecks.length > 0 && (
+              <ul id="pf-list" className="m-0 mt-2 list-none space-y-1.5 p-0">
+                {shownChecks.map((c, n) => {
+                    const href = fixHref(c);
+                    return (
+                      <li key={`${c.code}-${c.materialId ?? c.name ?? n}`} className="flex flex-wrap items-start gap-x-2 gap-y-1 text-sm">
+                        <span className={cx('mt-0.5 shrink-0', c.level === 'block' ? 'text-danger' : c.level === 'warn' ? 'text-warn-ink' : 'text-muted')} aria-hidden="true">
+                          {c.level === 'info' ? <Info className="size-3.5" /> : <ShieldAlert className="size-3.5" />}
+                        </span>
+                        <span className="min-w-0 flex-1 text-ink">
+                          {preflightText(c, L, f, category)}
+                          <span className="sr-only"> ({c.level === 'block' ? L.bPfBlockLevel : L.bPfWarnLevel})</span>
+                        </span>
+                        {c.code === 'ifra_spec' && c.materialId ? (
+                          <CheckBox
+                            label={L.bPfSpecConfirm}
+                            checked={specConfirmed.includes(c.materialId)}
+                            onChange={(event) => toggleSpec(c.materialId!, event.target.checked)}
+                          />
+                        ) : href ? (
+                          <Link href={href} className="inline-flex min-h-6 items-center text-sm font-medium text-accent-ink hover:underline">
+                            {c.fix === 'stock' ? L.bPfFixStock : c.fix === 'allergens' ? L.bPfFixAllergens : c.fix === 'inci' ? L.bPfFixInci : c.code === 'ifra_unverified' ? L.bPfFixCheck : L.bPfFixIfra}
+                          </Link>
+                        ) : null}
+                      </li>
+                    );
+                  })}
+              </ul>
+            )}
+            {blocking.length > 0 && (
+              <p id="batch-why" className="m-0 mt-2 text-sm text-danger" role="status">
+                {plural(L, 'bFixBlocking', blocking.length)}
+              </p>
+            )}
+          </section>
+        )}
+        {firstBatch && !empty && amountMode === 'g' && !isTrial && <p className="m-0 -mt-2 text-xs text-muted">{L.bFirstBatch}</p>}
 
         {error && (
           <p className="m-0 text-sm text-danger" role="alert">

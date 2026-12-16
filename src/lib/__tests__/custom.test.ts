@@ -5,6 +5,7 @@ import { buildDigestEmail, freshItems } from '../notifyEmail';
 import { parseBoardQuestions, MAX_CUSTOM_QUESTIONS } from '../formulas/ideaBoard';
 import { cleanTags, parseFamilies, tagCounts, MAX_TAGS } from '../materials/tags';
 import { DEFAULT_DASHBOARD, moveSlot, parseDashboard, switchColumn } from '../dashboard';
+import { makeFormat } from '../utils/format';
 import { DEFAULT_CONCENTRATIONS, DEFAULT_PREFS, concLabel, lumenStyleRule, parseAccountPrefs, parseConcentrations, prefsFromForm } from '../prefs';
 
 /* ---------- Meldingen ---------- */
@@ -22,7 +23,7 @@ test('meldingen: klaar, bijna klaar en te ver weg', () => {
   const items = buildNotifications({
     batches: [batch('a', '2026-12-10'), batch('b', '2026-12-13'), batch('c', '2026-12-30'), batch('d', '2026-12-10', 'planned')],
     alerts: [],
-    prefs: DEFAULT_PREFS.notify,
+    prefs: { ...DEFAULT_PREFS.notify, smell: false }, // WP-F: ruikschema getest in smell.test.ts
     today,
     nl: true,
   });
@@ -47,7 +48,7 @@ test('meldingen: voorraad eerst bij "op", uitgeschakeld = niets', () => {
   const none = buildNotifications({
     batches: [batch('a', '2026-12-10')],
     alerts,
-    prefs: { ...DEFAULT_PREFS.notify, mature: false, stock: false },
+    prefs: { ...DEFAULT_PREFS.notify, mature: false, stock: false, smell: false }, // WP-F
     today,
     nl: true,
   });
@@ -146,7 +147,7 @@ test('voorkeuren: Lumen-stijl en meldingen uit het formulier', () => {
   fd.set('notify_soon_days', '7');
   const prefs = prefsFromForm(fd);
   assert.deepEqual(prefs.lumen, { length: 'detailed', style: 'evocative', initiative: 'quiet' });
-  assert.deepEqual(prefs.notify, { mature: false, stock: true, soonDays: 7, email: false });
+  assert.deepEqual(prefs.notify, { mature: false, stock: true, soonDays: 7, email: false, smell: false }); // WP-F
   assert.deepEqual(parseAccountPrefs({ prefs: { lumen: { length: 'x' }, notify: { soonDays: 99 } } }).lumen, DEFAULT_PREFS.lumen);
   assert.equal(parseAccountPrefs({ prefs: { notify: { soonDays: 99 } } }).notify.soonDays, DEFAULT_PREFS.notify.soonDays);
   const rule = lumenStyleRule({ length: 'short', style: 'technical', initiative: 'quiet' });
@@ -201,9 +202,9 @@ test('concentraties: eigen knoppen uit het formulier, gesorteerd en zonder dubbe
     { label: '', pct: 15 },
     { label: 'Parfum', pct: 22.5 },
   ]);
-  assert.equal(concLabel(prefs.concentrations[2]), 'Parfum 22,5%');
-  assert.equal(concLabel(prefs.concentrations[2], false), 'Parfum 22.5%');
-  assert.equal(concLabel(prefs.concentrations[1]), '15%');
+  assert.equal(concLabel(prefs.concentrations[2], makeFormat('nl')), 'Parfum 22,5%');
+  assert.equal(concLabel(prefs.concentrations[2], makeFormat('en')), 'Parfum 22.5%');
+  assert.equal(concLabel(prefs.concentrations[1], makeFormat('en')), '15%');
 });
 
 test('concentraties: leeg of ongeldig valt terug op EDT, EDP en Extrait', () => {
@@ -281,7 +282,10 @@ test('etiketeditor: vastklikken aan het midden en waarschuwingen', () => {
   assert.equal(s.guideX, 25);
   const free = snapDelta({ x: 10, y: 10, w: 2, h: 2 }, 3, 3, [], 50, 30, 3, 0.5);
   assert.equal(free.guideX, null);
-  const d = autoDesign(30, 10, VALS);
+  /* Het standaardontwerp verbergt een te kleine QR (geen eigen waarschuwing bij openen); zichtbaar gemaakt wordt hij wel gemeld. */
+  const auto = autoDesign(30, 10, VALS);
+  assert.deepEqual(designIssues(auto, {}), []);
+  const d = { ...auto, els: auto.els.map((e) => ({ ...e, hidden: false })) };
   const issues = designIssues(d, { name: { x: -2, y: 1, w: 10, h: 3 } }).map((i) => i.kind);
   assert.ok(issues.includes('qr-small'));
   assert.ok(issues.includes('outside'));

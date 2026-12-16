@@ -1,10 +1,10 @@
 'use client';
 
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { ArrowDown, ArrowLeftRight, ArrowUp, Check, Eye, EyeOff, LayoutDashboard, RotateCcw } from 'lucide-react';
 import { saveDashboard } from '@/app/actions/prefs';
 import { Button, SaveIndicator, cx, type SaveState } from '@/components/ui';
-import { DEFAULT_DASHBOARD, moveSlot, switchColumn, type DashboardBlock, type DashboardSlot } from '@/lib/dashboard';
+import { DEFAULT_DASHBOARD, moveSlot, phoneOrder, switchColumn, type DashboardBlock, type DashboardSlot } from '@/lib/dashboard';
 
 export interface DashboardBlockView {
   key: DashboardBlock;
@@ -47,13 +47,22 @@ export default function DashboardGrid({
     }, 500);
   };
 
+  /* Telefoon: één kolom in PHONE_ORDER (verder werken en vandaag eerst). Tijdens aanpassen de echte kolomvolgorde. */
+  const phone = phoneOrder(offered);
+  const order = (key: DashboardBlock) => (editing ? undefined : ({ '--po': phone.indexOf(key) } as CSSProperties));
+
   const render = (slot: DashboardSlot, column: DashboardSlot[]) => {
     const block = byKey.get(slot.key);
     if (!block) return null;
-    if (!editing) return slot.hidden || !block.node ? null : <div key={slot.key}>{block.node}</div>;
+    if (!editing)
+      return slot.hidden || !block.node ? null : (
+        <div key={slot.key} style={order(slot.key)} className={cx('max-lg:[order:var(--po)]', slot.col === 'top' && 'lg:col-span-full')}>
+          {block.node}
+        </div>
+      );
     const index = column.indexOf(slot);
     return (
-      <div key={slot.key} className={cx('rounded-card ring-2 ring-accent/25 ring-offset-4 ring-offset-app transition-opacity', slot.hidden && 'opacity-55')}>
+      <div key={slot.key} className={cx('rounded-card ring-2 ring-accent/25 ring-offset-4 ring-offset-app transition-opacity', slot.col === 'top' && 'lg:col-span-full', slot.hidden && 'opacity-55')}>
         <div className="mb-1.5 flex items-center gap-0.5 px-1">
           {/* De kaart toont zijn eigen titel; enkel als ze verborgen of leeg is, zetten we de naam hier. */}
           <span className={cx('min-w-0 flex-1 truncate px-1 text-sm font-semibold text-muted', !slot.hidden && Boolean(block.node) && 'sr-only')}>{block.label}</span>
@@ -123,11 +132,11 @@ export default function DashboardGrid({
         </div>
       )}
 
-      {top.map((slot) => render(slot, top))}
-
-      <div className={cx('grid items-start gap-5', visibleIn(main) && visibleIn(side) && 'lg:grid-cols-[minmax(0,1.45fr)_minmax(310px,1fr)]')}>
-        {visibleIn(main) && <div className="stagger space-y-5">{main.map((slot) => render(slot, main))}</div>}
-        {visibleIn(side) && <div className="stagger space-y-5">{side.map((slot) => render(slot, side))}</div>}
+      {/* Onder lg vallen de kolommen weg (display: contents), zodat elk blok zijn telefoonplek krijgt via order. */}
+      <div className={cx('flex flex-col gap-5 lg:grid lg:items-start', visibleIn(main) && visibleIn(side) && 'lg:grid-cols-[minmax(0,1.45fr)_minmax(310px,1fr)]')}>
+        {top.map((slot) => render(slot, top))}
+        {visibleIn(main) && <div className="stagger flex flex-col gap-5 max-lg:contents">{main.map((slot) => render(slot, main))}</div>}
+        {visibleIn(side) && <div className="stagger flex flex-col gap-5 max-lg:contents">{side.map((slot) => render(slot, side))}</div>}
       </div>
 
       {/* Aanpassen doe je zelden: onderaan, zodat het de inhoud niet wegduwt. */}

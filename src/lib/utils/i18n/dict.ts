@@ -115,7 +115,7 @@ const nlMore = {
   modeG: 'Gram', modeBottles: 'Flessen', bottles: 'Flessen', bottleMl: 'ml per fles', volume: '≈ {n} ml parfum', previewTitle: 'Zo ziet de weging eruit', previewShort: '{n} grondstoffen te kort', previewCost: 'Geschatte kost {amount}', saveAndMake: 'Bewaar en maak batch', composerHelp: 'Kies de grootte; alle grams schalen mee. Je krijgt meteen te zien wat er op de weegschaal komt.', batchTargetHelp: 'Alle hoeveelheden worden naar dit gewicht geschaald. Het batchnummer wordt automatisch gemaakt.', batchCreate: 'Batch aanmaken', batchSaveFirst: 'Bewaar je wijzigingen eerst.', batchCreateFail: 'Batch aanmaken mislukt. Controleer of de formule regels heeft.', batchCreateSchema: 'De database mist een update (kolommen uit 0003). Voer supabase/migrations/0003_batches.sql uit en probeer opnieuw. ({detail})', batchCreateDb: 'Batch aanmaken mislukt: {detail}', errBatchTarget: 'Geef een doelgewicht groter dan 0.', batchEmptyList: 'Nog geen batches. Maak er een vanuit een formule in het atelier.', batchGoAtelier: 'Naar het atelier',
   bNumber: 'Batchnummer', bFormula: 'Formule', bPlanned: 'Gepland (g)', bActual: 'Gewogen (g)', bDeviation: 'Afwijking', bLot: 'Lotnummer', bLotHelp: 'Lotnummer van je leverancier, voor de traceerbaarheid.', weighMode: 'Wegmodus', weighModeOff: 'Gewone weergave', bTolerance: 'Tolerantie: {n}%', devOk: 'Goed', devWarn: 'Let op', devOver: 'Te veel afwijking', bTotal: 'Totaal', bNotes: 'Notities bij deze batch', bSaveWeights: 'Weging opslaan', bWeightsSaved: 'Weging opgeslagen.', bLocked: 'Deze batch is vrijgegeven en vergrendeld. Er kan niets meer aan gewijzigd worden.', bSnapshot: 'Gemaakt van {name}, versie {v}, IFRA-categorie {cat}', bFillAll: 'Vul alle gewichten in om de batch als gewogen te markeren.',
   bsPlanned: 'Gepland', bsWeighed: 'Gewogen', bsMaturing: 'Rijpend', bsFiltered: 'Gefilterd', bsBottled: 'Gebotteld', bsReleased: 'Vrijgegeven', bsRejected: 'Afgekeurd', bsMacerating: 'Rijpend', bsReview: 'Beoordelen',
-  toMaturing: 'Start rijping', matDays: 'Rijpingsduur (dagen)', matUntil: 'Rijpt tot {date}', toFiltered: 'Gefilterd', toBottled: 'Gebotteld', toRejected: 'Afkeuren', rejectHelp: 'Een afgekeurde batch blijft bewaard voor je administratie.', stepFail: 'Dit lukte niet. Probeer het opnieuw.', stepDone: 'Status bijgewerkt: {s}.',
+  toMaturing: 'Start rijping', matDays: 'Rijpingsduur (dagen)', matUntil: 'Rijpt tot {date}', toFiltered: 'Gefilterd', actBottle: 'Afvullen', toRejected: 'Afkeuren', rejectHelp: 'Een afgekeurde batch blijft bewaard voor je administratie.', stepFail: 'Dit lukte niet. Probeer het opnieuw.', stepDone: 'Status bijgewerkt: {s}.',
   releaseTitle: 'Vrijgeven', bBottles: 'Aantal flesjes', bBottleMl: 'Inhoud per flesje (ml)', labelIngr: 'Ingrediëntenlijst op het etiket', labelHelp: 'Voorstel op volgorde van gewicht, met de allergenen boven de drempel. Controleer en pas aan: jij bent verantwoordelijk voor het etiket.', releaseBtn: 'Vrijgeven en vergrendelen', releaseWarn: 'Na vrijgave kun je deze batch niet meer wijzigen.', releaseFail: 'Vrijgeven mislukt. Controleer de velden.', labelMissing: 'Samenstelling onbekend voor: {names}. Controleer of er allergenen ontbreken.',
   labelOpen: 'Etiket en QR', labelPrint: 'Afdrukken', labelPublic: 'Publieke pagina', labelFor: 'Etiket voor {number}', calTitle: 'Rijpingskalender', calHelp: 'Voeg deze link toe als agenda-abonnement in Apple Agenda of Google Agenda. Dan zie je wanneer je batches klaar zijn.',
 
@@ -160,7 +160,7 @@ const nlMore = {
   stageBottleHelp: 'Giet in de flacon en zet op Gebotteld.',
   stageReviewHelp: 'Beoordeel de geur en kies je vervolg.',
   reviewHelp: 'Beoordelen: ruik de batch, vergelijk met eerdere iteraties en bepaal of dit de juiste geur is.',
-  toMacerating: 'Laten rijpen', toReview: 'Beoordelen', moveFilled: '{n} regels aangevuld volgens plan.',
+  actMature: 'Laten rijpen', actEvaluate: 'Beoordelen', actWeigh: 'Wegen', actFinish: 'Afronden', moveFilled: '{n} regels aangevuld volgens plan.',
   labelTitle: 'Etiket', labelSave: 'Etiket bewaren', labelSaved: 'Etiket bewaard.', labelNeedSave: 'Bewaar de etiketgegevens om het etiket en de QR-code te openen.', labelFail: 'Etiket bewaren mislukt. Controleer de velden.', labeledOn: 'Etiket gemaakt op',
   bAdded: 'Toegevoegd', bAddedHelp: 'Vink een regel aan zodra je hem in het potje hebt gedaan. Het gewicht wordt op het plan gezet en blijft aanpasbaar.',
   packEdit: 'Aanpassen', packTotal: '≈ {n} ml in totaal', batchPack: 'Verpakking: {n} × {ml} ml', composerPack: 'Flessen en ml gaan mee naar de batch; daar hoef je ze niet opnieuw in te vullen.',
@@ -301,7 +301,7 @@ const enMore: Record<keyof typeof nlMore, string> = {
   modeG: 'Grams', modeBottles: 'Bottles', bottles: 'Bottles', bottleMl: 'ml per bottle', volume: '≈ {n} ml perfume', previewTitle: 'This is what you will weigh', previewShort: '{n} materials short', previewCost: 'Estimated cost {amount}', saveAndMake: 'Save and make batch', composerHelp: 'Choose the size; every gram scales with it. You immediately see what lands on the scale.', batchTargetHelp: 'All amounts are scaled to this weight. The batch number is made automatically.', batchCreate: 'Create batch', batchSaveFirst: 'Save your changes first.', batchCreateFail: 'Creating the batch failed. Check that the formula has lines.', batchCreateSchema: 'The database is missing an update (columns from 0003). Run supabase/migrations/0003_batches.sql and try again. ({detail})', batchCreateDb: 'Creating the batch failed: {detail}', errBatchTarget: 'Enter a target weight above 0.', batchEmptyList: 'No batches yet. Make one from a formula in the atelier.', batchGoAtelier: 'Go to the atelier',
   bNumber: 'Batch number', bFormula: 'Formula', bPlanned: 'Planned (g)', bActual: 'Weighed (g)', bDeviation: 'Deviation', bLot: 'Lot number', bLotHelp: 'Your supplier’s lot number, for traceability.', weighMode: 'Weighing mode', weighModeOff: 'Normal view', bTolerance: 'Tolerance: {n}%', devOk: 'Good', devWarn: 'Check', devOver: 'Too much deviation', bTotal: 'Total', bNotes: 'Notes for this batch', bSaveWeights: 'Save weighing', bWeightsSaved: 'Weighing saved.', bLocked: 'This batch is released and locked. Nothing can be changed anymore.', bSnapshot: 'Made from {name}, version {v}, IFRA category {cat}', bFillAll: 'Fill in all weights to mark the batch as weighed.',
   bsPlanned: 'Planned', bsWeighed: 'Weighed', bsMaturing: 'Maturing', bsFiltered: 'Filtered', bsBottled: 'Bottled', bsReleased: 'Released', bsRejected: 'Rejected', bsMacerating: 'Maturing', bsReview: 'Evaluate',
-  toMaturing: 'Start maturation', matDays: 'Maturation time (days)', matUntil: 'Matures until {date}', toFiltered: 'Filtered', toBottled: 'Bottled', toRejected: 'Reject', rejectHelp: 'A rejected batch stays on record for your administration.', stepFail: 'That did not work. Try again.', stepDone: 'Status updated: {s}.',
+  toMaturing: 'Start maturation', matDays: 'Maturation time (days)', matUntil: 'Matures until {date}', toFiltered: 'Filtered', actBottle: 'Bottle', toRejected: 'Reject', rejectHelp: 'A rejected batch stays on record for your administration.', stepFail: 'That did not work. Try again.', stepDone: 'Status updated: {s}.',
   releaseTitle: 'Release', bBottles: 'Number of bottles', bBottleMl: 'Volume per bottle (ml)', labelIngr: 'Ingredient list on the label', labelHelp: 'Suggestion in order of weight, with the allergens above the threshold. Check and edit: you are responsible for the label.', releaseBtn: 'Release and lock', releaseWarn: 'After release you can no longer change this batch.', releaseFail: 'Releasing failed. Check the fields.', labelMissing: 'Composition unknown for: {names}. Check whether allergens are missing.',
   labelOpen: 'Label and QR', labelPrint: 'Print', labelPublic: 'Public page', labelFor: 'Label for {number}', calTitle: 'Maturation calendar', calHelp: 'Add this link as a calendar subscription in Apple Calendar or Google Calendar. Then you see when your batches are ready.',
 
@@ -346,7 +346,7 @@ const enMore: Record<keyof typeof nlMore, string> = {
   stageBottleHelp: 'Pour into the bottle and move to Bottled.',
   stageReviewHelp: 'Evaluate the scent and decide the next step.',
   reviewHelp: 'Review: taste the batch, compare it with earlier iterations and decide whether this is the scent.',
-  toMacerating: 'To macerating', toReview: 'To review', moveFilled: '{n} lines filled as planned.',
+  actMature: 'Start maturing', actEvaluate: 'Evaluate', actWeigh: 'Weigh', actFinish: 'Finish', moveFilled: '{n} lines filled as planned.',
   labelTitle: 'Label', labelSave: 'Save label', labelSaved: 'Label saved.', labelNeedSave: 'Save the label details to open the label and QR code.', labelFail: 'Saving the label failed. Check the fields.', labeledOn: 'Label created on',
   bAdded: 'Added', bAddedHelp: 'Tick a line once it is in the pot. The weight is set to the plan and stays editable.',
   packEdit: 'Change', packTotal: '≈ {n} ml total', batchPack: 'Packaging: {n} × {ml} ml', composerPack: 'Bottles and ml travel with the batch; you will not be asked again on the batch page.',
@@ -445,7 +445,14 @@ const enMore: Record<keyof typeof nlMore, string> = {
   ownStudioHouse: 'Own studio',
   retrySave: 'Retry save',
 };
-export const nl = { ...nlBase, ...nlMore } as const;
+import * as wpA from './wp/a';
+import * as wpB from './wp/b';
+import * as wpC from './wp/c';
+import * as wpD from './wp/d';
+import * as wpE from './wp/e';
+import * as wpF from './wp/f';
+/* Elk werkpakket heeft zijn eigen bestand in ./wp, zo botsen nieuwe teksten niet. */
+export const nl = { ...nlBase, ...nlMore, ...wpA.nl, ...wpB.nl, ...wpC.nl, ...wpD.nl, ...wpE.nl, ...wpF.nl } as const;
 type Dict = Record<keyof typeof nl, string>;
-export const en: Dict = { ...enBase, ...enMore };
+export const en: Dict = { ...enBase, ...enMore, ...wpA.en, ...wpB.en, ...wpC.en, ...wpD.en, ...wpE.en, ...wpF.en };
 export const dict = { nl: nl as Dict, en };

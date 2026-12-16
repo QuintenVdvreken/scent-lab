@@ -1,5 +1,6 @@
 'use client';
 
+import { makeFormat } from '@/lib/utils/format';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { AlertTriangle, CheckCircle2, ChevronDown, ChevronUp, FileSpreadsheet, Upload, X } from 'lucide-react';
@@ -71,7 +72,7 @@ function tierLabel(pos: string | null, nl: boolean): string {
 }
 
 function formatNum(v: number, nl: boolean): string {
-  return v.toLocaleString(nl ? 'nl-BE' : 'en-GB', { maximumFractionDigits: 2 });
+  return makeFormat(nl ? 'nl' : 'en').num(v, 2);
 }
 
 function renderIfraCell(

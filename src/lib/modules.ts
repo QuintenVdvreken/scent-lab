@@ -36,7 +36,14 @@ export function parseModules(layout: Layout, usage?: ModuleUsage): Modules {
 
 /** Routes per module, om ze te kunnen afsluiten als de module uit staat. */
 export const MODULE_ROUTES: Record<keyof Modules, string[]> = {
-  nose: ['/app/journal', '/app/training', '/app/blind'],
+  nose: ['/app/nose', '/app/journal', '/app/training', '/app/blind'],
   collection: ['/app/collection'],
   mixlab: ['/app/mixlab'],
 };
+
+/** Zet één module aan en laat de rest zoals het was. Mixlab hoort bij Collectie, dus die gaat mee aan. */
+export function enableModule(current: Modules, key: keyof Modules): Modules {
+  const next = { ...current, [key]: true };
+  if (key === 'mixlab') next.collection = true;
+  return next;
+}

@@ -7,6 +7,8 @@ import { QUESTIONS, QUESTION_KEYS, cleanUrl, drawSpark, isMusicUrl, pickPairs, t
 import { removeBoardImage, signBoardImages, uploadBoardImage } from '@/app/actions/formulas';
 import { shrinkPhoto } from '@/lib/media/shrink';
 import { pushToast } from '@/components/ui/ToastProvider';
+import { en as cEn, nl as cNl } from '@/lib/utils/i18n/wp/c';
+import { MenuButton } from './MenuButton';
 
 /* Pastelkaartjes met donkere tekst: leesbaar in licht en donker thema. */
 export const NOTE_COLORS = [
@@ -28,6 +30,8 @@ const QUESTION_COLOR: Record<QuestionKey, IdeaNote['color']> = {
 };
 
 export const MAX_NOTES = 40;
+/* Stille starters op het lege bord: tekstlinks op het papier, licht en donker leesbaar, minstens 24 px hoog. */
+const starterLink = 'inline-flex min-h-7 items-center gap-1 rounded-control px-1.5 font-medium text-[#1d5fbf] hover:underline dark:text-[#8db8f2] [&_svg]:shrink-0';
 const tone = (key: string) => NOTE_COLORS.find((color) => color.key === key) ?? NOTE_COLORS[0];
 
 /* Elk kaartje hangt een tikje scheef aan zijn eigen punaise; vast per kaartje, zodat het niet verspringt. */
@@ -90,6 +94,7 @@ export default function IdeaCanvas({
   seedUrls?: Record<string, string>;
 }) {
   const lang = nl ? 'nl' : 'en';
+  const C = nl ? cNl : cEn;
   const canvas = useRef<HTMLDivElement>(null);
   const drag = useRef<{ id: string; sx: number; sy: number; ox: number; oy: number; w: number; h: number } | null>(null);
   const [dragging, setDragging] = useState<string | null>(null);
@@ -283,117 +288,70 @@ export default function IdeaCanvas({
 
   return (
     <div>
-      {/* Gereedschap: vrij kaartje of een vraag op het bord zetten. */}
-      <div className="mb-3 flex flex-wrap items-center gap-2">
-        <button
-          type="button"
-          onClick={addFree}
-          disabled={full}
-          className={buttonClass('secondary', 'sm')}
-        >
-          <Plus className="size-3.5" aria-hidden="true" />
-          {nl ? 'Kaartje toevoegen' : 'Add card'}
-        </button>
-        <button
-          type="button"
-          onClick={addSpark}
-          disabled={full}
-          className={buttonClass('secondary', 'sm')}
-        >
-          <Shuffle className="size-3.5" aria-hidden="true" />
-          {nl ? 'Trek een kaartje' : 'Draw a card'}
-        </button>
-        <button
-          type="button"
-          onClick={() => setPlaying(true)}
-          disabled={full || playing}
-          aria-expanded={playing}
-          className={buttonClass('secondary', 'sm')}
-        >
-          <SplitSquareHorizontal className="size-3.5" aria-hidden="true" />
-          {nl ? 'Dit of dat' : 'This or that'}
-        </button>
-        <button
-          type="button"
-          onClick={() => addAsk()}
-          disabled={full}
-          className={buttonClass('secondary', 'sm')}
-        >
-          <MessageCircleQuestion className="size-3.5" aria-hidden="true" />
-          {nl ? 'Eigen vraag' : 'Own question'}
-        </button>
-        <span className="mx-1 h-5 w-px bg-line" aria-hidden="true" />
-        <button
-          type="button"
-          onClick={() => fileInput.current?.click()}
-          disabled={full || uploading > 0}
-          aria-busy={uploading > 0}
-          className={buttonClass('secondary', 'sm')}
-        >
-          <ImagePlus className="size-3.5" aria-hidden="true" />
-          {uploading > 0 ? (nl ? 'Foto laden…' : 'Adding photo…') : nl ? 'Foto' : 'Photo'}
-        </button>
-        <input
-          ref={fileInput}
-          type="file"
-          accept="image/jpeg,image/png,image/webp"
-          multiple
-          hidden
-          onChange={(event) => {
-            void addImages([...(event.target.files ?? [])]);
-            event.target.value = '';
-          }}
-        />
-        <button
-          type="button"
-          onClick={addSwatch}
-          disabled={full}
-          className={buttonClass('secondary', 'sm')}
-        >
-          <Palette className="size-3.5" aria-hidden="true" />
-          {nl ? 'Kleur' : 'Colour'}
-        </button>
-        <button
-          type="button"
-          onClick={addLink}
-          disabled={full}
-          className={buttonClass('secondary', 'sm')}
-        >
-          <Link2 className="size-3.5" aria-hidden="true" />
-          {nl ? 'Link of muziek' : 'Link or music'}
-        </button>
-        {open.length + openCustom.length > 0 && (
-          <>
-            <span className="mx-1 h-5 w-px bg-line" aria-hidden="true" />
-            <span className="text-sm text-muted">{nl ? 'Vraag erbij:' : 'Add a question:'}</span>
-            {open.map((key) => (
-              <button
-                key={key}
-                type="button"
-                onClick={() => addQuestion(key)}
-                disabled={full}
-                className="inline-flex h-8 animate-pop-in items-center gap-1.5 rounded-full border border-line bg-solid px-3 text-sm text-ink transition-[transform,background] hover:bg-fill active:scale-95"
-              >
-                <span className="size-2 rounded-full" style={{ background: tone(QUESTION_COLOR[key]).edge }} aria-hidden="true" />
-                {QUESTIONS[key][lang].label}
-              </button>
-            ))}
-            {openCustom.map((custom) => (
-              <button
-                key={custom.id}
-                type="button"
-                onClick={() => addAsk(custom)}
-                disabled={full}
-                title={custom.question}
-                className="inline-flex h-8 animate-pop-in items-center gap-1.5 rounded-full border border-dashed border-line bg-solid px-3 text-sm text-ink transition-[transform,background] hover:bg-fill active:scale-95"
-              >
-                <span className="size-2 rounded-full" style={{ background: tone('lilac').edge }} aria-hidden="true" />
-                {custom.label}
-              </button>
-            ))}
-          </>
-        )}
-      </div>
+      {/* Gereedschap: drie knoppen. Kaartje, een vraag, en de rest onder Meer. Verborgen zolang het bord leeg is. */}
+      <input
+        ref={fileInput}
+        type="file"
+        accept="image/jpeg,image/png,image/webp"
+        multiple
+        hidden
+        aria-label={C.cPhotoInput}
+        onChange={(event) => {
+          void addImages([...(event.target.files ?? [])]);
+          event.target.value = '';
+        }}
+      />
+      {notes.length > 0 && (
+        <div className="mb-3 flex flex-wrap items-center gap-2">
+          <button type="button" onClick={addFree} disabled={full} className={buttonClass('secondary', 'sm')}>
+            <Plus className="size-3.5" aria-hidden="true" />
+            {C.cAddCard}
+          </button>
+          <MenuButton
+            label={C.cAddQuestion}
+            icon={<MessageCircleQuestion className="size-3.5" aria-hidden="true" />}
+            disabled={full}
+            items={[
+              ...open.map((key) => ({
+                key,
+                label: QUESTIONS[key][lang].label,
+                icon: <span className="size-2 rounded-full" style={{ background: tone(QUESTION_COLOR[key]).edge }} aria-hidden="true" />,
+                onSelect: () => addQuestion(key),
+              })),
+              ...openCustom.map((custom) => ({
+                key: `cq-${custom.id}`,
+                label: custom.label,
+                title: custom.question,
+                icon: <span className="size-2 rounded-full border border-dashed" style={{ background: tone('lilac').edge }} aria-hidden="true" />,
+                onSelect: () => addAsk(custom),
+              })),
+              {
+                key: 'own',
+                label: C.cOwnQuestion,
+                icon: <Pencil className="size-3.5 text-muted" aria-hidden="true" />,
+                onSelect: () => addAsk(),
+                separator: open.length + openCustom.length > 0,
+              },
+            ]}
+          />
+          <MenuButton
+            label={C.cMore}
+            disabled={full}
+            items={[
+              { key: 'spark', label: nl ? 'Trek een kaartje' : 'Draw a card', icon: <Shuffle className="size-3.5 text-muted" aria-hidden="true" />, onSelect: addSpark },
+              { key: 'pairs', label: nl ? 'Dit of dat' : 'This or that', icon: <SplitSquareHorizontal className="size-3.5 text-muted" aria-hidden="true" />, onSelect: () => setPlaying(true), disabled: playing },
+              { key: 'photo', label: nl ? 'Foto' : 'Photo', icon: <ImagePlus className="size-3.5 text-muted" aria-hidden="true" />, onSelect: () => fileInput.current?.click(), disabled: uploading > 0, separator: true },
+              { key: 'swatch', label: nl ? 'Kleur' : 'Colour', icon: <Palette className="size-3.5 text-muted" aria-hidden="true" />, onSelect: addSwatch },
+              { key: 'link', label: nl ? 'Link of muziek' : 'Link or music', icon: <Link2 className="size-3.5 text-muted" aria-hidden="true" />, onSelect: addLink },
+            ]}
+          />
+          {uploading > 0 && (
+            <span className="text-sm text-muted" role="status" aria-busy="true">
+              {nl ? 'Foto laden…' : 'Adding photo…'}
+            </span>
+          )}
+        </div>
+      )}
 
       {playing && <ThisOrThat nl={nl} onDone={finishPairs} onCancel={() => setPlaying(false)} />}
 
@@ -427,33 +385,26 @@ export default function IdeaCanvas({
               <p className="mt-1 mb-0 text-sm leading-relaxed text-[#2b2620]/65 dark:text-[#f2eee6]/75">
                 {nl ? 'Schrijf een herinnering, een plek of een geur op. Lumen reageert pas als er iets van jou op staat.' : 'Write down a memory, a place or a scent. Lumen responds once something of yours is on it.'}
               </p>
-              <div className="mt-5 grid gap-3 text-left sm:grid-cols-2">
-                <button
-                  type="button"
-                  onClick={addSpark}
-                  className="group rounded-card border border-[#EFD98C] bg-[#FFF4C9] p-4 text-left text-[#2b2620] shadow-[0_8px_20px_rgba(20,18,15,.10)] transition-transform hover:-rotate-1 active:scale-[.98]"
-                >
-                  <Shuffle className="size-5 text-[#2b2620]/60 transition-transform group-hover:rotate-12" aria-hidden="true" />
-                  <span className="mt-2 block text-base font-semibold">{nl ? 'Trek een kaartje' : 'Draw a card'}</span>
-                  <span className="mt-0.5 block text-sm leading-snug text-[#2b2620]/65">
-                    {nl ? 'Een prikkel om op te reageren: een plek, een kleur, een moment.' : 'A prompt to respond to: a place, a colour, a moment.'}
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setPlaying(true)}
-                  className="group rounded-card border border-[#AFCFEC] bg-[#DDEDFB] p-4 text-left text-[#2b2620] shadow-[0_8px_20px_rgba(20,18,15,.10)] transition-transform hover:rotate-1 active:scale-[.98]"
-                >
-                  <SplitSquareHorizontal className="size-5 text-[#2b2620]/60" aria-hidden="true" />
-                  <span className="mt-2 block text-base font-semibold">{nl ? 'Dit of dat' : 'This or that'}</span>
-                  <span className="mt-0.5 block text-sm leading-snug text-[#2b2620]/65">
-                    {nl ? 'Vijf snelle keuzes. Licht of donker, warm of koel…' : 'Five quick choices. Light or dark, warm or cool…'}
-                  </span>
-                </button>
-              </div>
-              <button type="button" onClick={() => addQuestion('goal')} className="mt-4 text-sm font-medium text-[#1d5fbf] hover:underline">
-                {nl ? 'Of begin meteen met het doel' : 'Or start right away with the purpose'}
+              {/* Eén hoofdactie; de speelse starters staan er stil onder. De werkbalk verschijnt na het eerste kaartje. */}
+              <button type="button" onClick={addFree} className={buttonClass('primary', 'md', 'mt-5')}>
+                <Plus className="size-4" aria-hidden="true" />
+                {C.cAddFirstCard}
               </button>
+              <p className="mt-4 mb-0 flex flex-wrap items-center justify-center gap-x-1 gap-y-1 text-sm text-[#2b2620]/65 dark:text-[#f2eee6]/75">
+                <span>{C.cBoardOr}</span>
+                <button type="button" onClick={addSpark} className={starterLink}>
+                  <Shuffle className="size-3.5" aria-hidden="true" />
+                  {nl ? 'Trek een kaartje' : 'Draw a card'}
+                </button>
+                <button type="button" onClick={() => setPlaying(true)} className={starterLink}>
+                  <SplitSquareHorizontal className="size-3.5" aria-hidden="true" />
+                  {nl ? 'Dit of dat' : 'This or that'}
+                </button>
+                <button type="button" onClick={() => addQuestion('goal')} className={starterLink}>
+                  <MessageCircleQuestion className="size-3.5" aria-hidden="true" />
+                  {C.cStartPurpose}
+                </button>
+              </p>
             </div>
           </div>
         )}

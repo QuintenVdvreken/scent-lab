@@ -1,4 +1,5 @@
 import type { IdeaPrefs } from '@/lib/batches/calc';
+import type { Fmt } from '@/lib/utils/format';
 
 /*
  * Accountvoorkeuren die in profiles.layout.prefs leven: een nieuwe voorkeur kost zo geen migratie.
@@ -46,6 +47,8 @@ export interface NotifyPrefs {
   soonDays: number;
   /** Elke ochtend een e-mail met wat nieuw is. */
   email: boolean;
+  /** Ruikschema: dag 1, dag 7 en einde rijping. */
+  smell: boolean; // WP-F
 }
 
 /** Een eigen concentratieknop in The Lab, bv. „EDP” op 18%. */
@@ -91,7 +94,7 @@ export const DEFAULT_PREFS: AccountPrefs = {
   tolerancePct: null,
   concentrations: DEFAULT_CONCENTRATIONS.map((c) => ({ ...c })),
   lumen: { length: 'short', style: 'balanced', initiative: 'normal' },
-  notify: { mature: true, stock: true, soonDays: 3, email: false },
+  notify: { mature: true, stock: true, soonDays: 3, email: false, smell: true }, // WP-F: smell
 };
 
 const pick = <T extends string>(list: readonly T[], v: unknown, fallback: T): T =>
@@ -114,7 +117,7 @@ function parseLumen(raw: unknown): LumenPrefs {
 
 function parseNotify(raw: unknown): NotifyPrefs {
   const r = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
-  return { mature: r.mature !== false, stock: r.stock !== false, soonDays: soon(r.soonDays), email: r.email === true };
+  return { mature: r.mature !== false, stock: r.stock !== false, soonDays: soon(r.soonDays), email: r.email === true, smell: r.smell !== false }; // WP-F: smell
 }
 
 export const isAccent = (v: unknown): v is Accent => typeof v === 'string' && (ACCENTS as readonly string[]).includes(v);
@@ -158,8 +161,8 @@ export function parseConcentrations(raw: unknown): ConcPreset[] {
   return out.sort((a, b) => a.pct - b.pct);
 }
 
-/** Hoe een concentratieknop heet: „EDP 18%”, of „12%” zonder naam. */
-export const concLabel = (c: ConcPreset, nl = true) => `${c.label ? `${c.label} ` : ''}${nl ? String(c.pct).replace('.', ',') : c.pct}%`;
+/** Hoe een concentratieknop heet: „EDP 18%”, of „12%” zonder naam. Het getal volgt de taal van `f` (22.5% / 22,5%). */
+export const concLabel = (c: ConcPreset, f: Fmt) => `${c.label ? `${c.label} ` : ''}${f.pct(c.pct)}`;
 
 export function parseAccountPrefs(layout: unknown): AccountPrefs {
   const raw = layout && typeof layout === 'object' ? (layout as Record<string, unknown>).prefs : null;
@@ -204,6 +207,7 @@ export function prefsFromForm(fd: FormData): AccountPrefs {
       stock: get('notify_stock') === 'on',
       soonDays: soon(get('notify_soon_days')),
       email: get('notify_email') === 'on',
+      smell: get('notify_smell') === 'on', // WP-F
     },
   };
 }

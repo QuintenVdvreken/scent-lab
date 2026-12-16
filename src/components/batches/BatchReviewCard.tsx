@@ -21,7 +21,9 @@ import type { BatchReviewItemNote, BatchReviewPayload, BatchVerdict, ScentBalanc
 import { formatAiErrorMessage } from '@/components/ai/AiModelPicker';
 import { formatAiModelBadge } from '@/lib/ai/providers';
 import { useToast } from '@/components/common/useToast';
+import { makeFormat } from '@/lib/utils/format';
 import { Button, Input, Textarea, cx } from '@/components/ui';
+import { requestAiNotice } from '@/components/ai/AiNotice'; // WP-E
 
 export interface ReviewIngredient {
   id: string;
@@ -80,7 +82,7 @@ export default function BatchReviewCard({
   const router = useRouter();
   const { flash, node } = useToast();
   const nl = locale === 'nl';
-  const loc = nl ? 'nl-BE' : 'en-GB';
+  const f = makeFormat(nl ? 'nl' : 'en');
 
   const [verdict, setVerdict] = useState<BatchVerdict | null>(initialReview?.verdict ?? null);
   const [summary, setSummary] = useState(initialReview?.summary ?? '');
@@ -260,6 +262,7 @@ export default function BatchReviewCard({
 
   const runAiAnalyze = async () => {
     if (aiBusy) return;
+    if (!(await requestAiNotice())) return; // WP-E
     setAiBusy(true);
     setAiError(null);
     if (timerRef.current) {
@@ -478,7 +481,7 @@ export default function BatchReviewCard({
                         {item.notePosition && <span>{L[POSITION_LABEL[item.notePosition]]}</span>}
                         {item.notePosition && <span aria-hidden="true">·</span>}
                         <span className="font-mono tabular-nums">
-                          {pct.toLocaleString(loc, { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%
+                          {f.pct(pct, 1)}
                         </span>
                         {item.dilution < 100 && (
                           <>
@@ -659,7 +662,7 @@ export default function BatchReviewCard({
                         <div className="flex shrink-0 items-center gap-2 font-mono text-xs tabular-nums">
                           <span className="text-muted">{actionLabel(c.action)}</span>
                           <span className="text-ink">
-                            {prevG.toFixed(2)}g → <strong>{c.suggested_grams.toFixed(2)}g</strong>
+                            {f.g(prevG, { dp: 2, fixed: true })} → <strong>{f.g(c.suggested_grams, { dp: 2, fixed: true })}</strong>
                           </span>
                         </div>
                       </li>
@@ -669,7 +672,7 @@ export default function BatchReviewCard({
               )}
 
               <Button
-                variant="primary"
+                variant="secondary"
                 size="sm"
                 onClick={() => void handleCreateVersion(true)}
                 disabled={applyingAi || cloning}
@@ -688,6 +691,7 @@ export default function BatchReviewCard({
         </div>
       )}
 
+      {/* Secundair: de enige hoofdactie van de batchpagina hoort bij de fase (BatchActions). */}
       {/* Direct vervolg: nieuwe formuleversie in The Lab met de gemarkeerde geuren */}
       {showApplyCta && (
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-control border border-line bg-fill/35 px-3.5 py-3">
@@ -705,7 +709,7 @@ export default function BatchReviewCard({
             )}
           </div>
           <Button
-            variant="primary"
+            variant="secondary"
             size="sm"
             onClick={() => void handleCreateVersion(false)}
             aria-busy={cloning}

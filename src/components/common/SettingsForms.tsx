@@ -15,6 +15,7 @@ import AiModelPicker from '@/components/ai/AiModelPicker';
 import type { Modules } from '@/lib/modules';
 import { cx, ButtonLink, Input, Button, Select, Textarea, type SaveState } from '@/components/ui';
 import { pushToast } from '@/components/ui/ToastProvider';
+import { en as eEn, nl as eNl } from '@/lib/utils/i18n/wp/e';
 
 type L = Record<string, string>;
 
@@ -793,6 +794,10 @@ export function SettingsForm({
           <Row label={nl ? 'Batch klaar om te filteren' : 'Batch ready to filter'} htmlFor="notify_mature" help={nl ? 'Als de maceratie van een batch erop zit of bijna.' : 'When a batch has finished macerating, or nearly.'} end>
             <Switch id="notify_mature" name="notify_mature" defaultChecked={prefs.notify.mature} />
           </Row>
+          {/* WP-F: ruikschema */}
+          <Row label={L.fNotifySmell} htmlFor="notify_smell" help={L.fNotifySmellHelp} end>
+            <Switch id="notify_smell" name="notify_smell" defaultChecked={prefs.notify.smell} />
+          </Row>
           <Row label={nl ? 'Bijna op' : 'Running low'} htmlFor="notify_stock" help={nl ? 'Als een grondstof onder je voorraadgrens zakt of niet genoeg is voor een geplande batch.' : 'When a material drops below your stock limit or is short for a planned batch.'} end>
             <Switch id="notify_stock" name="notify_stock" defaultChecked={prefs.notify.stock} />
           </Row>
@@ -824,7 +829,7 @@ export function SettingsForm({
         </Section>
 
         <Section id="lumen" title="Lumen" description={nl ? 'Je AI-assistent in het atelier en het lab.' : 'Your AI assistant in the atelier and lab.'}>
-          <Row label={L.sAiOn} htmlFor="ai_enabled" help={nl ? 'Suggesties, uitleg en het invullen van je ideeënbord.' : 'Suggestions, explanations and filling in your idea board.'} end>
+          <Row label={L.sAiOn} htmlFor="ai_enabled" help={<>{(nl ? eNl : eEn).eSettingsAiHelp} <a href="/privacy#ai" className="text-accent-ink">{(nl ? eNl : eEn).eSettingsPrivacy}</a>.</>} end>
             <Switch id="ai_enabled" name="ai_enabled" defaultChecked={p.ai_enabled} />
           </Row>
           <Row label={L.sAiVoice} htmlFor="ai_voice" help={nl ? 'Lumen leest antwoorden voor.' : 'Lumen reads answers aloud.'} end>
@@ -1018,10 +1023,16 @@ export function AccountSettings({ L, nl, email }: { L: L; nl: boolean; email: st
     <Section id="account" title="Account" description={email}>
       <PasswordRow L={L} />
       <Row label={L.sExport} help={nl ? 'Al je formules, grondstoffen, batches en notities in één bestand.' : 'All your formulas, materials, batches and notes in one file.'} end>
+        <div className="flex flex-wrap justify-end gap-2">
         <ButtonLink href="/api/export" size="sm">
           <Download className="size-3.5" aria-hidden="true" />
           {nl ? 'Download JSON' : 'Download JSON'}
         </ButtonLink>
+        <ButtonLink href="/api/materials/export" size="sm">
+          <Download className="size-3.5" aria-hidden="true" />
+          {(nl ? eNl : eEn).eExportCsv}
+        </ButtonLink>
+        </div>
       </Row>
       <ImportRow L={L} nl={nl} />
       <DeleteRow L={L} />

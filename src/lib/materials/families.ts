@@ -25,13 +25,16 @@ export const SCENT_FAMILIES: ScentFamily[] = [
   { key: 'leer', nl: 'Leer', en: 'Leather' },
 ];
 
+/* Geen geurfamilie, wel een waarde die de startset gebruikt: zo staat er in het Engels geen Nederlands woord. */
+const NON_SCENT: ScentFamily[] = [{ key: 'oplosmiddel', nl: 'Oplosmiddel', en: 'Solvent' }];
+
 const norm = (v: string) => v.trim().toLowerCase();
 
 /** Zoekt de familie bij een opgeslagen waarde. Oude vrije invoer ("Bloemig", "floral") valt ook goed. */
 function match(value: string | null | undefined) {
   if (!value) return undefined;
   const v = norm(value);
-  return SCENT_FAMILIES.find((f) => f.key === v || norm(f.nl) === v || norm(f.en) === v);
+  return [...SCENT_FAMILIES, ...NON_SCENT].find((f) => f.key === v || norm(f.nl) === v || norm(f.en) === v);
 }
 
 /** De stabiele sleutel waarop we filteren en vergelijken. Onbekende eigen invoer blijft lowercase bewaard. */

@@ -1,4 +1,6 @@
 'use client';
+import * as D from '@/lib/i18n/wp/d';
+import { makeFormat } from '@/lib/utils/format';
 
 import { confirmAction } from '@/components/ui/Confirm';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -96,7 +98,7 @@ function useDictation(lang: string, onText: (text: string) => void) {
 
 export default function JournalBoard({ entries, nl }: { entries: JournalEntry[]; nl: boolean }) {
   const router = useRouter();
-  const loc = nl ? 'nl-BE' : 'en-GB';
+  const fmt = makeFormat(nl ? 'nl' : 'en');
   const formRef = useRef<HTMLFormElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -313,7 +315,7 @@ export default function JournalBoard({ entries, nl }: { entries: JournalEntry[];
             </div>
           </fieldset>
           <div>
-            <input ref={fileRef} type="file" accept="image/*" capture="environment" className="sr-only" onChange={(e) => pickPhoto(e.target.files?.[0])} tabIndex={-1} />
+            <input ref={fileRef} type="file" accept="image/*" capture="environment" className="sr-only" aria-label={(nl ? D.nl : D.en).dAddPhoto} onChange={(e) => pickPhoto(e.target.files?.[0])} tabIndex={-1} />
             {photoShown ? (
               <div className="relative overflow-hidden rounded-card border border-line">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -382,7 +384,7 @@ export default function JournalBoard({ entries, nl }: { entries: JournalEntry[];
                 )}
                 <div className="flex flex-1 flex-col gap-2 p-4">
                   <p className="m-0 flex items-center gap-2 text-xs text-muted">
-                    <time dateTime={entry.smelled_on}>{new Date(`${entry.smelled_on}T12:00:00`).toLocaleDateString(loc, { day: 'numeric', month: 'long', year: 'numeric' })}</time>
+                    <time dateTime={entry.smelled_on}>{fmt.date(entry.smelled_on)}</time>
                     {entry.place && (
                       <span className="inline-flex min-w-0 items-center gap-1">
                         <MapPin className="size-3 shrink-0" aria-hidden="true" />

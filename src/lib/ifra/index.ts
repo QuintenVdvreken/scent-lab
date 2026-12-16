@@ -17,6 +17,7 @@ import {
   isSchiffBase,
   stripSupplierTags,
 } from '@/lib/materials/catalog';
+import { isValidCas } from '@/lib/materials/starter';
 import rawDataset from '@/lib/ifra/data.json';
 
 export type {
@@ -46,6 +47,8 @@ export type UnifiedIfraSourceKind =
   | 'check_fcr'
   | 'check_schiff'
   | 'check_natural'
+  | 'specification'
+  | 'invalid_cas'
   | 'unknown';
 
 export interface UnifiedIfraResolution {
@@ -58,7 +61,17 @@ export interface UnifiedIfraResolution {
   isIndicative: boolean;
   constituents: IfraConstituent[];
   limitingCat4: IfraLimitingConstituent | null;
+  /** Type van de directe IFRA-standaard (bv. RESTRICTION, PROHIBITION_SPECIFICATION), als die er is. */
+  standardType?: string | null;
 }
+
+/**
+ * Inerte dragers zonder IFRA-standaard. Dit is de enige route naar "geen standaard" zonder opzoeking:
+ * de oplosmiddelvlag alleen is niet genoeg (benzylbenzoaat is een drager én heeft een IFRA-standaard).
+ */
+export const IFRA_CARRIER_CAS: ReadonlySet<string> = new Set(['64-17-5', '25265-71-8', '110-98-5', '110-27-0', '77-93-0', '7732-18-5']);
+/** Dragers zonder CAS herkennen we alleen aan een eenduidige naam, en alleen als de grondstof als oplosmiddel gemarkeerd is. */
+const CARRIER_NAME_RE = /^(?:ethanol|alcohol|parfumalcohol|perfumer'?s alcohol|dpg|dipropyle(?:ne|en) ?glycol|ipm|isopropyl ?myrist\w*|tec|triethyl ?citra\w*|water|aqua|demiwater)\b/i;
 
 export interface IfraSearchHit {
   kind: 'standard' | 'natural' | 'schiff';
@@ -76,6 +89,29 @@ export interface IfraSearchHit {
 const dataset = rawDataset as unknown as IfraDataset;
 
 let cachedIndex: IfraIndex | null = null;
+let cachedTypes: { byCas: Map<string, NormalizedIfraStandard>; byName: Map<string, NormalizedIfraStandard> } | null = null;
+
+/** Alle standaarden op CAS en naam, ook die zonder getallen (zuivere SPECIFICATION-standaarden zoals limoneen). */
+function standardTypes() {
+  if (cachedTypes) return cachedTypes;
+  const byCas = new Map<string, NormalizedIfraStandard>();
+  const byName = new Map<string, NormalizedIfraStandard>();
+  for (const st of dataset.standards) {
+    for (const cas of st.cas) if (!byCas.has(cas)) byCas.set(cas, st);
+    for (const n of [st.name, ...st.synonyms]) {
+      const k = normName(n);
+      if (k.length >= 4 && !byName.has(k)) byName.set(k, st);
+    }
+  }
+  cachedTypes = { byCas, byName };
+  return cachedTypes;
+}
+
+/** Het IFRA-standaardtype voor een CAS-nummer (bv. "RESTRICTION_SPECIFICATION"), of null. */
+export function ifraStandardType(cas: string | null | undefined): string | null {
+  const c = (cas ?? '').trim();
+  return c ? standardTypes().byCas.get(c)?.type ?? null : null;
+}
 
 /** Geeft de vooraf opgeschoonde, genormaliseerde IFRA 51-databank terug (direct gebundeld, geen fs/xlsx nodig). */
 export function getIfraDataset(): IfraDataset {
@@ -319,19 +355,25 @@ export function resolveUnifiedIfra(input: {
     };
   }
 
-  if (input.isSolvent) {
-    return {
-      source: 'no_restriction',
-      limits: null,
-      amendment: 'none',
-      matchedName: null,
-      botanicalName: null,
-      matchedCas: cas || null,
-      isIndicative: false,
-      constituents: [],
-      limitingCat4: null,
-    };
+  const none = (source: UnifiedIfraSourceKind, amendment: string | null = null): UnifiedIfraResolution => ({
+    source,
+    limits: null,
+    amendment,
+    matchedName: null,
+    botanicalName: null,
+    matchedCas: cas || null,
+    isIndicative: false,
+    constituents: [],
+    limitingCat4: null,
+  });
+
+  /* Alleen inerte dragers krijgen zonder opzoeking "geen standaard". De oplosmiddelvlag slaat de opzoeking niet meer over. */
+  if (cas ? IFRA_CARRIER_CAS.has(cas) : input.isSolvent && CARRIER_NAME_RE.test(name)) {
+    return none('no_restriction', 'none');
   }
+
+  /* Een CAS-nummer met een fout controlecijfer is een typefout: nooit verder zoeken op naam, nooit "geen standaard". */
+  if (cas && !isValidCas(cas)) return none('invalid_cas');
 
   const isFcr = isFurocoumarinFreeName(name);
   const stripped = stripSupplierTags(name);
@@ -356,7 +398,25 @@ export function resolveUnifiedIfra(input: {
       isIndicative: false,
       constituents: contribution?.constituents ?? [],
       limitingCat4: contribution?.limitingCat4 ?? null,
+      standardType: (cas ? ifraStandardType(cas) : null) ?? (direct.cas ? ifraStandardType(direct.cas) : null),
     };
+  }
+
+  /* Zuivere specificatie (limoneen, linalool, sclareol, ...): een kwaliteitseis zoals een peroxidewaarde, geen getal. */
+  if (!isFcr) {
+    const types = standardTypes();
+    const spec =
+      (cas ? types.byCas.get(cas) : undefined) ??
+      types.byName.get(normName(name)) ??
+      (stripped !== name ? types.byName.get(normName(stripped)) : undefined);
+    if (spec && spec.type.includes('SPECIFICATION') && !Object.keys(spec.limits).length) {
+      return {
+        ...none('specification', spec.amendment || '51'),
+        matchedName: spec.name,
+        matchedCas: cas || spec.cas[0] || null,
+        standardType: spec.type,
+      };
+    }
   }
 
   if (contribution && Object.keys(contribution.derivedLimits).length > 0) {

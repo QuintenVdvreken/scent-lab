@@ -23,6 +23,7 @@ import { scentLabel } from '@/lib/materials/families';
 import type { Locale } from '@/lib/utils/i18n/dict';
 import { Button, SaveIndicator, buttonClass, cx, type SaveState } from '@/components/ui';
 import ScentIdeasDialog from './ScentIdeasDialog';
+import { MenuButton } from './MenuButton';
 import {
   MAX_IDEAS,
   TIERS,
@@ -40,6 +41,7 @@ import {
   type ScentMaterial,
   type ScentTier,
 } from './scentIdeasModel';
+import { requestAiNotice } from '@/components/ai/AiNotice'; // WP-E
 
 export type { ScentTier, ScentIdea, ScentIdeaData, ScentMaterial } from './scentIdeasModel';
 
@@ -283,6 +285,7 @@ export default function ScentIdeas({
 
   const runAi = async (mode: 'build' | 'suggest') => {
     if (aiBusy || !own) return;
+    if (!(await requestAiNotice())) return; // WP-E
     setAiBusy(mode);
     setAiError(null);
     try {
@@ -373,10 +376,16 @@ export default function ScentIdeas({
             <SaveIndicator state={status} nl={nl} onRetry={() => void flush()} />
           </p>
         </div>
-        <Button size="sm" variant="secondary" onClick={() => openDialog()}>
-          <Library className="size-3.5" aria-hidden="true" />
-          {nl ? 'Geuren kiezen' : 'Choose scents'}
-        </Button>
+        {/* Eén ingang om iets toe te voegen: een geur uit collectie of bibliotheek, of een nieuwe grondstof. */}
+        <MenuButton
+          label={L.cAdd}
+          icon={<Plus className="size-3.5" aria-hidden="true" />}
+          align="end"
+          items={[
+            { key: 'scent', label: L.cAddScent, icon: <Library className="size-3.5 text-muted" aria-hidden="true" />, onSelect: () => openDialog() },
+            { key: 'material', label: L.cAddMaterial, icon: <Plus className="size-3.5 text-muted" aria-hidden="true" />, onSelect: () => router.push('/app/materials/edit/new') },
+          ]}
+        />
       </header>
 
       {/* Snel toevoegen uit de eigen collectie */}

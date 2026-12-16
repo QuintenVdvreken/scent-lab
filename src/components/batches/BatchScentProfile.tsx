@@ -1,25 +1,30 @@
 import { Clock, Sparkles, Wind } from 'lucide-react';
 import { concentrationClass } from '@/lib/batches/label';
 import { Pill } from '@/components/ui';
+import { makeFormat } from '@/lib/utils/format';
 
 export default function BatchScentProfile({
   pyramid,
   concentratePct,
+  concLabel,
   projection,
   longevityHours,
   locale = 'en',
   L,
 }: {
   pyramid: { top: string[]; heart: string[]; base: string[] };
-  concentratePct: number;
+  /** Sterkte van het product (snapshot); null bij een concentraat. */
+  concentratePct: number | null;
+  /** Klasse of "concentraat" uit de snapshot; zonder: berekend uit de sterkte. */
+  concLabel?: string | null;
   projection: number | null;
   longevityHours: number | null;
   locale?: string;
   L: Record<string, string>;
 }) {
-  const loc = locale === 'nl' ? 'nl-BE' : 'en-GB';
+  const F = makeFormat(locale === 'nl' ? 'nl' : 'en');
   const hasNotes = pyramid.top.length > 0 || pyramid.heart.length > 0 || pyramid.base.length > 0;
-  const concClass = concentratePct > 0 ? concentrationClass(concentratePct) : null;
+  const concClass = concLabel !== undefined ? concLabel : concentratePct != null && concentratePct > 0 ? concentrationClass(concentratePct) : null;
 
   const tiers = [
     { key: 'top', label: L.fTop, notes: pyramid.top, tone: 'bg-tier-top/12 text-tier-top' },
@@ -40,19 +45,20 @@ export default function BatchScentProfile({
         <div className="flex flex-wrap items-center gap-1.5">
           {concClass && (
             <Pill tone="accent">
-              {concClass}, {concentratePct.toLocaleString(loc, { maximumFractionDigits: 1 })}%
+              {concClass}
+              {concentratePct != null && concentratePct > 0 ? `, ${F.pct(concentratePct, 1)}` : ''}
             </Pill>
           )}
           {projection != null && (
             <Pill>
               <Wind className="mr-1 size-3" aria-hidden="true" />
-              {projection.toLocaleString(loc, { maximumFractionDigits: 1 })}/5
+              {F.num(projection, 1)}/5
             </Pill>
           )}
           {longevityHours != null && (
             <Pill>
               <Clock className="mr-1 size-3" aria-hidden="true" />
-              ~{longevityHours.toLocaleString(loc, { maximumFractionDigits: 1 })}u
+              ~{F.num(longevityHours, 1)} {locale === 'nl' ? 'u' : 'h'}
             </Pill>
           )}
         </div>

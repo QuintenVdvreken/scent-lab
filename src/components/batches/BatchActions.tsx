@@ -1,5 +1,7 @@
 'use client';
 
+import { plural } from '@/lib/utils/i18n/plural';
+import { openLogSmell } from '@/lib/smell';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -13,6 +15,9 @@ import {
   RotateCcw,
 } from 'lucide-react';
 import { moveBatch, rejectBatch, reopenBatch, saveLabel } from '@/app/actions/batches';
+import { primaryFor, todayIso, type PrimaryAction } from '@/lib/batches/primary';
+import { makeFormat } from '@/lib/utils/format';
+import { confirmAction } from '@/components/ui/Confirm';
 import { setFormulaStatus } from '@/app/actions/formulas';
 import {
   DEFAULT_BOARD,
@@ -38,14 +43,30 @@ const KEY: Record<string, string> = {
   rejected: 'bsRejected',
 };
 
+/* De werkwoorden uit DESIGN.md: Weigh, Bottle, Start maturing, Evaluate, Finish. */
 const ACTION_LABEL: Record<Stage, string> = {
-  planned: 'bMarkWeighed',
+  planned: 'actWeigh',
   weighed: 'bMarkWeighed',
-  bottled: 'toBottled',
-  macerating: 'toMacerating',
-  review: 'toReview',
-  finished: 'toFinished',
+  bottled: 'actBottle',
+  macerating: 'actMature',
+  review: 'actEvaluate',
+  finished: 'actFinish',
 };
+
+/** Ga naar het beoordelingsformulier (na een verversing kan het even duren voor het er staat). */
+function focusEvaluation() {
+  let tries = 0;
+  const tick = () => {
+    const el = document.getElementById('ev-n') as HTMLTextAreaElement | null;
+    if (el) {
+      el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      el.focus({ preventScroll: true });
+      return;
+    }
+    if (tries++ < 20) setTimeout(tick, 150);
+  };
+  tick();
+}
 
 const MATURATION_PRESETS = ['14', '28', '42', '60'] as const;
 
@@ -66,6 +87,7 @@ interface BatchInfo {
 }
 
 const panel = 'card rounded-card p-5';
+const stageIndexOf = (s: Stage) => ['planned', 'weighed', 'bottled', 'macerating', 'review', 'finished'].indexOf(s);
 
 export default function BatchActions({
   batch,
@@ -80,6 +102,7 @@ export default function BatchActions({
   defaultMaturationDays = null,
   locale = 'en',
   collectionOn = false,
+  evalCount = 0,
   L,
 }: {
   batch: BatchInfo;
@@ -95,6 +118,8 @@ export default function BatchActions({
   locale?: string;
   /** Collectie-module: alleen dan kan een batch als fles in je collectie. */
   collectionOn?: boolean;
+  /** Aantal beoordelingen: met minstens één is "Finish" de hoofdactie. */
+  evalCount?: number;
   L: Record<string, string>;
 }) {
   const router = useRouter();
@@ -103,7 +128,7 @@ export default function BatchActions({
   const index = stageIndex(batch.status, batch.label);
   const activeBoard = board?.length ? board : DEFAULT_BOARD;
   const nextStageInFlow = stage ? nextActiveStage(stage, activeBoard) : null;
-  const loc = locale === 'nl' ? 'nl-BE' : 'en-GB';
+  const f = makeFormat(locale === 'nl' ? 'nl' : 'en');
 
   const defaultMl = estimatedMl > 0 ? Math.max(1, Math.round(estimatedMl)) : 10;
   const [days, setDays] = useState(() => String(defaultMaturationDays ?? 28));
@@ -120,9 +145,12 @@ export default function BatchActions({
   const packReady = !editPack && num(bottles) != null && num(ml) != null;
   const packTotalMl = Math.round((num(bottles) ?? 0) * (num(ml) ?? 0) * 10) / 10;
 
-  const initialIngredients = batch.label?.ingredients?.length
-    ? batch.label.ingredients
-    : (suggestion?.ingredients ?? ['PARFUM']);
+  /* De lijst komt uit de snapshot (met je eigen aanpassingen erin); het oude etiketveld is alleen een terugval. */
+  const initialIngredients = suggestion?.ingredients?.length
+    ? suggestion.ingredients
+    : batch.label?.ingredients?.length
+      ? batch.label.ingredients
+      : ['PARFUM'];
   const [ingredients, setIngredients] = useState(initialIngredients.join(', '));
   const [editIngredients, setEditIngredients] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -215,7 +243,22 @@ export default function BatchActions({
     schedulePackSave({ bottles: val, ml: nextMl, ingredients });
   };
 
-  async function move(to: Stage, opts?: { closeIdea?: boolean }) {
+  /** Regels die nog niet gewogen zijn, worden bij deze stap volgens plan gevuld: eerst bevestigen. */
+  async function moveConfirmed(to: Stage) {
+    const missing = (weighProgress?.total ?? 0) - (weighProgress?.weighed ?? 0);
+    if (index < 1 && stageIndexOf(to) >= 1 && missing > 0) {
+      const ok = await confirmAction({
+        title: plural(L, 'bFillTitle', missing),
+        body: L.bFillBody,
+        confirmLabel: L.bFillConfirm,
+        cancelLabel: L.cancel,
+      });
+      if (!ok) return;
+    }
+    await move(to);
+  }
+
+  async function move(to: Stage, opts?: { closeIdea?: boolean; evaluate?: boolean }) {
     setBusy(true);
     const duration = num(days);
     const result = await moveBatch(batch.id, to, to === 'macerating' ? (duration ?? undefined) : undefined);
@@ -231,6 +274,8 @@ export default function BatchActions({
     else flash(L.stepDone.replace('{s}', L[KEY[to]]));
     setRejecting(false);
     router.refresh();
+    /* Evaluate verplaatst naar beoordelen en opent meteen het beoordelingsformulier. */
+    if (opts?.evaluate) focusEvaluation();
   }
 
   async function handleReopenBatch() {
@@ -295,9 +340,60 @@ export default function BatchActions({
   const customStageLabel = activeBoard.find((s) => s.key === stage)?.label?.trim();
   const nextCustomLabel = nextStageInFlow ? activeBoard.find((s) => s.key === nextStageInFlow)?.label?.trim() : null;
 
+  const primary: PrimaryAction = primaryFor(stage, {
+    rejected,
+    done: weighedItems,
+    total: totalItems,
+    maturationUntil: batch.maturation_until,
+    today: todayIso(),
+    evalCount,
+    collectionOn,
+    hasFormula: Boolean(formula?.id),
+  });
+  /* Bij een eigen proces kan de volgende stap een andere zijn (bv. gewogen overslaan): dan telt die. */
+  const flowLabel = (fallback: string) => (nextStageInFlow ? nextCustomLabel || L[ACTION_LABEL[nextStageInFlow]] || fallback : fallback);
+  function primaryLabel(p: Exclude<PrimaryAction, null>): string {
+    switch (p.kind) {
+      case 'weigh':
+        return p.total > 0 ? L.bWeighN.replace('{done}', String(p.done)).replace('{total}', String(p.total)) : L.actWeigh;
+      case 'bottle':
+        return flowLabel(L.actBottle);
+      case 'mature':
+        return nextStageInFlow === 'macerating' || !nextStageInFlow ? nextCustomLabel || L.actMature : flowLabel(L.actMature);
+      case 'evaluateOn':
+        return L.bEvaluateOn.replace('{date}', f.date(p.date));
+      case 'evaluate':
+        return L.actEvaluate;
+      case 'finish':
+        return L.actFinish;
+      default:
+        return '';
+    }
+  }
+  async function runPrimary(p: Exclude<PrimaryAction, null>) {
+    switch (p.kind) {
+      case 'weigh':
+        /* Op de telefoon opent de weegmodus, op een computer springt de cursor naar de eerste lege regel. */
+        window.dispatchEvent(new CustomEvent('scentlab:weigh'));
+        return;
+      case 'bottle':
+        return moveConfirmed(nextStageInFlow ?? 'bottled');
+      case 'mature':
+        return move(nextStageInFlow === 'macerating' || !nextStageInFlow ? 'macerating' : nextStageInFlow);
+      case 'evaluate':
+        if (p.move) return move('review', { evaluate: true });
+        focusEvaluation();
+        return;
+      case 'finish':
+        return move('finished', { closeIdea: closeIdeaOnFinish });
+      default:
+        return;
+    }
+  }
+
   return (
     <aside className="space-y-4 print:hidden">
-      {/* Card 1: Huidige fase & volgende actie */}
+      {/* Card 1: Huidige fase en de ene hoofdactie van die fase */}
       <section className={panel} aria-labelledby="ba">
         <div className="mb-3 flex items-center justify-between gap-2">
           <h2 id="ba" className="text-md font-semibold">
@@ -308,193 +404,140 @@ export default function BatchActions({
           </Pill>
         </div>
 
-        {rejected && formula?.id && (
-          <ButtonLink href={`/app/atelier/${formula.id}?tab=lab`} variant="secondary" className="w-full">
-            {L.openEditor}
-          </ButtonLink>
+        {stage === 'planned' && !rejected && totalItems > 0 && (
+          <div className="mb-3">
+            <div className="mb-1.5 flex items-baseline justify-between text-xs">
+              <span className="text-muted">{L.summaryWeighed}</span>
+              <span className="font-mono font-semibold text-ink tabular-nums">
+                {weighedItems} / {totalItems}
+              </span>
+            </div>
+            <div className="h-1.5 overflow-hidden rounded-full bg-fill">
+              <div className="h-full rounded-full bg-accent transition-all duration-300" style={{ width: `${progressPct}%` }} />
+            </div>
+          </div>
         )}
 
-        {stage === 'planned' && (
-          <div className="space-y-3">
-            {totalItems > 0 && (
-              <div>
-                <div className="mb-1.5 flex items-baseline justify-between text-xs">
-                  <span className="text-muted">{L.summaryWeighed}</span>
-                  <span className="font-mono font-semibold text-ink tabular-nums">
-                    {weighedItems} / {totalItems}
-                  </span>
-                </div>
-                <div className="h-1.5 overflow-hidden rounded-full bg-fill">
-                  <div
-                    className="h-full rounded-full bg-accent transition-all duration-300"
-                    style={{ width: `${progressPct}%` }}
-                  />
-                </div>
-              </div>
-            )}
-            {(weighedItems < totalItems || (nextStageInFlow && nextStageInFlow !== 'weighed')) && (
-              <Button
-                variant="secondary"
-                onClick={() => move(nextStageInFlow ?? 'weighed')}
-                aria-busy={busy}
-                className="w-full"
-              >
-                {nextStageInFlow && nextStageInFlow !== 'weighed'
-                  ? (nextCustomLabel || L[ACTION_LABEL[nextStageInFlow]])
-                  : L.bMarkWeighed}
-              </Button>
+        {stage === 'bottled' && !rejected && (nextStageInFlow === 'macerating' || !nextStageInFlow) && (
+          <Field label={L.matDays} htmlFor="md" className="mb-3">
+            <div className="mb-2 flex flex-wrap gap-1.5">
+              {MATURATION_PRESETS.map((preset) => (
+                <button key={preset} type="button" onClick={() => setDays(preset)} aria-pressed={days === preset} className={chipClass(days === preset)}>
+                  {preset}d
+                </button>
+              ))}
+            </div>
+            <Input
+              id="md"
+              type="text"
+              inputMode="numeric"
+              value={days}
+              onChange={(event) => setDays(event.target.value)}
+              className="max-w-[90px] text-right font-mono tabular-nums"
+            />
+          </Field>
+        )}
+
+        {stage === 'macerating' && !rejected && batch.maturation_until && (
+          <div className="mb-3 flex items-center justify-between gap-2 rounded-control bg-fill/50 px-3 py-2.5 text-sm">
+            <span className="inline-flex items-center gap-2 font-medium text-ink">
+              <Calendar className="size-4 text-accent-ink" aria-hidden="true" />
+              {f.date(batch.maturation_until)}
+            </span>
+            {daysRemaining != null && (
+              <span className="font-mono text-xs font-medium text-muted tabular-nums">
+                {daysRemaining <= 0 ? L.matReadyToday : L.matDaysRemaining.replace('{n}', String(daysRemaining))}
+              </span>
             )}
           </div>
         )}
 
-        {stage === 'weighed' && (
-          <Button
-            variant="primary"
-            onClick={() => move(nextStageInFlow ?? 'bottled')}
-            aria-busy={busy}
-            className="w-full"
-          >
-            {nextStageInFlow ? (nextCustomLabel || L[ACTION_LABEL[nextStageInFlow]]) : L.toBottled}
-          </Button>
+        {stage === 'review' && !rejected && evalCount > 0 && formula && !ideaClosed && (
+          <label className="mb-3 flex cursor-pointer items-start gap-2.5 rounded-control bg-fill/40 px-3 py-2.5 text-sm">
+            <input
+              type="checkbox"
+              checked={closeIdeaOnFinish}
+              onChange={(e) => setCloseIdeaOnFinish(e.target.checked)}
+              className="mt-0.5 size-4 shrink-0 accent-[var(--blue)]"
+            />
+            <span>
+              <span className="block font-medium text-ink">{L.bCloseIdea}</span>
+              <small className="block text-2xs leading-snug text-muted">{L.bCloseIdeaHint}</small>
+            </span>
+          </label>
         )}
 
-        {stage === 'bottled' && (
-          <div className="space-y-3">
-            {nextStageInFlow === 'macerating' || !nextStageInFlow ? (
-              <Field label={L.matDays} htmlFor="md" className="mb-0">
-                <div className="mb-2 flex flex-wrap gap-1.5">
-                  {MATURATION_PRESETS.map((preset) => (
-                    <button
-                      key={preset}
-                      type="button"
-                      onClick={() => setDays(preset)}
-                      aria-pressed={days === preset}
-                      className={chipClass(days === preset)}
-                    >
-                      {preset}d
-                    </button>
-                  ))}
-                </div>
-                <div className="flex gap-2">
-                  <Input
-                    id="md"
-                    type="text"
-                    inputMode="numeric"
-                    value={days}
-                    onChange={(event) => setDays(event.target.value)}
-                    className="max-w-[90px] text-right font-mono tabular-nums"
-                  />
-                  <Button variant="primary" onClick={() => move('macerating')} aria-busy={busy} className="flex-1">
-                    {nextCustomLabel || L.toMacerating}
-                  </Button>
-                </div>
-              </Field>
-            ) : (
-              <Button variant="primary" onClick={() => move(nextStageInFlow)} aria-busy={busy} className="w-full">
-                {nextCustomLabel || L[ACTION_LABEL[nextStageInFlow]]}
-              </Button>
-            )}
-          </div>
-        )}
-
-        {stage === 'macerating' && (
-          <div className="space-y-3">
-            {batch.maturation_until && (
-              <div className="flex items-center justify-between gap-2 rounded-control border border-line bg-solid px-3 py-2.5 text-sm">
-                <span className="inline-flex items-center gap-2 font-medium text-ink">
-                  <Calendar className="size-4 text-accent-ink" aria-hidden="true" />
-                  {new Date(batch.maturation_until).toLocaleDateString(loc)}
-                </span>
-                {daysRemaining != null && (
-                  <span className="font-mono text-xs font-medium text-muted tabular-nums">
-                    {daysRemaining <= 0
-                      ? L.matReadyToday
-                      : L.matDaysRemaining.replace('{n}', String(daysRemaining))}
-                  </span>
-                )}
-              </div>
-            )}
+        {/* De ene hoofdactie. */}
+        {primary && (
+          primary.kind === 'openEditor' && formula?.id ? (
+            <ButtonLink href={`/app/atelier/${formula.id}?tab=lab`} variant="primary" className="w-full">
+              {L.openEditor}
+            </ButtonLink>
+          ) : primary.kind === 'collection' ? (
+            <ButtonLink href={`/app/collection/edit/new?fromBatch=${batch.id}`} variant="primary" className="w-full">
+              <BookOpen className="size-4" aria-hidden="true" />
+              {L.bSaveToCollection}
+            </ButtonLink>
+          ) : (
             <Button
               variant="primary"
-              onClick={() => move(nextStageInFlow ?? 'review')}
+              onClick={() => void runPrimary(primary)}
+              disabled={primary.kind === 'evaluateOn' || batch.locked}
               aria-busy={busy}
               className="w-full"
             >
-              {nextStageInFlow ? (nextCustomLabel || L[ACTION_LABEL[nextStageInFlow]]) : L.toReview}
+              {primary.kind === 'finish' && <CheckCircle2 className="size-4" aria-hidden="true" />}
+              {primaryLabel(primary)}
             </Button>
-          </div>
+          )
         )}
 
-        {stage === 'review' && (
-          <div className="space-y-3">
-            {formula && !ideaClosed && (
-              <label className="flex cursor-pointer items-start gap-2.5 rounded-control border border-line/70 bg-fill/30 px-3 py-2.5 text-sm">
-                <input
-                  type="checkbox"
-                  checked={closeIdeaOnFinish}
-                  onChange={(e) => setCloseIdeaOnFinish(e.target.checked)}
-                  className="mt-0.5 size-4 shrink-0 accent-[var(--blue)]"
-                />
-                <span>
-                  <span className="block font-medium text-ink">{L.bCloseIdea}</span>
-                  <small className="block text-2xs leading-snug text-muted">{L.bCloseIdeaHint}</small>
-                </span>
-              </label>
-            )}
-            <Button
-              variant="primary"
-              onClick={() => move('finished', { closeIdea: closeIdeaOnFinish })}
-              aria-busy={busy}
-              className="w-full"
-            >
-              <CheckCircle2 className="size-4" aria-hidden="true" />
-              {L.toFinished}
+        {/* Rustige extra acties: nooit een tweede hoofdactie. */}
+        <div className="mt-2 flex flex-col gap-2 empty:hidden">
+          {/* WP-F: tijdens het rijpen ruik je op dag 1, 7 en de einddatum; "vroeg ruiken" en "ruiken noteren" zijn één actie. */}
+          {stage === 'macerating' && !rejected && !batch.locked && (
+            <Button variant="secondary" onClick={() => openLogSmell()} className="w-full">
+              {L.fLogSmell}
             </Button>
-            {collectionOn && (
-              <ButtonLink href={`/app/collection/edit/new?fromBatch=${batch.id}`} variant="secondary" className="w-full">
-                <BookOpen className="size-4" aria-hidden="true" />
-                {L.bSaveToCollection}
-              </ButtonLink>
-            )}
-          </div>
-        )}
-
-        {stage === 'finished' && (
-          <div className="space-y-3">
-            {collectionOn && (
-              <ButtonLink href={`/app/collection/edit/new?fromBatch=${batch.id}`} variant="primary" className="w-full">
-                <BookOpen className="size-4" aria-hidden="true" />
-                {L.bSaveToCollection}
-              </ButtonLink>
-            )}
-            {!batch.locked && (
-              <Button variant="secondary" onClick={() => void handleReopenBatch()} aria-busy={busy} className="w-full">
-                <RotateCcw className="size-4" aria-hidden="true" />
-                {L.reopenBatch}
-              </Button>
-            )}
-            {formula && (
-              <Button
-                variant={ideaClosed ? 'quiet' : 'secondary'}
-                onClick={() => void handleToggleIdea()}
-                aria-busy={ideaBusy}
-                className="w-full"
-              >
-                {ideaClosed ? (
-                  <>
-                    <RotateCcw className="size-4" aria-hidden="true" />
-                    {L.bReopenIdea}
-                  </>
-                ) : (
-                  <>
-                    <CheckCircle2 className="size-4" aria-hidden="true" />
-                    {L.ideaCloseBtn}
-                  </>
-                )}
-              </Button>
-            )}
-          </div>
-        )}
+          )}
+          {stage === 'planned' && !rejected && !batch.locked && nextStageInFlow && (
+            <Button variant="quiet" onClick={() => void moveConfirmed(nextStageInFlow)} aria-busy={busy} className="w-full">
+              {nextStageInFlow === 'weighed' ? L.bMarkWeighed : nextCustomLabel || L[ACTION_LABEL[nextStageInFlow]]}
+            </Button>
+          )}
+          {stage === 'review' && !rejected && evalCount === 0 && !batch.locked && (
+            <Button variant="quiet" onClick={() => void move('finished', { closeIdea: closeIdeaOnFinish })} aria-busy={busy} className="w-full">
+              {L.actFinish}
+            </Button>
+          )}
+          {stage === 'review' && collectionOn && (
+            <ButtonLink href={`/app/collection/edit/new?fromBatch=${batch.id}`} variant="secondary" className="w-full">
+              <BookOpen className="size-4" aria-hidden="true" />
+              {L.bSaveToCollection}
+            </ButtonLink>
+          )}
+          {stage === 'finished' && !batch.locked && (
+            <Button variant="secondary" onClick={() => void handleReopenBatch()} aria-busy={busy} className="w-full">
+              <RotateCcw className="size-4" aria-hidden="true" />
+              {L.reopenBatch}
+            </Button>
+          )}
+          {stage === 'finished' && formula && (
+            <Button variant={ideaClosed ? 'quiet' : 'secondary'} onClick={() => void handleToggleIdea()} aria-busy={ideaBusy} className="w-full">
+              {ideaClosed ? (
+                <>
+                  <RotateCcw className="size-4" aria-hidden="true" />
+                  {L.bReopenIdea}
+                </>
+              ) : (
+                <>
+                  <CheckCircle2 className="size-4" aria-hidden="true" />
+                  {L.ideaCloseBtn}
+                </>
+              )}
+            </Button>
+          )}
+        </div>
       </section>
 
       {/* Vroege verpakkingssamenvatting als flessen al gekozen werden bij aanmaak */}
@@ -507,7 +550,7 @@ export default function BatchActions({
             </strong>
           </span>
           <span className="font-mono text-xs text-muted tabular-nums">
-            {L.packTotal.replace('{n}', String(Math.round(batch.bottles * batch.bottle_ml * 10) / 10))}
+            {L.packTotal.replace('{n}', f.num(batch.bottles * batch.bottle_ml, 1))}
           </span>
         </section>
       )}
@@ -529,7 +572,7 @@ export default function BatchActions({
                   <strong className="text-ink">
                     {bottles} × {ml} ml
                   </strong>{' '}
-                  <span className="text-xs text-muted">{L.packTotal.replace('{n}', String(packTotalMl))}</span>
+                  <span className="text-xs text-muted">{L.packTotal.replace('{n}', f.num(packTotalMl, 1))}</span>
                 </p>
                 {!batch.locked && (
                   <Button size="sm" variant="quiet" onClick={() => setEditPack(true)}>
@@ -541,8 +584,8 @@ export default function BatchActions({
               {totalGrams > 0 && estimatedMl > 0 && (
                 <p className="m-0 mt-1 text-2xs text-muted tabular-nums">
                   {L.bVolumeEstHint
-                    .replace('{g}', totalGrams.toLocaleString(loc, { maximumFractionDigits: 1 }))
-                    .replace('{ml}', estimatedMl.toLocaleString(loc, { maximumFractionDigits: 1 }))}
+                    .replace('{g}', f.num(totalGrams, 1))
+                    .replace('{ml}', f.num(estimatedMl, 1))}
                 </p>
               )}
             </div>
@@ -596,8 +639,8 @@ export default function BatchActions({
               {totalGrams > 0 && estimatedMl > 0 && (
                 <p className="m-0 text-2xs text-muted tabular-nums">
                   {L.bVolumeEstHint
-                    .replace('{g}', totalGrams.toLocaleString(loc, { maximumFractionDigits: 1 }))
-                    .replace('{ml}', estimatedMl.toLocaleString(loc, { maximumFractionDigits: 1 }))}
+                    .replace('{g}', f.num(totalGrams, 1))
+                    .replace('{ml}', f.num(estimatedMl, 1))}
                 </p>
               )}
             </div>
@@ -651,7 +694,7 @@ export default function BatchActions({
           </div>
 
           {!labelModal && (
-            <Button variant="primary" onClick={() => void openLabelDialog()} aria-busy={busy} className="w-full">
+            <Button variant="secondary" onClick={() => void openLabelDialog()} aria-busy={busy} className="w-full">
               <QrCode className="size-4" aria-hidden="true" />
               {L.labelOpen}
             </Button>

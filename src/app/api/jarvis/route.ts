@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { createClient } from '@/lib/db/server';
+import { limitResponse, takeAi } from '@/lib/ai/limit';
 import { AiServiceError, geminiJson } from '@/lib/ai/gemini';
 import { getProviderStatuses, readPreferredAiModel, VALID_AI_MODEL_IDS } from '@/lib/ai/providers';
 import { sanitizeActions } from '@/lib/ai/jarvis';
@@ -28,6 +29,9 @@ export async function POST(req: Request) {
   const since = new Date(Date.now() - 60_000).toISOString();
   const { count } = await s.from('chat_messages').select('id', { count: 'exact', head: true }).eq('role', 'user').gte('created_at', since);
   if ((count ?? 0) >= 24) return err(429, 'local-rate-limit');
+
+  const take = await takeAi(s, 'jarvis');
+  if (!take.ok) return limitResponse(take);
 
   if (!getProviderStatuses().some((p) => p.configured)) return err(503, 'no-key');
 

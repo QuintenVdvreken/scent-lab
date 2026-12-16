@@ -1,5 +1,8 @@
 import Link from 'next/link';
-import { currentStepIndex, ideaSteps, type IdeaStep } from '@/lib/formulas/ideaProgress';
+import { countEvaluationsAfterSmell, currentStepIndex, ideaSteps, openingTab, openingVersion, smellDateReached, type IdeaStep } from '@/lib/formulas/ideaProgress';
+import { makeFormat } from '@/lib/utils/format';
+import { withEffectiveIfra } from '@/lib/ifra/effective';
+import { dayIn, userTimeZone } from '@/lib/utils/tz';
 import { parseAccountPrefs, withAccountDefaults } from '@/lib/prefs';
 import { parseBoardQuestions } from '@/lib/formulas/ideaBoard';
 import { notFound } from 'next/navigation';
@@ -19,7 +22,7 @@ import IterationList from '@/components/atelier/IterationList';
 import IdeaJourney from '@/components/atelier/IdeaJourney';
 import LabEditor from '@/components/formulas/LabEditor';
 import IdeaSettingsPanel from '@/components/atelier/IdeaSettingsPanel';
-import IdeaWorkspace from '@/components/atelier/IdeaWorkspace';
+import IdeaWorkspace, { type FinishMode } from '@/components/atelier/IdeaWorkspace';
 import { readRound } from '@/lib/rounds';
 import { IdeaCloseButton } from '@/components/atelier/IdeaCloseControl';
 import { parseBoard, parseIdeaConfig, parseStageModules, type BatchStageLabelHint } from '@/lib/batches/calc';
@@ -61,11 +64,20 @@ export default async function IdeaPage({ params, searchParams }: { params: Promi
   const versions = (versionRows ?? []) as Version[];
   if (!versions.length) notFound();
 
-  const wanted = Number(sp.v);
-  const version = versions.find((item) => item.version === wanted) ?? versions[versions.length - 1];
   const versionIds = versions.map((item) => item.id);
-  const tab: Tab =
-    sp.tab === 'lab' || sp.tab === 'iterations' || sp.tab === 'settings' ? sp.tab : 'inspiration';
+  const wanted = Number(sp.v);
+  /* Zonder ?v opent een afgerond idee op de afgeronde versie, anders op de nieuwste. */
+  const { data: madeRows } =
+    !versions.some((item) => item.version === wanted) && formula.status === 'approved'
+      ? await supabase.from('batches').select('formula_version_id,status,created_at').in('formula_version_id', versionIds)
+      : { data: [] as { formula_version_id: string | null; status: string; created_at: string }[] };
+  const version =
+    versions.find((item) => item.version === wanted) ??
+    openingVersion(
+      versions,
+      formula.status as string,
+      (madeRows ?? []).map((row) => ({ versionId: row.formula_version_id as string | null, status: row.status as string, createdAt: row.created_at as string })),
+    );
 
   const [{ data: items }, { data: materials }, { data: refs }, { data: batchRows }, { data: evalRows }, { data: profile }, { data: lots }, { data: allItems }] = await Promise.all([
     supabase.from('formula_items').select('material_id,grams,flag').eq('version_id', version.id).order('position'),
@@ -73,7 +85,7 @@ export default async function IdeaPage({ params, searchParams }: { params: Promi
     supabase.from('allergen_refs').select('cas,inci,threshold_leave_on,threshold_rinse_off'),
     supabase
       .from('batches')
-      .select('id,number,status,target_g,created_at,snapshot,label')
+      .select('id,number,status,target_g,created_at,snapshot,label,maturation_until')
       .in('formula_version_id', versionIds)
       .order('created_at', { ascending: false })
       .limit(40),
@@ -82,6 +94,12 @@ export default async function IdeaPage({ params, searchParams }: { params: Promi
     supabase.from('material_lots').select('material_id,qty_g'),
     supabase.from('formula_items').select('version_id,material_id,grams').in('version_id', versionIds),
   ]);
+  const [{ data: evalDates }, tz] = await Promise.all([
+    supabase.from('evaluations').select('batch_id,created_at').in('formula_version_id', versionIds),
+    userTimeZone(),
+  ]);
+  /* IFRA per grondstof uit de referentielijst (server); alleen het resultaat gaat naar de editor. */
+  const materialRows = withEffectiveIfra((materials ?? []) as unknown as MaterialRow[]);
 
   /* Alle versies in het geheugen, zodat het lab het verschil met de open versie kan tonen. */
   const history = versions.map((item) => ({
@@ -94,7 +112,7 @@ export default async function IdeaPage({ params, searchParams }: { params: Promi
   const loc = l === 'nl' ? 'nl-BE' : 'en-GB';
   const statusLabel: Record<string, string> = { draft: t('stDraft'), testing: t('stTesting'), approved: t('stApproved'), archived: t('stArchived') };
 
-  const batches = (batchRows ?? []) as { id: string; number: string; status: string; target_g: number | null; created_at: string; snapshot: { version?: number } | null; label: BatchStageLabelHint | null }[];
+  const batches = (batchRows ?? []) as { id: string; number: string; status: string; target_g: number | null; created_at: string; snapshot: { version?: number } | null; label: BatchStageLabelHint | null; maturation_until: string | null }[];
   const batchIds = batches.map((batch) => batch.id);
   const { data: batchItems } = batchIds.length
     ? await supabase.from('batch_items').select('batch_id,actual_g').in('batch_id', batchIds)
@@ -137,7 +155,7 @@ export default async function IdeaPage({ params, searchParams }: { params: Promi
   const stock: Record<string, number> = {};
   for (const lot of lots ?? []) stock[lot.material_id as string] = (stock[lot.material_id as string] ?? 0) + Number(lot.qty_g ?? 0);
 
-  const { constituents, annexByMaterial } = buildFormulaIfraMaps((materials ?? []) as unknown as MaterialRow[]);
+  const { constituents, annexByMaterial } = buildFormulaIfraMaps(materialRows);
 
   const initialTree = (formula.scent_ideas as ScentIdeaData | null) ?? { items: [] };
   const initialBoard = (formula.board as IdeaBoardData | null) ?? { notes: [] };
@@ -200,7 +218,7 @@ export default async function IdeaPage({ params, searchParams }: { params: Promi
       versions={versions.map((item) => ({ id: item.id, version: item.version }))}
       history={history}
       items={(items ?? []) as { material_id: string; grams: number; flag: 'strong' | 'weak' | null }[]}
-      materials={(materials ?? []) as unknown as MaterialRow[]}
+      materials={materialRows}
       scentIdeas={((formula.scent_ideas as ScentIdeaData | null)?.items ?? [])}
       refs={withDefaultAllergenRefs(refs).map((reference) => ({
         cas: reference.cas as string,
@@ -236,14 +254,21 @@ export default async function IdeaPage({ params, searchParams }: { params: Promi
   const boardHasContent =
     (initialBoard.notes ?? []).some((note) => note.text?.trim() || note.q) ||
     Object.values(initialBoard.answers ?? {}).some((value) => value?.trim());
+  const batchFacts = batches.map((batch) => ({ id: batch.id, status: batch.status, maturationUntil: batch.maturation_until }));
+  const evalFacts = ((evalDates ?? []) as { batch_id: string | null; created_at: string }[]).map((row) => ({
+    batchId: row.batch_id,
+    createdAt: dayIn(row.created_at, tz),
+  }));
   const stepDone = Object.fromEntries(
     ideaSteps({
       hasIdea: Boolean(version.notes?.trim()) || boardHasContent,
       notes: (initialTree.items ?? []).length,
       lines: latestLines.length,
       batchStatuses: liveBatches.map((batch) => batch.status as string),
-      evaluations: evaluations.length,
+      evaluations: evalFacts.length,
       status: formula.status as string,
+      smellDateReached: smellDateReached(batchFacts, dayIn(new Date(), tz)),
+      evaluationsAfterSmell: countEvaluationsAfterSmell(evalFacts, batchFacts),
     }).map((step) => [step.id, step.done]),
   ) as Record<IdeaStep, boolean>;
   const journeySteps = [
@@ -275,8 +300,8 @@ export default async function IdeaPage({ params, searchParams }: { params: Promi
       case 'evaluate':
         return { text: nl ? 'Ruik op een strip of op de huid en noteer wat je ruikt.' : 'Smell on a blotter or on skin and note what you smell.', cta: nl ? 'Beoordelen' : 'Evaluate', action: { kind: 'href', href: `/app/batches/${(maturingBatch ?? firstBatch)?.id}` } };
       case 'done':
-        /* Beide knoppen staan al bovenaan de pagina; hier alleen de uitleg, geen dubbele knop. */
-        return { text: nl ? 'Ben je tevreden, rond het idee dan af. Wil je nog bijsturen, zet dan een of twee varianten naast deze versie in een proefronde.' : 'If you are happy with it, finish the idea. To keep adjusting, put one or two variants next to this version in a trial round.', action: { kind: 'none' } };
+        /* De laatste stap: afronden is hier de enige hoofdactie; de kop toont dan geen eigen knop. */
+        return { text: t('cFinishText'), cta: t('ideaCloseBtn'), action: { kind: 'finish' } };
       default:
         return { text: nl ? 'Deze geur is afgerond. Wil je verder schaven, open dan het idee opnieuw.' : 'This scent is finished. To keep refining, reopen the idea.', action: { kind: 'none' } };
     }
@@ -300,8 +325,22 @@ export default async function IdeaPage({ params, searchParams }: { params: Promi
       }
       nl={nl}
       celebrate={accountPrefs.playful}
+      skippedLabel={t('cStepSkipped')}
+      errorLabel={t('errSave')}
     />
   );
+
+  /* Opent zonder ?tab op het tabblad van de fase waarin het idee zit. */
+  const closed = formula.status === 'approved' || formula.status === 'archived';
+  const tab: Tab =
+    sp.tab === 'inspiration' || sp.tab === 'lab' || sp.tab === 'iterations' || sp.tab === 'settings'
+      ? sp.tab
+      : openingTab(formula.status as string, nextKey === 'all' ? null : (nextKey as IdeaStep));
+  /* Regels met gram in de open versie: zonder valt er niets af te wegen of af te ronden. */
+  const openLines = ((items ?? []) as { grams: number }[]).filter((line) => Number(line.grams) > 0).length;
+  /* Afronden: vóór Beoordelen onder Meer (met bevestiging), bij Beoordelen als knop, daarna via de reis. */
+  const finishMode: FinishMode =
+    closed || nextKey === 'all' ? 'hidden' : nextKey === 'done' ? (openRound ? 'direct' : 'hidden') : nextKey === 'evaluate' ? 'direct' : 'more';
 
   const iterationsPanel = (
     <IterationList items={boardItems} evaluations={evaluations} board={ideaBoard} L={dict[l]} loc={loc} nl={nl} />
@@ -331,7 +370,22 @@ export default async function IdeaPage({ params, searchParams }: { params: Promi
         formulaCode={formula.code as string}
         versionNumber={version.version}
         initialTab={tab}
-        sub={`${statusLabel[formula.status] ?? formula.status}, ${t('version').toLowerCase()} ${version.version} van ${new Date(version.created_at).toLocaleDateString(loc, { day: 'numeric', month: 'long', year: 'numeric' })}`.replace(' van ', nl ? ' van ' : ' from ')}
+        closed={closed}
+        lines={openLines}
+        finishMode={finishMode}
+        finishNeedsConfirm={!stepDone.evaluate}
+        labels={{
+          finish: t('ideaCloseBtn'),
+          finishDone: t('bIdeaClosed'),
+          more: t('cMore'),
+          trialNeedsTwo: t('cTrialNeedsTwo'),
+          finishTitle: t('cFinishTitle'),
+          finishBody: t('cFinishBody'),
+          finishConfirm: t('cFinishConfirm'),
+          cancel: t('cancel'),
+          error: t('errSave'),
+        }}
+        sub={`${statusLabel[formula.status] ?? formula.status}, ${t('version').toLowerCase()} ${version.version} ${nl ? 'van' : 'from'} ${makeFormat(l).date(version.created_at)}`}
         navLabel={t('atelier')}
         backLabel={t('atTitle')}
         batchNewLabel={t('batchNew')}

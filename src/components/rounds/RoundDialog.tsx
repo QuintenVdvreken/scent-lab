@@ -1,5 +1,6 @@
 'use client';
 
+import { makeFormat } from '@/lib/utils/format';
 import { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Plus, X } from 'lucide-react';
@@ -130,7 +131,7 @@ export default function RoundDialog({
     router.push(`/app/rounds/${result.id}`);
   };
 
-  const fmt = (n: number) => n.toLocaleString(nl ? 'nl-BE' : 'en-GB', { maximumFractionDigits: 1 });
+  const fmt = (n: number) => makeFormat(nl ? 'nl' : 'en').num(n, 1);
 
   return (
     <Dialog

@@ -152,8 +152,18 @@ export function autoDesign(w: number, h: number, values: TokenValues, theme: Lab
       y: round(lay.qr.y),
       size: round(lay.qr.size),
     });
-  return { v: 1, w, h, theme, frame: true, els };
+  /* Het standaardetiket mag nooit meteen zijn eigen waarschuwing tonen: te kleine extra regels verbergen we
+     (je kunt ze weer tonen), de naam krijgt minstens 3 pt en een QR die niet scant blijft verborgen. */
+  const safe = els.map((el): LabelEl => {
+    if (el.kind === 'text' && el.size < MIN_TEXT_MM) return el.id === 'name' ? { ...el, size: MIN_TEXT_MM } : { ...el, hidden: true };
+    if (el.kind === 'qr' && el.size < QR_MIN_MM) return { ...el, hidden: true };
+    return el;
+  });
+  return { v: 1, w, h, theme, frame: true, els: safe };
 }
+
+/** 3 pt in millimeter (afgerond naar boven): kleiner is op papier moeilijk te lezen. */
+export const MIN_TEXT_MM = 1.06;
 
 const round = (n: number) => Math.round(n * 100) / 100;
 const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n));

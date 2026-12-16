@@ -45,8 +45,10 @@ test('allergenen: drempel op het eindproduct en ontbrekende data', () => {
 });
 test('batchnummer: formaat en volgnummer', () => {
   const d = new Date(2026, 10, 20);
-  assert.equal(formatBatchNumber('GL-{YY}{MM}{DD}-{CODE}-{NN}', { date: d, code: 'orch', seq: 1 }), 'GL-261120-ORCH-01');
-  assert.equal(nextBatchNumber('GL-{YY}{MM}{DD}-{CODE}-{NN}', d, 'ORCH', ['GL-261120-ORCH-01', 'GL-261120-ORCH-02']), 'GL-261120-ORCH-03');
+  assert.equal(formatBatchNumber('{CODE}-{YY}{MM}{DD}-{NN}', { date: d, code: 'orch', seq: 1 }), 'ORCH-261120-01');
+  assert.equal(nextBatchNumber('{CODE}-{YY}{MM}{DD}-{NN}', d, 'ORCH', ['ORCH-261120-01', 'ORCH-261120-02']), 'ORCH-261120-03');
+  /* Een eigen formaat met het oude voorvoegsel blijft gewoon werken. */
+  assert.equal(nextBatchNumber('GL-{YY}{MM}{DD}-{CODE}-{NN}', d, 'ORCH', ['GL-261120-ORCH-01']), 'GL-261120-ORCH-02');
   assert.equal(formatBatchNumber('{YYYY}/{CODE}/{NNN}', { date: d, code: 'a-b!', seq: 7 }), '2026/AB/007');
 });
 import { sanitizeActions } from '@/lib/ai/jarvis';
@@ -170,6 +172,7 @@ test('formulier: IFRA en allergenen tekst', () => {
 });
 import { STARTER, EXAMPLE, EXAMPLE_SOLVENT, isValidCas, starterRows } from '@/lib/materials/starter';
 import { STARTER_ALLERGENS } from '@/lib/materials';
+import { EU_ALLERGENS } from '@/lib/materials/catalog';
 test('startbibliotheek: CAS-controlecijfers kloppen en zijn uniek', () => {
   const bad = STARTER.filter((s) => !isValidCas(s.cas)).map((s) => `${s.name} ${s.cas}`);
   assert.deepEqual(bad, []);
@@ -178,8 +181,8 @@ test('startbibliotheek: CAS-controlecijfers kloppen en zijn uniek', () => {
   assert.equal(isValidCas('64-17-5'), true); assert.equal(isValidCas('64-17-6'), false);
 });
 test('startbibliotheek: allergenen horen in de allergenenlijst en het voorbeeld verwijst naar bestaande stoffen', () => {
-  const list = new Set(STARTER_ALLERGENS.map(([, c]) => c));
-  for (const r of starterRows()) if (r.allergens) assert.ok(list.has(r.allergens[0].cas), r.name);
+  const list = new Set(EU_ALLERGENS.map(([, c]) => c));
+  for (const r of starterRows()) if (r.allergens?.length) assert.ok(list.has(r.allergens[0].cas), r.name);
   const cas = new Set(STARTER.map((s) => s.cas));
   for (const e of EXAMPLE) assert.ok(cas.has(e.cas), e.cas); assert.ok(cas.has(EXAMPLE_SOLVENT));
   assert.ok(starterRows().every((r) => r.ifra === null && r.price === null));

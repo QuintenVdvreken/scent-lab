@@ -13,6 +13,7 @@ import NotificationBell from '@/components/layout/NotificationBell';
 import { NewIdeaLink } from '@/components/formulas/NewIdeaDialog';
 import type { NotifyItem } from '@/lib/notifications';
 import { Drawer, buttonClass, cx } from '@/components/ui';
+import * as D from '@/lib/i18n/wp/d';
 
 export interface NavItem {
   href: string;
@@ -21,6 +22,8 @@ export interface NavItem {
   exact?: boolean;
   disabled?: boolean;
   hint?: string;
+  /** Module staat uit: het item blijft zichtbaar maar stil, de pagina zegt hoe je hem aanzet. */
+  quiet?: boolean;
 }
 
 interface AppSidebarProps {
@@ -75,6 +78,7 @@ function Navigation({ groups, onNavigate, label }: {
                   exact={entry.exact}
                   icon={<Icon name={entry.icon} />}
                   onNavigate={onNavigate}
+                  quiet={entry.quiet}
                 />
               ),
             )}
@@ -106,14 +110,14 @@ function setRail(on: boolean) {
 /** Vijf vaste plekken onderaan op een telefoon; de rest zit achter Meer. */
 const DOCK = ['/app', '/app/atelier', '/app/materials', '/app/batches'];
 
-function PhoneDock({ groups, moreLabel, onMore, menuOpen }: { groups: AppSidebarProps['groups']; moreLabel: string; onMore: () => void; menuOpen: boolean }) {
+function PhoneDock({ groups, moreLabel, label, onMore, menuOpen }: { groups: AppSidebarProps['groups']; moreLabel: string; label: string; onMore: () => void; menuOpen: boolean }) {
   const current = usePathname();
   const pathname = usePendingPath() ?? current;
   const items = groups.flatMap((group) => group.items).filter((item) => DOCK.includes(item.href));
   const inDock = items.some((item) => isActive(pathname, item.href, item.exact));
   return (
     <nav
-      aria-label={moreLabel}
+      aria-label={label}
       className="glass fixed inset-x-3 bottom-[calc(10px+env(safe-area-inset-bottom))] z-40 grid h-[62px] grid-cols-5 rounded-[28px] p-1.5 md:hidden"
     >
       {items.map((item) => {
@@ -179,7 +183,7 @@ export default function AppSidebar({ brand, groups, account, newLabel, searchLab
           <span className="sr-only">{newLabel}</span>
         </NewIdeaLink>
       </header>
-      <PhoneDock groups={groups} moreLabel={nl ? 'Meer' : 'More'} onMore={() => setOpen(true)} menuOpen={open} />
+      <PhoneDock groups={groups} moreLabel={nl ? 'Meer' : 'More'} label={(nl ? D.nl : D.en).dTabBar} onMore={() => setOpen(true)} menuOpen={open} />
 
       {/* Telefoon: alles wat niet in de tabbalk past */}
       <Drawer

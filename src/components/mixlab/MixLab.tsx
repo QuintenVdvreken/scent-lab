@@ -12,6 +12,7 @@ import type { JarvisAction } from '@/lib/ai/jarvis';
 import type { PerfumeRow } from '@/lib/types';
 import { LumenEmblem } from '@/components/formulas/LabJarvisDrawer';
 import { Button, ButtonLink, Empty, Input, Segmented, cx } from '@/components/ui';
+import { requestAiNotice } from '@/components/ai/AiNotice'; // WP-E
 
 const MAX = 12;
 const HOT = 'outline-2 outline-offset-8 outline-dashed outline-accent rounded-shell';
@@ -249,6 +250,7 @@ export default function MixLab({
   async function ask(text: string) {
     const question = text.trim();
     if (!question || busy) return;
+    if (!(await requestAiNotice())) return; // WP-E
     setOpen(true);
     setInput('');
     setMessages((current) => [...current, { r: 'u', t: question }]);

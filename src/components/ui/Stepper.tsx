@@ -2,7 +2,7 @@ import { Fragment, type ReactNode } from 'react';
 import { Check } from 'lucide-react';
 import { cx } from './cx';
 
-export type StepState = 'done' | 'now' | 'todo';
+export type StepState = 'done' | 'now' | 'todo' | 'skipped';
 
 export interface StepperStep {
   key: string;
@@ -21,6 +21,7 @@ export function Stepper({
   footer,
   highlight,
   doneLabel,
+  skippedLabel,
   className,
 }: {
   steps: StepperStep[];
@@ -30,6 +31,8 @@ export function Stepper({
   highlight?: number | null;
   /** Schermlezertekst achter een afgeronde stap. */
   doneLabel?: string;
+  /** Schermlezertekst achter een overgeslagen stap. */
+  skippedLabel?: string;
   className?: string;
 }) {
   return (
@@ -44,11 +47,11 @@ export function Stepper({
                   'grid size-5 shrink-0 place-items-center rounded-full text-2xs font-semibold tabular-nums transition-colors duration-500',
                   step.state === 'done' && 'bg-accent text-on-accent',
                   step.state === 'now' && 'bg-solid text-accent-ink ring-2 ring-accent',
-                  step.state === 'todo' && 'bg-fill text-muted',
+                  (step.state === 'todo' || step.state === 'skipped') && 'bg-fill text-muted',
                   highlight === index && 'animate-pop ring-4 ring-accent/30',
                 )}
               >
-                {step.state === 'done' ? <Check className="size-3" strokeWidth={3} /> : index + 1}
+                {step.state === 'done' ? <Check className="size-3" strokeWidth={3} /> : step.state === 'skipped' ? '–' : index + 1}
               </span>
               <span
                 className={cx(
@@ -60,6 +63,7 @@ export function Stepper({
                 {step.label}
               </span>
               {step.state === 'done' && doneLabel && <span className="sr-only">{doneLabel}</span>}
+              {step.state === 'skipped' && skippedLabel && <span className="sr-only">{skippedLabel}</span>}
             </li>
             {index < steps.length - 1 && (
               <li aria-hidden="true" className="min-w-1 flex-1 sm:min-w-3">

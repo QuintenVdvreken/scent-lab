@@ -1,5 +1,7 @@
 'use client';
 
+import { makeFormat } from '@/lib/utils/format';
+import type { Locale } from '@/lib/i18n/dict';
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { addLot, deleteLot } from '@/app/actions/formulas';
@@ -19,7 +21,7 @@ export interface Lot {
 const HIDE_SM = 'max-sm:hidden';
 
 const sum = (lots: Lot[]) => lots.reduce((total, lot) => total + Number(lot.qty_g ?? 0), 0);
-const shortDate = (date: string | null, locale: string) => (date ? new Date(`${date}T00:00:00`).toLocaleDateString(locale) : '—');
+const shortDate = (date: string | null, locale: Locale) => (date ? makeFormat(locale).date(date) : '—');
 const emptyLot = { qty_g: '', lot_code: '', received_on: '', opened_on: '', expires_on: '' };
 
 export default function MaterialStock({
@@ -38,7 +40,7 @@ export default function MaterialStock({
   const [values, setValues] = useState(emptyLot);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const localDate = locale === 'nl' ? 'nl-BE' : 'en-GB';
+  const localDate: Locale = locale === 'nl' ? 'nl' : 'en';
 
   const set = (key: keyof typeof values) => (event: React.ChangeEvent<HTMLInputElement>) => {
     setValues({ ...values, [key]: event.target.value });
