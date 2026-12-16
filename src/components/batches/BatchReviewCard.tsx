@@ -116,8 +116,8 @@ export default function BatchReviewCard({
   const dirtyRef = useRef(false);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  /* Alleen bij een open review: plannen, verlaten en opnieuw proberen houden een slot al tegen. */
   const flush = useCallback(async () => {
-    if (locked) return true;
     if (savingRef.current) return true;
     savingRef.current = true;
     dirtyRef.current = false;
@@ -136,7 +136,7 @@ export default function BatchReviewCard({
     }
     setSaveState('saved');
     return true;
-  }, [batchId, locked]);
+  }, [batchId]);
 
   const schedule = useCallback(
     (next: BatchReviewPayload, delay = 450) => {
@@ -187,15 +187,14 @@ export default function BatchReviewCard({
     [itemNotes],
   );
 
+  /* De knoppen en velden hieronder staan uit bij een slot. */
   const pickVerdict = (nextVal: BatchVerdict) => {
-    if (locked) return;
     const resolved = verdict === nextVal ? null : nextVal;
     setVerdict(resolved);
     schedule({ verdict: resolved, summary, items: itemNotes }, 120);
   };
 
   const setItemBalance = (materialKey: string, nextBal: ScentBalance) => {
-    if (locked) return;
     const prev = itemNotes[materialKey] ?? {};
     const resolved = prev.balance === nextBal ? null : nextBal;
     const nextMap: Record<string, BatchReviewItemNote> = {
@@ -207,7 +206,6 @@ export default function BatchReviewCard({
   };
 
   const setItemText = (materialKey: string, note: string) => {
-    if (locked) return;
     const prev = itemNotes[materialKey] ?? {};
     const nextMap: Record<string, BatchReviewItemNote> = {
       ...itemNotes,
@@ -226,8 +224,8 @@ export default function BatchReviewCard({
     void flush();
   };
 
+  /* Beide knoppen staan uit zolang er een versie gemaakt wordt; de AI-knop bestaat alleen met een voorstel. */
   const handleCreateVersion = async (withAi = false) => {
-    if (cloning || applyingAi) return;
     if (withAi) setApplyingAi(true);
     else setCloning(true);
 
@@ -240,13 +238,13 @@ export default function BatchReviewCard({
     }
 
     const res =
-      withAi && aiAdvice
+      withAi
         ? await createVersionFromBatchReview(batchId, {
-            items: aiAdvice.changes.map((c) => ({
+            items: aiAdvice!.changes.map((c) => ({
               material_id: c.material_id,
               grams: c.action === 'remove' ? 0 : c.suggested_grams,
             })),
-            note: aiAdvice.analysis,
+            note: aiAdvice!.analysis,
           })
         : await createVersionFromBatchReview(batchId);
 
@@ -260,8 +258,8 @@ export default function BatchReviewCard({
     router.push(`/app/atelier/${res.formulaId}?tab=lab&v=${res.version ?? ''}`);
   };
 
+  /* De knop staat uit tijdens een analyse. */
   const runAiAnalyze = async () => {
-    if (aiBusy) return;
     if (!(await requestAiNotice())) return; // WP-E
     setAiBusy(true);
     setAiError(null);
