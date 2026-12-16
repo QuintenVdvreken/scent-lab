@@ -87,9 +87,10 @@ export default function MaterialImpressions({
   };
 
   const save = async () => {
-    if (!open || (!words.trim() && intensity == null)) return;
+    /* The save button only shows while a cell is open and is disabled until there is a word or an intensity. */
+    const target = open!;
     setBusy(true);
-    const result = await saveImpression({ materialId, dilutionPct: open.pct, minutes: open.minutes, intensity, words: words.trim() }).catch(() => ({ ok: false }));
+    const result = await saveImpression({ materialId, dilutionPct: target.pct, minutes: target.minutes, intensity, words: words.trim() }).catch(() => ({ ok: false }));
     setBusy(false);
     if (!result.ok) {
       pushToast({ message: nl ? 'Je indruk kon niet bewaard worden.' : 'Your impression could not be saved.', tone: 'bad' });
