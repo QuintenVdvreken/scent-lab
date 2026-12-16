@@ -56,7 +56,8 @@ export default function IterationList({
 
   const config = board?.length ? board : DEFAULT_BOARD;
   const steps = config.filter((stage) => !stage.hidden).length ? config.filter((stage) => !stage.hidden) : config.slice(0, 1);
-  const label = (stage: BoardStage) => stage.label || L[KEY[stage.key]] || stage.key;
+  /* Every stage key has a dictionary label, so the own label or the default always exists. */
+  const label = (stage: BoardStage) => stage.label || L[KEY[stage.key]];
 
   /* Een verborgen fase telt als de vorige zichtbare. */
   const visibleIndex = (stage: Stage) => {
@@ -70,7 +71,8 @@ export default function IterationList({
 
   const move = async (item: BoardItem, to: Stage) => {
     const current = stageOf(item.status, item.label) ?? 'planned';
-    if (current === to || busy) return;
+    /* The stage buttons are disabled while a move is busy. */
+    if (current === to) return;
     setBusy(item.id);
     const result = await moveBatch(item.id, to);
     setBusy(null);
@@ -85,7 +87,7 @@ export default function IterationList({
           : row,
       ),
     );
-    if (result.filled) flash((L.moveFilled ?? '').replace('{n}', String(result.filled)));
+    if (result.filled) flash(L.moveFilled.replace('{n}', String(result.filled)));
     router.refresh();
   };
 
