@@ -42,8 +42,8 @@ export async function requestAiNotice(): Promise<boolean> {
 }
 
 function strings() {
-  const lang = typeof document !== 'undefined' ? document.documentElement.lang : 'en';
-  return lang === 'nl' ? eNl : eEn;
+  /* Alleen aangeroepen vanuit het paneel, dus altijd in de browser. */
+  return document.documentElement.lang === 'nl' ? eNl : eEn;
 }
 
 export function AiNoticeHost({ seen, aiEnabled }: { seen: boolean; aiEnabled: boolean }) {
