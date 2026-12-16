@@ -23,8 +23,8 @@ interface Recognition {
   abort: () => void;
 }
 
+/* Alleen in de browser aangeroepen (vanuit een effect of een klik). */
 const recognitionCtor = (): (new () => Recognition) | null => {
-  if (typeof window === 'undefined') return null;
   const w = window as unknown as { SpeechRecognition?: new () => Recognition; webkitSpeechRecognition?: new () => Recognition };
   return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;
 };
