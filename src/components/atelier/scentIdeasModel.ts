@@ -87,9 +87,9 @@ export function tierCopy(tier: ScentTier, L: Record<string, string>, nl: boolean
 
 const CATALOGUE = STARTER.filter((entry) => !entry.solvent).map((entry) => ({
   name: entry.name,
-  position: tierOf(entry.pos ?? null),
+  position: tierOf(entry.pos),
   family: entry.family,
-  odor: entry.odor ?? null,
+  odor: entry.odor,
 }));
 
 /** Bouwt de volledige bibliotheek: eigen collectie eerst, dan catalogus en eigen geuren, zonder dubbels. */
