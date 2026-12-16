@@ -50,8 +50,9 @@ async function versionRow(s: Awaited<ReturnType<typeof createClient>>, versionId
  * Bewust zonder databasefunctie: die ontbrak op omgevingen waar migratie 0003 niet was toegepast.
  */
 export async function createBatch(versionId: string, targetG: number, pack?: { bottles?: number; bottle_ml?: number }, choiceInput?: BatchChoice, extra?: Record<string, unknown>): Promise<CreateBatchResult> {
-  try {
+  /* Buiten de try: de redirect naar /login is een throw die niet als databasefout mag eindigen. */
   const s = await auth();
+  try {
   if (!uuid.safeParse(versionId).success || !(targetG > 0 && targetG <= 1_000_000)) return { ok: false, reason: 'db', detail: 'ongeldige invoer' };
   const parsedChoice = choiceInput === undefined ? null : Choice.safeParse(choiceInput);
   if (parsedChoice && !parsedChoice.success) return { ok: false, reason: 'db', detail: 'ongeldige keuze' };
@@ -61,7 +62,7 @@ export async function createBatch(versionId: string, targetG: number, pack?: { b
   const specConfirmed = pre.success ? (pre.data.specConfirmed ?? []) : [];
   const override = pre.success ? Boolean(pre.data.override) : false;
   /* De verpakking die je bij "batch maken" koos, gaat meteen mee: op de batchpagina word je niet opnieuw gevraagd. */
-  const packCols = pack && Number.isInteger(pack.bottles) && (pack.bottles ?? 0) >= 1 && (pack.bottle_ml ?? 0) > 0
+  const packCols = pack && Number.isInteger(pack.bottles) && (pack.bottles as number) >= 1 && (pack.bottle_ml ?? 0) > 0
     ? { bottles: pack.bottles as number, bottle_ml: Math.round((pack.bottle_ml as number) * 100) / 100 }
     : {};
   const v = await versionRow(s, versionId);
@@ -187,7 +188,8 @@ async function adjustStock(
   const prev = new Map(before.map((b) => [b.id, b]));
   const delta = new Map<string, number>();
   for (const it of items) {
-    const b = prev.get(it.id); if (!b) continue;
+    /* Beide aanroepers geven alleen regels mee die in `before` zitten. */
+    const b = prev.get(it.id)!;
     const d = Number(it.actual_g ?? 0) - Number(b.actual_g ?? 0);
     if (d) delta.set(b.material_id, (delta.get(b.material_id) ?? 0) + d);
   }
@@ -250,7 +252,7 @@ export async function saveWeights(batchId: string, payload: z.input<typeof Weigh
   }
   const { error } = await s.from('batches').update(patch).eq('id', batchId);
   if (error) return { ok: false, detail: `${error.code ?? ''} ${error.message ?? ''}`.trim().slice(0, 180) };
-  const short = await adjustStock(s, (before ?? []) as unknown as { id: string; material_id: string; actual_g: number | null }[], effectiveItems);
+  const short = await adjustStock(s, before as unknown as { id: string; material_id: string; actual_g: number | null }[], effectiveItems);
   refresh(); return { ok: true, status: st, short };
 }
 
