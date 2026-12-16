@@ -11,6 +11,7 @@ export default defineConfig({
     restoreMocks: true,
     coverage: {
       provider: 'v8',
+      reportOnFailure: true,
       include: ['src/**/*.{ts,tsx}'],
       exclude: ['src/test/**', 'src/**/__tests__/**', 'src/**/*.test.{ts,tsx}', 'src/**/*.d.ts'],
       reporter: ['text-summary', 'json-summary', 'html'],
