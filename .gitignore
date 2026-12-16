@@ -9,3 +9,4 @@ node_modules
 # Local Supabase CLI state
 supabase/.temp/
 supabase/.branches/
+/coverage
