@@ -193,9 +193,9 @@ export default function ScentIdeas({
     [place],
   );
 
+  /* Alleen bereikbaar via de knop in de ongedaan-maken-balk, die er alleen staat als er iets terug te zetten is. */
   const restore = () => {
-    if (!undo) return;
-    const previous = undo.items;
+    const previous = undo!.items;
     setUndo(null);
     commit(previous);
   };
@@ -230,7 +230,7 @@ export default function ScentIdeas({
   useEffect(() => {
     if (!quickOpen) return;
     const onDown = (event: MouseEvent) => {
-      if (!quickWrap.current?.contains(event.target as Node)) setQuickOpen(false);
+      if (!quickWrap.current!.contains(event.target as Node)) setQuickOpen(false);
     };
     document.addEventListener('mousedown', onDown);
     return () => document.removeEventListener('mousedown', onDown);
@@ -284,7 +284,8 @@ export default function ScentIdeas({
   const own = hasOwnWords(ctx?.board ?? { notes: [] }, ctx?.brief ?? '') || items.length > 0 || aiInstruction.trim().length > 0;
 
   const runAi = async (mode: 'build' | 'suggest') => {
-    if (aiBusy || !own) return;
+    /* De knoppen zijn uit zonder eigen woorden en Enter controleert dat ook; tijdens een vraag kan Enter wel nog. */
+    if (aiBusy) return;
     if (!(await requestAiNotice())) return; // WP-E
     setAiBusy(mode);
     setAiError(null);
