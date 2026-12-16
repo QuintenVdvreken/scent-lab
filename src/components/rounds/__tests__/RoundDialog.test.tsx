@@ -23,9 +23,11 @@ const lines: RoundLine[] = [
 const library = [{ id: 'iso', name: 'Iso E' }, { id: 'rose', name: 'Rose oil' }, { id: 'oud', name: 'Oud' }];
 
 function view(over: Partial<React.ComponentProps<typeof RoundDialog>> = {}) {
-  const props = { open: true, onClose: vi.fn(), versionId: 'v1', versionNumber: 3, lines, library, beforeCreate: vi.fn(async () => true), nl: false, ...over };
+  const beforeCreate = vi.fn(async () => true);
+  const onClose = vi.fn();
+  const props = { open: true, onClose, versionId: 'v1', versionNumber: 3, lines, library, beforeCreate, nl: false, ...over };
   render(<RoundDialog {...props} />);
-  return props;
+  return { ...props, beforeCreate, onClose };
 }
 
 beforeEach(() => nav.reset());
