@@ -234,7 +234,8 @@ export default function BatchDialog({
   const open_ = openChecks(checks);
   const blocking = blockingChecks(checks);
   const shownChecks = expanded || blocking.length > 0 ? checks : checks.filter((c) => c.level === 'info');
-  const toggleSpec = (id: string, on: boolean) => setSpecConfirmed((cur) => (on ? [...new Set([...cur, id])] : cur.filter((x) => x !== id)));
+  /* Een bevestigde specificatie verdwijnt uit de controles (buildPreflight slaat hem over), dus het vinkje kan alleen aan. */
+  const confirmSpec = (id: string) => setSpecConfirmed((cur) => [...new Set([...cur, id])]);
 
   const addAlcohol = async () => {
     setAddingAlcohol(true);
@@ -250,11 +251,7 @@ export default function BatchDialog({
       setExpanded(true);
       return;
     }
-    if (blocking.length) return;
-    if (formulaG <= 0) {
-      setError(nl ? 'Zet eerst grondstoffen op de weegschaal.' : 'Put materials on the scale first.');
-      return;
-    }
+    /* De knop is uitgeschakeld bij een lege formule of blokkerende controles. */
     if (totalG == null) {
       setError(nl ? 'Vul in hoeveel je maakt.' : 'Fill in how much you make.');
       return;
@@ -447,8 +444,9 @@ export default function BatchDialog({
                   <span>{nl ? 'Aangevuld met' : 'Topped up with'}</span>
                   <Select
                     aria-label={nl ? 'Drager' : 'Carrier'}
-                    value={carrier?.id ?? ''}
-                    onChange={(event) => setCarrierId(event.target.value || null)}
+                    /* Met meer dan één optie is er altijd een drager gekozen. */
+                    value={carrier!.id}
+                    onChange={(event) => setCarrierId(event.target.value)}
                     className="!h-8 !w-auto max-w-[260px] !px-2 text-sm text-ink"
                   >
                     {options.map((s) => (
@@ -638,11 +636,11 @@ export default function BatchDialog({
                       {[
                         ...short.map((line) =>
                           nl
-                            ? `${line.name} (${fmt(line.need, 2)} g nodig, ${fmt(line.stock ?? 0, 2)} g over)`
-                            : `${line.name} (${fmt(line.need, 2)} g needed, ${fmt(line.stock ?? 0, 2)} g left)`,
+                            ? `${line.name} (${fmt(line.need, 2)} g nodig, ${fmt(line.stock!, 2)} g over)`
+                            : `${line.name} (${fmt(line.need, 2)} g needed, ${fmt(line.stock!, 2)} g left)`,
                         ),
-                        ...(carrierShort && carrier
-                          ? [nl ? `${carrier.name} (${fmt(weighCarrier, 1)} g nodig)` : `${carrier.name} (${fmt(weighCarrier, 1)} g needed)`]
+                        ...(carrierShort
+                          ? [nl ? `${carrier!.name} (${fmt(weighCarrier, 1)} g nodig)` : `${carrier!.name} (${fmt(weighCarrier, 1)} g needed)`]
                           : []),
                       ].join(', ')}
                       .
@@ -717,8 +715,8 @@ export default function BatchDialog({
                         {c.code === 'ifra_spec' && c.materialId ? (
                           <CheckBox
                             label={L.bPfSpecConfirm}
-                            checked={specConfirmed.includes(c.materialId)}
-                            onChange={(event) => toggleSpec(c.materialId!, event.target.checked)}
+                            checked={false}
+                            onChange={() => confirmSpec(c.materialId!)}
                           />
                         ) : href ? (
                           <Link href={href} className="inline-flex min-h-6 items-center text-sm font-medium text-accent-ink hover:underline">
