@@ -112,21 +112,21 @@ export default function IdeaCanvas({
 
   useEffect(() => {
     if (!askFocus) return;
-    canvas.current?.querySelector<HTMLTextAreaElement>(`[data-ask="${askFocus}"]`)?.focus();
+    canvas.current!.querySelector<HTMLTextAreaElement>(`[data-ask="${askFocus}"]`)?.focus();
     setAskFocus(null);
   }, [askFocus]);
 
   useEffect(() => {
     if (!focusId) return;
-    canvas.current?.querySelector<HTMLTextAreaElement>(`[data-note="${focusId}"]`)?.focus();
+    canvas.current!.querySelector<HTMLTextAreaElement>(`[data-note="${focusId}"]`)?.focus();
     setFocusId(null);
   }, [focusId]);
 
   const setNotes = (recipe: (current: IdeaNote[]) => IdeaNote[]) => update((current) => ({ ...current, notes: recipe(current.notes) }));
   const patch = (id: string, change: Partial<IdeaNote>) => setNotes((current) => current.map((note) => (note.id === id ? { ...note, ...change } : note)));
 
+  /* De knoppen die kaartjes toevoegen zijn uitgeschakeld zodra het bord vol is (of staan alleen op het lege bord). */
   const addFree = () => {
-    if (full) return;
     const id = noteId();
     setNotes((current) => [...current, { id, text: '', color: (['sun', 'mint', 'lilac', 'sky', 'rose'] as const)[current.length % 5], ...freeSpot(current) }]);
     const note = { id };
@@ -134,8 +134,8 @@ export default function IdeaCanvas({
     setFocusId(note.id);
   };
 
+  /* Het menu toont alleen vragen die nog niet op het bord staan. */
   const addQuestion = (key: QuestionKey) => {
-    if (full || pinned.has(key)) return;
     const id = noteId();
     setNotes((current) => (current.some((entry) => entry.q === key) ? current : [...current, { id, text: '', q: key, color: QUESTION_COLOR[key], ...freeSpot(current) }]));
     const note = { id };
@@ -145,7 +145,6 @@ export default function IdeaCanvas({
 
   /** Een eigen vraag: leeg om zelf te typen, of uit je vaste lijst. */
   const addAsk = (custom?: CustomQuestion) => {
-    if (full) return;
     const id = noteId();
     setNotes((current) =>
       custom && current.some((entry) => entry.cq === custom.id)
@@ -158,9 +157,10 @@ export default function IdeaCanvas({
   };
 
   const remember = async (note: IdeaNote) => {
-    if (!onRemember || remembering) return;
+    if (remembering) return;
     setRemembering(note.id);
-    const cq = await onRemember(note);
+    /* De bewaarknop staat er alleen als onRemember is meegegeven. */
+    const cq = await onRemember!(note);
     setRemembering(null);
     if (cq) patch(note.id, { cq });
   };
@@ -219,7 +219,6 @@ export default function IdeaCanvas({
   };
 
   const addSwatch = () => {
-    if (full) return;
     const id = noteId();
     const hex = ['#c9a27e', '#7d8c6a', '#b86a6a', '#6c7fa6', '#e2c178'][notes.length % 5];
     setNotes((current) => [...current, { id, text: '', kind: 'swatch', hex, color: 'sun', ...freeSpot(current) }]);
@@ -228,7 +227,6 @@ export default function IdeaCanvas({
   };
 
   const addLink = () => {
-    if (full) return;
     const id = noteId();
     setNotes((current) => [...current, { id, text: '', kind: 'link', url: '', color: 'sky', ...freeSpot(current) }]);
     setFront(id);
@@ -240,7 +238,6 @@ export default function IdeaCanvas({
 
   /** Trekt een prikkel en legt hem als kaartje op het bord; jij schrijft erbij. */
   const addSpark = () => {
-    if (full) return;
     const id = noteId();
     setNotes((current) => [...current, { id, text: '', ask: drawSpark({ ...board, notes: current }, nl), src: 'spark', color: 'sun', ...freeSpot(current) }]);
     setFront(id);
@@ -264,8 +261,7 @@ export default function IdeaCanvas({
 
   const startDrag = (event: React.PointerEvent<HTMLElement>, note: IdeaNote) => {
     if ((event.pointerType === 'mouse' && event.button !== 0) || window.matchMedia('(max-width: 639px)').matches) return;
-    const rect = canvas.current?.getBoundingClientRect();
-    if (!rect) return;
+    const rect = canvas.current!.getBoundingClientRect();
     drag.current = { id: note.id, sx: event.clientX, sy: event.clientY, ox: note.x, oy: note.y, w: rect.width, h: rect.height };
     setDragging(note.id);
     setFront(note.id);
@@ -297,7 +293,7 @@ export default function IdeaCanvas({
         hidden
         aria-label={C.cPhotoInput}
         onChange={(event) => {
-          void addImages([...(event.target.files ?? [])]);
+          void addImages([...event.target.files!]);
           event.target.value = '';
         }}
       />
@@ -340,7 +336,7 @@ export default function IdeaCanvas({
             items={[
               { key: 'spark', label: nl ? 'Trek een kaartje' : 'Draw a card', icon: <Shuffle className="size-3.5 text-muted" aria-hidden="true" />, onSelect: addSpark },
               { key: 'pairs', label: nl ? 'Dit of dat' : 'This or that', icon: <SplitSquareHorizontal className="size-3.5 text-muted" aria-hidden="true" />, onSelect: () => setPlaying(true), disabled: playing },
-              { key: 'photo', label: nl ? 'Foto' : 'Photo', icon: <ImagePlus className="size-3.5 text-muted" aria-hidden="true" />, onSelect: () => fileInput.current?.click(), disabled: uploading > 0, separator: true },
+              { key: 'photo', label: nl ? 'Foto' : 'Photo', icon: <ImagePlus className="size-3.5 text-muted" aria-hidden="true" />, onSelect: () => fileInput.current!.click(), disabled: uploading > 0, separator: true },
               { key: 'swatch', label: nl ? 'Kleur' : 'Colour', icon: <Palette className="size-3.5 text-muted" aria-hidden="true" />, onSelect: addSwatch },
               { key: 'link', label: nl ? 'Link of muziek' : 'Link or music', icon: <Link2 className="size-3.5 text-muted" aria-hidden="true" />, onSelect: addLink },
             ]}
@@ -506,7 +502,8 @@ export default function IdeaCanvas({
                     ) : note.src === 'pick' ? null : (
                     <AutoTextarea
                       data-ask={note.id}
-                      value={note.ask ?? ''}
+                      /* Een vraagkaartje (isAsk) heeft altijd een vraagtekst, ook als die leeg is. */
+                      value={note.ask!}
                       maxLength={160}
                       minRows={1}
                       aria-label={nl ? 'Je vraag' : 'Your question'}
@@ -698,7 +695,8 @@ function MediaNote({
             aria-label={nl ? 'Link aanpassen' : 'Edit link'}
             onPointerDown={(event) => event.stopPropagation()}
             onClick={() => {
-              setDraft(note.url ?? '');
+              /* Deze knop staat er alleen bij een link met adres. */
+              setDraft(note.url!);
               onEdit(true);
             }}
             className="-mt-0.5 grid size-6 shrink-0 place-items-center rounded-full text-[#2b2620]/50 transition hover:bg-black/10 hover:text-[#2b2620] sm:opacity-0 sm:group-focus-within:opacity-100 sm:group-hover:opacity-100"
