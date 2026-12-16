@@ -43,6 +43,7 @@ import {
   Select,
   cx,
   describedBy,
+  Notice,
 } from '@/components/ui';
 import { requestAiNotice } from '@/components/ai/AiNotice'; // WP-E
 
@@ -167,8 +168,9 @@ export default function MaterialForm({
     if (state.errors || state.error) summary.current?.focus();
     if (state.duplicate) {
       setDirty(true);
-      dupRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      dupRef.current?.focus();
+      /* The duplicate notice renders together with state.duplicate. */
+      dupRef.current!.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      dupRef.current!.focus();
     }
   }, [state]);
 
@@ -391,9 +393,9 @@ export default function MaterialForm({
     }
   };
 
+  /* The extract button is disabled until there are at least four characters. */
   const runDescriptionExtract = async () => {
     const txt = descText.trim();
-    if (!txt) return;
     await requestAiNotice(); // WP-E: zonder AI leest de eigen parser verder
     setDescBusy(true);
     try {
@@ -537,6 +539,12 @@ export default function MaterialForm({
         </div>
       )}
       <ErrorSummary ref={summary} title={state.error ?? L.summaryTitle} errors={allErrors} prefix="m-" />
+      {/* A save failure without field errors (database, merge target gone) has no list to show, so say it here. */}
+      {state.error && !Object.values(allErrors).some(Boolean) && (
+        <Notice tone="bad" role="alert">
+          {state.error}
+        </Notice>
+      )}
       <input type="hidden" name="id" value={initial?.id ?? ''} />
       <input type="hidden" name="new_id" value={newId} />
       <input type="hidden" name="return_to" value={returnTo ?? ''} />
