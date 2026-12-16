@@ -8,7 +8,7 @@ import { cx } from '@/components/ui';
 const r1 = (n: number) => Math.round(n * 10) / 10;
 
 function smoothPath(coords: { x: number; y: number }[]): string {
-  if (!coords.length) return '';
+  /* Alleen aangeroepen met minstens één punt (lege lijst toont de tekst hieronder). */
   if (coords.length === 1) return `M ${coords[0].x} ${coords[0].y}`;
   let d = `M ${r1(coords[0].x)} ${r1(coords[0].y)}`;
   for (let i = 0; i < coords.length - 1; i++) {
@@ -64,7 +64,7 @@ export default function EvaporationTimeline({
   const axisIndices = [0, 3, 5, 7, 8]; // 0m, 1u, 4u, 8u, 12u
 
   const phaseLabel = (m: EvaporationMilestone) => {
-    if (m.phase === 'opening') return nl ? 'Opening · 15m' : 'Opening · 15m';
+    if (m.phase === 'opening') return 'Opening · 15m';
     if (m.phase === 'heart') return nl ? 'Hart · 2u' : 'Heart · 2h';
     return nl ? 'Basis · 8u' : 'Drydown · 8h';
   };

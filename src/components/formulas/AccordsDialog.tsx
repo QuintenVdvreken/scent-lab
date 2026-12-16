@@ -36,7 +36,8 @@ export default function AccordsDialog({
 
   const handleSave = async () => {
     const trimmed = name.trim();
-    if (!trimmed || !canSaveCurrent || busy) return;
+    /* Knop en veld zijn uitgeschakeld zonder geurnoten of tijdens bewaren; alleen een lege naam kan via Enter. */
+    if (!trimmed) return;
     const ok = await onSaveCurrent(trimmed);
     if (ok) setName('');
   };
@@ -144,8 +145,8 @@ export default function AccordsDialog({
                       variant="secondary"
                       disabled={!valid}
                       onClick={() => {
-                        if (!valid) return;
-                        onInsertAccord(accord, parsed);
+                        /* Uitgeschakeld zolang het gewicht ongeldig is. */
+                        onInsertAccord(accord, parsed!);
                         onClose();
                       }}
                     >
