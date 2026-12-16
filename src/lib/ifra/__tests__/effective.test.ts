@@ -1,4 +1,4 @@
-import { test } from 'node:test';
+import { test } from 'vitest';
 import assert from 'node:assert/strict';
 import { effectiveComposition, effectiveIfra, ifraCoverage, withEffectiveIfra, type IfraInput } from '@/lib/ifra/effective';
 import { IFRA_RANK, ifraSourceChip, ifraStatusCopy, ifraStatusFor, worstIfra } from '@/lib/ifra/effectiveTypes';

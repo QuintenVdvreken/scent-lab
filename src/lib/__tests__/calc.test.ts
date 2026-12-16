@@ -1,4 +1,4 @@
-import test from 'node:test';
+import { test } from 'vitest';
 import assert from 'node:assert/strict';
 import { blendMix, type Perfume } from '@/lib/perfumes/blend';
 import { scaleFormula, totals, type FormulaLine } from '@/lib/formulas/calc';
