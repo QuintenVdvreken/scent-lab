@@ -12,12 +12,11 @@ export default function SavedToast({ message, param = 'saved' }: { message?: str
     shown.current = message;
     pushToast({ message, tone: 'ok' });
 
-    if (typeof window !== 'undefined') {
-      const url = new URL(window.location.href);
-      if (url.searchParams.has(param)) {
-        url.searchParams.delete(param);
-        window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`);
-      }
+    /* Effecten lopen alleen in de browser. */
+    const url = new URL(window.location.href);
+    if (url.searchParams.has(param)) {
+      url.searchParams.delete(param);
+      window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`);
     }
   }, [message, param]);
 

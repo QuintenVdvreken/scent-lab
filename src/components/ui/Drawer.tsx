@@ -92,6 +92,7 @@ export function Drawer({
     <D.Root
       open={open}
       onOpenChange={(next, details) => {
+        /* v8 ignore next -- no trigger inside the drawer: Base UI only reports opening from a trigger */
         if (next) return;
         if (!escapeCloses && details.reason === 'escape-key') {
           details.cancel();

@@ -7,8 +7,8 @@ import { cx } from './cx';
 export function AutoTextarea({ className, value, minRows = 1, ...rest }: ComponentPropsWithoutRef<'textarea'> & { minRows?: number }) {
   const ref = useRef<HTMLTextAreaElement>(null);
   useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el) return;
+    /* Een layout-effect loopt pas als de ref gezet is. */
+    const el = ref.current!;
     el.style.height = 'auto';
     el.style.height = `${el.scrollHeight}px`;
   }, [value]);

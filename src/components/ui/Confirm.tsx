@@ -54,7 +54,8 @@ export function ConfirmHost() {
 
   const settle = (ok: boolean) => {
     request?.resolve(ok);
-    setRequest((current) => (current ? { ...current, resolve: () => {} } : current));
+    /* Er is altijd een verzoek als het venster een knop toont. */
+    setRequest((current) => ({ ...current!, resolve: () => {} }));
     setOpen(false);
   };
 
