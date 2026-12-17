@@ -85,11 +85,12 @@ function useDictation(lang: string, onText: (text: string) => void) {
     return () => r.stop();
   }, [lang]);
 
+  /* De knop verschijnt pas als de herkenning er is (supported), dus rec is gezet. */
   const toggle = () => {
-    if (!rec.current) return;
-    if (listening) rec.current.stop();
+    const r = rec.current!;
+    if (listening) r.stop();
     else {
-      rec.current.start();
+      r.start();
       setListening(true);
     }
   };

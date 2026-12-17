@@ -49,11 +49,11 @@ export default function DashboardGrid({
 
   /* Telefoon: één kolom in PHONE_ORDER (verder werken en vandaag eerst). Tijdens aanpassen de echte kolomvolgorde. */
   const phone = phoneOrder(offered);
-  const order = (key: DashboardBlock) => (editing ? undefined : ({ '--po': phone.indexOf(key) } as CSSProperties));
+  const order = (key: DashboardBlock) => ({ '--po': phone.indexOf(key) }) as CSSProperties;
 
   const render = (slot: DashboardSlot, column: DashboardSlot[]) => {
-    const block = byKey.get(slot.key);
-    if (!block) return null;
+    /* Alleen aangeboden blokken (offered) komen hier, dus er is altijd een blok. */
+    const block = byKey.get(slot.key)!;
     if (!editing)
       return slot.hidden || !block.node ? null : (
         <div key={slot.key} style={order(slot.key)} className={cx('max-lg:[order:var(--po)]', slot.col === 'top' && 'lg:col-span-full')}>

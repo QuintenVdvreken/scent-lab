@@ -16,8 +16,8 @@ export default function Reveal({
   const [visible, setVisible] = useState(false);
 
   useEffect(() => {
-    const node = ref.current;
-    if (!node) return;
+    /* Een effect loopt pas als de ref gezet is. */
+    const node = ref.current!;
     if (typeof IntersectionObserver === 'undefined') {
       setVisible(true);
       return;

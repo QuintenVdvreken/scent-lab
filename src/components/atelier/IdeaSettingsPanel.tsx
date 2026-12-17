@@ -110,8 +110,9 @@ export default function IdeaSettingsPanel({
           ...(s.label?.trim() ? { label: s.label.trim().slice(0, 24) } : {}),
           ...(s.hidden ? { hidden: true } : {}),
         })),
+        /* modules always holds every stage: it starts from cloneStageModules and the editor keeps the shape. */
         modules: STAGES.reduce((acc, key) => {
-          acc[key] = modules[key] ?? [];
+          acc[key] = modules[key];
           return acc;
         }, {} as StageModules),
         prefs: {

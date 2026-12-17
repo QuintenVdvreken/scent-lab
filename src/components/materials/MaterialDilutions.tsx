@@ -9,7 +9,7 @@ import { prepareDilution } from '@/app/actions/materials';
 import { DILUTION_PRESETS, planDilution } from '@/lib/stock/dilution';
 import { num } from '@/lib/materials';
 import { pushToast } from '@/components/ui/ToastProvider';
-import { Button, Card, Input, Select, chipClass, cx } from '@/components/ui';
+import { Button, Card, Input, Select, chipClass } from '@/components/ui';
 
 export interface DilutionRow {
   id: string;
@@ -74,12 +74,14 @@ export default function MaterialDilutions({
   const sorted = useMemo(() => dilutions.slice().sort((a, b) => b.pct - a.pct), [dilutions]);
 
   const make = async () => {
-    if (!plan || pct == null || total == null) return;
+    /* The button is disabled without a plan, and a plan only exists when pct and total are numbers. */
+    const strength = pct!;
+    const amount = total!;
     setBusy(true);
     const result = await prepareDilution({
       materialId: root.id,
-      pct,
-      totalG: total,
+      pct: strength,
+      totalG: amount,
       solventId: solvent?.id ?? null,
       solventName: solventLabel,
     }).catch(() => ({ ok: false }) as Awaited<ReturnType<typeof prepareDilution>>);
@@ -94,10 +96,10 @@ export default function MaterialDilutions({
     ].filter(Boolean);
     pushToast({
       message: shortages.length
-        ? `${nl ? `${g(total)} ${result.name} op voorraad gezet` : `${g(total)} ${result.name} added to stock`}. ${shortages.join('; ')}.`
+        ? `${nl ? `${g(amount)} ${result.name} op voorraad gezet` : `${g(amount)} ${result.name} added to stock`}. ${shortages.join('; ')}.`
         : nl
-          ? `${g(total)} ${result.name} op voorraad gezet.`
-          : `${g(total)} ${result.name} added to stock.`,
+          ? `${g(amount)} ${result.name} op voorraad gezet.`
+          : `${g(amount)} ${result.name} added to stock.`,
       tone: shortages.length ? 'warn' : 'ok',
     });
     router.refresh();
@@ -129,7 +131,7 @@ export default function MaterialDilutions({
                   setPctText(String(row.pct));
                   const match = solvents.find((s) => s.name.toLowerCase() === (row.solvent ?? '').toLowerCase());
                   setSolventId(match?.id ?? OTHER);
-                  document.getElementById('dil-total')?.focus();
+                  document.getElementById('dil-total')!.focus(); // the amount field is always rendered
                 }}
               >
                 {nl ? 'Bijmaken' : 'Make more'}
@@ -195,22 +197,24 @@ export default function MaterialDilutions({
             <b className="font-mono tabular-nums">{g(plan.pureG)}</b> {root.name}
             {nl ? ' en vul aan met ' : ' and top up with '}
             <b className="font-mono tabular-nums">{g(plan.solventG)}</b> {solventLabel}
-            {nl ? ` tot ${g(total ?? 0)}.` : ` to ${g(total ?? 0)}.`}
+            {/* A plan implies a total. */}
+            {nl ? ` tot ${g(total!)}.` : ` to ${g(total!)}.`}
           </p>
         ) : (
           <p className="m-0 text-sm text-danger" role="alert">
             {nl ? 'Kies een hoeveelheid boven 0 g en een sterkte tussen 0 en 100 %.' : 'Choose an amount above 0 g and a strength between 0 and 100 %.'}
           </p>
         )}
+        {/* shortPure implies a tracked root stock, shortSolvent a tracked solvent stock. */}
         {(shortPure || shortSolvent) && (
           <p className="m-0 text-sm text-warn">
             {shortPure
               ? nl
-                ? `Je hebt maar ${g(root.stock ?? 0)} ${root.name} op voorraad.`
-                : `You only have ${g(root.stock ?? 0)} ${root.name} in stock.`
+                ? `Je hebt maar ${g(root.stock!)} ${root.name} op voorraad.`
+                : `You only have ${g(root.stock!)} ${root.name} in stock.`
               : nl
-                ? `Je hebt maar ${g(solvent?.stock ?? 0)} ${solventLabel} op voorraad.`
-                : `You only have ${g(solvent?.stock ?? 0)} ${solventLabel} in stock.`}
+                ? `Je hebt maar ${g(solvent!.stock!)} ${solventLabel} op voorraad.`
+                : `You only have ${g(solvent!.stock!)} ${solventLabel} in stock.`}
           </p>
         )}
         <div>
@@ -219,7 +223,7 @@ export default function MaterialDilutions({
           </Button>
         </div>
       </div>
-      <p className={cx('mb-0 text-xs text-muted', lockedPct ? 'mt-3' : 'mt-3')}>
+      <p className="mt-3 mb-0 text-xs text-muted">
         {nl
           ? 'Formules rekenen met de pure grondstof in een verdunning, dus IFRA en concentratie kloppen vanzelf.'
           : 'Formulas count the pure material inside a dilution, so IFRA and concentration stay correct.'}

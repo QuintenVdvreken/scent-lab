@@ -344,7 +344,7 @@ export function computeEvaporationCurve(lines: Line[], nl: boolean): {
         key: x.key,
         name: x.name,
         position: x.position,
-        share: sum > 0 ? Math.round((x.val / sum) * 100) : 0,
+        share: Math.round((x.val / sum) * 100), // only positive values are kept, so sum > 0
       })),
     };
   });
@@ -409,7 +409,7 @@ export function suggestPairings(
   const missingTiers = new Set<Tier>((['top', 'heart', 'base'] as Tier[]).filter((t) => !activeTiers.has(t)));
   const loc = nl ? 'nl' : 'en';
   const tierWord = (t: Tier) =>
-    t === 'top' ? (nl ? 'top' : 'top') : t === 'heart' ? (nl ? 'hart' : 'heart') : nl ? 'basis' : 'base';
+    t === 'top' ? 'top' : t === 'heart' ? (nl ? 'hart' : 'heart') : nl ? 'basis' : 'base';
 
   const scored: PairingSuggestion[] = [];
   for (const cand of all) {
@@ -436,8 +436,8 @@ export function suggestPairings(
       if (famHits > 0) score += Math.min(6, famHits * 2);
     }
 
-    const fillsMissing = cand.position != null && missingTiers.has(cand.position);
-    if (fillsMissing) score += 5;
+    const fills = cand.position != null && missingTiers.has(cand.position) ? cand.position : null;
+    if (fills) score += 5;
 
     // Lichte voorkeur voor grondstoffen die effectief op voorraad zijn & niet-spoor voor balans
     if (cand.stock != null && cand.stock > 0) score += 2;
@@ -449,11 +449,11 @@ export function suggestPairings(
     if (directMatches.length > 0) {
       const names = directMatches.slice(0, 2).join(' & ');
       reason = nl ? `Past bij ${names}` : `Pairs with ${names}`;
-      if (fillsMissing && cand.position) {
-        reason += nl ? ` · vult ${tierWord(cand.position)}` : ` · adds ${tierWord(cand.position)}`;
+      if (fills) {
+        reason += nl ? ` · vult ${tierWord(fills)}` : ` · adds ${tierWord(fills)}`;
       }
-    } else if (fillsMissing && cand.position) {
-      reason = nl ? `Vult ontbrekende ${tierWord(cand.position)}noot` : `Fills missing ${tierWord(cand.position)} note`;
+    } else if (fills) {
+      reason = nl ? `Vult ontbrekende ${tierWord(fills)}noot` : `Fills missing ${tierWord(fills)} note`;
     } else {
       reason = nl ? 'Harmonieuze geurfamilie' : 'Harmonizing scent family';
     }

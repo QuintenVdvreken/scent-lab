@@ -63,7 +63,8 @@ export default function NotificationBell({ items, nl, align = 'left' }: { items:
   const visible = ready ? items.filter((item) => !hidden.includes(item.id)) : [];
   const count = visible.length;
   const d = nl ? D.nl : D.en;
-  const hide = (id: string) => setHidden((current) => (current.includes(id) ? current : [...current, id]));
+  // Alleen zichtbare meldingen hebben een sluitknop, dus het id staat nog niet in de lijst.
+  const hide = (id: string) => setHidden((current) => [...current, id]);
 
   return (
     <div ref={root} className="relative">

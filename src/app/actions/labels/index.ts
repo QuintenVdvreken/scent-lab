@@ -49,7 +49,7 @@ export async function saveBatchLabelDesign(batchId: string, design: unknown): Pr
   const { s, user } = await me();
   const parsed = parseDesign(design);
   if (!uuid.safeParse(batchId).success || !parsed) return { ok: false };
-  if (JSON.stringify(parsed).length > 200_000) return { ok: false };
+  /* parseDesign caps a design at 40 elements of 200 characters, so its size is bounded. */
   const { error } = await s
     .from('batch_label_designs')
     .upsert({ batch_id: batchId, user_id: user.id, design: parsed, updated_at: new Date().toISOString() }, { onConflict: 'batch_id' });

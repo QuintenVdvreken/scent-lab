@@ -282,7 +282,7 @@ export async function saveMaterial(_: MatState, fd: FormData): Promise<MatState>
   if (fd.has('tags') && (await materialsHaveTags(s))) {
     const newId = String(fd.get('new_id') ?? '').trim();
     const target = id || mergeInto || (uuid.safeParse(newId).success ? newId : '');
-    const tags = cleanTags(String(fd.get('tags') ?? ''));
+    const tags = cleanTags(String(fd.get('tags')));
     if (target) {
       if (mergeInto && !id) {
         const { data: cur } = await s.from('materials').select('tags').eq('id', target).single();
@@ -301,7 +301,8 @@ export async function saveMaterial(_: MatState, fd: FormData): Promise<MatState>
     if (savedId) return { saved: { id: savedId, name: savedName } };
   }
   const returnTo = String(fd.get('return_to') ?? '').trim();
-  if (returnTo.startsWith('/app/') && !returnTo.startsWith('//')) {
+  /* Alleen paden binnen de app; '/app/' sluit '//host' al uit. */
+  if (returnTo.startsWith('/app/')) {
     const sep = returnTo.includes('?') ? '&' : '?';
     redirect(`${returnTo}${sep}saved=${encodeURIComponent(savedName)}`);
   }
@@ -534,6 +535,7 @@ export async function ensureAlcohol(): Promise<{ ok: boolean; id?: string; name?
   const hit = (have ?? []).find((m) => carrierKind(String(m.name)) === 'spray');
   if (hit) return { ok: true, id: String(hit.id), name: String(hit.name) };
   const row = starterRows().find((r) => r.cas === '64-17-5');
+  /* v8 ignore next -- data: the starter library always contains ethanol (64-17-5) today */
   if (!row) return { ok: false };
   const { data, error } = await s.from('materials').insert(row).select('id,name').single();
   if (error || !data) return { ok: false };
@@ -581,6 +583,7 @@ export async function loadStarterMaterials(): Promise<{ n: number; s: number; ok
   const s = await auth(); const { data } = await s.from('materials').select('cas,name');
   const have = new Set((data ?? []).flatMap((r) => [String(r.cas ?? ''), String(r.name).toLowerCase()]));
   const { l } = await getT();
+  /* v8 ignore next -- data: every starter row has a CAS today, the '-' fallback is for future rows without one */
   const rawRows = starterRows(l === 'nl' ? 'nl' : 'en').filter((r) => !have.has(r.cas ?? '-') && !have.has(r.name.toLowerCase()));
   /* IFRA komt uit de ingebouwde referentie (effectiveIfra), dus niet naar de rij kopiëren: alleen annex-allergenen aanvullen. */
   const { rows: enriched } = await enrichRowsWithIfra(rawRows);

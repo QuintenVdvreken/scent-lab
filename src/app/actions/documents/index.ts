@@ -79,7 +79,8 @@ export async function uploadMaterialDocuments(
     return v != null && (Array.isArray(v) ? v.length > 0 : true);
   });
 
-  return { ok: true, docId: results[0]?.docId ?? '', duplicate: results[0]?.duplicate ?? false, filled };
+  /* There is at least one file (checked above), so there is a first result. */
+  return { ok: true, docId: results[0].docId, duplicate: results[0].duplicate, filled };
 }
 
 export async function getMaterialDocuments(materialId: string) {

@@ -149,12 +149,12 @@ export default function LabJarvisView({
 }) {
   const canSpeak = Boolean(voice?.supported && aiEnabled);
   const listening = Boolean(voice?.listening);
+  /* De microfoonknop bestaat alleen als er spraak is (canSpeak). */
   const toggleVoice = () => {
-    if (!voice) return;
-    if (voice.listening) voice.stop();
+    if (voice!.listening) voice!.stop();
     else {
       if (!open) onOpenChange(true);
-      voice.start();
+      voice!.start();
     }
   };
   const micButton = (size: 'sm' | 'md') =>
@@ -189,7 +189,7 @@ export default function LabJarvisView({
       className={cx(
         'glass-thick pointer-events-auto flex flex-col overflow-hidden border border-line text-ink',
         'transition-[width,max-height,border-radius,box-shadow,transform,opacity] duration-[380ms] ease-[cubic-bezier(0.32,0.72,0,1)]',
-        open ? 'rounded-shell' : 'rounded-shell',
+        'rounded-shell',
         !docked && open && 'max-h-[min(64dvh,560px)] w-full',
         docked && open && 'max-h-[540px] w-full',
         !open && !docked && 'max-h-[52px]',
@@ -446,7 +446,7 @@ export default function LabJarvisView({
             <textarea
               ref={inputRef}
               rows={1}
-              value={listening ? voice?.interim ?? '' : draft}
+              value={listening ? voice!.interim : draft}
               readOnly={listening}
               onChange={(e) => setDraft(e.target.value)}
               onKeyDown={(e) => {

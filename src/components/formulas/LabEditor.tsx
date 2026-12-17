@@ -63,7 +63,6 @@ import {
   saveVersion,
   type MaterialMetaSnapshot,
 } from '@/app/actions/formulas';
-import { createBatch } from '@/app/actions/batches';
 import { labVersionState } from '@/app/actions/formulas';
 import { pctEdit } from '@/lib/formulas/pctEdit';
 import { makeFormat } from '@/lib/utils/format';
@@ -560,8 +559,8 @@ export default function LabEditor({
   };
 
   /** Schaalt je concentraat naar een ander gewicht; de verhoudingen blijven gelijk. */
+  /* Alleen bereikbaar met een concentraat (de knoppen staan er pas dan) en een doel boven 0 g; dus is er altijd een regel om te schalen. */
   const scaleToTarget = (targetG: number) => {
-    if (concTotal <= 0 || targetG <= 0) return;
     pushUndo();
     const formulaLines = lines
       .filter((l) => l.grams > 0)
@@ -571,7 +570,6 @@ export default function LabEditor({
         dilutionPct: l.material.dilutionPct,
         isSolvent: l.material.isSolvent,
       }));
-    if (!formulaLines.length) return;
     const scaled = scaleFormula(formulaLines, { totalGrams: targetG }, decimals);
     const scaledByKey = new Map(scaled.map((s) => [s.id, s.grams]));
     setRows((current) =>
@@ -585,8 +583,8 @@ export default function LabEditor({
   };
 
   /** Kies wat het wordt. Zit mee in ongedaan maken, net als je formule. */
+  /* Alleen de sterktekeuze roept dit aan, en die vuurt pas bij een andere waarde. */
   const setProduct = (next: ProductSpec) => {
-    if (next.kind === product.kind && next.pct === product.pct && next.carrierId === product.carrierId) return;
     pushUndo();
     setProductState(next);
     touch();
@@ -595,14 +593,15 @@ export default function LabEditor({
   /** Zet parfumalcohol bij je grondstoffen als je die nog niet had; geeft het id terug. */
   const addAlcohol = async (): Promise<string | null> => {
     const res = await ensureAlcohol();
-    if (!res.ok || !res.id) {
+    const id = res.id;
+    if (!res.ok || !id) {
       flash(nl ? 'Parfumalcohol toevoegen lukte niet. Probeer opnieuw.' : 'Couldn’t add perfumer’s alcohol. Try again.', undefined, 'bad');
       return null;
     }
-    setProductState((current) => ({ ...current, carrierId: res.id ?? null }));
+    setProductState((current) => ({ ...current, carrierId: id }));
     touch();
     router.refresh();
-    return res.id;
+    return id;
   };
 
   const clampRowToIfra = (rowKey: string, safeMax: number) => {
@@ -611,8 +610,8 @@ export default function LabEditor({
     setPctDraft({});
   };
 
+  /* Alleen bereikbaar als er een IFRA-overschrijding is, dus met een concentraat boven 0 g. */
   const clampAllIfra = () => {
-    if (concTotal <= 0) return;
     let count = 0;
     const nextRows = rows.map((row) => {
       if (mutedKeys.has(row.key)) return row;
@@ -640,7 +639,8 @@ export default function LabEditor({
 
   const nudgeRow = (row: Row, opts: { factor?: number; delta?: number }) => {
     const cur = Math.max(0, num(row.grams) ?? 0);
-    const next = opts.factor != null ? cur * opts.factor : cur + (opts.delta ?? 0);
+    // Elke knop geeft een factor of een delta mee.
+    const next = opts.factor != null ? cur * opts.factor : cur + opts.delta!;
     pushUndo();
     setRow(row.key, { grams: String(round(Math.max(0, next), decimals)) });
     setPctDraft({});
@@ -685,15 +685,15 @@ export default function LabEditor({
     return { ready, missing };
   }, [scentIdeas, materialByName, usedMaterialIds]);
 
+  /* De knoppen tonen alleen grondstoffen die nog niet in je formule staan, dus er komt altijd iets bij. */
   const loadPyramidItems = (list: (typeof materialsById)[number][]) => {
-    if (!list.length) return;
     pushUndo();
     setRows((current) => {
       const existing = new Set(current.map((r) => r.material_id));
       const added = list
         .filter((m) => !existing.has(m.id))
         .map((m) => ({ key: nextKey(), material_id: m.id, grams: '', flag: null as 'strong' | 'weak' | null }));
-      return added.length ? [...current, ...added] : current;
+      return [...current, ...added];
     });
     setPctDraft({});
     touch();
@@ -736,7 +736,7 @@ export default function LabEditor({
       name,
       items: activeAromaticRows.map((r) => ({
         material_id: r.material_id,
-        grams: round(num(r.grams) ?? 0, 4),
+        grams: round(num(r.grams)!, 4), // alleen regels met een geldig gewicht boven 0
       })),
       created_at: new Date().toISOString(),
     };
@@ -1182,7 +1182,8 @@ export default function LabEditor({
   );
 
   const tracked = activeRows.filter((row) => stock[row.material_id] != null && (num(row.grams) ?? 0) > 0);
-  const shortage = tracked.filter((row) => (num(row.grams) ?? 0) > (stock[row.material_id] ?? 0));
+  /* `tracked` heeft al een voorraad en een geldig gewicht boven 0. */
+  const shortage = tracked.filter((row) => num(row.grams)! > stock[row.material_id]);
 
   const rowByKey = useMemo(() => new Map(rows.map((r) => [r.key, r])), [rows]);
   const ifraIssues = analysis.ifra.results.filter((r) => r.status === 'over' || r.status === 'warn');
@@ -2626,16 +2627,10 @@ export default function LabEditor({
                         {ifraIssues.map((res) => {
                           const row = rowByKey.get(res.id);
                           const matId = row?.material_id ?? '';
-                          const detail =
-                            res.status === 'over' && res.limitPct != null
-                              ? L.labIfraExceed
-                                  .replace('{actual}', fmt(res.actualPct, 3))
-                                  .replace('{limit}', fmt(res.limitPct, 2))
-                              : res.limitPct != null
-                                ? L.labIfraClose
-                                    .replace('{actual}', fmt(res.actualPct, 3))
-                                    .replace('{limit}', fmt(res.limitPct, 2))
-                                : `${fmt(res.actualPct, 3)}%`;
+                          /* Boven of bijna aan de limiet: dan is er altijd een limiet (zie ifraStatusFor en checkIfra). */
+                          const detail = (res.status === 'over' ? L.labIfraExceed : L.labIfraClose)
+                            .replace('{actual}', fmt(res.actualPct, 3))
+                            .replace('{limit}', fmt(res.limitPct!, 2));
 
                           return (
                             <li
@@ -2703,8 +2698,8 @@ export default function LabEditor({
                       <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-2xs text-muted">
                         <span>{L.labIfraUnknown.replace('{n}', String(ifraUnknown.length))}:</span>
                         {ifraUnknown.slice(0, 3).map((res) => {
-                          const row = rowByKey.get(res.id);
-                          if (!row?.material_id) return null;
+                          /* Onbekend is altijd een eigen regel met een grondstof: de drager telt alleen mee met een eigen limiet. */
+                          const row = rowByKey.get(res.id)!;
                           return (
                             <Link
                               key={res.id}

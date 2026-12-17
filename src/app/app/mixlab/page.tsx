@@ -55,12 +55,12 @@ export default async function MixLabPage({ searchParams }: { searchParams: Promi
   return (
     <CollectionTabs header={header}>
       <MixLab perfumes={perfumes} initialMix={initialMix} initialMsgs={initialMsgs} aiEnabled={profile?.ai_enabled ?? true} L={dict[l]} axes={AXES_NAMES[l]} />
-      {(mixes ?? []).length > 0 && (
+      {mixes && mixes.length > 0 && (
         <section aria-labelledby="saved-mixes" className="mt-10 max-w-[760px]">
           <h2 id="saved-mixes" className="m-0 mb-3 text-md font-semibold tracking-tight">
             {l === 'nl' ? 'Bewaarde mixen' : 'Saved mixes'}
           </h2>
-          <LogList rows={(mixes ?? []) as unknown as MixRow[]} names={Object.fromEntries(perfumes.map((perfume) => [perfume.id, perfume.name]))} L={dict[l]} locale={l} />
+          <LogList rows={mixes as unknown as MixRow[]} names={Object.fromEntries(perfumes.map((perfume) => [perfume.id, perfume.name]))} L={dict[l]} locale={l} />
         </section>
       )}
     </CollectionTabs>

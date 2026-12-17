@@ -71,7 +71,8 @@ export default function BatchComposition({
           </thead>
           <tbody>
             {resolved.map((item) => {
-              const pct = totalGrams > 0 ? (item.grams / totalGrams) * 100 : 0;
+              /* Elke getoonde regel heeft meer dan 0 g, dus het totaal ook. */
+              const pct = (item.grams / totalGrams) * 100;
               return (
                 <tr key={item.id} className="hover:bg-fill/25">
                   <td className={td}>

@@ -210,7 +210,8 @@ export default function CsvImport({ L, locale = 'en', kind, help, prominent }: P
   const hasNameMapping = mapping.includes('name');
 
   const allEntries = useMemo(() => {
-    if (!table || !table.rows.length || !hasNameMapping || mapping.length !== table.headers.length) return [];
+    /* parseFlexibleTable only returns headers together with at least one data row, so no row check is needed. */
+    if (!table || !hasNameMapping || mapping.length !== table.headers.length) return [];
     return table.rows
       .map((cells) => buildMaterialEntryFromCells(cells, table.headers, mapping, { autoEnrich }))
       .filter((entry): entry is ParsedMaterialEntry => entry !== null);
@@ -289,7 +290,7 @@ export default function CsvImport({ L, locale = 'en', kind, help, prominent }: P
     setMapping([]);
     setIfraPreview([]);
     setShowAllRows(false);
-    if (file.current) file.current.value = '';
+    file.current!.value = ''; // the file input is always rendered
   };
 
   const run = async () => {
@@ -308,7 +309,8 @@ export default function CsvImport({ L, locale = 'en', kind, help, prominent }: P
       }
 
       const result = await importMaterials(text, {
-        mapping: mapping.length === table?.headers.length ? mapping : undefined,
+        /* The import button is only enabled once every column has a mapping (see allEntries). */
+        mapping,
         skipDuplicates,
         autoEnrich,
       });
@@ -367,7 +369,7 @@ export default function CsvImport({ L, locale = 'en', kind, help, prominent }: P
             aria-label={L.csvFile}
             onChange={(event) => pickFile(event.target.files?.[0])}
           />
-          <Button onClick={() => file.current?.click()}>{L.csvFile}</Button>
+          <Button onClick={() => file.current!.click()}>{L.csvFile}</Button>
           <Button variant="primary" onClick={run} aria-busy={busy} disabled={!text.trim()}>
             {L.csvRun}
           </Button>
@@ -420,7 +422,7 @@ export default function CsvImport({ L, locale = 'en', kind, help, prominent }: P
           </div>
         </div>
         <div className="flex items-center gap-2">
-          <Button type="button" size="sm" onClick={() => file.current?.click()}>
+          <Button type="button" size="sm" onClick={() => file.current!.click()}>
             <Upload className="size-3.5" aria-hidden="true" />
             {L.csvFile}
           </Button>
@@ -444,7 +446,7 @@ export default function CsvImport({ L, locale = 'en', kind, help, prominent }: P
             className="min-h-[84px] text-xs"
           />
         </Field>
-      ) : table && table.headers.length > 0 && table.rows.length > 0 ? (
+      ) : table && table.headers.length > 0 ? (
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
             <span>

@@ -2,22 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useVoice } from '@/components/formulas/lab/useVoice';
-import { createPortal } from 'react-dom';
-import Link from 'next/link';
-import {
-  AlertTriangle,
-  ArrowUp,
-  ArrowUpRight,
-  ChevronDown,
-  ChevronUp,
-  MessageSquare,
-  PanelBottom,
-  RotateCcw,
-  Trash2,
-} from 'lucide-react';
 import { describeLabAction, type LabJarvisAction } from '@/lib/ai/labJarvis';
-import { formatAiModelBadge } from '@/lib/ai/providers';
-import AiModelPicker, { formatAiErrorMessage } from '@/components/ai/AiModelPicker';
+import { formatAiErrorMessage } from '@/components/ai/AiModelPicker';
 import { cx } from '@/components/ui';
 import LabJarvisView from './LabJarvisView';
 import { requestAiNotice } from '@/components/ai/AiNotice'; // WP-E
@@ -73,27 +59,6 @@ export function LumenEmblem({ active = false, size = 'md' }: { active?: boolean;
       </svg>
     </span>
   );
-}
-
-function actionSymbol(kind: LabJarvisAction['t']): string {
-  switch (kind) {
-    case 'remove_line':
-    case 'clear':
-      return '−';
-    case 'upsert_line':
-    case 'set_formula':
-    case 'fill_solvent':
-      return '+';
-    case 'replace_line':
-      return '⇄';
-    case 'scale_target':
-    case 'set_concentrate':
-      return '⚖';
-    case 'clamp_ifra':
-      return '✓';
-    default:
-      return '·';
-  }
 }
 
 export default function LabJarvisDrawer({
@@ -434,10 +399,11 @@ export default function LabJarvisDrawer({
   }, [open, onOpenChange, queuedPrompt, onConsumeQueuedPrompt, send]);
 
   const handleUndo = async (msg: ChatMessage) => {
-    if (!msg.undo || msg.undone || undoBusyId) return;
+    /* De knop staat er alleen bij een bericht met een nog niet gebruikte undo. */
+    if (undoBusyId) return;
     setUndoBusyId(msg.id);
     try {
-      await msg.undo.restore();
+      await msg.undo!.restore();
       updateMessages((cur) => cur.map((m) => (m.id === msg.id ? { ...m, undone: true } : m)));
     } finally {
       setUndoBusyId(null);

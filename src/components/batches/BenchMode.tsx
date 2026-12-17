@@ -23,7 +23,8 @@ const TONE = { ok: 'text-success', warn: 'text-warn-ink', over: 'text-danger' } 
 /** Houdt het scherm aan terwijl je weegt; vraagt opnieuw als je terugkomt naar de app. Zonder ondersteuning: niets. */
 function useWakeLock(active: boolean) {
   useEffect(() => {
-    if (!active || typeof navigator === 'undefined' || !('wakeLock' in navigator)) return;
+    /* Effecten draaien alleen in de browser, dus navigator bestaat altijd. */
+    if (!active || !('wakeLock' in navigator)) return;
     type Sentinel = { release: () => Promise<void> };
     const nav = navigator as Navigator & { wakeLock: { request: (t: 'screen') => Promise<Sentinel> } };
     let sentinel: Sentinel | null = null;

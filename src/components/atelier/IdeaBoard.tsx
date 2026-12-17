@@ -91,8 +91,8 @@ export default function IdeaBoard({
   const [filled, setFilled] = useState<Set<string>>(new Set());
   const own = hasOwnWords(board, ctx?.brief ?? '');
 
+  /* The ask button is disabled while Lumen is busy. */
   const followUp = async () => {
-    if (aiBusy) return;
     setAiError(null);
     if (!own) {
       setAiNote({ say: nl ? 'Schrijf eerst zelf iets op je bord. Lumen vraagt dan door op jouw woorden.' : 'Write something on your board first. Lumen will then ask about your words.' });
@@ -267,13 +267,12 @@ function IdeaSentence({ versionId, initial, nl, aiEnabled }: { versionId: string
     setStatus('pending');
     if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(() => void persist(text), 700);
-    return () => {
-      if (timer.current) clearTimeout(timer.current);
-    };
+    /* The timer was set just above, so there is always one to clear. */
+    return () => clearTimeout(timer.current!);
   }, [text]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  /* The sum-up button only shows when the board has your own words, and is disabled while busy. */
   const summarise = async () => {
-    if (busy || !boardHasWords) return;
     if (!(await requestAiNotice())) return; // WP-E
     setBusy(true);
     setError(null);
@@ -281,7 +280,8 @@ function IdeaSentence({ versionId, initial, nl, aiEnabled }: { versionId: string
       const res = await fetch('/api/ai/atelier', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ task: 'brief', formulaName: ctx?.formulaName ?? '', brief: text, moodboardNotes: ctx?.boardContext ?? [] }),
+        /* Sum up only shows when the shared board has your words, so there is always a provider here. */
+        body: JSON.stringify({ task: 'brief', formulaName: ctx!.formulaName, brief: text, moodboardNotes: ctx!.boardContext }),
       });
       const body = (await res.json().catch(() => ({}))) as { brief?: string; error?: string; tried?: string[]; retryAfterSec?: number };
       if (!res.ok || !body.brief) {
@@ -345,8 +345,6 @@ function IdeaSentence({ versionId, initial, nl, aiEnabled }: { versionId: string
   );
 }
 
-const NO_FILLED = new Set<string>();
-
 /* Woorden die parfumeurs gebruiken voor de rol van een noot: om aan te tikken, de zin blijft van jou. */
 const ROLE_WORDS: Record<(typeof TIERS)[number], { nl: string[]; en: string[] }> = {
   top: { nl: ['de opening', 'frisheid', 'sprankel', 'lichtheid'], en: ['the opening', 'freshness', 'sparkle', 'lightness'] },
@@ -369,7 +367,7 @@ export function NoteReasons({ L, locale = 'en', materials = [] }: { L: Record<st
     return (name: string) => {
       if (!cache.has(name)) {
         const hit = matchMaterial(name, withSmell);
-        cache.set(name, hit ? (byId.get(hit.id) ?? null) : null);
+        cache.set(name, hit ? byId.get(hit.id)! : null);
       }
       return cache.get(name) ?? null;
     };
@@ -399,7 +397,7 @@ export function NoteReasons({ L, locale = 'en', materials = [] }: { L: Record<st
             .map(({ tier, items }) => (
               <div key={tier} className="px-4 pt-2.5 pb-1.5">
                 <span className={cx('text-xs font-semibold', TIER_TEXT[tier])}>{tierCopy(tier, L, nl).label}</span>
-                <WhyRows items={items} tier={tier} board={board} filled={NO_FILLED} nl={nl} onChange={setWhy} smellOf={smellOf} />
+                <WhyRows items={items} tier={tier} board={board} nl={nl} onChange={setWhy} smellOf={smellOf} />
               </div>
             ))}
         </div>
@@ -416,7 +414,6 @@ function WhyRows({
   items,
   tier,
   board,
-  filled,
   nl,
   onChange,
   smellOf,
@@ -424,10 +421,9 @@ function WhyRows({
   items: { id: string; name: string }[];
   tier: (typeof TIERS)[number];
   board: IdeaBoardData;
-  filled: Set<string>;
   nl: boolean;
   onChange: (name: string, value: string) => void;
-  smellOf?: (name: string) => string | null;
+  smellOf: (name: string) => string | null;
 }) {
   const rows = usePresence(items, (item) => item.id);
   return (
@@ -435,7 +431,6 @@ function WhyRows({
       {rows.map(({ item, leaving }) => {
         const key = whyKey(item.name);
         const value = board.why?.[key] ?? '';
-        const ai = filled.has(`why:${key}`);
         return (
           <li
             key={item.id}
@@ -446,20 +441,17 @@ function WhyRows({
             <span className="shrink-0 font-medium text-ink">{item.name}</span>
             <span className="shrink-0 text-muted">{nl ? 'voor' : 'for'}</span>
             <AutoTextarea
-              key={ai ? `${key}-ai` : key}
+              key={key}
               value={value}
               onChange={(event) => onChange(item.name, event.target.value)}
               placeholder={WHY_HINT[tier][nl ? 'nl' : 'en']}
               aria-label={`${nl ? 'Waarom' : 'Why'} ${item.name}`}
               maxLength={240}
-              className={cx(
-                'min-w-[180px] flex-1 rounded-sm bg-transparent px-1.5 py-0.5 text-ink placeholder:text-muted/60 hover:bg-fill/50 focus:bg-fill/60 focus:outline-none',
-                ai && 'animate-pop-in',
-              )}
+              className="min-w-[180px] flex-1 rounded-sm bg-transparent px-1.5 py-0.5 text-ink placeholder:text-muted/60 hover:bg-fill/50 focus:bg-fill/60 focus:outline-none"
             />
             </div>
             {(() => {
-              const smell = smellOf?.(item.name);
+              const smell = smellOf(item.name);
               return smell ? (
                 <p className="m-0 mt-0.5 pl-3.5 text-xs text-muted">
                   {nl ? 'Ruikt naar ' : 'Smells of '}

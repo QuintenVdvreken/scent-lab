@@ -7,7 +7,8 @@ export interface ConstituentLimit { label: string; limits: Record<string, number
 export interface ConstituentLine extends FormulaLine { name: string; composition: { cas: string; pct: number; name?: string }[] | null }
 export interface ConstituentRow { cas: string; label: string; pct: number; limitPct: number; status: IfraStatus; from: { name: string; pct: number }[] }
 
-const statusOf = (pct: number, limit: number): IfraStatus => (limit <= 0 ? (pct > 0 ? 'over' : 'ok') : pct > limit ? 'over' : pct >= limit * 0.9 ? 'warn' : 'ok');
+/* Callers only pass positive amounts, so a zero limit always means over. */
+const statusOf = (pct: number, limit: number): IfraStatus => (limit <= 0 || pct > limit ? 'over' : pct >= limit * 0.9 ? 'warn' : 'ok');
 
 /**
  * Combineert expliciete SDS/allergenen van een grondstof met indicatieve IFRA 51 Annex-bestanddelen.
@@ -41,9 +42,9 @@ export function mergeComposition(
 export function cumulativeIfra(lines: ConstituentLine[], byCas: Record<string, ConstituentLimit>, category: string) {
   const t = totals(lines);
   const sums = new Map<string, { pct: number; from: { name: string; pct: number }[] }>();
-  for (const l of lines) {
+  for (const [i, l] of lines.entries()) {
     if (l.isSolvent || !l.composition?.length || !t.totalGrams) continue;
-    const pure = t.perLine.find((p) => p.id === l.id)?.pureGrams ?? 0;
+    const pure = t.perLine[i].pureGrams;
     if (!pure) continue;
     for (const c of l.composition) {
       const pct = (pure * c.pct) / 100 / t.totalGrams * 100;

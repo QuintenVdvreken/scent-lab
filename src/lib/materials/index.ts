@@ -39,7 +39,7 @@ export function parseIfra(text: string): Record<string, number> | null {
   const out: Record<string, number> = {};
   for (const part of text.split(/[,;\n]/)) {
     const [k, v] = part.split('=');
-    const cat = (k ?? '').trim().toUpperCase();
+    const cat = k.trim().toUpperCase();
     const n = num(v);
     if (IFRA_CATS.includes(cat) && n != null && n >= 0) out[cat] = n;
   }
@@ -86,8 +86,9 @@ export const allergensToText = (a: { name: string; cas: string; pct: number }[] 
 export function materialFromRow(r: Record<string, string>): MaterialInsert | null {
   const keys = Object.keys(r);
   if (!keys.length) return null;
-  const mapping = suggestColumnMapping(keys, [keys.map((k) => r[k] ?? '')]);
-  const entry = buildMaterialEntryFromCells(keys.map((k) => r[k] ?? ''), keys, mapping);
+  const cells = keys.map((k) => r[k]);
+  const mapping = suggestColumnMapping(keys, [cells]);
+  const entry = buildMaterialEntryFromCells(cells, keys, mapping);
   return entry?.material ?? null;
 }
 

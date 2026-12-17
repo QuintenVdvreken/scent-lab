@@ -138,7 +138,8 @@ export default async function BatchPage({ params }: { params: Promise<{ id: stri
   const weighed = items.filter((item) => item.actual_g != null).length;
 
   const ideaHref = formulaVersion?.formula_id ? `/app/atelier/${formulaVersion.formula_id as string}` : null;
-  const totalGrams = items.reduce((sum, item) => sum + Number(item.actual_g ?? item.planned_g ?? 0), 0);
+  /* planned_g is altijd een getal (en Number(null) is toch 0), dus geen extra `?? 0`. */
+  const totalGrams = items.reduce((sum, item) => sum + Number(item.actual_g ?? item.planned_g), 0);
   const estimatedMl = estimatedMlFromGrams(totalGrams);
   const decimals = profile?.weigh_mode === 'g2' ? 2 : 3;
 
@@ -336,7 +337,7 @@ export default async function BatchPage({ params }: { params: Promise<{ id: stri
                 dilution: item.materials.dilution_pct,
                 isSolvent: item.materials.is_solvent,
                 notePosition: item.materials.note_position,
-                grams: Number(item.actual_g ?? item.planned_g ?? 0),
+                grams: Number(item.actual_g ?? item.planned_g),
               }))}
               locked={Boolean(batch.locked)}
               formulaVersion={formulaVersion?.version ?? snapshot.version ?? null}
@@ -361,7 +362,8 @@ export default async function BatchPage({ params }: { params: Promise<{ id: stri
 
           {showScentProfile && (
             <BatchScentProfile
-              pyramid={labelData.pyramid ?? { top: [], heart: [], base: [] }}
+              /* labelFromSnapshot geeft altijd een piramide (desnoods leeg). */
+              pyramid={labelData.pyramid!}
               concentratePct={card.concentrate_pct}
               concLabel={concLabelText}
               projection={labelData.projection ?? null}

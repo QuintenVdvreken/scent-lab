@@ -27,8 +27,11 @@ Voer na `0001_init.sql` ook `supabase/migrations/0002_atelier.sql` uit. Daarmee 
 cp .env.example .env.local   # vul de waarden in
 npm install
 npm run dev                  # http://localhost:3000
-npm test                     # rekenlogica
+npm test                     # alle tests (Vitest)
+npm run test:coverage        # met coverage; onder 100% faalt het (ook in CI)
 ```
+
+Tests staan naast de code in `__tests__/`. Hulpjes in `src/test/`: een nep-Supabase (`supabase.ts`), Next-stand-ins (`next.ts`, `nav.ts`, `pages.ts`) en `tree.ts` om servercomponenten zonder renderen te bekijken. Code uitsluiten mag alleen met `/* v8 ignore next -- reden */` voor takken die door de data nu onbereikbaar zijn.
 
 Zonder Supabase-sleutels werkt de startpagina met demo al; inloggen vraagt de sleutels.
 

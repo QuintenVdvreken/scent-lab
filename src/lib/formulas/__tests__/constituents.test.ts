@@ -1,4 +1,4 @@
-import { test } from 'node:test';
+import { test } from 'vitest';
 import assert from 'node:assert/strict';
 import { cumulativeIfra, type ConstituentLine, type ConstituentLimit } from '@/lib/formulas/constituents';
 

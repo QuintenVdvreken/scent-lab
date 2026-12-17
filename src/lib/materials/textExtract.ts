@@ -156,8 +156,8 @@ export function inferScentProfileFromMeta(
   for (const c of constituents.slice(0, 6)) {
     const cat = findCatalogMatch(c.cas) ?? findCatalogMatch(c.name);
     if (cat?.odor) {
-      const firstFacet = cat.odor.split(',')[0]?.trim();
-      if (firstFacet && !descriptors.includes(firstFacet)) descriptors.push(firstFacet);
+      const firstFacet = cat.odor.split(',')[0].trim();
+      if (!descriptors.includes(firstFacet)) descriptors.push(firstFacet);
     } else if (/myrrh|mirre/i.test(c.name)) {
       descriptors.push(nl ? 'mirre-hars' : 'myrrh resin');
     } else if (/santalol/i.test(c.name)) {

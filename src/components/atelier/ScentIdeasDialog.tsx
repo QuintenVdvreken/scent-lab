@@ -338,7 +338,7 @@ export default function ScentIdeasDialog({
                   onClick={() => {
                     onCreate(trimmedQuery, tier);
                     setQuery('');
-                    searchRef.current?.focus();
+                    searchRef.current!.focus();
                   }}
                   className={cx('h-6 rounded-sm px-2 text-2xs font-semibold hover:bg-fill disabled:opacity-40', TIER_TEXT[tier])}
                 >

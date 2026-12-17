@@ -43,8 +43,8 @@ export default function IdeaBoardSettings({
   }, [signature]);
 
   const move = (index: number, direction: -1 | 1) => {
+    /* The up button is disabled on the first stage and the down button on the last. */
     const target = index + direction;
-    if (target < 0 || target >= board.length) return;
     const next = board.slice();
     [next[index], next[target]] = [next[target], next[index]];
     setBoard(next);

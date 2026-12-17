@@ -89,8 +89,8 @@ function describeSchema(schema?: Schema, depth = 0): string {
 }
 
 async function callGemini(opt: StructuredGeminiOptions, model: string): Promise<string> {
-  const ai = getGeminiClient();
-  if (!ai) throw new Error('no-key');
+  /* Only called for a configured Gemini key (see invokeCandidate). */
+  const ai = getGeminiClient()!;
   const res = await ai.models.generateContent({
     model,
     contents: opt.prompt,
@@ -199,17 +199,14 @@ async function callAnthropic(apiKey: string, model: string, opt: StructuredGemin
 }
 
 async function invokeCandidate(cand: AiModelOption, opt: StructuredGeminiOptions): Promise<string> {
+  /* buildCandidateChain only returns providers whose API key is set, so the key is always there. */
+  const key = process.env[cand.envKey]!.trim();
   switch (cand.provider) {
     case 'gemini':
       return callGemini(opt, cand.model);
-    case 'groq': {
-      const key = process.env.GROQ_API_KEY?.trim();
-      if (!key) throw new Error('no-key');
+    case 'groq':
       return callOpenAiCompat('https://api.groq.com/openai/v1/chat/completions', key, cand.model, opt);
-    }
-    case 'openrouter': {
-      const key = process.env.OPENROUTER_API_KEY?.trim();
-      if (!key) throw new Error('no-key');
+    case 'openrouter':
       return callOpenAiCompat(
         'https://openrouter.ai/api/v1/chat/completions',
         key,
@@ -217,17 +214,10 @@ async function invokeCandidate(cand: AiModelOption, opt: StructuredGeminiOptions
         opt,
         { 'HTTP-Referer': 'https://geurlab.app', 'X-Title': 'Geurlab Pro' },
       );
-    }
-    case 'openai': {
-      const key = process.env.OPENAI_API_KEY?.trim();
-      if (!key) throw new Error('no-key');
+    case 'openai':
       return callOpenAiCompat('https://api.openai.com/v1/chat/completions', key, cand.model, opt);
-    }
-    case 'anthropic': {
-      const key = process.env.ANTHROPIC_API_KEY?.trim();
-      if (!key) throw new Error('no-key');
+    case 'anthropic':
       return callAnthropic(key, cand.model, opt);
-    }
   }
 }
 

@@ -25,8 +25,8 @@ export default function BatchNotesCard({
   const dirtyRef = useRef(false);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  /* Alleen bereikbaar als de batch niet vergrendeld is: typen, verlaten en opnieuw proberen houden dat al tegen. */
   const flush = useCallback(async () => {
-    if (locked) return;
     if (savingRef.current) return;
     savingRef.current = true;
     dirtyRef.current = false;
@@ -44,7 +44,7 @@ export default function BatchNotesCard({
     }
     setState('saved');
     router.refresh();
-  }, [batchId, locked, router]);
+  }, [batchId, router]);
 
   const schedule = (value: string) => {
     latestRef.current = value;

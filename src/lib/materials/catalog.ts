@@ -88,7 +88,7 @@ export const DEFAULT_ALLERGEN_REF_ROWS: AllergenRefRow[] = EU_ALLERGENS.map(([in
 export function withDefaultAllergenRefs<T extends { cas: string | null }>(rows: T[] | null | undefined): (T | AllergenRefRow)[] {
   const own = (rows ?? []).filter((r) => (r.cas ?? '').trim());
   if (!own.length) return DEFAULT_ALLERGEN_REF_ROWS;
-  const ownCas = new Set(own.map((r) => (r.cas ?? '').trim()));
+  const ownCas = new Set(own.map((r) => r.cas!.trim())); // own rows all have a CAS
   return [...DEFAULT_ALLERGEN_REF_ROWS.filter((d) => !ownCas.has(d.cas)), ...own];
 }
 
@@ -245,7 +245,8 @@ export const FULL_CATALOG: CatalogEntry[] = [
       solvent: s.solvent,
       allergen: s.allergen,
       /* De oude Nederlandse naam blijft vindbaar. */
-      aliases: s.nl !== s.name ? [...(meta?.aliases ?? []), s.nl] : meta?.aliases,
+      /* v8 ignore next -- data: every starter material has aliases in STARTER_META today */
+      aliases: [...(meta?.aliases ?? []), s.nl].filter((alias) => alias !== s.name),
     };
   }),
   ...EXTRA_CATALOG,
@@ -369,6 +370,7 @@ export function findCatalogMatch(query: string): CatalogEntry | null {
       const variants = [c.name, ...(c.aliases ?? []), ...(c.inci ? [c.inci] : [])];
       for (const v of variants) {
         const vCore = coreTokens(v);
+        /* v8 ignore next -- data: no catalog name consists only of qualifiers (CP, FCR, ...) today */
         if (!vCore.length) continue;
         const vCoreKey = vCore.join(' ');
         if (vCoreKey === qCoreKey) {

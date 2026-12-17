@@ -1,4 +1,4 @@
-import { test } from 'node:test';
+import { test } from 'vitest';
 import assert from 'node:assert/strict';
 import { applyChange, describeChange, momentState, readRound, suggestChanges, type RoundLine } from '../rounds';
 

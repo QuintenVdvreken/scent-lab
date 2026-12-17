@@ -303,10 +303,12 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
     if (stage === 'weighed') return { cta: nl ? 'Afvullen' : 'Bottle', sub: t('bsWeighed') };
     if (stage === 'bottled') return { cta: nl ? 'Laten rijpen' : 'Start maturing', sub: t('bsBottled') };
     if (stage === 'macerating') {
-      const left = batch.maturation_until ? daysLeft(batch.maturation_until) : null;
-      const ready = left == null || left <= 0;
+      /* In de wachtrij staat een rijpende batch alleen met een einddatum (zie actionQueue). */
+      const until = batch.maturation_until!;
+      const left = daysLeft(until);
+      const ready = left <= 0;
       return {
-        cta: ready || !batch.maturation_until ? (nl ? 'Beoordelen' : 'Evaluate') : t('dEvaluateOn').replace('{date}', f.date(batch.maturation_until)),
+        cta: ready ? (nl ? 'Beoordelen' : 'Evaluate') : t('dEvaluateOn').replace('{date}', f.date(until)),
         sub: ready ? (nl ? 'Rijping voltooid' : 'Maturation complete') : t('dDaysLeft').replace('{n}', String(left)),
       };
     }
@@ -648,9 +650,10 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
                   </Link>
                 }
               >
+                {/* Geen lege toestand: het dashboard staat er pas als er een idee, batch of grondstof is, en die geven elk een regel. */}
                 {activityFailed ? (
                   <p role="alert" className="m-0 text-sm text-muted">{t('dActivityError')}</p>
-                ) : activity.length ? (
+                ) : (
                   <ul className={flatList}>
                     {activity.map((event) => (
                       <li key={event.id} className={cx(flatRow, 'py-2 text-sm')}>
@@ -667,8 +670,6 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
                       </li>
                     ))}
                   </ul>
-                ) : (
-                  <p className="m-0 text-sm text-muted">{t('dActivityNone')}</p>
                 )}
               </Card>
             ) },

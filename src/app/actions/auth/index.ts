@@ -106,8 +106,8 @@ export async function signup(_: FormState, fd: FormData): Promise<FormState> {
 
 /* Staat de provider aan in dit Supabase-project? Zo niet, dan melden we dat vriendelijk in plaats van de bezoeker naar een foutpagina te sturen. */
 async function providerEnabled(provider: SocialProvider) {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL, key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  if (!url || !key) return false;
+  /* Only called after hasSupabase(), so both values are set. */
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL!, key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
   try {
     const res = await fetch(`${url}/auth/v1/settings`, { headers: { apikey: key }, cache: 'no-store' });
     if (!res.ok) return true;

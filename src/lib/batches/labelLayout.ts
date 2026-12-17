@@ -69,7 +69,7 @@ const SANS = 0.6;
 const SANS_CAPS = 0.78;
 const MONO = 0.62;
 
-const fit = (text: string, width: number, k: number) => (text.length ? width / (text.length * k) : Infinity);
+const fit = (text: string, width: number, k: number) => width / (text.length * k); // an empty text gives Infinity: no limit
 
 export const QR_MIN_MM = 10;
 

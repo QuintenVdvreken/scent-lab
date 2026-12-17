@@ -301,7 +301,8 @@ export async function POST(req: Request) {
       material_id: l.material_id,
       n: m.name,
       g: round(l.grams, decimals),
-      pct_total: productPct ? (currentTotalG > 0 ? round((l.grams / currentTotalG) * 100, 2) : 0) : refTotal > 0 ? round((l.grams / refTotal) * 100, 2) : 0,
+      /* refTotal is altijd > 0: targetGrams is positief, anders het huidige totaal of 10 g. */
+      pct_total: productPct ? (currentTotalG > 0 ? round((l.grams / currentTotalG) * 100, 2) : 0) : round((l.grams / refTotal) * 100, 2),
       pct_conc: !m.isSolvent && pureConcTotal > 0 ? round((pg / pureConcTotal) * 100, 1) : 0,
       dil: m.dilutionPct,
       pos: m.notePosition,
@@ -448,11 +449,12 @@ ${historyText ? `Eerder gesprek:\n${historyText}\n` : ''}Gebruiker: ${message}`;
 
       const direct = checkIfra([...simLines, ...carrierLine], sim.state.category);
       const overs = direct.results.filter((r) => r.status === 'over');
+      /* Een 'over'-resultaat heeft altijd een limiet (0 bij verboden). */
       for (const o of overs.slice(0, 3)) {
         warnings.push(
           nl
-            ? `IFRA ${sim.state.category}: ${o.name} zit op ${round(o.actualPct, 3)}% (limiet ${round(o.limitPct ?? 0, 2)}%).`
-            : `IFRA ${sim.state.category}: ${o.name} is at ${round(o.actualPct, 3)}% (limit ${round(o.limitPct ?? 0, 2)}%).`,
+            ? `IFRA ${sim.state.category}: ${o.name} zit op ${round(o.actualPct, 3)}% (limiet ${round(o.limitPct!, 2)}%).`
+            : `IFRA ${sim.state.category}: ${o.name} is at ${round(o.actualPct, 3)}% (limit ${round(o.limitPct!, 2)}%).`,
         );
       }
 
@@ -488,7 +490,7 @@ ${historyText ? `Eerder gesprek:\n${historyText}\n` : ''}Gebruiker: ${message}`;
       }
 
       const shortCount = sim.state.lines.filter(
-        (l) => stock[l.material_id] != null && l.grams > (stock[l.material_id] ?? 0) + 0.0005,
+        (l) => stock[l.material_id] != null && l.grams > stock[l.material_id] + 0.0005,
       ).length;
       if (shortCount > 0) {
         warnings.push(

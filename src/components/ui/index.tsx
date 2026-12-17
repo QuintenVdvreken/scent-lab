@@ -246,13 +246,14 @@ export const libraryCard = 'flex flex-col gap-1.5 rounded-card border border-lin
 
 export interface ErrorSummaryProps {
   title: ReactNode;
-  errors: Record<string, string>;
+  errors: Record<string, string | undefined>;
   prefix?: string;
   ref?: React.Ref<HTMLDivElement>;
 }
 
 export function ErrorSummary({ title, errors, prefix = '', ref }: ErrorSummaryProps) {
-  const keys = Object.keys(errors);
+  /* Formulieren wissen een fout door de sleutel op undefined te zetten: die tellen niet mee. */
+  const keys = Object.keys(errors).filter((key) => errors[key]);
   if (!keys.length) return null;
   return (
     <div

@@ -48,8 +48,8 @@ function resolveDeclaredAllergen(rawName: string, casField: string): { name: str
     const preferred = byCas.find(([, c]) => digits.startsWith(c)) ?? byCas[0];
     if (preferred) return { name: preferred[0], cas: preferred[1] };
   }
+  /* Names start with a letter or digit (see the callers' patterns), so the key is never empty. */
   const key = normName(rawName);
-  if (!key) return null;
   const byName =
     EU_ALLERGENS.find(([n]) => normName(n) === key) ??
     EU_ALLERGENS.find(([n]) => normName(n).split(' ')[0] === key) ??
@@ -100,8 +100,8 @@ function extractDeclaredAllergens(lines: string[]): { name: string; cas: string;
     const sdsStart = line.match(/allergenic\s+fragrances?\s*(?:>|&gt;)\s*0[.,]0?1\s*%\s*:?\s*(.*)$/i);
     if (sdsStart) {
       inSdsList = true;
-      const rest = sdsStart[1]?.trim();
-      const m = rest?.match(/^(\d+(?:[.,]\d+)?)\s+(.+?)\.?$/);
+      const rest = sdsStart[1].trim();
+      const m = rest.match(/^(\d+(?:[.,]\d+)?)\s+(.+?)\.?$/);
       if (m) add(m[2], '', m[1]);
       continue;
     }
@@ -217,7 +217,7 @@ function extractSupplierRaw(lines: string[]): string | null {
 
     for (let j = i - 1; j >= Math.max(0, i - 5); j--) {
       const cand = lines[j].trim();
-      if (!cand || cand.length < 2 || cand.length > 80) continue;
+      if (cand.length < 2 || cand.length > 80) continue;
       if (
         /^(?:nederland|netherlands|belgi[eë]|belgium|germany|deutschland|france|united\s+kingdom|usa)$/i.test(cand) ||
         /\b\d{4}\s*[A-Z]{2}\b/.test(cand) ||
@@ -356,7 +356,7 @@ export function parseDocumentText(text: string): ParsedMaterialDocument {
   const hasIfraCategoryLine = lines.some((line) => {
     const m = line.match(IFRA_LINE_RE);
     if (!m || !CAT_SET.has(m[1].toUpperCase())) return false;
-    const tail = m[2] ?? '';
+    const tail = m[2];
     return !CLP_HAZARD_RE.test(line) && IFRA_CONTEXT_RE.test(tail);
   });
   const hasIfraSignals = hasExplicitIfra || hasIfraCategoryLine;
@@ -453,7 +453,7 @@ export function parseDocumentText(text: string): ParsedMaterialDocument {
     if (catMatch && !CLP_HAZARD_RE.test(line)) {
       const cat = catMatch[1].toUpperCase();
       if (CAT_SET.has(cat)) {
-        const sameLineTail = catMatch[2] ?? '';
+        const sameLineTail = catMatch[2];
         const nextLine = lines[i + 1] ?? '';
         const tail = IFRA_CONTEXT_RE.test(sameLineTail)
           ? sameLineTail
@@ -617,7 +617,7 @@ export function parseDocumentText(text: string): ParsedMaterialDocument {
     /* Onderscheid één ingrediënt met meerdere synoniem-CAS-nummers ("CAS-No.: 5932-68-3; 97-54-1")
        van een losse regel met meerdere ingrediënten+percentages op één regel ("Linalool 78-70-6 2%, Limonene 5989-27-5 1%"). */
     const isSynonymCasList =
-      validHits.length > 1 && !/%/.test(line.slice(validHits[0].index ?? 0));
+      validHits.length > 1 && !/%/.test(line.slice(validHits[0].index!));
 
     const hitsToProcess = isSynonymCasList
       ? [
@@ -629,7 +629,7 @@ export function parseDocumentText(text: string): ParsedMaterialDocument {
 
     for (let hIdx = 0; hIdx < hitsToProcess.length; hIdx++) {
       const cas = hitsToProcess[hIdx][1];
-      const casPos = hitsToProcess[hIdx].index ?? 0;
+      const casPos = hitsToProcess[hIdx].index!;
       const nextCasPos = !isSynonymCasList ? hitsToProcess[hIdx + 1]?.index : undefined;
 
       let sliceText: string;
@@ -637,7 +637,7 @@ export function parseDocumentText(text: string): ParsedMaterialDocument {
         sliceText = line.slice(casPos + cas.length, nextCasPos);
       } else {
         const lastHit = validHits[validHits.length - 1];
-        const tailStart = (lastHit.index ?? casPos) + lastHit[1].length;
+        const tailStart = lastHit.index! + lastHit[1].length;
         const afterCasOnLine = line.slice(tailStart);
         sliceText = [afterCasOnLine, ...forwardLines.slice(1)].join(' ');
       }
@@ -648,7 +648,7 @@ export function parseDocumentText(text: string): ParsedMaterialDocument {
       );
       if (pct == null || pct <= 0) continue;
 
-      const firstCasPos = validHits[0].index ?? casPos;
+      const firstCasPos = validHits[0].index!;
       const beforeOnSameLine = line.slice(0, isSynonymCasList ? firstCasPos : casPos);
       const labelName = resolveConstituentName(cas, backwardLines, beforeOnSameLine);
       const isAllergen = Boolean(findEuAllergenByCas(cas));

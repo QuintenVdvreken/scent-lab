@@ -16,10 +16,10 @@ function useDebouncedSave<T>(save: (value: T) => Promise<{ ok: boolean }>) {
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const latest = useRef<T | null>(null);
 
+  /* Loopt pas na queue() (de timer of Opnieuw na een fout), dus er is altijd een waarde. */
   const run = async () => {
-    if (latest.current == null) return;
     setStatus('saving');
-    const res = await save(latest.current).catch(() => ({ ok: false }));
+    const res = await save(latest.current as T).catch(() => ({ ok: false }));
     setStatus(res.ok ? 'saved' : 'error');
   };
 
@@ -257,9 +257,10 @@ function TagManager({ nl, initial, ready }: { nl: boolean; initial: { tag: strin
       return;
     }
     setTags((list) => {
-      const moved = list.find((t) => t.tag === from);
+      /* Je kunt alleen een tag uit de lijst bewerken, dus hij staat erin. */
+      const moved = list.find((t) => t.tag === from)!;
       const rest = list.filter((t) => t.tag !== from);
-      if (!to.trim() || !moved) return rest;
+      if (!to.trim()) return rest;
       const target = rest.find((t) => t.tag.toLowerCase() === to.trim().toLowerCase());
       /* Samenvoegen telt ongeveer: een grondstof met beide tags telt maar één keer. */
       if (target) return rest.map((t) => (t === target ? { ...t, count: Math.max(t.count, moved.count) } : t));

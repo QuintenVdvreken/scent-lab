@@ -46,15 +46,16 @@ export function resolveOrigin(h: Headers, fallbackUrl?: string): string {
   const appUrl = configuredAppUrl();
   if (appUrl) return appUrl;
 
+  /* Only local hosts get this far: any other safe host returned above. */
   if (fHost && SAFE_HOST.test(fHost)) {
     const fProto = firstHeader(h.get('x-forwarded-proto'));
-    const proto = fProto === 'http' || fProto === 'https' ? fProto : isLocalHost(fHost) ? 'http' : 'https';
+    const proto = fProto === 'http' || fProto === 'https' ? fProto : 'http';
     return `${proto}://${fHost}`;
   }
 
   if (host && SAFE_HOST.test(host)) {
     const fProto = firstHeader(h.get('x-forwarded-proto'));
-    const proto = fProto === 'http' || fProto === 'https' ? fProto : isLocalHost(host) ? 'http' : 'https';
+    const proto = fProto === 'http' || fProto === 'https' ? fProto : 'http';
     return `${proto}://${host}`;
   }
 

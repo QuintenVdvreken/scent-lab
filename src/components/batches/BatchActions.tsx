@@ -30,7 +30,6 @@ import {
 import { num } from '@/lib/materials';
 import { useToast } from '@/components/common/useToast';
 import { Button, ButtonLink, Field, Input, Pill, Textarea, chipClass, cx } from '@/components/ui';
-import BottleLabelDialog from '@/components/batches/BottleLabelDialog';
 import type { BottleLabelStudioProps } from '@/components/batches/BottleLabelStudio';
 
 const KEY: Record<string, string> = {
@@ -154,7 +153,6 @@ export default function BatchActions({
   const [ingredients, setIngredients] = useState(initialIngredients.join(', '));
   const [editIngredients, setEditIngredients] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const [labelOpen, setLabelOpen] = useState(false);
   const rejected = batch.status === 'rejected';
   const ideaClosed = formula?.status === 'approved' || formula?.status === 'archived';
 
@@ -166,9 +164,9 @@ export default function BatchActions({
     return Math.ceil((new Date(batch.maturation_until).getTime() - Date.now()) / 86_400_000);
   })();
 
+  /* Alleen bij een open batch: plannen en de etiketknop slaan een vergrendelde batch al over. */
   const savePack = useCallback(
     async (snap: { bottles: string; ml: string; ingredients: string }) => {
-      if (batch.locked) return true;
       const next: Record<string, string> = {};
       const bottleCount = num(snap.bottles);
       const volume = num(snap.ml);
@@ -196,25 +194,26 @@ export default function BatchActions({
       router.refresh();
       return true;
     },
-    [batch.id, batch.label?.allergens, batch.locked, flash, L.errMatName, L.errMatNum, L.labelFail, router, suggestion?.allergens],
+    [batch.id, batch.label?.allergens, flash, L.errMatName, L.errMatNum, L.labelFail, router, suggestion?.allergens],
   );
 
   const schedulePackSave = useCallback(
     (nextSnap: { bottles: string; ml: string; ingredients: string }) => {
       packRef.current = nextSnap;
-      if (batch.locked || index < 2) return;
+      /* De velden staan alleen open op de verpakkingskaart (vanaf gebotteld) van een open batch. */
       if (packTimerRef.current) clearTimeout(packTimerRef.current);
       packTimerRef.current = setTimeout(() => {
         packTimerRef.current = null;
         void savePack(packRef.current);
       }, 650);
     },
-    [batch.locked, index, savePack],
+    [savePack],
   );
 
   useEffect(() => {
     if (batch.bottle_ml == null && !mlTouched && estimatedMl > 0 && index < 2) {
-      const count = num(packRef.current.bottles) ?? 1;
+      /* Vóór het bottelen is het aantal flessen nog het getal waarmee de batch begon. */
+      const count = num(packRef.current.bottles)!;
       const perBottle =
         count <= 1
           ? Math.max(1, Math.round(estimatedMl))
@@ -290,11 +289,11 @@ export default function BatchActions({
     router.refresh();
   }
 
+  /* De knop staat er alleen met een formule. */
   async function handleToggleIdea() {
-    if (!formula) return;
     setIdeaBusy(true);
     const next = ideaClosed ? 'testing' : 'approved';
-    const res = await setFormulaStatus(formula.id, next);
+    const res = await setFormulaStatus(formula!.id, next);
     setIdeaBusy(false);
     if (!res.ok) {
       flash(L.errSave);
@@ -326,17 +325,13 @@ export default function BatchActions({
       await savePack(packRef.current);
     }
 
-    if (labelModal) {
-      setLabelOpen(true);
-    } else {
-      router.push(`/app/batches/${batch.id}/label`);
-    }
+    /* Deze knop staat er alleen zonder labelModal: met een etiketvenster opent het via het Meer-menu. */
+    router.push(`/app/batches/${batch.id}/label`);
   };
 
   const totalItems = weighProgress?.total ?? 0;
   const weighedItems = weighProgress?.weighed ?? 0;
   const progressPct = totalItems > 0 ? Math.round((weighedItems / totalItems) * 100) : 0;
-  const liveBottleMl = num(ml) ?? batch.bottle_ml ?? defaultMl;
   const customStageLabel = activeBoard.find((s) => s.key === stage)?.label?.trim();
   const nextCustomLabel = nextStageInFlow ? activeBoard.find((s) => s.key === nextStageInFlow)?.label?.trim() : null;
 
@@ -352,7 +347,9 @@ export default function BatchActions({
   });
   /* Bij een eigen proces kan de volgende stap een andere zijn (bv. gewogen overslaan): dan telt die. */
   const flowLabel = (fallback: string) => (nextStageInFlow ? nextCustomLabel || L[ACTION_LABEL[nextStageInFlow]] || fallback : fallback);
-  function primaryLabel(p: Exclude<PrimaryAction, null>): string {
+  /* Naar de editor en naar de collectie zijn links; de rest is een knop. */
+  type ButtonAction = Exclude<PrimaryAction, null | { kind: 'openEditor' } | { kind: 'collection' }>;
+  function primaryLabel(p: ButtonAction): string {
     switch (p.kind) {
       case 'weigh':
         return p.total > 0 ? L.bWeighN.replace('{done}', String(p.done)).replace('{total}', String(p.total)) : L.actWeigh;
@@ -366,11 +363,10 @@ export default function BatchActions({
         return L.actEvaluate;
       case 'finish':
         return L.actFinish;
-      default:
-        return '';
     }
   }
-  async function runPrimary(p: Exclude<PrimaryAction, null>) {
+  /* "Beoordelen op <datum>" staat uit, dus die komt hier niet langs. */
+  async function runPrimary(p: Exclude<ButtonAction, { kind: 'evaluateOn' }>) {
     switch (p.kind) {
       case 'weigh':
         /* Op de telefoon opent de weegmodus, op een computer springt de cursor naar de eerste lege regel. */
@@ -386,8 +382,6 @@ export default function BatchActions({
         return;
       case 'finish':
         return move('finished', { closeIdea: closeIdeaOnFinish });
-      default:
-        return;
     }
   }
 
@@ -400,7 +394,7 @@ export default function BatchActions({
             {L.nextStep}
           </h2>
           <Pill tone={stage === 'review' || stage === 'finished' ? 'ok' : rejected ? 'bad' : 'accent'}>
-            {rejected ? L.bsRejected : (customStageLabel || L[KEY[stage ?? 'planned'] ?? 'bsPlanned'])}
+            {rejected ? L.bsRejected : (customStageLabel || L[KEY[stage ?? 'planned']])}
           </Pill>
         </div>
 
@@ -469,8 +463,9 @@ export default function BatchActions({
 
         {/* De ene hoofdactie. */}
         {primary && (
-          primary.kind === 'openEditor' && formula?.id ? (
-            <ButtonLink href={`/app/atelier/${formula.id}?tab=lab`} variant="primary" className="w-full">
+          /* Naar de editor bestaat alleen met een formule (primaryFor: hasFormula). */
+          primary.kind === 'openEditor' ? (
+            <ButtonLink href={`/app/atelier/${formula!.id}?tab=lab`} variant="primary" className="w-full">
               {L.openEditor}
             </ButtonLink>
           ) : primary.kind === 'collection' ? (
@@ -481,7 +476,7 @@ export default function BatchActions({
           ) : (
             <Button
               variant="primary"
-              onClick={() => void runPrimary(primary)}
+              onClick={primary.kind === 'evaluateOn' ? undefined : () => void runPrimary(primary)}
               disabled={primary.kind === 'evaluateOn' || batch.locked}
               aria-busy={busy}
               className="w-full"
@@ -728,15 +723,6 @@ export default function BatchActions({
             </button>
           </div>
         ))}
-
-      {labelModal && (
-        <BottleLabelDialog
-          open={labelOpen}
-          onClose={() => setLabelOpen(false)}
-          title={labelModal.title}
-          studio={{ ...labelModal.studio, bottleMl: liveBottleMl }}
-        />
-      )}
 
       {node}
     </aside>

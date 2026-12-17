@@ -138,7 +138,7 @@ export default async function EditMaterial({
               <Link href={`/app/materials/edit/${rootRow.id}#dilutions`} className="font-medium text-accent-ink">
                 {rootRow.name}
               </Link>
-              {` (${makeFormat(l).pct(Number(initial.dilution_pct))}${initial.solvent ? ` ${nl ? 'in' : 'in'} ${initial.solvent}` : ''}).`}
+              {` (${makeFormat(l).pct(Number(initial.dilution_pct))}${initial.solvent ? ` in ${initial.solvent}` : ''}).`}
             </p>
           )}
           <MaterialDilutions

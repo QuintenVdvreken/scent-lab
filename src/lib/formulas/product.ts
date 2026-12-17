@@ -96,9 +96,10 @@ export function splitFormula<T extends SplitItem>(
   }
 
   /* Alleen alcohol was een aanvulling tot parfum. DPG en andere oplosmiddelen zijn gewone grondstoffen en blijven staan. */
-  const alcoholItems = items.filter(
-    (item) => item.grams > 0 && materials.get(item.material_id)?.isSolvent && carrierKind(materials.get(item.material_id)?.name ?? '') === 'spray',
-  );
+  const alcoholItems = items.filter((item) => {
+    const material = materials.get(item.material_id);
+    return item.grams > 0 && material?.isSolvent && carrierKind(material.name) === 'spray';
+  });
   if (!alcoholItems.length) {
     return {
       concentrate: items,
@@ -111,7 +112,7 @@ export function splitFormula<T extends SplitItem>(
   const concentrate = items.filter((item) => item !== carrierItem);
   const concentrateG = concentrate.reduce((sum, item) => sum + Math.max(0, item.grams), 0);
   const total = concentrateG + carrierItem.grams;
-  const name = materials.get(carrierItem.material_id)?.name ?? '';
+  const name = materials.get(carrierItem.material_id)!.name; // every alcohol item has a material
   const pct = total > 0 && concentrateG > 0 ? clampPct(round1((concentrateG / total) * 100)) : clampPct(fallbackPct);
   return {
     concentrate,

@@ -290,14 +290,9 @@ export default function NoseTraining({
               {nl ? 'Start een ronde' : 'Start a round'}
             </Button>
           ) : (
+            /* Families raden kan alleen als elk flesje een familie heeft, dus te weinig betekent altijd: te weinig flesjes. */
             <p className="m-0 rounded-card bg-fill/60 p-3 text-sm text-ink">
-              {materials.length < 4
-                ? nl
-                  ? 'Geef minstens vier flesjes een code om te beginnen.'
-                  : 'Give at least four bottles a code to begin.'
-                : nl
-                  ? 'Vul bij minstens vier flesjes een familie in om families te raden.'
-                  : 'Add a family to at least four bottles to guess families.'}
+              {nl ? 'Geef minstens vier flesjes een code om te beginnen.' : 'Give at least four bottles a code to begin.'}
             </p>
           )}
         </section>

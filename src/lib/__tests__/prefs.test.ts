@@ -1,4 +1,4 @@
-import { test } from 'node:test';
+import { test } from 'vitest';
 import assert from 'node:assert/strict';
 import { DEFAULT_GLASS, DEFAULT_PREFS, parseAccountPrefs, parseGlass, prefsFromForm, withAccountDefaults } from '../prefs';
 

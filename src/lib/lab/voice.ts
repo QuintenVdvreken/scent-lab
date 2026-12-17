@@ -60,8 +60,8 @@ const cleanName = (raw: string) => {
 const normName = (value: string) => strip(value.toLowerCase()).replace(/[^a-z0-9]+/g, ' ').trim();
 const coreName = (value: string) => normName(value.replace(/\([^)]*\)/g, ' '));
 
+/* Only called for strings that differ (equal names score 100 before this). */
 function lev(a: string, b: string): number {
-  if (a === b) return 0;
   const row = Array.from({ length: b.length + 1 }, (_, i) => i);
   for (let i = 1; i <= a.length; i++) {
     let prev = row[0];
@@ -103,8 +103,8 @@ export function matchMaterial(spoken: string, materials: VoiceMaterial[], prefer
 const PRESET_RE = /(eau de parfum|eau de toilette|eau de cologne|extrait|edp|edt|edc|cologne|parfum|olieparfum|olie|oil)/;
 
 function parseSegment(seg: string, materials: VoiceMaterial[], prefer: ReadonlySet<string>): VoiceCommand | null {
-  const s = seg.trim();
-  if (!s) return null;
+  /* Segments are trimmed and never empty (see parseVoice). */
+  const s = seg;
   let m: RegExpExecArray | null;
 
   // Concentratie of soort product.
@@ -116,7 +116,8 @@ function parseSegment(seg: string, materials: VoiceMaterial[], prefer: ReadonlyS
   }
   if ((m = /^(?:maak|make)\s+(?:er|het|it|dit)\s+(?:een\s+|an?\s+)?(.+?)(?:\s+van)?$/.exec(s)) && PRESET_RE.test(m[1])) {
     const word = PRESET_RE.exec(m[1])![1];
-    if (/olie|oil/.test(word)) return { t: 'product', kind: 'oil' };
+    /* Whole word only: "toilette" contains "oil" and must stay a spray. */
+    if (/^(?:olieparfum|olie|oil)$/.test(word)) return { t: 'product', kind: 'oil' };
     const preset = /edt|toilette/.test(word) ? 'edt' : /extrait/.test(word) ? 'extrait' : /edc|cologne/.test(word) ? 'edc' : 'edp';
     return { t: 'product', kind: 'spray', preset };
   }

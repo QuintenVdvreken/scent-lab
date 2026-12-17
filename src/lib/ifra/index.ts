@@ -177,8 +177,8 @@ export async function loadIfraOverviewBytes(): Promise<Uint8Array | null> {
   }
 }
 
-function desiredExtractForm(name?: string | null, materialType?: string | null): IfraExtractForm | null {
-  const combined = `${name ?? ''} ${materialType ?? ''}`.toLowerCase();
+function desiredExtractForm(name: string, materialType: string): IfraExtractForm | null {
+  const combined = `${name} ${materialType}`.toLowerCase();
   if (/\bterpene/.test(combined)) return 'terpenes';
   if (/\babsolu(?:e|te)\b/.test(combined)) return 'absolute';
   if (/\bconcr[eè]te\b/.test(combined)) return 'concrete';
@@ -305,7 +305,7 @@ export function findIfraContribution(input: {
     }))
     .sort((a, b) => b.score - a.score);
 
-  return ranked[0]?.src ?? null;
+  return ranked[0].src;
 }
 
 function mergeStrictestLimits(
@@ -392,13 +392,13 @@ export function resolveUnifiedIfra(input: {
       source: 'direct_standard',
       limits,
       amendment: direct.amendment ?? '51',
-      matchedName: direct.name ?? contribution?.name ?? null,
+      matchedName: direct.name!, // rows built from the dataset always carry the standard's name
       botanicalName: contribution?.botanicalName ?? null,
-      matchedCas: cas || direct.cas || null,
+      matchedCas: cas || direct.cas,
       isIndicative: false,
       constituents: contribution?.constituents ?? [],
       limitingCat4: contribution?.limitingCat4 ?? null,
-      standardType: (cas ? ifraStandardType(cas) : null) ?? (direct.cas ? ifraStandardType(direct.cas) : null),
+      standardType: ifraStandardType(cas) ?? ifraStandardType(direct.cas),
     };
   }
 
@@ -566,7 +566,7 @@ export function buildFormulaIfraMaps(
   for (const cas of casNeeded) {
     const std = index.byCas.get(cas);
     if (std && Object.keys(std.limits).length) {
-      constituents[cas] = { label: std.name ?? cas, limits: std.limits };
+      constituents[cas] = { label: std.name!, limits: std.limits }; // dataset rows always carry a name
     }
   }
 

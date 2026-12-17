@@ -54,8 +54,8 @@ export class MaterialService extends BaseService {
       const { s } = await this.requireUser();
       const parsed = MaterialSchema.safeParse(row);
       if (!parsed.success) {
-        const first = parsed.error.issues[0];
-        return { ok: false, error: first?.message ?? 'ongeldige invoer', field: first?.path.join('.') };
+        const first = parsed.error.issues[0]; // zod always reports at least one issue
+        return { ok: false, error: first.message, field: first.path.join('.') };
       }
       const { id } = row;
       const data = { ...parsed.data };

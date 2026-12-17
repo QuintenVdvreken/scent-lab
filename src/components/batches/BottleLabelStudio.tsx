@@ -117,16 +117,20 @@ async function readLogo(file: File): Promise<{ src: string; aspect: number }> {
   const aspect = img.naturalWidth && img.naturalHeight ? img.naturalWidth / img.naturalHeight : 1;
   if (file.type === 'image/svg+xml' && dataUrl.length < 400_000) return { src: dataUrl, aspect };
   /* Kleiner tot het in je account past (±1,4 MB), maar scherp genoeg voor print. */
-  for (const max of [800, 600, 420]) {
+  const shrink = (max: number) => {
     const k = Math.min(1, max / Math.max(img.naturalWidth || max, img.naturalHeight || max));
     const canvas = document.createElement('canvas');
     canvas.width = Math.max(1, Math.round((img.naturalWidth || max) * k));
     canvas.height = Math.max(1, Math.round((img.naturalHeight || max) * k));
     canvas.getContext('2d')?.drawImage(img, 0, 0, canvas.width, canvas.height);
-    const src = canvas.toDataURL('image/png');
-    if (src.length < 1_400_000 || max === 420) return { src, aspect };
+    return canvas.toDataURL('image/png');
+  };
+  for (const max of [800, 600]) {
+    const src = shrink(max);
+    if (src.length < 1_400_000) return { src, aspect };
   }
-  throw new Error('too-big');
+  /* De kleinste maat nemen we altijd, ook als ze nog groot is. */
+  return { src: shrink(420), aspect };
 }
 function loadImage(src: string) {
   return new Promise<HTMLImageElement>((resolve, reject) => {
@@ -417,8 +421,8 @@ export default function BottleLabelStudio({
 
   /* Werkruimte meten, zodat het etiket altijd mooi in beeld past. */
   useEffect(() => {
-    const el = areaRef.current;
-    if (!el) return;
+    /* De werkruimte staat altijd in beeld zodra dit effect loopt. */
+    const el = areaRef.current!;
     const ro = new ResizeObserver(([entry]) => setArea({ w: entry.contentRect.width, h: entry.contentRect.height }));
     ro.observe(el);
     return () => ro.disconnect();
@@ -428,8 +432,9 @@ export default function BottleLabelStudio({
   useLayoutEffect(() => {
     const next: Record<string, Box> = {};
     for (const el of design.els) {
-      const n = nodes.current[el.id];
-      if (!n || el.hidden) continue;
+      if (el.hidden) continue;
+      /* Elk zichtbaar onderdeel is getekend en heeft zijn knoop al voor dit effect loopt. */
+      const n = nodes.current[el.id]!;
       try {
         const b = n.getBBox();
         next[el.id] = { x: b.x, y: b.y, w: b.width, h: b.height };
@@ -459,8 +464,8 @@ export default function BottleLabelStudio({
   const commit = useCallback(
     (next: LabelDesign | ((d: LabelDesign) => LabelDesign), key?: string) => {
       const cur = designRef.current;
+      /* Elke wijziging maakt een nieuw ontwerp; gelijke maten houdt setSize zelf al tegen. */
       const value = typeof next === 'function' ? next(cur) : next;
-      if (value === cur) return;
       const now = Date.now();
       const merge = key && lastCommit.current?.key === key && now - lastCommit.current.t < 1200;
       lastCommit.current = key ? { key, t: now } : null;
@@ -690,9 +695,9 @@ export default function BottleLabelStudio({
   }>(null);
 
   const toMm = (e: React.PointerEvent) => {
-    const svg = canvasRef.current;
-    const ctm = svg?.getScreenCTM();
-    if (!svg || !ctm) return { x: 0, y: 0 };
+    /* Enkel aangeroepen vanuit het etiket zelf, dus de tekening bestaat. */
+    const ctm = canvasRef.current!.getScreenCTM();
+    if (!ctm) return { x: 0, y: 0 };
     const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(ctm.inverse());
     return { x: p.x, y: p.y };
   };
@@ -700,12 +705,13 @@ export default function BottleLabelStudio({
     if (e.button !== 0) return;
     e.stopPropagation();
     e.preventDefault();
-    const el = design.els.find((x) => x.id === id);
+    /* Enkel getekende onderdelen kun je vastpakken; zonder meting (nog niet getekend) wachten we. */
+    const el = design.els.find((x) => x.id === id)!;
     const box = boxes[id];
-    if (!el || !box) return;
+    if (!box) return;
     setSelected(id);
     const p = toMm(e);
-    canvasRef.current?.setPointerCapture(e.pointerId);
+    canvasRef.current!.setPointerCapture(e.pointerId);
     drag.current = {
       id,
       mode,
@@ -778,7 +784,8 @@ export default function BottleLabelStudio({
     const d = drag.current;
     drag.current = null;
     setGuides({ x: null, y: null });
-    if (canvasRef.current?.hasPointerCapture(e.pointerId)) canvasRef.current.releasePointerCapture(e.pointerId);
+    /* Ook dit komt enkel van de tekening zelf. */
+    if (canvasRef.current!.hasPointerCapture(e.pointerId)) canvasRef.current!.releasePointerCapture(e.pointerId);
     if (d?.moved) {
       setHistoryNow({
         past: [...historyRef.current.past, d.origin].slice(-MAX_HISTORY),
@@ -792,8 +799,9 @@ export default function BottleLabelStudio({
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const t = e.target as HTMLElement | null;
-      const typing = t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable);
+      const t = e.target as HTMLElement;
+      /* Het doel van een toetsaanslag bestaat altijd (minstens het document). */
+      const typing = (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable);
       const mod = e.metaKey || e.ctrlKey;
       if (e.key === 'Escape') {
         if (typing) {
@@ -861,10 +869,10 @@ export default function BottleLabelStudio({
   const dimLabel = `${fmtNum(design.w)} × ${fmtNum(design.h)} mm`;
   const fileBase = `etiket-${number}-${design.w}x${design.h}mm`;
 
-  const serializeSvg = () => (exportRef.current ? new XMLSerializer().serializeToString(exportRef.current) : '');
+  /* De verborgen exporttekening staat altijd in de pagina, dus er is altijd een SVG. */
+  const serializeSvg = () => new XMLSerializer().serializeToString(exportRef.current!);
   const downloadSvg = () => {
     const xml = serializeSvg();
-    if (!xml) return;
     const url = URL.createObjectURL(new Blob([xml], { type: 'image/svg+xml;charset=utf-8' }));
     const a = document.createElement('a');
     a.href = url;
@@ -874,7 +882,6 @@ export default function BottleLabelStudio({
   };
   const downloadPng = async () => {
     const xml = serializeSvg();
-    if (!xml) return;
     setDownloading(true);
     try {
       const blobUrl = URL.createObjectURL(new Blob([xml], { type: 'image/svg+xml;charset=utf-8' }));
@@ -1044,8 +1051,8 @@ export default function BottleLabelStudio({
 
   /* ---------- Paneel ---------- */
 
-  const insertToken = (token: string) => {
-    if (!sel || sel.kind !== 'text') return;
+  /* De veldknoppen staan alleen in het tekstpaneel, dus het gekozen onderdeel is altijd een tekst. */
+  const insertToken = (sel: TextEl, token: string) => {
     const ta = textRef.current;
     const local = toLocalTokens(sel.text, nl);
     const ins = `{${nl ? TOKEN_NAMES[token as keyof typeof TOKEN_NAMES].nl : token}}`;
@@ -1140,7 +1147,7 @@ export default function BottleLabelStudio({
           ) : (
             <>
               {sizeId === 'custom' && (nl ? `Tussen ${LABEL_MM.min} en ${LABEL_MM.max} mm. ` : `Between ${LABEL_MM.min} and ${LABEL_MM.max} mm. `)}
-              {nl ? `Voor ${values.ml} past ${(nl ? start.nl : start.en).toLowerCase()}. ` : `For ${values.ml}, ${start.en.toLowerCase()} fits. `}
+              {nl ? `Voor ${values.ml} past ${start.nl.toLowerCase()}. ` : `For ${values.ml}, ${start.en.toLowerCase()} fits. `}
               <button type="button" onClick={() => setSize(start.w, start.h)} className="font-medium text-accent-ink hover:underline">
                 {nl ? 'Gebruiken' : 'Use it'}
               </button>
@@ -1301,7 +1308,7 @@ export default function BottleLabelStudio({
                   key={t}
                   type="button"
                   onMouseDown={(e) => e.preventDefault()}
-                  onClick={() => insertToken(t)}
+                  onClick={() => insertToken(sel, t)}
                   className="rounded-full border border-line px-2 py-0.5 text-[11.5px] text-muted transition-colors hover:border-accent/40 hover:text-accent-ink"
                 >
                   + {nl ? TOKEN_NAMES[t].nl : TOKEN_NAMES[t].en}

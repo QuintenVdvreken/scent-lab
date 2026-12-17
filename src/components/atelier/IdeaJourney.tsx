@@ -63,7 +63,8 @@ export default function IdeaJourney({
     const key = `scentlab:journey:${formulaId}`;
     const seen = Number(window.localStorage.getItem(key) ?? '-1');
     if (celebrate && seen >= 0 && doneCount > seen) {
-      setFresh(furthest >= 0 ? furthest : null);
+      /* More steps done than last time means at least one step is done, so furthest is a real index. */
+      setFresh(furthest);
       const timer = setTimeout(() => setFresh(null), 4200);
       window.localStorage.setItem(key, String(doneCount));
       return () => clearTimeout(timer);

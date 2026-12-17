@@ -81,8 +81,8 @@ export function withStates<T extends { done: boolean }>(steps: T[]): (T & { stat
 export function nextIdeaStep(input: IdeaProgressInput): IdeaStep | null {
   if (input.status === 'approved') return null;
   const steps = ideaSteps(input);
-  const index = currentStepIndex(steps);
-  return index === -1 ? null : steps[index].id;
+  /* Only an approved idea has every step done, and that returned above. */
+  return steps[currentStepIndex(steps)].id;
 }
 
 /** Korte zin voor op een kaart. */

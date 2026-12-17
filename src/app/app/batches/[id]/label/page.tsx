@@ -27,11 +27,9 @@ export default async function LabelPage({ params }: { params: Promise<{ id: stri
   let snap = asSnapshot(batch.snapshot);
   if (!hasFullSnapshot(snap)) snap = (await reconstructSnapshot(supabase, id)) ?? snap;
   const labelData = labelFromSnapshot(snap);
-  let bottleMl = batch.bottle_ml == null ? null : Number(batch.bottle_ml);
-  if (bottleMl == null) {
-    const planned = (snap.items ?? []).reduce((sum, item) => sum + Number(item.planned_g ?? 0), 0);
-    bottleMl = defaultBottleSplitFromGrams(planned || Number(batch.target_g ?? 10)).bottle_ml;
-  }
+  /* Zonder flesmaat: een schatting uit de geplande gram (of het doelgewicht). Zo is er altijd een maat. */
+  const planned = (snap.items ?? []).reduce((sum, item) => sum + Number(item.planned_g ?? 0), 0);
+  const bottleMl = batch.bottle_ml == null ? defaultBottleSplitFromGrams(planned || Number(batch.target_g ?? 10)).bottle_ml : Number(batch.bottle_ml);
 
   const hdrs = await headers();
   const host = hdrs.get('x-forwarded-host') ?? hdrs.get('host') ?? 'localhost:3000';
@@ -61,7 +59,7 @@ export default async function LabelPage({ params }: { params: Promise<{ id: stri
         number={batch.number}
         productName={batch.product_name ?? snap.formula_name ?? batch.number}
         version={labelData.version ?? snap.version ?? null}
-        bottleMl={bottleMl ?? 10}
+        bottleMl={bottleMl}
         bottles={batch.bottles == null ? null : Number(batch.bottles)}
         locale={l}
         concentratePct={concentratePct}

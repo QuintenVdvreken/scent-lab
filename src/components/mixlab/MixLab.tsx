@@ -115,9 +115,9 @@ export default function MixLab({
     commit('sprays', { ...mix, [id]: (mix[id] ?? 0) + 1 }, true);
     setPulse((value) => value + 1);
   };
+  /* Min staat alleen bij flesjes die al in de mix zitten, dus count is minstens 1. */
   const sub = (id: string) => {
-    const count = mix[id] ?? 0;
-    if (!count) return;
+    const count = mix[id];
     const next = { ...mix };
     if (count > 1) next[id] = count - 1;
     else delete next[id];
@@ -187,8 +187,10 @@ export default function MixLab({
         drag.ghost = ghost;
         drag.el.style.opacity = '.3';
       }
-      drag.ghost.style.transform = `translate(${event.clientX - 46}px,${event.clientY - 80}px) rotate(${over(event) ? -35 : 0}deg)`;
-      beaker.current?.classList.toggle(HOT, over(event));
+      const hit = over(event);
+      drag.ghost.style.transform = `translate(${event.clientX - 46}px,${event.clientY - 80}px) rotate(${hit ? -35 : 0}deg)`;
+      /* classList.toggle neemt één klasse per keer; met spaties gooit de browser een fout. */
+      for (const name of HOT.split(' ')) beaker.current?.classList.toggle(name, hit);
     };
     const up = (event: PointerEvent) => {
       if (!drag) return;
@@ -214,7 +216,8 @@ export default function MixLab({
   }, []);
 
   const blend = useMemo(() => blendMix(perfumes.map((perfume) => ({ perfume: asPerfume(perfume), sprays: mix[perfume.id] ?? 0 }))), [perfumes, mix]);
-  const lead = blend && [...blend.lines].sort((a, b) => b.dominance - a.dominance)[0];
+  /* Een blend heeft altijd minstens één regel, dus er is altijd een leider. */
+  const lead = blend && [...blend.lines].sort((a, b) => b.dominance - a.dominance)[0]!;
   const focused = focus && blend?.lines.some((line) => line.perfume.id === focus) ? focus : null;
   const shown = perfumes.filter(
     (perfume) => perfume.is_tester === (tab === 'test') && (!query || `${perfume.name} ${perfume.house}`.toLowerCase().includes(query.toLowerCase())),
@@ -248,8 +251,8 @@ export default function MixLab({
     });
 
   async function ask(text: string) {
+    /* Chips en het formulier sturen alleen tekst en staan uit terwijl Lumen antwoordt. */
     const question = text.trim();
-    if (!question || busy) return;
     if (!(await requestAiNotice())) return; // WP-E
     setOpen(true);
     setInput('');
@@ -273,7 +276,7 @@ export default function MixLab({
         retryAfterSec?: number;
       };
       if (!response.ok) {
-        const isNl = L.jarvisLimit?.includes('vragen');
+        const isNl = L.jarvisLimit.includes('vragen');
         const msg =
           response.status === 403
             ? L.jarvisOff
@@ -305,10 +308,12 @@ export default function MixLab({
             acts.push(L.actSave);
             undos.push(() => deleteMix(result.id));
           }
-        } else if (action.t === 'edit') {
+        } else {
+          /* De laatste soort: 'edit'. */
           const result = await patchPerfume(action.id, action.patch as PerfumePatch);
           if (result.ok && result.before) {
-            acts.push(L.actEdit.replace('{name}', perfumes.find((perfume) => perfume.id === action.id)?.name ?? ''));
+            /* Lumen mag alleen bestaande parfums bewerken (sanitizeActions). */
+            acts.push(L.actEdit.replace('{name}', perfumes.find((perfume) => perfume.id === action.id)!.name));
             undos.push(() => patchPerfume(action.id, result.before!));
           }
         }
@@ -486,7 +491,7 @@ export default function MixLab({
             </tfoot>
           </table>
 
-          {blend && lead && (
+          {lead && (
             <p className="mt-4">
               <strong>{L.conclusion}.</strong> {L.mainly} {axes[blend.topAxes[0]]}, {L.withA} {axes[blend.topAxes[1]]} {L.side}.
               {blend.lines.length > 1 && ` ${lead.perfume.name} ${L.dominant} ${Math.round(lead.dominance * 100)}%.`}
@@ -541,7 +546,7 @@ export default function MixLab({
                           focused && !note.perfumeIds.includes(focused) && 'opacity-20',
                         )}
                         style={{
-                          borderColor: perfumes.find((perfume) => perfume.id === note.perfumeIds[0])?.color,
+                          borderColor: perfumes.find((perfume) => perfume.id === note.perfumeIds[0])!.color,
                           fontSize: `${0.88 + Math.min(note.weight, 1) * 0.35}rem`,
                         }}
                         onClick={() => setFocus(focused === note.perfumeIds[0] ? null : note.perfumeIds[0])}

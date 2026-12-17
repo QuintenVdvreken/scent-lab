@@ -29,8 +29,8 @@ export default function IfraPanel({ L, n, total }: { L: Record<string, string>; 
     router.refresh();
   };
 
+  /* De knop staat uit zolang het tekstvak leeg is. */
   const run = async () => {
-    if (!text.trim()) return;
     setBusy(true);
     const result = await applyIfraStandards(text, overwrite);
     setBusy(false);
