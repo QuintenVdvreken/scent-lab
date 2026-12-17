@@ -195,7 +195,8 @@ function SocialButtons({ L, next, onError }: { L: L; next?: string; onError: (me
   }, [L.errOauth, onError]);
 
   const go = () => {
-    const inIframe = typeof window !== 'undefined' && window.self !== window.top;
+    /* Een klik loopt altijd in de browser, dus window bestaat. */
+    const inIframe = window.self !== window.top;
     let popup: Window | null = null;
     if (inIframe) {
       popup = window.open('about:blank', 'scentlab_oauth', 'width=520,height=680,resizable=yes,scrollbars=yes');
@@ -575,9 +576,8 @@ function SignupForm({ L }: { L: L }) {
 
   /* Overslaan op de laatste stap: dezelfde gegevens, zonder niveau en doel. */
   const skip = () => {
-    const form = formRef.current;
-    if (!form) return;
-    const data = new FormData(form);
+    /* De knop staat in het formulier, dus het formulier bestaat. */
+    const data = new FormData(formRef.current!);
     data.set('skip', '1');
     send(data);
   };
