@@ -19,12 +19,6 @@ interface Batch {
   maturation_until: string | null;
 }
 
-const STEPS = [
-  ['1', 'batchEmptyList'],
-  ['2', 'bWeighTitle'],
-  ['3', 'batchEmptyFlow'],
-] as const;
-
 export default async function BatchesPage() {
   const { t, l } = await getT();
   const supabase = await createClient();
@@ -113,18 +107,17 @@ export default async function BatchesPage() {
         <BatchBoard items={items} L={dict[l]} loc={l === 'nl' ? 'nl-BE' : 'en-GB'} board={board} />
       ) : (
         <Empty className="max-w-[520px]">
+          {/* Eén zin en één knop. Heb je al een idee met een formule, dan begin je meteen een batch. */}
           <p>{t('boardEmpty')}</p>
-          <div className="my-4 grid gap-2.5">
-            {STEPS.map(([number, key]) => (
-              <div key={number} className="flex items-start gap-2.5 text-sm">
-                <b className="grid size-[22px] shrink-0 place-items-center rounded-full bg-tint text-2xs font-semibold text-accent-ink">{number}</b>
-                <span>{key === 'batchEmptyFlow' ? `${t('bsBottled')} → ${t('bsMacerating')} → ${t('bsReview')} → ${t('bsFinished')}` : t(key)}</span>
-              </div>
-            ))}
+          <div className="mt-4">
+            {ideas.some((idea) => idea.lines > 0) ? (
+              <NewBatchButton ideas={ideas} label={t('newBatch')} nl={l === 'nl'} />
+            ) : (
+              <ButtonLink href="/app/atelier" variant="primary">
+                {t('batchGoAtelier')}
+              </ButtonLink>
+            )}
           </div>
-          <ButtonLink href="/app/atelier" variant="primary">
-            {t('batchGoAtelier')}
-          </ButtonLink>
         </Empty>
       )}
 

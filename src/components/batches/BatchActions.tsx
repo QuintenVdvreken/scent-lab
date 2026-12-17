@@ -150,13 +150,23 @@ export default function BatchActions({
     : batch.label?.ingredients?.length
       ? batch.label.ingredients
       : ['PARFUM'];
-  const [ingredients, setIngredients] = useState(initialIngredients.join(', '));
+  const suggestedIngredients = initialIngredients.join(', ');
+  const [ingredients, setIngredients] = useState(suggestedIngredients);
+  const [ingredientsTouched, setIngredientsTouched] = useState(false);
   const [editIngredients, setEditIngredients] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const rejected = batch.status === 'rejected';
   const ideaClosed = formula?.status === 'approved' || formula?.status === 'archived';
 
   const packRef = useRef({ bottles, ml, ingredients });
+
+  /* Bottel je op deze pagina, dan komt de ingrediëntenlijst pas daarna uit de snapshot. Zonder dit bleef "PARFUM"
+     staan en kwam dat zonder allergenen op het etiket. Zelf aangepast? Dan blijft jouw tekst staan. */
+  useEffect(() => {
+    if (ingredientsTouched) return;
+    setIngredients(suggestedIngredients);
+    packRef.current = { ...packRef.current, ingredients: suggestedIngredients };
+  }, [suggestedIngredients, ingredientsTouched]);
   const packTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const daysRemaining = (() => {
@@ -669,6 +679,7 @@ export default function BatchActions({
                   className="border border-line/60 bg-solid font-sans text-xs"
                   onChange={(event) => {
                     const v = event.target.value;
+                    setIngredientsTouched(true);
                     setIngredients(v);
                     schedulePackSave({ bottles, ml, ingredients: v });
                   }}

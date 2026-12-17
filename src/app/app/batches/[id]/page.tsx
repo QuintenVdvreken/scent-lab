@@ -21,6 +21,7 @@ import BatchScentProfile from '@/components/batches/BatchScentProfile';
 import BatchReviewCard from '@/components/batches/BatchReviewCard';
 import { BatchCardPanel, type CardFeedback } from '@/components/batches/BatchCardPanel';
 import BatchNotesCard from '@/components/batches/BatchNotesCard';
+import BatchTabs, { type BatchTab } from '@/components/batches/BatchTabs';
 import BatchActions from '@/components/batches/BatchActions';
 import BatchEvaluations from '@/components/batches/BatchEvaluations';
 import { loadSmellData } from '@/lib/smell'; // WP-F
@@ -229,6 +230,151 @@ export default async function BatchPage({ params }: { params: Promise<{ id: stri
   const showPackaging = activeModules.includes('packagingQr');
   const showEvaluations = activeModules.includes('evaluations');
 
+  /* De batchpagina in tabbladen: wat bij de fase hoort staat open, de rest is één klik verder. */
+  const smellOn = showEvaluations || stage === 'bottled' || stage === 'macerating'; // WP-F: ruikschema tijdens het rijpen
+  const tabs: BatchTab[] = [];
+  if (showWeighTable)
+    tabs.push({
+      key: 'weigh',
+      label: t('gTabWeigh'),
+      content: (
+        <BatchWeigh
+          batchId={batch.id}
+          initialStatus={batch.status}
+          stageNum={stageNum}
+          items={weigh}
+          notes={batch.notes ?? ''}
+          locked={Boolean(batch.locked)}
+          showLotNumbers={showLots}
+          showNotes={false}
+          tolerance={ideaConfig.prefs.tolerancePct ?? 1}
+          L={dict[l]}
+          decimals={decimals}
+          locale={l}
+          weighMode={String(profile?.weigh_mode ?? 'g3')}
+          dropsPerMl={profile?.drops_per_ml != null && Number(profile.drops_per_ml) > 0 ? Number(profile.drops_per_ml) : 20}
+          unmeasured={Array.isArray((batch.label as { unmeasured?: unknown } | null)?.unmeasured) ? ((batch.label as { unmeasured: string[] }).unmeasured) : []}
+          printLabel={t('bPrintSheet')}
+        />
+      ),
+    });
+  if (showComposition || showScentProfile)
+    tabs.push({
+      key: 'recipe',
+      label: t('gTabRecipe'),
+      content: (
+        <>
+          {showComposition && (
+            <BatchComposition
+              items={weigh}
+              concentratePct={card.concentrate_pct}
+              showLotNumbers={showLots}
+              decimals={decimals}
+              locale={l}
+              L={dict[l]}
+            />
+          )}
+          {showScentProfile && (
+            <BatchScentProfile
+              /* labelFromSnapshot geeft altijd een piramide (desnoods leeg). */
+              pyramid={labelData.pyramid!}
+              concentratePct={card.concentrate_pct}
+              concLabel={concLabelText}
+              projection={labelData.projection ?? null}
+              longevityHours={labelData.longevity_hours ?? null}
+              locale={l}
+              L={dict[l]}
+            />
+          )}
+        </>
+      ),
+    });
+  if (showBatchReview || smellOn)
+    tabs.push({
+      key: 'smell',
+      label: t('gTabSmell'),
+      count: (evals ?? []).length,
+      content: (
+        <>
+          {showBatchReview && (
+            <BatchReviewCard
+              batchId={batch.id}
+              initialReview={batch.label?.review ?? null}
+              items={items.map((item) => ({
+                id: item.id,
+                materialId: item.material_id,
+                name: item.materials.name,
+                dilution: item.materials.dilution_pct,
+                isSolvent: item.materials.is_solvent,
+                notePosition: item.materials.note_position,
+                grams: Number(item.actual_g ?? item.planned_g),
+              }))}
+              locked={Boolean(batch.locked)}
+              formulaVersion={formulaVersion?.version ?? snapshot.version ?? null}
+              hasFormula={Boolean(batch.formula_version_id)}
+              aiEnabled={profile?.ai_enabled ?? true}
+              evalCount={(evals ?? []).length}
+              locale={l}
+              L={dict[l]}
+            />
+          )}
+          {smellOn && (
+            <div className="print:hidden">
+              <BatchEvaluations
+                batchId={batch.id}
+                rows={(evals ?? []).map((evaluation) => ({
+                  id: evaluation.id as string,
+                  timepoint_min: Number(evaluation.timepoint_min),
+                  intensity: evaluation.intensity == null ? null : Number(evaluation.intensity),
+                  notes: evaluation.notes as string | null,
+                  created_at: evaluation.created_at as string,
+                }))}
+                stageNum={stageNum}
+                L={dict[l]}
+                locale={l}
+                drydowns={smell.drydowns} // WP-F
+                schedule={stageNum >= 2 ? { maturationUntil: batch.maturation_until, maturationDays: smell.maturationDays, defaultDays: ideaConfig.prefs.defaultMaturationDays ?? null, items: items.filter((i) => !i.materials.is_solvent).map((i) => ({ id: i.material_id, name: i.materials.name })), nextVersion: batch.formula_version_id ? (formulaVersion?.version ?? snapshot.version ?? 0) + 1 : null } : undefined} // WP-F
+              />
+            </div>
+          )}
+        </>
+      ),
+    });
+  if (showCard)
+    tabs.push({
+      key: 'card',
+      label: t('gTabCard'),
+      count: (feedbackRows ?? []).length,
+      content: (
+        <BatchCardPanel
+          batchId={batch.id}
+          publicPath={`/b/${batch.public_token}`}
+          story={cardInfo?.story ?? ''}
+          maker={cardInfo?.maker ?? ''}
+          feedbackOpen={cardInfo?.feedback_open ?? true}
+          fallbackStory={labelData.inspiration ?? snapshot.notes ?? null}
+          feedback={(feedbackRows ?? []) as CardFeedback[]}
+          canReact={['bottled', 'maturing', 'released'].includes(batch.status)}
+          nl={l === 'nl'}
+        />
+      ),
+    });
+  if (showNotesCard)
+    tabs.push({
+      key: 'notes',
+      label: t('gTabNotes'),
+      content: (
+        <BatchNotesCard
+          batchId={batch.id}
+          initialNotes={batch.notes ?? ''}
+          locked={Boolean(batch.locked)}
+          L={dict[l]}
+        />
+      ),
+    });
+  const initialTab =
+    stage === 'planned' || stage === 'weighed' ? 'weigh' : stage === 'macerating' || stage === 'review' ? 'smell' : 'recipe';
+
   return (
     <>
       <PageHeader
@@ -304,97 +450,8 @@ export default async function BatchPage({ params }: { params: Promise<{ id: stri
       )}
 
       <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
-        <div className="min-w-0 space-y-4">
-          {showWeighTable && (
-            <BatchWeigh
-              batchId={batch.id}
-              initialStatus={batch.status}
-              stageNum={stageNum}
-              items={weigh}
-              notes={batch.notes ?? ''}
-              locked={Boolean(batch.locked)}
-              showLotNumbers={showLots}
-              showNotes={false}
-              tolerance={ideaConfig.prefs.tolerancePct ?? 1}
-              L={dict[l]}
-              decimals={decimals}
-              locale={l}
-              weighMode={String(profile?.weigh_mode ?? 'g3')}
-              dropsPerMl={profile?.drops_per_ml != null && Number(profile.drops_per_ml) > 0 ? Number(profile.drops_per_ml) : 20}
-              unmeasured={Array.isArray((batch.label as { unmeasured?: unknown } | null)?.unmeasured) ? ((batch.label as { unmeasured: string[] }).unmeasured) : []}
-              printLabel={t('bPrintSheet')}
-            />
-          )}
-
-          {showBatchReview && (
-            <BatchReviewCard
-              batchId={batch.id}
-              initialReview={batch.label?.review ?? null}
-              items={items.map((item) => ({
-                id: item.id,
-                materialId: item.material_id,
-                name: item.materials.name,
-                dilution: item.materials.dilution_pct,
-                isSolvent: item.materials.is_solvent,
-                notePosition: item.materials.note_position,
-                grams: Number(item.actual_g ?? item.planned_g),
-              }))}
-              locked={Boolean(batch.locked)}
-              formulaVersion={formulaVersion?.version ?? snapshot.version ?? null}
-              hasFormula={Boolean(batch.formula_version_id)}
-              aiEnabled={profile?.ai_enabled ?? true}
-              evalCount={(evals ?? []).length}
-              locale={l}
-              L={dict[l]}
-            />
-          )}
-
-          {showComposition && (
-            <BatchComposition
-              items={weigh}
-              concentratePct={card.concentrate_pct}
-              showLotNumbers={showLots}
-              decimals={decimals}
-              locale={l}
-              L={dict[l]}
-            />
-          )}
-
-          {showScentProfile && (
-            <BatchScentProfile
-              /* labelFromSnapshot geeft altijd een piramide (desnoods leeg). */
-              pyramid={labelData.pyramid!}
-              concentratePct={card.concentrate_pct}
-              concLabel={concLabelText}
-              projection={labelData.projection ?? null}
-              longevityHours={labelData.longevity_hours ?? null}
-              locale={l}
-              L={dict[l]}
-            />
-          )}
-
-          {showCard && (
-            <BatchCardPanel
-              batchId={batch.id}
-              publicPath={`/b/${batch.public_token}`}
-              story={cardInfo?.story ?? ''}
-              maker={cardInfo?.maker ?? ''}
-              feedbackOpen={cardInfo?.feedback_open ?? true}
-              fallbackStory={labelData.inspiration ?? snapshot.notes ?? null}
-              feedback={(feedbackRows ?? []) as CardFeedback[]}
-              canReact={['bottled', 'maturing', 'released'].includes(batch.status)}
-              nl={l === 'nl'}
-            />
-          )}
-
-          {showNotesCard && (
-            <BatchNotesCard
-              batchId={batch.id}
-              initialNotes={batch.notes ?? ''}
-              locked={Boolean(batch.locked)}
-              L={dict[l]}
-            />
-          )}
+        <div className="min-w-0">
+          <BatchTabs label={t('gTabsLabel')} initial={initialTab} tabs={tabs} />
         </div>
 
         <BatchActions
@@ -423,25 +480,6 @@ export default async function BatchPage({ params }: { params: Promise<{ id: stri
         />
       </div>
 
-      {(showEvaluations || stage === 'bottled' || stage === 'macerating') /* WP-F: ruikschema tijdens het rijpen */ && (
-        <div className="mt-6 print:hidden">
-          <BatchEvaluations
-            batchId={batch.id}
-            rows={(evals ?? []).map((evaluation) => ({
-              id: evaluation.id as string,
-              timepoint_min: Number(evaluation.timepoint_min),
-              intensity: evaluation.intensity == null ? null : Number(evaluation.intensity),
-              notes: evaluation.notes as string | null,
-              created_at: evaluation.created_at as string,
-            }))}
-            stageNum={stageNum}
-            L={dict[l]}
-            locale={l}
-            drydowns={smell.drydowns} // WP-F
-            schedule={stageNum >= 2 ? { maturationUntil: batch.maturation_until, maturationDays: smell.maturationDays, defaultDays: ideaConfig.prefs.defaultMaturationDays ?? null, items: items.filter((i) => !i.materials.is_solvent).map((i) => ({ id: i.material_id, name: i.materials.name })), nextVersion: batch.formula_version_id ? (formulaVersion?.version ?? snapshot.version ?? 0) + 1 : null } : undefined} // WP-F
-          />
-        </div>
-      )}
     </>
   );
 }

@@ -4,7 +4,7 @@ import { plural } from '@/lib/utils/i18n/plural';
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { AlertTriangle, Check, Droplets, Info, ShieldAlert, ShieldCheck } from 'lucide-react';
+import { AlertTriangle, Check, Info, ShieldAlert } from 'lucide-react';
 import { createBatch, type BatchChoice } from '@/app/actions/batches';
 import { buildPreflight, blockingChecks, fixHref, openChecks, type BatchPurpose, type PreflightCheck } from '@/lib/batches/preflight';
 import type { ConstituentLimit } from '@/lib/formulas/constituents';
@@ -233,7 +233,6 @@ export default function BatchDialog({
   }, [realLines, carrier, isTrial, weighFormula, weighCarrier, category, byCas, purpose, specConfirmed, zeroLines, empty]); // eslint-disable-line react-hooks/exhaustive-deps
   const open_ = openChecks(checks);
   const blocking = blockingChecks(checks);
-  const shownChecks = expanded || blocking.length > 0 ? checks : checks.filter((c) => c.level === 'info');
   /* Een bevestigde specificatie verdwijnt uit de controles (buildPreflight slaat hem over), dus het vinkje kan alleen aan. */
   const confirmSpec = (id: string) => setSpecConfirmed((cur) => [...new Set([...cur, id])]);
 
@@ -300,7 +299,11 @@ export default function BatchDialog({
     router.push(`/app/batches/${result.id}#weigh`);
   };
 
-  const fillPct = isTrial ? 100 : Math.max(pct, 3);
+  const help = MAKE.find((option) => option.key === make)![lang][1];
+  const strengthLabel = isTrial ? null : chips.find((c) => Math.abs(c.pct - pct) < 0.05)?.label ?? `${fmt(pct, 1)}%`;
+  /* Alleen wat aandacht vraagt staat open: blokkades en waarschuwingen. Info (zoals voorraad die je niet bijhoudt) zit achter "Toon". */
+  const shownChecks = expanded || blocking.length > 0 ? checks : [];
+  const checksOpen = expanded || blocking.length > 0;
 
   return (
     <Drawer
@@ -334,39 +337,27 @@ export default function BatchDialog({
         </>
       }
     >
-      <div className="flex flex-col gap-5">
+      <div className="flex flex-col gap-6">
+        {/* 1. Wat maak je? */}
+        <section aria-labelledby="bd-make">
+          <h3 id="bd-make" className="m-0 mb-2 text-sm font-semibold text-ink">
+            {nl ? 'Wat maak je?' : 'What are you making?'}
+          </h3>
+          <Segmented
+            value={make}
+            onChange={pickMake}
+            label={nl ? 'Wat maak je?' : 'What are you making?'}
+            options={MAKE.map((option) => ({ value: option.key, label: option[lang][0] }))}
+          />
+          <p className="m-0 mt-1.5 text-xs text-muted">{help}</p>
+        </section>
 
-        {/* Wat maak je? */}
-        <fieldset className="m-0 border-0 p-0">
-          <legend className="mb-2 p-0 text-sm font-semibold text-ink">{nl ? 'Wat maak je?' : 'What are you making?'}</legend>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4" role="radiogroup">
-            {MAKE.map((option) => {
-              const active = make === option.key;
-              const [title, help] = option[lang];
-              return (
-                <button
-                  key={option.key}
-                  type="button"
-                  role="radio"
-                  aria-checked={active}
-                  onClick={() => pickMake(option.key)}
-                  className={cx(
-                    'flex min-h-[64px] flex-col items-start gap-0.5 rounded-control border px-3 py-2 text-left transition-colors',
-                    active ? 'border-accent bg-tint' : 'border-line bg-solid hover:border-ink/25',
-                  )}
-                >
-                  <span className={cx('text-sm font-semibold', active ? 'text-accent-ink' : 'text-ink')}>{title}</span>
-                  <span className="text-xs leading-snug text-muted">{help}</span>
-                </button>
-              );
-            })}
-          </div>
-        </fieldset>
-
-        {/* Hoe sterk? */}
+        {/* 2. Hoe sterk? */}
         {!isTrial && (
-          <fieldset className="m-0 border-0 p-0">
-            <legend className="mb-2 p-0 text-sm font-semibold text-ink">{nl ? 'Hoe sterk?' : 'How strong?'}</legend>
+          <section aria-labelledby="bd-strength">
+            <h3 id="bd-strength" className="m-0 mb-2 text-sm font-semibold text-ink">
+              {nl ? 'Hoe sterk?' : 'How strong?'}
+            </h3>
             <div className="flex flex-wrap items-center gap-1.5">
               {chips.map((chip) => {
                 const active = Math.abs(chip.pct - pct) < 0.05;
@@ -376,13 +367,17 @@ export default function BatchDialog({
                     key={chip.label}
                     type="button"
                     aria-pressed={active}
-                    disabled={blocked}
+                    disabled={blocked && !active}
                     title={blocked ? (nl ? `Boven IFRA cat. ${category}` : `Over IFRA cat. ${category}`) : undefined}
                     onClick={() => setPct(chip.pct)}
                     className={cx(
                       'h-8 rounded-control border px-3 text-sm font-medium whitespace-nowrap tabular-nums transition-colors',
-                      active ? 'border-accent bg-tint text-accent-ink' : 'border-line bg-solid text-ink hover:border-ink/25',
-                      blocked && 'cursor-not-allowed text-muted line-through opacity-60 hover:border-line',
+                      active
+                        ? blocked
+                          ? 'border-danger bg-danger/10 text-danger'
+                          : 'border-accent bg-tint text-accent-ink'
+                        : 'border-line bg-solid text-ink hover:border-ink/25',
+                      blocked && !active && 'cursor-not-allowed text-muted line-through opacity-60 hover:border-line',
                     )}
                   >
                     {chip.label}
@@ -412,81 +407,64 @@ export default function BatchDialog({
               </form>
             </div>
 
-            {formulaG > 0 && ifraCap != null && (
-              <p
-                className={cx('m-0 mt-2 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-sm', overIfra ? 'text-danger' : 'text-muted')}
-                role={overIfra ? 'alert' : undefined}
-              >
-                {overIfra ? (
-                  <ShieldAlert className="size-3.5 shrink-0" aria-hidden="true" />
-                ) : (
-                  <ShieldCheck className="size-3.5 shrink-0 text-success" aria-hidden="true" />
-                )}
-                {overIfra
-                  ? nl
-                    ? `Boven IFRA cat. ${category}. Je formule mag tot ${fmt(ifraCap, 1)}%.`
-                    : `Over IFRA cat. ${category}. Your formula may go up to ${fmt(ifraCap, 1)}%.`
-                  : nl
-                    ? `Binnen IFRA cat. ${category}. Je formule mag tot ${fmt(ifraCap, 1)}%.`
-                    : `Within IFRA cat. ${category}. Your formula may go up to ${fmt(ifraCap, 1)}%.`}
-                {overIfra && (
-                  <button type="button" onClick={() => setPct(ifraCap)} className="font-medium text-accent-ink hover:underline">
-                    {nl ? `Zet op ${fmt(ifraCap, 1)}%` : `Set to ${fmt(ifraCap, 1)}%`}
-                  </button>
-                )}
+            {/* Alleen als het misgaat: binnen de limiet zegt de app niets. */}
+            {formulaG > 0 && overIfra && ifraCap != null && (
+              <p className="m-0 mt-2 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-sm text-danger" role="alert">
+                <ShieldAlert className="size-3.5 shrink-0" aria-hidden="true" />
+                {nl
+                  ? `Boven IFRA cat. ${category}: je formule mag tot ${fmt(ifraCap, 1)}%.`
+                  : `Over IFRA cat. ${category}: your formula may go up to ${fmt(ifraCap, 1)}%.`}
+                <button type="button" onClick={() => setPct(ifraCap)} className="font-medium text-accent-ink hover:underline">
+                  {nl ? `Zet op ${fmt(ifraCap, 1)}%` : `Set to ${fmt(ifraCap, 1)}%`}
+                </button>
               </p>
             )}
 
-            <div className="mt-3 flex flex-wrap items-center gap-2 text-sm text-muted">
-              <Droplets className="size-3.5 shrink-0 text-accent-ink" aria-hidden="true" />
-              {options.length > 1 ? (
-                <>
-                  <span>{nl ? 'Aangevuld met' : 'Topped up with'}</span>
-                  <Select
-                    aria-label={nl ? 'Drager' : 'Carrier'}
-                    /* Met meer dan één optie is er altijd een drager gekozen. */
-                    value={carrier!.id}
-                    onChange={(event) => setCarrierId(event.target.value)}
-                    className="!h-8 !w-auto max-w-[260px] !px-2 text-sm text-ink"
-                  >
-                    {options.map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.name}
-                      </option>
-                    ))}
-                  </Select>
-                </>
-              ) : carrier ? (
-                <span>
-                  {nl ? 'Aangevuld met ' : 'Topped up with '}
-                  <span className="font-medium text-ink">{carrier.name}</span>
-                </span>
-              ) : kind === 'spray' ? (
-                <span className="flex flex-1 flex-wrap items-center justify-between gap-2">
-                  <span>{nl ? 'Je hebt nog geen parfumalcohol bij je grondstoffen.' : 'You have no perfumer’s alcohol in your materials yet.'}</span>
-                  <Button size="sm" variant="secondary" onClick={addAlcohol} disabled={addingAlcohol} aria-busy={addingAlcohol}>
-                    {nl ? 'Voeg parfumalcohol toe' : 'Add perfumer’s alcohol'}
-                  </Button>
-                </span>
-              ) : (
-                <span>
-                  {kind === 'oil'
-                    ? nl
-                      ? 'Voeg een olie toe bij je grondstoffen en vink "oplosmiddel" aan, bv. jojoba.'
-                      : 'Add an oil to your materials and tick "solvent", e.g. jojoba.'
-                    : nl
-                      ? 'Voeg een oplosmiddel toe bij je grondstoffen.'
-                      : 'Add a solvent to your materials.'}
-                </span>
-              )}
-            </div>
-          </fieldset>
+            {/* De drager: alleen een keuze als er iets te kiezen of te regelen valt. */}
+            {options.length > 1 ? (
+              <label className="mt-3 flex flex-wrap items-center gap-2 text-sm text-muted">
+                <span>{nl ? 'Aangevuld met' : 'Topped up with'}</span>
+                <Select
+                  aria-label={nl ? 'Drager' : 'Carrier'}
+                  /* Met meer dan één optie is er altijd een drager gekozen. */
+                  value={carrier!.id}
+                  onChange={(event) => setCarrierId(event.target.value)}
+                  className="!h-8 !w-auto max-w-[260px] !px-2 text-sm text-ink"
+                >
+                  {options.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name}
+                    </option>
+                  ))}
+                </Select>
+              </label>
+            ) : !carrier && kind === 'spray' ? (
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-sm text-muted">
+                <span>{nl ? 'Je hebt nog geen parfumalcohol bij je grondstoffen.' : 'You have no perfumer’s alcohol in your materials yet.'}</span>
+                <Button size="sm" variant="secondary" onClick={addAlcohol} disabled={addingAlcohol} aria-busy={addingAlcohol}>
+                  {nl ? 'Voeg parfumalcohol toe' : 'Add perfumer’s alcohol'}
+                </Button>
+              </div>
+            ) : !carrier ? (
+              <p className="m-0 mt-3 text-sm text-muted">
+                {kind === 'oil'
+                  ? nl
+                    ? 'Voeg een olie toe bij je grondstoffen en vink "oplosmiddel" aan, bv. jojoba.'
+                    : 'Add an oil to your materials and tick "solvent", e.g. jojoba.'
+                  : nl
+                    ? 'Voeg een oplosmiddel toe bij je grondstoffen.'
+                    : 'Add a solvent to your materials.'}
+              </p>
+            ) : null}
+          </section>
         )}
 
-        {/* Hoeveel? */}
-        <fieldset className="m-0 border-0 p-0">
+        {/* 3. Hoeveel? */}
+        <section aria-labelledby="bd-amount">
           <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-            <legend className="float-left p-0 text-sm font-semibold text-ink">{nl ? 'Hoeveel?' : 'How much?'}</legend>
+            <h3 id="bd-amount" className="m-0 text-sm font-semibold text-ink">
+              {nl ? 'Hoeveel?' : 'How much?'}
+            </h3>
             {!isTrial && (
               <Segmented
                 value={amountMode}
@@ -580,43 +558,36 @@ export default function BatchDialog({
               ))}
             </div>
           )}
-        </fieldset>
+          {firstBatch && !empty && amountMode === 'g' && !isTrial && <p className="m-0 mt-1.5 text-xs text-muted">{L.bFirstBatch}</p>}
+        </section>
 
-        {/* Je weegt: het flesje vult zich met je formule en de drager. Een lege formule: niets om te tonen. */}
+        {/* 4. Het resultaat: wat je afweegt, in één blok. */}
         {empty ? (
           <Empty>
             <p className="m-0" id="batch-why">{L.bEmptyHelp}</p>
           </Empty>
         ) : (
-        <section className="grid grid-cols-[56px_minmax(0,1fr)] items-end gap-4 rounded-card border border-line bg-fill/30 p-4" aria-live="polite">
-          <div
-            className={cx(
-              'relative w-[56px] overflow-hidden border border-line bg-solid',
-              isTrial ? 'h-[84px] rounded-b-card rounded-t-sm' : 'h-[120px] rounded-b-[20px] rounded-t-sm',
-            )}
-            aria-hidden="true"
-          >
-            <div className="absolute inset-x-0 bottom-0 bg-[#e8eef5] transition-[height] duration-300" style={{ height: totalG ? '100%' : '0%' }} />
-            <div className="absolute inset-x-0 bottom-0 bg-accent/70 transition-[height] duration-300" style={{ height: totalG ? `${fillPct}%` : '0%' }} />
-          </div>
-          <div className="min-w-0 text-sm">
-            <h3 className="m-0 mb-1.5 text-sm font-semibold text-ink">{nl ? 'Je weegt' : 'You weigh'}</h3>
+          <section aria-labelledby="bd-weigh" aria-live="polite" className="rounded-card bg-fill/40 p-4 text-sm">
+            <div className="mb-2 flex items-baseline justify-between gap-3">
+              <h3 id="bd-weigh" className="m-0 text-sm font-semibold text-ink">
+                {nl ? 'Je weegt' : 'You weigh'}
+              </h3>
+              {strengthLabel && <span className="text-xs text-muted tabular-nums">{strengthLabel}</span>}
+            </div>
             {totalG == null ? (
               <p className="m-0 text-muted">{nl ? 'Vul hierboven in hoeveel je maakt.' : 'Fill in above how much you make.'}</p>
             ) : (
               <dl className="m-0 space-y-1">
                 <Row
-                  label={nl ? `Je formule (${lines.length} ${lines.length === 1 ? 'grondstof' : 'grondstoffen'})` : `Your formula (${lines.length} ${lines.length === 1 ? 'material' : 'materials'})`}
+                  label={
+                    nl
+                      ? `Je formule (${realLines.length} ${realLines.length === 1 ? 'grondstof' : 'grondstoffen'})`
+                      : `Your formula (${realLines.length} ${realLines.length === 1 ? 'material' : 'materials'})`
+                  }
                   value={`${fmt(weighFormula, 2)} g`}
                 />
                 {!isTrial && <Row label={carrier?.name ?? (nl ? 'Drager' : 'Carrier')} value={`${fmt(weighCarrier, 2)} g`} />}
-                {!isTrial && (
-                  <Row
-                    label={nl ? 'Samen' : 'Total'}
-                    value={`${fmt(totalG, 1)} g, ±${fmt(totalG / density, 0)} ml`}
-                    strong
-                  />
-                )}
+                {!isTrial && <Row label={nl ? 'Samen' : 'Total'} value={`${fmt(totalG, 1)} g, ±${fmt(totalG / density, 0)} ml`} strong />}
                 {cost > 0 && (
                   <Row
                     label={unpriced ? (nl ? `Kosten (${unpriced} zonder prijs)` : `Cost (${unpriced} without price)`) : nl ? 'Kosten' : 'Cost'}
@@ -626,107 +597,106 @@ export default function BatchDialog({
                 )}
               </dl>
             )}
-            {totalG != null && formulaG > 0 && (
-              <div className="mt-2.5 border-t border-line pt-2.5 text-sm">
-                {short.length || carrierShort ? (
-                  <div className="flex items-start gap-1.5 text-warn-ink">
-                    <AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
-                    <p className="m-0">
-                      {nl ? 'Te weinig voorraad: ' : 'Not enough stock: '}
-                      {[
-                        ...short.map((line) =>
-                          nl
-                            ? `${line.name} (${fmt(line.need, 2)} g nodig, ${fmt(line.stock!, 2)} g over)`
-                            : `${line.name} (${fmt(line.need, 2)} g needed, ${fmt(line.stock!, 2)} g left)`,
-                        ),
-                        ...(carrierShort
-                          ? [nl ? `${carrier!.name} (${fmt(weighCarrier, 1)} g nodig)` : `${carrier!.name} (${fmt(weighCarrier, 1)} g needed)`]
-                          : []),
-                      ].join(', ')}
-                      .
-                    </p>
-                  </div>
-                ) : (
-                  <p className="m-0 flex items-center gap-1.5 text-muted">
-                    <Check className="size-3.5 shrink-0 text-success" aria-hidden="true" />
-                    {nl ? 'Genoeg voorraad voor wat je bijhoudt.' : 'Enough stock for what you track.'}
-                  </p>
-                )}
+            {totalG != null && (short.length > 0 || carrierShort) && (
+              <div className="mt-2.5 flex items-start gap-1.5 border-t border-line pt-2.5 text-warn-ink">
+                <AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+                <p className="m-0">
+                  {nl ? 'Te weinig voorraad: ' : 'Not enough stock: '}
+                  {[
+                    ...short.map((line) =>
+                      nl
+                        ? `${line.name} (${fmt(line.need, 2)} g nodig, ${fmt(line.stock!, 2)} g over)`
+                        : `${line.name} (${fmt(line.need, 2)} g needed, ${fmt(line.stock!, 2)} g left)`,
+                    ),
+                    ...(carrierShort
+                      ? [nl ? `${carrier!.name} (${fmt(weighCarrier, 1)} g nodig)` : `${carrier!.name} (${fmt(weighCarrier, 1)} g needed)`]
+                      : []),
+                  ].join(', ')}
+                  .
+                </p>
               </div>
             )}
-          </div>
-        </section>
+          </section>
+        )}
 
-        ) /* einde lege toestand */}
-
-        {/* Voor je weegt: controle met links om op te lossen, en het doel van de batch. */}
+        {/* 5. Controles: één regel. De details en "voor wie" klappen open als je wilt, of vanzelf als iets blokkeert. */}
         {!empty && (
-          <section aria-labelledby="pf-title" className="rounded-card bg-fill/40 p-4">
-            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-              <h3 id="pf-title" className="m-0 text-sm font-semibold text-ink">
-                {L.bPfTitle}
-                <span className="ml-2 text-xs font-normal text-muted">{L.bPfCategory.replace('{cat}', category)}</span>
-              </h3>
-              <Segmented
-                value={purpose}
-                onChange={(next) => {
-                  setPurpose(next);
-                  setExpanded(false);
-                }}
-                label={L.bPurpose}
-                options={[
-                  { value: 'me', label: L.bPurposeMe },
-                  { value: 'gift', label: L.bPurposeGift },
-                  { value: 'sale', label: L.bPurposeSale },
-                ]}
-              />
+          <section aria-labelledby="pf-title" className="-mt-2">
+            <h3 id="pf-title" className="sr-only">
+              {L.bPfTitle}
+            </h3>
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
+              {open_.length === 0 ? (
+                <span className="flex items-center gap-1.5 text-muted">
+                  <Check className="size-3.5 shrink-0 text-success" aria-hidden="true" />
+                  {L.bPfClear}
+                  {purpose !== 'me' && ` · ${purpose === 'gift' ? L.bPurposeGift : L.bPurposeSale}`}
+                </span>
+              ) : (
+                <span className={cx('flex items-center gap-1.5 font-medium', blocking.length ? 'text-danger' : 'text-warn-ink')}>
+                  <AlertTriangle className="size-3.5 shrink-0" aria-hidden="true" />
+                  {plural(L, 'bPfOpenN', open_.length)}
+                </span>
+              )}
+              {blocking.length === 0 && (
+                <button
+                  type="button"
+                  onClick={() => setExpanded((v) => !v)}
+                  aria-expanded={checksOpen}
+                  aria-controls="pf-details"
+                  className="inline-flex min-h-6 items-center text-sm font-medium text-accent-ink hover:underline"
+                >
+                  {checksOpen ? L.bHide : L.bShow}
+                </button>
+              )}
             </div>
-            {purpose === 'sale' && <p className="m-0 mb-2 text-xs text-muted">{L.bPurposeSaleHelp}</p>}
-            {open_.length === 0 ? (
-              <p className="m-0 flex items-center gap-1.5 text-sm text-muted">
-                <Check className="size-3.5 shrink-0 text-success" aria-hidden="true" />
-                {L.bPfClear}
-              </p>
-            ) : (
-              <button
-                type="button"
-                onClick={() => setExpanded((v) => !v)}
-                aria-expanded={expanded}
-                aria-controls="pf-list"
-                className="inline-flex min-h-6 items-center gap-1.5 text-sm font-medium text-warn-ink hover:underline"
-              >
-                <AlertTriangle className="size-3.5 shrink-0" aria-hidden="true" />
-                {plural(L, 'bPfOpenN', open_.length)} · {expanded ? L.bHide : L.bShow}
-              </button>
-            )}
-            {shownChecks.length > 0 && (
-              <ul id="pf-list" className="m-0 mt-2 list-none space-y-1.5 p-0">
-                {shownChecks.map((c, n) => {
-                    const href = fixHref(c);
-                    return (
-                      <li key={`${c.code}-${c.materialId ?? c.name ?? n}`} className="flex flex-wrap items-start gap-x-2 gap-y-1 text-sm">
-                        <span className={cx('mt-0.5 shrink-0', c.level === 'block' ? 'text-danger' : c.level === 'warn' ? 'text-warn-ink' : 'text-muted')} aria-hidden="true">
-                          {c.level === 'info' ? <Info className="size-3.5" /> : <ShieldAlert className="size-3.5" />}
-                        </span>
-                        <span className="min-w-0 flex-1 text-ink">
-                          {preflightText(c, L, f, category)}
-                          <span className="sr-only"> ({c.level === 'block' ? L.bPfBlockLevel : L.bPfWarnLevel})</span>
-                        </span>
-                        {c.code === 'ifra_spec' && c.materialId ? (
-                          <CheckBox
-                            label={L.bPfSpecConfirm}
-                            checked={false}
-                            onChange={() => confirmSpec(c.materialId!)}
-                          />
-                        ) : href ? (
-                          <Link href={href} className="inline-flex min-h-6 items-center text-sm font-medium text-accent-ink hover:underline">
-                            {c.fix === 'stock' ? L.bPfFixStock : c.fix === 'allergens' ? L.bPfFixAllergens : c.fix === 'inci' ? L.bPfFixInci : c.code === 'ifra_unverified' ? L.bPfFixCheck : L.bPfFixIfra}
-                          </Link>
-                        ) : null}
-                      </li>
-                    );
-                  })}
-              </ul>
+
+            {checksOpen && (
+              <div id="pf-details" className="mt-3 space-y-3 rounded-card bg-fill/40 p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs text-muted">{L.bPfCategory.replace('{cat}', category)}</span>
+                  <Segmented
+                    value={purpose}
+                    onChange={(next) => setPurpose(next)}
+                    label={L.bPurpose}
+                    options={[
+                      { value: 'me', label: L.bPurposeMe },
+                      { value: 'gift', label: L.bPurposeGift },
+                      { value: 'sale', label: L.bPurposeSale },
+                    ]}
+                  />
+                </div>
+                {purpose === 'sale' && <p className="m-0 text-xs text-muted">{L.bPurposeSaleHelp}</p>}
+                {shownChecks.length > 0 && (
+                  <ul id="pf-list" className="m-0 list-none space-y-1.5 p-0">
+                    {shownChecks.map((c, n) => {
+                      const href = fixHref(c);
+                      return (
+                        <li key={`${c.code}-${c.materialId ?? c.name ?? n}`} className="flex flex-wrap items-start gap-x-2 gap-y-1 text-sm">
+                          <span className={cx('mt-0.5 shrink-0', c.level === 'block' ? 'text-danger' : c.level === 'warn' ? 'text-warn-ink' : 'text-muted')} aria-hidden="true">
+                            {c.level === 'info' ? <Info className="size-3.5" /> : <ShieldAlert className="size-3.5" />}
+                          </span>
+                          <span className={cx('min-w-0 flex-1', c.level === 'info' ? 'text-muted' : 'text-ink')}>
+                            {preflightText(c, L, f, category)}
+                            <span className="sr-only"> ({c.level === 'block' ? L.bPfBlockLevel : L.bPfWarnLevel})</span>
+                          </span>
+                          {c.code === 'ifra_spec' && c.materialId ? (
+                            <CheckBox
+                              label={L.bPfSpecConfirm}
+                              checked={false}
+                              onChange={() => confirmSpec(c.materialId!)}
+                            />
+                          ) : href ? (
+                            <Link href={href} className="inline-flex min-h-6 items-center text-sm font-medium text-accent-ink hover:underline">
+                              {c.fix === 'stock' ? L.bPfFixStock : c.fix === 'allergens' ? L.bPfFixAllergens : c.fix === 'inci' ? L.bPfFixInci : c.code === 'ifra_unverified' ? L.bPfFixCheck : L.bPfFixIfra}
+                            </Link>
+                          ) : null}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </div>
             )}
             {blocking.length > 0 && (
               <p id="batch-why" className="m-0 mt-2 text-sm text-danger" role="status">
@@ -735,7 +705,6 @@ export default function BatchDialog({
             )}
           </section>
         )}
-        {firstBatch && !empty && amountMode === 'g' && !isTrial && <p className="m-0 -mt-2 text-xs text-muted">{L.bFirstBatch}</p>}
 
         {error && (
           <p className="m-0 text-sm text-danger" role="alert">
@@ -743,7 +712,6 @@ export default function BatchDialog({
           </p>
         )}
       </div>
-
     </Drawer>
   );
 }

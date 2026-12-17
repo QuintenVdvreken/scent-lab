@@ -451,8 +451,9 @@ import * as wpC from './wp/c';
 import * as wpD from './wp/d';
 import * as wpE from './wp/e';
 import * as wpF from './wp/f';
+import * as wpG from './wp/g';
 /* Elk werkpakket heeft zijn eigen bestand in ./wp, zo botsen nieuwe teksten niet. */
-export const nl = { ...nlBase, ...nlMore, ...wpA.nl, ...wpB.nl, ...wpC.nl, ...wpD.nl, ...wpE.nl, ...wpF.nl } as const;
+export const nl = { ...nlBase, ...nlMore, ...wpA.nl, ...wpB.nl, ...wpC.nl, ...wpD.nl, ...wpE.nl, ...wpF.nl, ...wpG.nl } as const;
 type Dict = Record<keyof typeof nl, string>;
-export const en: Dict = { ...enBase, ...enMore, ...wpA.en, ...wpB.en, ...wpC.en, ...wpD.en, ...wpE.en, ...wpF.en };
+export const en: Dict = { ...enBase, ...enMore, ...wpA.en, ...wpB.en, ...wpC.en, ...wpD.en, ...wpE.en, ...wpF.en, ...wpG.en };
 export const dict = { nl: nl as Dict, en };

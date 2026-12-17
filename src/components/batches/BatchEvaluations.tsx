@@ -61,6 +61,8 @@ export default function BatchEvaluations({
   const loc: Locale = locale === 'nl' ? 'nl' : 'en';
   const f = makeFormat(loc);
   const [making, setMaking] = useState<string | null>(null);
+  /* Het formulier staat dicht tot je iets wilt vastleggen: anders domineert het de pagina. */
+  const [formOpen, setFormOpen] = useState(false);
 
   /* Een drydown-notitie in één regel, met dezelfde woorden als het formulier. */
   const drydownText = (d: Drydown) =>
@@ -128,6 +130,7 @@ export default function BatchEvaluations({
       return;
     }
     setNotes('');
+    setFormOpen(false);
     flash(L.evalSaved);
     router.refresh();
   };
@@ -228,7 +231,15 @@ export default function BatchEvaluations({
         </div>
       )}
 
-      <div className="rounded-control border border-line bg-fill/30 p-4">
+      {!formOpen ? (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          {rows.length === 0 && <p className="m-0 text-sm text-muted">{L.evalEmpty}</p>}
+          <Button variant="secondary" size="sm" onClick={() => setFormOpen(true)} className="ml-auto" aria-expanded={false} aria-controls="ev-form">
+            {L.evalAdd}
+          </Button>
+        </div>
+      ) : (
+      <div id="ev-form" className="rounded-control border border-line bg-fill/30 p-4">
         <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_auto]">
           <Field label={L.evalWhen} htmlFor="ev-h" error={error} className="mb-0">
             <div className="flex flex-wrap items-center gap-2">
@@ -305,13 +316,17 @@ export default function BatchEvaluations({
           />
         </Field>
 
-        <div className="flex justify-end">
+        <div className="flex justify-end gap-2">
+          <Button variant="quiet" size="sm" onClick={() => setFormOpen(false)}>
+            {L.cancel}
+          </Button>
           {/* Secundair: de enige hoofdactie van de batchpagina hoort bij de fase (BatchActions). */}
           <Button variant="secondary" size="sm" onClick={add} aria-busy={busy}>
-            {L.evalAdd}
+            {L.save}
           </Button>
         </div>
       </div>
+      )}
 
       {node}
     </section>
