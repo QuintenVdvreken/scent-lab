@@ -4,7 +4,7 @@
  */
 import { isValidElement, type ReactElement, type ReactNode } from 'react';
 
-type El = ReactElement<Record<string, unknown>>;
+type El = ReactElement<Record<string, any>>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
 /** Every element in the tree (depth first), also inside props that hold elements. */
 export function elements(node: ReactNode): El[] {

@@ -282,6 +282,7 @@ export default async function IdeaPage({ params, searchParams }: { params: Promi
   ];
   const currentIndex = currentStepIndex(journeySteps);
   const nextKey = currentIndex === -1 ? 'all' : journeySteps[currentIndex].id;
+  /* Vanaf Rijpen is er altijd een levende batch: de stap Proefbatch is dan gedaan. */
   const firstBatch = liveBatches[0];
   const journeyNext: Parameters<typeof IdeaJourney>[0]['next'] = (() => {
     switch (nextKey) {
@@ -296,9 +297,9 @@ export default async function IdeaPage({ params, searchParams }: { params: Promi
           ? { text: nl ? 'Weeg je proefbatch af.' : 'Weigh your test batch.', cta: nl ? 'Afwegen' : 'Weigh', action: { kind: 'href', href: `/app/batches/${firstBatch.id}` } }
           : { text: nl ? 'Maak een kleine proefbatch van 10 g.' : 'Make a small 10 g test batch.', cta: t('batchNew'), action: { kind: 'batch' } };
       case 'mature':
-        return { text: nl ? 'Laat je batch twee tot vier weken rijpen in het donker.' : 'Let your batch mature for two to four weeks in the dark.', cta: nl ? 'Open batch' : 'Open batch', action: { kind: 'href', href: `/app/batches/${(weighedBatch ?? firstBatch)?.id}` } };
+        return { text: nl ? 'Laat je batch twee tot vier weken rijpen in het donker.' : 'Let your batch mature for two to four weeks in the dark.', cta: nl ? 'Open batch' : 'Open batch', action: { kind: 'href', href: `/app/batches/${(weighedBatch ?? firstBatch)!.id}` } };
       case 'evaluate':
-        return { text: nl ? 'Ruik op een strip of op de huid en noteer wat je ruikt.' : 'Smell on a blotter or on skin and note what you smell.', cta: nl ? 'Beoordelen' : 'Evaluate', action: { kind: 'href', href: `/app/batches/${(maturingBatch ?? firstBatch)?.id}` } };
+        return { text: nl ? 'Ruik op een strip of op de huid en noteer wat je ruikt.' : 'Smell on a blotter or on skin and note what you smell.', cta: nl ? 'Beoordelen' : 'Evaluate', action: { kind: 'href', href: `/app/batches/${(maturingBatch ?? firstBatch)!.id}` } };
       case 'done':
         /* De laatste stap: afronden is hier de enige hoofdactie; de kop toont dan geen eigen knop. */
         return { text: t('cFinishText'), cta: t('ideaCloseBtn'), action: { kind: 'finish' } };
