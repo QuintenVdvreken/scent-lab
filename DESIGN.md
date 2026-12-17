@@ -44,9 +44,12 @@ In Instellingen > Weergave kiest elke gebruiker een stijl (`prefs.look`, cookie 
 
 - **Zwevende laag** (`glass`, zijbalk, dock, menu's, panelen): echt glas met vervaging en een lichtrand.
 - **Inhoudslaag** (`card`): bijna dekkend glas (~82 %) zonder vervaging (gemeten te duur bij scrollen), een lichtrand die bovenaan helder is en onderaan wegvalt, en een binnenglans. Geen glas op glas.
+- **Glassterkte** (instellingen > Weergave, `prefs.glass` 0–100, cookie `glass`, `--glass-k` op `<html>`, standaard 65): elke laag rekent haar dekking uit dezelfde `--k`, ook glans en achtergrondgloed, zodat alles samen meeschuift. Nieuwe glasvlakken gebruiken `card`, `glass`, `glass-thick` of `popover`, nooit een eigen `bg-[color-mix(...)]` met blur.
+- **Zwevende vlakken** (menu's, keuzelijsten, popovers, meldingen, toasts, dialogen) krijgen naast `card` ook `popover`: in Liquid 83–97 % glas (volgt de glassterkte) met sterke vervaging (40 px), in Klassiek dekkend. Binnen een vervaagd vlak (zijbalk, balk, paneel) wordt het dekkend, omdat de vervaging daar de inhoud erachter niet ziet. Gewone `<select>`-lijsten krijgen een dekkende achtergrond.
 - Knoppen en velden worden capsules (control 18), kaarten 20, panelen 28. Primary is getint glas, secondary helder glas (`btn-gray`), velden ingezonken glas (`field`), het gekozen segment een glazen lens (`seg-lens`) die met de smooth-veer meeschuift.
 - De gloed op de achtergrond staat stil: alles wat achter glas beweegt laat de vervaging elk frame opnieuw rekenen.
-- Bij `prefers-reduced-transparency` wordt alles dekkend, ook glas en zijbalk.
+- Bij `prefers-reduced-transparency` wordt alles dekkend, ook glas, zijbalk en zwevende vlakken.
+- **Laadskeletten** volgen dezelfde kaart en hoeken als het echte scherm: elke skeletkaart heeft `rounded-card`, botjes zijn capsules.
 
 ## Regels
 

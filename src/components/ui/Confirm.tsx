@@ -65,7 +65,7 @@ export function ConfirmHost() {
     <AlertDialog.Root open={open} onOpenChange={(next) => !next && settle(false)}>
       <AlertDialog.Portal>
         <AlertDialog.Backdrop className="fixed inset-0 z-[90] bg-black/35 backdrop-blur-[3px] transition-opacity duration-200 data-ending-style:opacity-0 data-starting-style:opacity-0" />
-        <AlertDialog.Popup className="card fixed top-1/2 left-1/2 z-[91] w-[min(420px,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 rounded-shell p-5 text-ink shadow-lift outline-none transition-[opacity,transform] duration-200 data-ending-style:scale-95 data-ending-style:opacity-0 data-starting-style:scale-95 data-starting-style:opacity-0">
+        <AlertDialog.Popup className="card popover fixed top-1/2 left-1/2 z-[91] w-[min(420px,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 rounded-shell p-5 text-ink shadow-lift outline-none transition-[opacity,transform] duration-200 data-ending-style:scale-95 data-ending-style:opacity-0 data-starting-style:scale-95 data-starting-style:opacity-0">
           <AlertDialog.Title className="m-0 text-lg font-semibold">{request?.title}</AlertDialog.Title>
           {request?.body && <AlertDialog.Description className="m-0 mt-1.5 text-base text-muted">{request.body}</AlertDialog.Description>}
           <div className="mt-5 flex justify-end gap-2">

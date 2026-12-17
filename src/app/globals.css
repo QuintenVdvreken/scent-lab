@@ -63,6 +63,9 @@
     rgba(255, 255, 255, 0) 70%,
     light-dark(rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0.03))
   );
+  /* Zwevende vlakken (menu's, popovers, meldingen, dialogen): altijd dekkend genoeg om te lezen. */
+  --popover: light-dark(#ffffff, #2a2a2d);
+  --popover-blur: none;
   --dock: 0px;
 }
 
@@ -289,6 +292,33 @@ html[data-look="liquid"] .sidebar {
   box-shadow: inset -1px 0 0 var(--card-rim);
 }
 
+/*
+ * Zwevend vlak: menu, keuzelijst, popover, melding of dialoog boven de inhoud.
+ * Bewust buiten een laag, zodat het wint van "kaart in een kaart" (die zou het vlak grijs doorzichtig maken).
+ */
+.popover {
+  background-color: var(--popover);
+  -webkit-backdrop-filter: var(--popover-blur);
+  backdrop-filter: var(--popover-blur);
+}
+/* Binnen een vervaagd vlak (zijbalk, balk, paneel) ziet de eigen vervaging alleen dat vlak, niet de inhoud erachter: dan dekkend. */
+:where(.sidebar, .glass, .glass-thick, [class*="backdrop-blur"]) .popover {
+  background-color: light-dark(#ffffff, #2c2c30);
+}
+.card.popover {
+  box-shadow: inset 0 1px 0 var(--card-rim), var(--shadow-m), 0 0 0 0.5px var(--glass-rim);
+}
+html[data-look="liquid"] .card .card.popover::before,
+html[data-look="liquid"] .card .card.popover::after {
+  content: "";
+}
+/* Uitklaplijst van een gewone keuzelijst: de browser tekent die met de achtergrond van het veld, dus dekkend maken. */
+select option,
+select optgroup {
+  background-color: light-dark(#ffffff, #2a2a2d);
+  color: var(--ink);
+}
+
 /* ---------- Laden ---------- */
 
 /* Skeletbotje: grijze vorm met een trage, zachte lichtveeg die pas na 150 ms begint. */
@@ -302,8 +332,13 @@ html[data-look="liquid"] .sidebar {
   position: absolute;
   inset: 0;
   transform: translateX(-100%);
-  background: linear-gradient(90deg, transparent, light-dark(rgba(255, 255, 255, 0.75), rgba(255, 255, 255, 0.07)), transparent);
-  animation: skel-sweep 1.6s ease-in-out 0.15s infinite;
+  background: linear-gradient(
+    90deg,
+    transparent 15%,
+    light-dark(rgba(255, 255, 255, 0.6), rgba(255, 255, 255, 0.06)) 50%,
+    transparent 85%
+  );
+  animation: skel-sweep 1.8s cubic-bezier(0.4, 0, 0.2, 1) 0.15s infinite;
 }
 @keyframes skel-sweep {
   to {
@@ -391,15 +426,32 @@ html[data-look="liquid"] .sidebar {
  * de inhoudslaag (card) is bijna dekkend glas met een lichtrand en glans. Alles hangt aan data-look op <html>.
  */
 html[data-look="liquid"] {
+  /*
+   * Glassterkte (instellingen > Weergave): --glass-k van 0 (bijna dekkend) tot 1 (meest glas), standaard 0,65.
+   * Elke laag rekent haar dekking uit dezelfde k, zodat alle vlakken samen meeschuiven. Bij k = 0,5 hoort de vroegere stand.
+   */
+  --k: var(--glass-k, 0.65);
   /* Grijze tekst iets sterker: achter het glas kan de gloed het vlak tot 3,5:1 laten zakken (gemeten in het slechtste punt). */
   --slate: light-dark(#4a4a4f, #bdbdc2);
-  --solid: light-dark(rgba(255, 255, 255, 0.82), rgba(40, 40, 44, 0.8));
+  --solid: light-dark(rgba(255, 255, 255, calc(0.97 - 0.3 * var(--k))), rgba(40, 40, 44, calc(0.95 - 0.3 * var(--k))));
   --surface: var(--solid);
-  --raised: light-dark(rgba(255, 255, 255, 0.9), rgba(255, 255, 255, 0.14));
+  --raised: light-dark(rgba(255, 255, 255, calc(0.98 - 0.16 * var(--k))), rgba(255, 255, 255, 0.14));
   --line: light-dark(rgba(60, 60, 67, 0.12), rgba(235, 235, 245, 0.1));
   --fill: light-dark(rgba(118, 118, 128, 0.1), rgba(118, 118, 128, 0.2));
-  --glass: light-dark(rgba(255, 255, 255, 0.48), rgba(36, 36, 40, 0.52));
-  --glass-thick: light-dark(rgba(255, 255, 255, 0.8), rgba(30, 30, 32, 0.82));
+  --glass: light-dark(rgba(255, 255, 255, calc(0.8 - 0.64 * var(--k))), rgba(36, 36, 40, calc(0.84 - 0.64 * var(--k))));
+  --glass-thick: light-dark(rgba(255, 255, 255, calc(0.98 - 0.16 * var(--k))), rgba(32, 32, 35, calc(0.98 - 0.16 * var(--k))));
+  /* Menu's en popovers: bijna dekkend glas met sterke vervaging, zodat tekst eronder niet meeleest (minstens 83 %). */
+  --popover: light-dark(rgba(255, 255, 255, calc(0.97 - 0.14 * var(--k))), rgba(44, 44, 48, calc(0.97 - 0.14 * var(--k))));
+  /* Hoe sterk glans en lichtrand zijn: meer glas, meer licht. */
+  --sheen: calc(0.25 + 0.6 * var(--k));
+  --glass-sheen: linear-gradient(
+    160deg,
+    light-dark(rgba(255, 255, 255, var(--sheen)), rgba(255, 255, 255, calc(0.12 * var(--sheen)))),
+    rgba(255, 255, 255, 0) 34%,
+    rgba(255, 255, 255, 0) 70%,
+    light-dark(rgba(255, 255, 255, calc(0.4 * var(--sheen))), rgba(255, 255, 255, 0.03))
+  );
+  --popover-blur: blur(40px) saturate(1.8);
   --card-rim: light-dark(rgba(255, 255, 255, 0.9), rgba(255, 255, 255, 0.12));
   /* Kaarten zonder vervaging: gemeten te duur bij scrollen; echte vervaging blijft voor de zwevende laag. */
   --card-blur: none;
@@ -407,8 +459,8 @@ html[data-look="liquid"] {
     0 12px 32px light-dark(rgba(20, 20, 60, 0.08), rgba(0, 0, 0, 0.3));
   --card-shadow-hover: 0 0 0 0.5px light-dark(rgba(0, 0, 0, 0.07), rgba(0, 0, 0, 0.5)), 0 4px 10px light-dark(rgba(0, 0, 0, 0.06), rgba(0, 0, 0, 0.25)),
     0 20px 44px light-dark(rgba(20, 20, 60, 0.12), rgba(0, 0, 0, 0.4));
-  --liquid-glow-b: light-dark(rgba(255, 160, 110, 0.34), rgba(255, 120, 90, 0.2));
-  --liquid-glow-c: light-dark(rgba(110, 205, 195, 0.32), rgba(60, 190, 180, 0.18));
+  --liquid-glow-b: light-dark(rgba(255, 160, 110, 0.48), rgba(255, 120, 90, 0.28));
+  --liquid-glow-c: light-dark(rgba(110, 205, 195, 0.45), rgba(60, 190, 180, 0.25));
   --shadow-s: 0 1px 2px light-dark(rgba(0, 0, 0, 0.04), rgba(0, 0, 0, 0.3)), 0 6px 18px light-dark(rgba(0, 0, 0, 0.05), rgba(0, 0, 0, 0.25));
   /* Capsules: knoppen en velden zo rond als ze hoog zijn; kaarten en panelen ronder. */
   --radius-control: 18px;
@@ -418,7 +470,7 @@ html[data-look="liquid"] {
 }
 /* color-mix kan geen light-dark-percentage: de gloed per thema apart. */
 html[data-look="liquid"] {
-  --liquid-glow-a: color-mix(in srgb, var(--blue) 32%, transparent);
+  --liquid-glow-a: color-mix(in srgb, var(--blue) 45%, transparent);
 }
 
 @layer components {
@@ -434,7 +486,7 @@ html[data-look="liquid"] .card::before {
   border-radius: inherit;
   background: linear-gradient(
     165deg,
-    light-dark(rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0.07)),
+    light-dark(rgba(255, 255, 255, var(--sheen)), rgba(255, 255, 255, calc(0.13 * var(--sheen)))),
     rgba(255, 255, 255, 0) 38%,
     rgba(255, 255, 255, 0) 72%,
     light-dark(rgba(255, 255, 255, 0.22), rgba(255, 255, 255, 0.025))
@@ -471,7 +523,7 @@ html[data-look="liquid"] .press:active:not(:disabled, [aria-busy="true"]) {
   html[data-look="liquid"] :where(a, button).card:hover,
   html[data-look="liquid"] .card-press:hover {
     transform: translateY(-2px) scale(1.005);
-    --card-bg: light-dark(rgba(255, 255, 255, 0.92), rgba(52, 52, 56, 0.88));
+    --card-bg: light-dark(rgba(255, 255, 255, calc(1 - 0.16 * var(--k))), rgba(52, 52, 56, calc(0.96 - 0.16 * var(--k))));
   }
 }
 
@@ -501,7 +553,7 @@ html[data-look="liquid"] :where(.bg-solid, .bg-surface):where(.rounded-card, .ro
 
 /* Grijze knoppen en velden: helder glas, ingezonken bij velden. */
 html[data-look="liquid"] .btn-gray {
-  background-color: light-dark(rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0.1));
+  background-color: light-dark(rgba(255, 255, 255, calc(0.8 - 0.5 * var(--k))), rgba(255, 255, 255, 0.1));
   box-shadow:
     inset 0 1px 0 light-dark(rgba(255, 255, 255, 0.9), rgba(255, 255, 255, 0.14)),
     0 0 0 0.5px light-dark(rgba(0, 0, 0, 0.06), rgba(0, 0, 0, 0.4)),
@@ -541,12 +593,16 @@ html[data-look="liquid"] .app-backdrop::before {
     radial-gradient(36% 46% at 86% 20%, var(--liquid-glow-b), transparent 70%),
     radial-gradient(46% 46% at 55% 90%, var(--liquid-glow-c), transparent 70%),
     radial-gradient(28% 32% at 30% 60%, var(--liquid-glow-a), transparent 70%);
+  /* De gloed groeit mee met de glassterkte: meer glas laat meer kleur door (bij 50 % zoals vroeger). */
+  opacity: calc(0.3 + 0.7 * var(--k));
   /* Stil: alles wat achter glas beweegt, laat de vervaging elk frame opnieuw rekenen. */
 }
 
 @media (prefers-reduced-transparency: reduce) {
   html[data-look="liquid"] {
     --solid: light-dark(#fff, #1e1e20);
+    --popover: light-dark(#fff, #2a2a2d);
+    --popover-blur: none;
     --glass: var(--glass-thick);
     --card-blur: none;
   }

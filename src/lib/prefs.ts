@@ -16,6 +16,16 @@ export type Density = (typeof DENSITIES)[number];
 export const LOOKS = ['classic', 'liquid'] as const;
 export type Look = (typeof LOOKS)[number];
 
+/** Glassterkte bij Liquid glass, 0 (bijna dekkend) tot 100 (zo doorschijnend als het leesbaar blijft). */
+export const GLASS_RANGE = [0, 100] as const;
+export const DEFAULT_GLASS = 65;
+/** Een geldige glassterkte (geheel getal 0–100), anders de standaard. Leest ook tekst uit een cookie of formulier. */
+export function parseGlass(v: unknown): number {
+  const n = typeof v === 'string' && v.trim() !== '' ? Number(v) : v;
+  if (typeof n !== 'number' || !Number.isFinite(n)) return DEFAULT_GLASS;
+  return Math.round(Math.min(GLASS_RANGE[1], Math.max(GLASS_RANGE[0], n)));
+}
+
 export const START_PAGES = {
   dashboard: '/app',
   atelier: '/app/atelier',
@@ -69,6 +79,8 @@ export interface AccountPrefs {
   accent: Accent;
   density: Density;
   look: Look;
+  /** Glassterkte in procent; geldt alleen bij Liquid glass. */
+  glass: number;
   startPage: StartPage;
   /** Mijlpalen, badges en het kleine feestje bij een gehaalde stap. */
   playful: boolean;
@@ -86,6 +98,7 @@ export const DEFAULT_PREFS: AccountPrefs = {
   accent: 'blue',
   density: 'comfortable',
   look: 'classic',
+  glass: DEFAULT_GLASS,
   startPage: 'dashboard',
   playful: false,
   defaultTargetG: null,
@@ -173,6 +186,7 @@ export function parseAccountPrefs(layout: unknown): AccountPrefs {
     accent: isAccent(p.accent) ? p.accent : DEFAULT_PREFS.accent,
     density: isDensity(p.density) ? p.density : DEFAULT_PREFS.density,
     look: isLook(p.look) ? p.look : DEFAULT_PREFS.look,
+    glass: parseGlass(p.glass),
     startPage: isStartPage(p.startPage) ? p.startPage : DEFAULT_PREFS.startPage,
     playful: p.playful === true,
     defaultTargetG: num(p.defaultTargetG, PREF_RANGES.defaultTargetG),
@@ -192,6 +206,7 @@ export function prefsFromForm(fd: FormData): AccountPrefs {
     accent: isAccent(get('accent')) ? (get('accent') as Accent) : DEFAULT_PREFS.accent,
     density: isDensity(get('density')) ? (get('density') as Density) : DEFAULT_PREFS.density,
     look: isLook(get('look')) ? (get('look') as Look) : DEFAULT_PREFS.look,
+    glass: parseGlass(get('glass')),
     startPage: isStartPage(get('start_page')) ? (get('start_page') as StartPage) : DEFAULT_PREFS.startPage,
     playful: get('playful') === 'on',
     defaultTargetG: num(get('default_target_g'), PREF_RANGES.defaultTargetG),

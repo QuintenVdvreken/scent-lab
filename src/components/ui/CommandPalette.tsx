@@ -97,7 +97,7 @@ export default function CommandPalette({ L }: { L: Record<string, string> }) {
         role="dialog"
         aria-modal="true"
         aria-label={L.searchTitle}
-        className="card animate-rise relative mx-auto mt-[9vh] w-[min(620px,92vw)] overflow-hidden rounded-shell shadow-lift"
+        className="card popover animate-rise relative mx-auto mt-[9vh] w-[min(620px,92vw)] overflow-hidden rounded-shell shadow-lift"
       >
         <div className="flex items-center gap-2.5 border-b border-line px-3.5">
           <svg viewBox="0 0 24 24" className="size-[18px] shrink-0 fill-none stroke-current stroke-[1.8] text-muted [stroke-linecap:round]" aria-hidden="true">

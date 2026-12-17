@@ -64,7 +64,7 @@ export default function BatchMoreMenu({
         {L.bMore}
       </Button>
       {open && (
-        <div role="menu" aria-label={L.bMore} className={cx('card absolute right-0 z-[60] mt-1.5 grid min-w-[220px] gap-0.5 rounded-card p-1.5 shadow-lift')}>
+        <div role="menu" aria-label={L.bMore} className={cx('card popover absolute right-0 z-[60] mt-1.5 grid min-w-[220px] gap-0.5 rounded-card p-1.5 shadow-lift')}>
           <button type="button" role="menuitem" className={item} onClick={pick(() => window.print())}>
             <Printer className="size-4 text-muted" aria-hidden="true" />
             {printLabel}

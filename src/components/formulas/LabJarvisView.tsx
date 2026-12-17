@@ -187,8 +187,7 @@ export default function LabJarvisView({
     <section
       aria-label="Lumen"
       className={cx(
-        'pointer-events-auto flex flex-col overflow-hidden border border-[color-mix(in_srgb,var(--line)_95%,transparent)] bg-[color-mix(in_srgb,var(--solid)_82%,transparent)] text-ink backdrop-blur-2xl backdrop-saturate-[185%]',
-        'shadow-[0_22px_54px_-16px_rgba(0,0,0,0.20),0_4px_14px_rgba(0,0,0,0.06),inset_0_1px_0_color-mix(in_srgb,var(--solid)_75%,rgba(255,255,255,0.14))]',
+        'glass-thick pointer-events-auto flex flex-col overflow-hidden border border-line text-ink',
         'transition-[width,max-height,border-radius,box-shadow,transform,opacity] duration-[380ms] ease-[cubic-bezier(0.32,0.72,0,1)]',
         'rounded-shell',
         !docked && open && 'max-h-[min(64dvh,560px)] w-full',

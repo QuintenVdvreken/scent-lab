@@ -109,7 +109,7 @@ export function MenuButton({
           role="menu"
           onKeyDown={onKey}
           className={cx(
-            'card absolute top-[calc(100%+6px)] z-40 grid min-w-[220px] max-w-[calc(100vw-24px)] gap-0.5 rounded-card p-1.5 shadow-lift',
+            'card popover absolute top-[calc(100%+6px)] z-40 grid min-w-[220px] max-w-[calc(100vw-24px)] gap-0.5 rounded-card p-1.5 shadow-lift',
             align === 'end' ? 'right-0' : 'left-0',
           )}
         >

@@ -10,7 +10,7 @@ import { formatBatchNumber } from '@/lib/batches/batch';
 import { LEVELS, LEVEL_LABEL } from '@/lib/experience';
 import { useUnsavedChanges } from '@/lib/utils/hooks';
 import { readPreferredAiModel } from '@/lib/ai/providers';
-import { ACCENTS, CONC_RANGE, DEFAULT_CONCENTRATIONS, MAX_CONCENTRATIONS, parseAccountPrefs, type Accent, type Look } from '@/lib/prefs';
+import { ACCENTS, CONC_RANGE, DEFAULT_CONCENTRATIONS, GLASS_RANGE, MAX_CONCENTRATIONS, parseAccountPrefs, type Accent, type Look } from '@/lib/prefs';
 import AiModelPicker from '@/components/ai/AiModelPicker';
 import type { Modules } from '@/lib/modules';
 import { cx, ButtonLink, Input, Button, Select, Textarea, type SaveState } from '@/components/ui';
@@ -141,6 +141,7 @@ export function Row({
   children,
   wide,
   end,
+  className,
 }: {
   label: ReactNode;
   help?: ReactNode;
@@ -149,12 +150,14 @@ export function Row({
   children: ReactNode;
   wide?: boolean;
   end?: boolean;
+  className?: string;
 }) {
   return (
     <div
       className={cx(
         'grid gap-3 border-b border-line px-5 py-4 last:border-0',
         end ? 'grid-cols-[minmax(0,1fr)_auto] items-center gap-6' : !wide && 'sm:grid-cols-[minmax(0,1fr)_minmax(0,290px)] sm:items-center sm:gap-8',
+        className,
       )}
     >
       <div className="min-w-0">
@@ -287,6 +290,36 @@ function LookTile({ value, label, current, onPick }: { value: Look; label: strin
       </span>
       <span className="text-sm text-muted peer-checked:font-semibold peer-checked:text-ink">{label}</span>
     </label>
+  );
+}
+
+/** Glassterkte zoals de doorzichtigheid op een Mac: schuif naar links voor dekkender, naar rechts voor meer glas. Je ziet het meteen. */
+function GlassSlider({ initial, nl }: { initial: number; nl: boolean }) {
+  const [value, setValue] = useState(initial);
+  return (
+    <div className="flex items-center gap-3">
+      <span className="text-xs text-muted">{nl ? 'Dekkend' : 'Solid'}</span>
+      <input
+        id="glass"
+        name="glass"
+        type="range"
+        min={GLASS_RANGE[0]}
+        max={GLASS_RANGE[1]}
+        step={5}
+        value={value}
+        aria-valuetext={`${value}%`}
+        onChange={(event) => {
+          const next = Number(event.target.value);
+          setValue(next);
+          document.documentElement.style.setProperty('--glass-k', String(next / 100));
+        }}
+        className="h-5 min-w-0 flex-1 accent-[var(--blue)]"
+      />
+      <span className="text-xs text-muted">{nl ? 'Glas' : 'Glass'}</span>
+      <output htmlFor="glass" className="w-[4ch] text-right text-sm text-ink tabular-nums">
+        {value}%
+      </output>
+    </div>
   );
 }
 
@@ -519,6 +552,15 @@ export function SettingsForm({
               <LookTile value="classic" label={nl ? 'Klassiek' : 'Classic'} current={prefs.look} onPick={(v) => preview('look', v)} />
               <LookTile value="liquid" label="Liquid glass" current={prefs.look} onPick={(v) => preview('look', v)} />
             </div>
+          </Row>
+          <Row
+            label={nl ? 'Glassterkte' : 'Glass strength'}
+            htmlFor="glass"
+            /* Alleen bij Liquid glass; verborgen telt het veld nog mee, zodat je keuze bewaard blijft. */
+            className="[html[data-look=classic]_&]:hidden"
+            help={nl ? 'Hoe doorschijnend Liquid glass is, voor alle vlakken tegelijk. Menu\'s blijven altijd leesbaar.' : 'How translucent Liquid glass is, for every surface at once. Menus always stay readable.'}
+          >
+            <GlassSlider initial={prefs.glass} nl={nl} />
           </Row>
           <Row label={L.sTheme} labelId="theme-label" wide>
             <div role="radiogroup" aria-labelledby="theme-label" className="grid max-w-[420px] grid-cols-3 gap-3">
@@ -937,8 +979,8 @@ function SaveStatus({ status, problem, nl, onRetry }: { status: SaveState; probl
       <div
         role="status"
         className={cx(
-          'pointer-events-auto flex max-w-[min(440px,100%)] animate-pop-in items-center gap-2 rounded-full border px-4 py-2 text-sm shadow-lift backdrop-blur-xl',
-          status === 'error' ? 'border-danger/30 bg-solid text-danger' : 'border-line bg-solid/90 text-ink',
+          'popover pointer-events-auto flex max-w-[min(440px,100%)] animate-pop-in items-center gap-2 rounded-full border px-4 py-2 text-sm shadow-lift',
+          status === 'error' ? 'border-danger/30 text-danger' : 'border-line text-ink',
         )}
       >
         {busy && <Spinner size={14} className="text-muted" />}

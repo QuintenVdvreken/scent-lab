@@ -937,7 +937,7 @@ export default function MaterialsTable({
             ref={menuRef}
             role="menu"
             aria-label={`${L.moreActions}: ${menuRow.name}`}
-            className="card z-[75] grid min-w-[228px] max-w-[calc(100vw-16px)] gap-2.5 rounded-card p-3 text-left shadow-lift"
+            className="card popover z-[75] grid min-w-[228px] max-w-[calc(100vw-16px)] gap-2.5 rounded-card p-3 text-left shadow-lift"
             style={{
               position: 'fixed',
               right: menuBox.right,

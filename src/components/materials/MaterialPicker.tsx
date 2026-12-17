@@ -254,7 +254,7 @@ export default function MaterialPicker({
           <div
             ref={popover}
             className={cx(
-              'card z-[100] flex flex-col overflow-hidden rounded-card shadow-lift',
+              'card popover z-[100] flex flex-col overflow-hidden rounded-card shadow-lift',
               'animate-[panel-in_0.2s_cubic-bezier(0.32,0.72,0,1)_both]',
             )}
             style={{

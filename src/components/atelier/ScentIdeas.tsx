@@ -440,7 +440,7 @@ export default function ScentIdeas({
           />
 
           {quickOpen && !full && (
-            <div className="card absolute inset-x-0 top-[calc(100%+6px)] z-40 animate-[panel-in_0.18s_cubic-bezier(0.32,0.72,0,1)_both] overflow-hidden rounded-card shadow-lift">
+            <div className="card popover absolute inset-x-0 top-[calc(100%+6px)] z-40 animate-[panel-in_0.18s_cubic-bezier(0.32,0.72,0,1)_both] overflow-hidden rounded-card shadow-lift">
               {quickResults.length > 0 ? (
                 <ul className="m-0 max-h-[300px] list-none overflow-y-auto p-1.5">
                   {quickResults.map((entry, index) => {
@@ -632,7 +632,7 @@ export default function ScentIdeas({
                           {menuOpen && (
                             <div
                               role="menu"
-                              className="card absolute top-[calc(100%+6px)] left-0 z-40 w-56 animate-[panel-in_0.16s_cubic-bezier(0.32,0.72,0,1)_both] rounded-card p-1.5 shadow-lift"
+                              className="card popover absolute top-[calc(100%+6px)] left-0 z-40 w-56 animate-[panel-in_0.16s_cubic-bezier(0.32,0.72,0,1)_both] rounded-card p-1.5 shadow-lift"
                             >
                               <p className="m-0 px-2 pt-1 pb-1.5 text-2xs font-medium text-muted">{nl ? 'Verplaats naar' : 'Move to'}</p>
                               <div className="grid grid-cols-3 gap-1 px-1 pb-1.5">
