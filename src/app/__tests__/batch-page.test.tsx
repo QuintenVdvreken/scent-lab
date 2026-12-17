@@ -31,6 +31,7 @@ import BatchNotesCard from '@/components/batches/BatchNotesCard';
 import BatchActions from '@/components/batches/BatchActions';
 import BatchEvaluations from '@/components/batches/BatchEvaluations';
 import BatchMoreMenu from '@/components/batches/BatchMoreMenu';
+import BatchTabs from '@/components/batches/BatchTabs';
 import { ButtonLink, Notice, PageHeader, Pill } from '@/components/ui';
 
 const ID = '0b0e8c8e-5f6a-4c1e-9c39-6d1b7d8a9f10';
@@ -89,7 +90,12 @@ function setup(s: Scenario = {}) {
   page.db.on('batch_cards', 'select', { data: s.card ?? null });
   page.db.on('batch_feedback', 'select', { data: s.feedback === undefined ? [] : s.feedback });
 }
-const open = async (id = ID) => (await import('@/app/app/batches/[id]/page')).default({ params: sp({ id }) });
+/* De hoofdkolom staat in tabbladen (BatchTabs krijgt ze als data); we kijken naar de pagina plus de inhoud van elk tabblad. */
+const tabsOf = (tree: Any) => propsOf<{ tabs: { key: string; label: string; count?: number; content: Any }[]; initial: string }>(tree, BatchTabs);
+const open = async (id = ID): Promise<Any> => {
+  const tree = await (await import('@/app/app/batches/[id]/page')).default({ params: sp({ id }) });
+  return [tree, ...tabsOf(tree).tabs.map((tab) => tab.content)];
+};
 const has = (tree: Any, type: Any) => findAll(tree, type).length > 0;
 
 beforeEach(() => {
@@ -117,6 +123,9 @@ describe('batch page', () => {
       evals: null,
     });
     const tree = await open();
+    // Wegen en notities als tabbladen; een geplande batch opent op Wegen.
+    expect(tabsOf(tree[0]).tabs.map((tab) => tab.key)).toEqual(['weigh', 'notes']);
+    expect(tabsOf(tree[0]).initial).toBe('weigh');
     const weigh = propsOf(tree, BatchWeigh);
     expect(weigh).toMatchObject({ stageNum: 0, notes: '', locked: false, showLotNumbers: false, tolerance: 1, decimals: 3, weighMode: 'g3', dropsPerMl: 20, unmeasured: [] });
     expect(weigh.items).toEqual([
@@ -176,6 +185,9 @@ describe('batch page', () => {
       feedback: [{ id: 'fb1', name: 'Ann', rating: 5, words: 'nice', created_at: 'x' }],
     });
     const tree = await open();
+    // Na het bottelen opent de pagina op Samenstelling; Ruiken telt de beoordelingen, Geurkaart de reacties.
+    expect(tabsOf(tree[0]).initial).toBe('recipe');
+    expect(tabsOf(tree[0]).tabs.map((tab) => tab.label)).toContain(dict.nl.gTabCard);
 
     const actions = propsOf(tree, BatchActions);
     expect(actions).toMatchObject({ collectionOn: false, formula: { id: 'f1', status: 'testing' }, evalCount: 2, showPackaging: true, locale: 'nl' });
@@ -268,6 +280,8 @@ describe('batch page', () => {
       items: [{ id: 'i1', material_id: 'm1', planned_g: 1, actual_g: null, materials: mat() }],
     });
     let tree = await open();
+    expect(tabsOf(tree[0]).initial).toBe('smell');
+    expect(tabsOf(tree[0]).tabs.find((tab) => tab.key === 'smell')?.count).toBe(0);
     expect(propsOf(tree, BatchReviewCard)).toMatchObject({ initialReview: null, formulaVersion: null, hasFormula: false, aiEnabled: true, evalCount: 0 });
     expect(has(tree, BatchWeigh)).toBe(false);
     expect(propsOf(tree, BatchEvaluations).schedule).toMatchObject({ nextVersion: null });

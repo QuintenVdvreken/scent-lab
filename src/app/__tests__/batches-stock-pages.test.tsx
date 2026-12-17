@@ -34,13 +34,27 @@ beforeEach(() => {
 describe('batches board', () => {
   const Page = async () => (await import('@/app/app/batches/page')).default;
 
-  test('no batches: the steps and a way to the atelier', async () => {
+  test('no batches: one sentence and a way to the atelier', async () => {
     const tree = await (await Page())();
     expect(findAll(tree, Empty)).toHaveLength(1);
-    expect(textOf(tree)).toContain(`${dict.en.bsBottled} → ${dict.en.bsMacerating}`);
+    expect(textOf(tree)).toContain(dict.en.boardEmpty);
+    expect(textOf(tree)).toContain(dict.en.batchGoAtelier);
+    expect(textOf(tree)).not.toContain(dict.en.batchEmptyList);
     expect(findAll(tree, NewBatchButton)).toHaveLength(0);
     expect(findAll(tree, 'section')).toHaveLength(0);
     expect(propsOf(tree, BatchWorkflowButton).stages.length).toBeGreaterThan(0);
+  });
+
+  test('no batches but an idea with a formula: the empty state starts a batch directly', async () => {
+    page.db.on('formulas', 'select', {
+      data: [{ id: 'f1', code: 'R', name: 'Rose', status: 'active', created_at: '2026-01-01', updated_at: null, formula_versions: [{ id: 'v1', version: 1 }] }],
+    });
+    page.db.on('formula_items', 'select', { data: [{ version_id: 'v1', grams: 2 }] });
+    const tree = await (await Page())();
+    const empty = findAll(tree, Empty);
+    expect(empty).toHaveLength(1);
+    expect(findAll(empty[0], NewBatchButton)).toHaveLength(1);
+    expect(textOf(empty[0])).not.toContain(dict.en.batchGoAtelier);
   });
 
   test('builds the board, the ideas for a new batch and the rejected list', async () => {

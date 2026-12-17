@@ -63,6 +63,9 @@ const L = {
   fMakeVersionHelp: 'help',
   fMakeVersion: 'Make v{next}',
   evalAdd: 'Add note',
+  evalEmpty: 'No notes yet',
+  cancel: 'Cancel',
+  save: 'Save',
 };
 const ROWS: EvalRow[] = [
   { id: 'e1', timepoint_min: 30, intensity: 4, notes: 'Bright', created_at: '2026-12-01T10:00:00Z' },
@@ -116,20 +119,27 @@ describe('BatchEvaluations', () => {
   test('add a note: presets, intensity, validation, failure and success', async () => {
     const user = userEvent.setup();
     render(<BatchEvaluations batchId="b1" rows={[]} L={L} locale="en" />);
+    // Het formulier staat dicht tot je erom vraagt; Annuleren sluit het weer.
+    expect(screen.getByText('No notes yet')).toBeInTheDocument();
+    expect(screen.queryByRole('textbox', { name: 'When' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Add note' }));
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('textbox', { name: 'When' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Add note' }));
     const when = screen.getByRole('textbox', { name: 'When' });
     expect(screen.getByRole('button', { name: '24h' })).toHaveAttribute('aria-pressed', 'true');
     await user.click(screen.getByRole('button', { name: '1w' }));
     expect(when).toHaveValue('168');
     await user.clear(when);
     await user.type(when, '-1');
-    await user.click(screen.getByRole('button', { name: 'Add note' }));
+    await user.click(screen.getByRole('button', { name: 'Save' }));
     expect(screen.getByText('Enter a time')).toBeInTheDocument();
     expect(when).toHaveAttribute('aria-invalid', 'true');
     await user.type(when, '2');
     expect(screen.queryByText('Enter a time')).not.toBeInTheDocument();
     await user.clear(when);
     await user.type(when, 'x');
-    await user.click(screen.getByRole('button', { name: 'Add note' }));
+    await user.click(screen.getByRole('button', { name: 'Save' }));
     expect(screen.getByText('Enter a time')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: '4h' }));
     expect(screen.queryByText('Enter a time')).not.toBeInTheDocument();
@@ -143,13 +153,16 @@ describe('BatchEvaluations', () => {
     expect(within(group).getByRole('button', { name: '5' })).toHaveAttribute('aria-pressed', 'true');
     await user.type(screen.getByRole('textbox', { name: 'Notes' }), 'Soft');
     acts.addEvaluation.mockResolvedValueOnce({ ok: false });
-    await user.click(screen.getByRole('button', { name: 'Add note' }));
+    await user.click(screen.getByRole('button', { name: 'Save' }));
     expect(await screen.findByText('Enter a time')).toBeInTheDocument();
     expect(acts.addEvaluation).toHaveBeenCalledWith('b1', { timepoint_min: 240, intensity: 5, notes: 'Soft' });
-    await user.click(screen.getByRole('button', { name: 'Add note' }));
+    await user.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(toast.flash).toHaveBeenCalledWith('Saved'));
-    expect(screen.getByRole('textbox', { name: 'Notes' })).toHaveValue('');
+    // Bewaard: het formulier klapt weer dicht en begint de volgende keer leeg.
+    expect(screen.queryByRole('textbox', { name: 'Notes' })).not.toBeInTheDocument();
     expect(nav.router.refresh).toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: 'Add note' }));
+    expect(screen.getByRole('textbox', { name: 'Notes' })).toHaveValue('');
   });
 
   test('delete a row; a failed delete', async () => {

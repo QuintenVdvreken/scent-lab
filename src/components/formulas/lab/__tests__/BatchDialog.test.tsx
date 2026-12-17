@@ -65,7 +65,8 @@ const ui = (over: Props = {}) => {
   return { ...view, props, rerender: (more: Props) => view.rerender(<BatchDialog {...props} {...more} />) };
 };
 const make = () => screen.getByRole('button', { name: new RegExp(`^(${L.bMake}|${L.bMakeAnyway}|One moment…)$`) });
-const radio = (name: RegExp) => screen.getByRole('radio', { name });
+/* Wat je maakt is een segmentkeuze (knoppen met aria-pressed) in de groep "What are you making?". */
+const kind = (name: string) => within(screen.getByRole('group', { name: /^(What are you making\?|Wat maak je\?)$/ })).getByRole('button', { name });
 
 beforeEach(() => nav.reset());
 
@@ -75,15 +76,17 @@ describe('BatchDialog: perfume', () => {
     const { props } = ui();
     expect(screen.getByRole('dialog', { name: 'Make a batch' })).toBeInTheDocument();
     expect(screen.getByText('Rain, version 2')).toBeInTheDocument();
-    expect(radio(/^Perfume/)).toHaveAttribute('aria-checked', 'true');
+    expect(kind('Perfume')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByText('In perfumer’s alcohol, for a spray')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /EDP/ })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('textbox', { name: 'Custom strength in percent' })).toHaveAttribute('placeholder', 'custom');
-    expect(screen.getByText(/Topped up with/)).toHaveTextContent('Topped up with Ethanol');
+    /* Eén drager: geen keuzelijst, hij staat gewoon in "Je weegt". */
+    expect(screen.queryByText(/Topped up with/)).toBeNull();
     expect(screen.getByText('Your formula (2 materials)').nextSibling).toHaveTextContent('4.32 g');
     expect(screen.getByText('Ethanol', { selector: 'dt' }).nextSibling).toHaveTextContent('19.68 g');
     expect(screen.getByText('24.0 g, ±30 ml')).toBeInTheDocument();
     expect(screen.getByText('Cost')).toBeInTheDocument();
-    expect(screen.getByText('Enough stock for what you track.')).toBeInTheDocument();
+    expect(screen.queryByText(/Not enough stock/)).toBeNull();
     expect(screen.getByText(L.bPfClear)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '1 × 30 ml' })).toHaveAttribute('aria-pressed', 'true');
     await user.click(make());
@@ -147,17 +150,17 @@ describe('BatchDialog: kinds and carriers', () => {
   test('switching kinds picks a carrier and a sensible strength; trial weighs only the formula', async () => {
     const user = userEvent.setup();
     ui({ presets: [{ label: 'Cologne', pct: 5 }] });
-    await user.click(radio(/^Oil/));
-    expect(screen.getByText(/Topped up with/)).toHaveTextContent('Jojoba oil');
+    await user.click(kind('Oil'));
+    expect(screen.getByText('Jojoba oil', { selector: 'dt' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '20%' })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByText(/Not enough stock: Jojoba oil/)).toBeInTheDocument();
-    await user.click(radio(/^Oil/));
-    await user.click(radio(/^Perfume/));
+    await user.click(kind('Oil'));
+    await user.click(kind('Perfume'));
     expect(screen.getByRole('button', { name: /Cologne/ })).toBeInTheDocument();
     expect(screen.getByRole('textbox', { name: 'Custom strength in percent' })).toHaveAttribute('placeholder', '18.0');
-    await user.click(radio(/^Home/));
-    await user.click(radio(/^Perfume/));
-    await user.click(radio(/^Trial/));
+    await user.click(kind('Home'));
+    await user.click(kind('Perfume'));
+    await user.click(kind('Trial'));
     expect(screen.queryByText('How strong?')).toBeNull();
     expect(screen.getByRole('textbox', { name: 'Grams of formula' })).toHaveValue('3');
     expect(screen.getByText('Your formula (2 materials)').nextSibling).toHaveTextContent('3.00 g');
@@ -173,26 +176,31 @@ describe('BatchDialog: kinds and carriers', () => {
   test('IFRA cap: blocked chips, warning with fix, capped defaults when switching', async () => {
     const user = userEvent.setup();
     ui({ maxPct: 15, initial: { kind: 'spray', pct: 18, carrierId: 'eth' } });
-    expect(screen.getByRole('alert')).toHaveTextContent('Over IFRA cat. 4. Your formula may go up to 15.0%.');
+    expect(screen.getByRole('alert')).toHaveTextContent('Over IFRA cat. 4: your formula may go up to 15.0%.');
+    /* De gekozen sterkte boven de limiet blijft gekozen en klikbaar (rood), de andere te sterke is uitgeschakeld. */
+    expect(screen.getByRole('button', { name: /EDP/ })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: /EDP/ })).not.toBeDisabled();
+    expect(screen.getByRole('button', { name: /EDP/ }).className).toContain('text-danger');
     expect(screen.getByRole('button', { name: /Extrait/ })).toBeDisabled();
     expect(screen.getByRole('button', { name: /Extrait/ })).toHaveAttribute('title', 'Over IFRA cat. 4');
     await user.click(screen.getByRole('button', { name: 'Set to 15.0%' }));
-    expect(screen.getByText('Within IFRA cat. 4. Your formula may go up to 15.0%.')).toBeInTheDocument();
-    await user.click(radio(/^Home/));
+    /* Binnen de limiet zegt de app niets meer. */
+    expect(screen.queryByRole('alert')).toBeNull();
+    await user.click(kind('Home'));
     expect(screen.getByRole('button', { name: '15%' })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('button', { name: '20%' })).toBeDisabled();
-    await user.click(radio(/^Perfume/));
+    await user.click(kind('Perfume'));
     expect(screen.getByRole('button', { name: /EDP/ })).toHaveAttribute('aria-pressed', 'true');
   });
 
   test('switching to perfume from another kind uses the EDP preset, or 18% without one', async () => {
     const user = userEvent.setup();
     const view = ui({ initial: { kind: 'oil', pct: 30, carrierId: 'jo' } });
-    await user.click(radio(/^Perfume/));
+    await user.click(kind('Perfume'));
     expect(screen.getByRole('button', { name: /EDP/ })).toHaveAttribute('aria-pressed', 'true');
     view.unmount();
     ui({ initial: { kind: 'oil', pct: 30, carrierId: 'jo' }, presets: [{ label: 'Light', pct: 8 }], maxPct: 12 });
-    await user.click(radio(/^Perfume/));
+    await user.click(kind('Perfume'));
     expect(screen.getByRole('textbox', { name: 'Custom strength in percent' })).toHaveAttribute('placeholder', '12.0');
   });
 
@@ -208,11 +216,11 @@ describe('BatchDialog: kinds and carriers', () => {
     expect(onAddAlcohol).toHaveBeenCalledTimes(1);
     await user.click(screen.getByRole('button', { name: 'Add perfumer’s alcohol' }));
     rerender({ solvents: [{ id: 'new', name: 'Fresh alcohol', pricePerG: null, stock: null }], onAddAlcohol });
-    expect(screen.getByText(/Topped up with/)).toHaveTextContent('Fresh alcohol');
+    expect(screen.getByText('Fresh alcohol', { selector: 'dt' })).toBeInTheDocument();
     rerender({ solvents: [], onAddAlcohol });
-    await user.click(radio(/^Oil/));
+    await user.click(kind('Oil'));
     expect(screen.getByText(/Add an oil to your materials/)).toBeInTheDocument();
-    await user.click(radio(/^Home/));
+    await user.click(kind('Home'));
     expect(screen.getByText('Add a solvent to your materials.')).toBeInTheDocument();
     expect(props.beforeCreate).not.toHaveBeenCalled();
   });
@@ -233,13 +241,16 @@ describe('BatchDialog: checks before weighing', () => {
     ui({ lines: risky, zeroLines: 1, solvents: [{ id: 'eth', name: 'Ethanol', pricePerG: 0.01, stock: 1, inci: '' }] });
     expect(screen.getByText(/Not enough stock: Bergamot/)).toBeInTheDocument();
     expect(screen.getByText(/Ethanol \(\d+\.\d g needed\)/)).toBeInTheDocument();
-    expect(screen.getByText('Your formula (6 materials)')).toBeInTheDocument();
+    /* Regels met 0 g tellen niet mee. */
+    expect(screen.getByText('Your formula (5 materials)')).toBeInTheDocument();
     expect(screen.getByText('Cost (1 without price)')).toBeInTheDocument();
-    const toggle = screen.getByRole('button', { name: new RegExp(L.bShow) });
+    const toggle = screen.getByRole('button', { name: L.bShow });
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
-    expect(screen.getByText(plural(L, 'bPfZero', 1))).toBeInTheDocument();
+    /* Dicht: één regel, ook de info-meldingen zitten achter Toon. */
+    expect(screen.queryByText(plural(L, 'bPfZero', 1))).toBeNull();
     await user.click(make());
     expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByText(plural(L, 'bPfZero', 1))).toBeInTheDocument();
     expect(make()).toHaveTextContent(L.bMakeAnyway);
     const list = within(document.getElementById('pf-list')!);
     expect(list.getAllByRole('link', { name: L.bPfFixStock })[0]).toHaveAttribute('href', '/app/materials/edit/a#m-stock');
@@ -253,13 +264,17 @@ describe('BatchDialog: checks before weighing', () => {
     expect(list.queryByRole('checkbox')).toBeNull();
     await user.click(make());
     expect(acts.createBatch.mock.calls[0][4]).toEqual({ purpose: 'me', override: true, specConfirmed: ['s'] });
-    await user.click(screen.getByRole('button', { name: new RegExp(L.bHide) }));
-    expect(screen.getByRole('button', { name: new RegExp(L.bShow) })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: L.bHide }));
+    expect(screen.getByRole('button', { name: L.bShow })).toBeInTheDocument();
+    expect(document.getElementById('pf-details')).toBeNull();
   });
 
   test('selling blocks the button until fixed; gift; purpose help', async () => {
     const user = userEvent.setup();
     ui({ lines: risky });
+    /* "Voor wie" staat bij de details. */
+    expect(screen.queryByRole('button', { name: L.bPurposeSale })).toBeNull();
+    await user.click(screen.getByRole('button', { name: L.bShow }));
     await user.click(screen.getByRole('button', { name: L.bPurposeSale }));
     expect(screen.getByText(L.bPurposeSaleHelp)).toBeInTheDocument();
     const why = document.getElementById('batch-why')!;
@@ -275,12 +290,22 @@ describe('BatchDialog: checks before weighing', () => {
   test('a trial still flags prohibited and unverified materials', async () => {
     const user = userEvent.setup();
     ui({ lines: [okLine('p', 'Banned', 1, { eff: eff({ prohibited: true }) }), okLine('q', 'Unchecked', 1, { eff: null }), okLine('w', 'Water', 1, { eff: null, isSolvent: true, dilutionPct: 50 })] });
-    await user.click(radio(/^Trial/));
+    await user.click(kind('Trial'));
+    await user.click(screen.getByRole('button', { name: L.bShow }));
     expect(screen.getByText(L.bPfTrial)).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: new RegExp(L.bShow) }));
     expect(screen.getByText(L.bPfProhibited.replace('{name}', 'Banned'))).toBeInTheDocument();
     expect(screen.getByText(L.bPfUnverified.replace('{name}', 'Unchecked'))).toBeInTheDocument();
     expect(screen.queryByText(L.bPfUnverified.replace('{name}', 'Water'))).toBeNull();
+  });
+
+  test('a clean batch for a gift or for sale says so next to "all checks passed"', async () => {
+    const user = userEvent.setup();
+    ui();
+    await user.click(screen.getByRole('button', { name: L.bShow }));
+    await user.click(screen.getByRole('button', { name: L.bPurposeGift }));
+    expect(screen.getByText(new RegExp(`${L.bPfClear} · ${L.bPurposeGift}`))).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: L.bPurposeSale }));
+    expect(screen.getByText(new RegExp(`· ${L.bPurposeSale}`))).toBeInTheDocument();
   });
 
   test('server errors are explained', async () => {
@@ -320,7 +345,7 @@ describe('BatchDialog: first batch, empty formula, Dutch', () => {
   test('a heavy formula defaults the trial to 5 g; one material', async () => {
     const user = userEvent.setup();
     ui({ lines: [okLine('a', 'Bergamot', 80)] });
-    await user.click(radio(/^Trial/));
+    await user.click(kind('Trial'));
     expect(screen.getByRole('textbox', { name: 'Grams of formula' })).toHaveValue('5');
     expect(screen.getByText('Your formula (1 material)')).toBeInTheDocument();
   });
@@ -349,11 +374,11 @@ describe('BatchDialog: first batch, empty formula, Dutch', () => {
     expect(screen.getByText('Wat maak je?')).toBeInTheDocument();
     expect(screen.getByText('Hoe sterk?')).toBeInTheDocument();
     expect(screen.getByText('Hoeveel?')).toBeInTheDocument();
-    expect(screen.getByRole('alert')).toHaveTextContent('Boven IFRA cat. 4. Je formule mag tot 15.0%.');
+    expect(screen.getByRole('alert')).toHaveTextContent('Boven IFRA cat. 4: je formule mag tot 15.0%.');
     expect(screen.getByRole('button', { name: /Extrait/ })).toHaveAttribute('title', 'Boven IFRA cat. 4');
     await user.click(screen.getByRole('button', { name: 'Zet op 15.0%' }));
-    expect(screen.getByText('Binnen IFRA cat. 4. Je formule mag tot 15.0%.')).toBeInTheDocument();
-    expect(screen.getByText(/Aangevuld met/)).toHaveTextContent('Aangevuld met Ethanol');
+    expect(screen.queryByText(/Binnen IFRA/)).toBeNull();
+    expect(screen.getByText('Ethanol', { selector: 'dt' })).toBeInTheDocument();
     expect(screen.getByText('Je weegt')).toBeInTheDocument();
     expect(screen.getByText('Je formule (2 grondstoffen)')).toBeInTheDocument();
     expect(screen.getByText('Samen')).toBeInTheDocument();
@@ -380,10 +405,10 @@ describe('BatchDialog: first batch, empty formula, Dutch', () => {
       await user.click(screen.getByRole('button', { name: N.bMakeAnyway }));
       expect(screen.getByRole('alert')).toHaveTextContent(text);
     }
-    await user.click(radio(/^Proefje/));
+    await user.click(kind('Proefje'));
     expect(screen.getByRole('textbox', { name: 'Gram formule' })).toBeInTheDocument();
     expect(screen.getByText('g formule')).toBeInTheDocument();
-    await user.click(radio(/^Olie/));
+    await user.click(kind('Olie'));
     expect(screen.getByText(/Te weinig voorraad: .*Jojoba oil \(\d+\.\d g nodig\)/)).toBeInTheDocument();
     rerender({ nl: true, L: N, solvents: [], lines: [okLine('a', 'Bergamot', 2)] });
     expect(screen.getByText('Je weegt')).toBeInTheDocument();
@@ -391,16 +416,16 @@ describe('BatchDialog: first batch, empty formula, Dutch', () => {
     expect(screen.getByText('Drager')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: N.bMake }));
     expect(screen.getByRole('alert')).toHaveTextContent('Kies eerst een drager.');
-    await user.click(radio(/^In huis/));
+    await user.click(kind('In huis'));
     expect(screen.getByText('Voeg een oplosmiddel toe bij je grondstoffen.')).toBeInTheDocument();
-    await user.click(radio(/^Parfum/));
+    await user.click(kind('Parfum'));
     expect(screen.getByText('Je hebt nog geen parfumalcohol bij je grondstoffen.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Voeg parfumalcohol toe' })).toBeInTheDocument();
     rerender({ nl: true, L: N, lines: [okLine('a', 'Bergamot', 2)], solvents });
-    expect(screen.getByText('Genoeg voorraad voor wat je bijhoudt.')).toBeInTheDocument();
+    expect(screen.queryByText(/Te weinig voorraad/)).toBeNull();
     expect(screen.getByText('Je formule (1 grondstof)')).toBeInTheDocument();
     expect(screen.getByText('Kosten')).toBeInTheDocument();
-    await user.click(radio(/^In huis/));
+    await user.click(kind('In huis'));
     expect(screen.getByRole('combobox', { name: 'Drager' })).toBeInTheDocument();
     expect(screen.getByText('Aangevuld met')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Gram' }));

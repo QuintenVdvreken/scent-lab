@@ -19,16 +19,17 @@ export interface BatchTab {
  */
 export default function BatchTabs({ tabs, initial, label }: { tabs: BatchTab[]; initial: string; label: string }) {
   const keys = tabs.map((t) => t.key);
-  const pick = (value: string | null) => (value && keys.includes(value) ? value : keys.includes(initial) ? initial : keys[0]);
-  const [chosen, setTab] = useState(() => pick(null));
+  /* Het tabblad van de fase, of het eerste als die fase geen eigen tabblad heeft. */
+  const pick = () => (keys.includes(initial) ? initial : keys[0]);
+  const [chosen, setTab] = useState(() => pick());
   /* Een tabblad dat in deze fase niet meer bestaat (bv. Wegen na het bottelen) valt terug op dat van de fase. */
-  const tab = keys.includes(chosen) ? chosen : pick(null);
+  const tab = keys.includes(chosen) ? chosen : pick();
 
   // Naar een volgende fase: open het tabblad dat daarbij hoort.
   const [lastInitial, setLastInitial] = useState(initial);
   if (lastInitial !== initial) {
     setLastInitial(initial);
-    setTab(pick(null));
+    setTab(pick());
   }
 
   // Een gedeelde of herladen link met ?tab= opent op dat tabblad.

@@ -411,6 +411,20 @@ describe('BatchActions: packaging and label', () => {
     expect(acts.saveLabel).toHaveBeenLastCalledWith('b1', { bottles: 1, bottle_ml: 30, ingredients: ['ALCOHOL', 'COUMARIN'], allergens: ['COUMARIN'] });
   });
 
+  test('bottling on the page fills the ingredient list from the snapshot; your own edits stay', async () => {
+    const user = userEvent.setup();
+    /* Voor het bottelen is er nog geen voorstel: de lijst begint bij PARFUM. */
+    const { rerender } = ui({ batch: batch({ status: 'weighed' }) });
+    rerender(<BatchActions batch={bottled({ bottles: 1, bottle_ml: 30 })} suggestion={{ ingredients: ['ALCOHOL', 'PARFUM', 'LIMONENE'], allergens: ['LIMONENE'], missing: [] }} L={L} />);
+    expect(screen.getByText('ALCOHOL, PARFUM, LIMONENE')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Open label' }));
+    await waitFor(() => expect(acts.saveLabel).toHaveBeenLastCalledWith('b1', expect.objectContaining({ ingredients: ['ALCOHOL', 'PARFUM', 'LIMONENE'], allergens: ['LIMONENE'] })));
+    await user.click(screen.getByRole('button', { name: 'Edit list' }));
+    await user.type(screen.getByRole('textbox', { name: 'Ingredient list' }), ', MINE');
+    rerender(<BatchActions batch={bottled({ bottles: 1, bottle_ml: 30 })} suggestion={{ ingredients: ['OTHER'], allergens: [], missing: [] }} L={L} />);
+    expect(screen.getByRole('textbox', { name: 'Ingredient list' })).toHaveValue('ALCOHOL, PARFUM, LIMONENE, MINE');
+  });
+
   test('opening the label saves missing packaging first, or not when complete; no suggestion lists', async () => {
     const user = userEvent.setup();
     const { unmount } = ui({ batch: bottled({ label: null }) });
