@@ -50,18 +50,34 @@ const L = { settings: 'Settings', logout: 'Log out' };
 
 describe('layout', () => {
   test('LookSync sets the look once', () => {
-    const { rerender } = render(<LookSync look="liquid" />);
+    const { rerender } = render(<LookSync look="liquid" glass={65} />);
     expect(document.documentElement.dataset.look).toBe('liquid');
     expect(document.cookie).toContain('look=liquid');
     document.cookie = 'look=; max-age=0; path=/';
-    rerender(<LookSync look="liquid" />);
+    rerender(<LookSync look="liquid" glass={65} />);
     expect(document.cookie).not.toContain('look=liquid');
   });
 
   test('LookSync leaves a matching look alone', () => {
     document.documentElement.dataset.look = 'classic';
-    render(<LookSync look="classic" />);
+    render(<LookSync look="classic" glass={65} />);
     expect(document.cookie).not.toContain('look=classic');
+  });
+
+  test('LookSync sets the glass strength once', () => {
+    const root = document.documentElement;
+    root.style.removeProperty('--glass-k');
+    document.cookie = 'glass=; max-age=0; path=/';
+    const { rerender } = render(<LookSync look="classic" glass={40} />);
+    expect(root.style.getPropertyValue('--glass-k')).toBe('0.4');
+    expect(document.cookie).toContain('glass=40');
+    document.cookie = 'glass=; max-age=0; path=/';
+    rerender(<LookSync look="classic" glass={40} />);
+    expect(document.cookie).not.toContain('glass=40');
+    /* Al goed op <html> (bv. door de root-layout): geen cookie. */
+    root.style.setProperty('--glass-k', '0.8');
+    rerender(<LookSync look="classic" glass={80} />);
+    expect(document.cookie).not.toContain('glass=80');
   });
 
   test('LangSwitch marks the current locale', async () => {

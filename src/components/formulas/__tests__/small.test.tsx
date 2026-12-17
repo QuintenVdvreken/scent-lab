@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, test, vi } from 'vitest';
-import { act, render, screen, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { dict } from '@/lib/i18n/dict';
 import type { EvaporationMilestone, EvaporationPoint } from '@/lib/formulas/knowledge';
@@ -38,11 +38,12 @@ describe('NewIdeaDialog', () => {
     expect(screen.getByRole('dialog', { name: 'New idea' })).toBeInTheDocument();
     await user.type(screen.getByRole('textbox', { name: /Name of your idea/ }), 'Sea');
     await user.click(screen.getByRole('button', { name: L.cancel }));
-    expect(screen.queryByRole('dialog')).toBeNull();
+    /* Base UI sluit met een korte animatie: wachten tot het venster weg is. */
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     act(() => openNewIdea());
     expect(screen.getByRole('textbox', { name: /Name of your idea/ })).toHaveValue('');
     await user.keyboard('{Escape}');
-    expect(screen.queryByRole('dialog')).toBeNull();
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     view.unmount();
     render(<NewIdeaDialog L={N} locale="nl" />);
     act(() => openNewIdea());

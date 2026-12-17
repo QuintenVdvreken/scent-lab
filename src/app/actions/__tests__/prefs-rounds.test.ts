@@ -74,7 +74,7 @@ describe('saveSettings', () => {
     expect(row.layout).toMatchObject({ keep: 1, mixlab: true, app_modules: { nose: false, collection: true, mixlab: true }, ai_model: 'gemini:gemini-2.5-flash' });
     expect(row.layout.board).toBeDefined();
     expect(db.auth.updateUser).toHaveBeenCalledWith({ data: { experience: 'pro' } });
-    expect(h.cookies.sets.map((c: any) => c.name)).toEqual(['locale', 'theme', 'accent', 'density', 'look']);
+    expect(h.cookies.sets.map((c: any) => c.name)).toEqual(['locale', 'theme', 'accent', 'density', 'look', 'glass']);
   });
   test('minimal form and a failed update', async () => {
     db.on('profiles', 'select', { data: null });

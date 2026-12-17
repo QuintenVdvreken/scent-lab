@@ -40,7 +40,8 @@ function form(p: Partial<ProfileData> = {}, extra: { level?: string; emailReady?
   );
 }
 const submit = () => fireEvent.submit(document.querySelector('form')!);
-const status = () => screen.queryByRole('status');
+/* De glassterkte-<output> heeft ook rol status; we bedoelen de opslagmelding. */
+const status = () => screen.queryAllByRole('status').find((el) => el.tagName !== 'OUTPUT') ?? null;
 
 beforeEach(() => { document.documentElement.removeAttribute('data-theme'); });
 afterEach(() => vi.useRealTimers());
@@ -202,6 +203,17 @@ describe('SettingsForm', () => {
     Object.defineProperty(input, 'validity', { configurable: true, value: { valid: false, valueMissing: true } });
     submit();
     expect(status()).toHaveTextContent('“display_name” can’t be empty.');
+  });
+
+  test('the glass slider previews the strength and shows the percentage', () => {
+    form({ locale: 'en' });
+    const slider = screen.getByLabelText('Glass strength') as HTMLInputElement;
+    expect(slider.value).toBe('65');
+    fireEvent.change(slider, { target: { value: '30' } });
+    expect(document.documentElement.style.getPropertyValue('--glass-k')).toBe('0.3');
+    expect(slider).toHaveAttribute('aria-valuetext', '30%');
+    expect(document.querySelector('output')).toHaveTextContent('30%');
+    document.documentElement.style.removeProperty('--glass-k');
   });
 
   test('previews appearance choices right away', () => {
