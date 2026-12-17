@@ -258,6 +258,17 @@ describe('IdeaCanvas: toolbar', () => {
     expect(screen.getByLabelText('Foto laden')).toBeInTheDocument();
     expect(screen.getAllByRole('button', { name: 'Link aanpassen' })).toHaveLength(2);
   });
+
+  test('a loaded photo uses its caption as alt text', async () => {
+    ui({ initial: { notes: [note('i', { kind: 'image', img: 'old.jpg', text: 'Sea' })] } });
+    /* De URL komt asynchroon: wachten tot de foto er is. */
+    expect(await screen.findByRole('img', { name: 'Sea' })).toHaveAttribute('src', 'https://img/old.jpg');
+  });
+
+  test('a loaded photo without caption gets a Dutch alt text', async () => {
+    ui({ nl: true, initial: { notes: [note('i', { kind: 'image', img: 'old.jpg' })] } });
+    expect(await screen.findByRole('img', { name: 'Foto op het bord' })).toBeInTheDocument();
+  });
 });
 
 describe('IdeaCanvas: questions and asks', () => {
