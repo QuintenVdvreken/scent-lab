@@ -157,14 +157,15 @@ export default async function PublicBatch({ params }: { params: Promise<{ token:
           </section>
 
           {/* Inspiratie / Verhaal */}
-          {inspiration && inspiration.trim() && (
+          {/* inspiration is al getrimd en niet leeg. */}
+          {inspiration && (
             <section className="rounded-[22px] border border-line bg-surface p-6 backdrop-blur-xl">
               <div className="mb-2.5 flex items-center gap-2 text-[12.5px] font-medium text-muted">
                 <Quote className="size-3.5 text-accent-ink" aria-hidden="true" />
                 {t('pubStory')}
               </div>
               <p className="m-0 whitespace-pre-line text-[15px] leading-relaxed text-ink">
-                {inspiration.trim()}
+                {inspiration}
               </p>
               {maker && <p className="m-0 mt-3 text-[13px] text-muted">— {maker}</p>}
             </section>
