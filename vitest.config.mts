@@ -16,6 +16,8 @@ export default defineConfig({
       include: ['src/**/*.{ts,tsx}'],
       exclude: ['src/test/**', 'src/**/__tests__/**', 'src/**/*.test.{ts,tsx}', 'src/**/*.d.ts'],
       reporter: ['text-summary', 'json-summary', 'html'],
+      /* Alles getest: een daling onder 100% laat CI falen. */
+      thresholds: { 100: true },
     },
   },
 });

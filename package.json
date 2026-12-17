@@ -8,7 +8,9 @@
     "start": "next start",
     "typecheck": "tsc --noEmit",
     "ifra:build": "tsx scripts/build-ifra-data.ts",
-    "test": "tsx --test src/lib/__tests__/calc.test.ts src/lib/__tests__/activity.test.ts src/lib/__tests__/prefs.test.ts src/lib/__tests__/custom.test.ts src/lib/__tests__/maker.test.ts src/lib/__tests__/rounds.test.ts src/lib/formulas/__tests__/constituents.test.ts src/lib/ai/__tests__/pubchem.test.ts src/lib/ai/__tests__/labJarvis.test.ts src/lib/ai/__tests__/providers.test.ts src/lib/ifra/__tests__/table.test.ts src/lib/materials/__tests__/catalogPdf.test.ts src/lib/materials/__tests__/duplicates.test.ts src/lib/formulas/__tests__/ideaProgress.test.ts src/lib/__tests__/smell.test.ts src/lib/ai/__tests__/limit.test.ts src/lib/ifra/__tests__/effective.test.ts src/lib/batches/__tests__/wpb.test.ts",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:coverage": "vitest run --coverage",
     "audit:ui": "node scripts/ui-audit.mjs"
   },
   "dependencies": {

@@ -253,6 +253,13 @@ describe('MaterialForm: validation and saving', () => {
     expect(acts.saveMaterial.mock.calls[1][1].get('merge_into')).toBe('dup');
   });
 
+  test('changing one allergen percentage leaves the others alone', async () => {
+    const { c } = setup({ initial: material({ allergens: [{ name: 'Linalool', cas: '78-70-6', pct: 10 }, { name: 'Coumarin', cas: '91-64-5', pct: 20 }] }) });
+    fireEvent.change(screen.getByLabelText('Linalool %'), { target: { value: '5' } });
+    expect(hidden(c, 'allergens')).toMatch(/78-70-6\D+5\D/);
+    expect(hidden(c, 'allergens')).toMatch(/91-64-5\D+20/);
+  });
+
   test('open existing link from a duplicate', async () => {
     const { user } = setup();
     await user.type(document.querySelector('#m-name') as HTMLInputElement, 'X');
@@ -267,6 +274,7 @@ describe('MaterialForm: validation and saving', () => {
     const { user, c } = setup({}, lang);
     const L = Ls[lang];
     expect(screen.getByRole('link', { name: L.cancel })).toHaveAttribute('href', '/app/materials');
+    fireEvent.click(screen.getByRole('link', { name: L.cancel }));
     await user.type(q(c, '#m-odor_desc'), 'woody');
     expect(screen.getByText(lang === 'en' ? 'Unsaved changes' : 'Niet-opgeslagen wijzigingen')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: L.cancel }));
