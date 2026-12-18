@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   ArrowUpRight,
@@ -9,20 +9,21 @@ import {
   FlaskConical,
   MessageSquare,
   MessageSquarePlus,
-  RotateCcw,
   SlidersHorizontal,
   Sparkles,
   TrendingDown,
   TrendingUp,
   XCircle,
 } from 'lucide-react';
-import { createVersionFromBatchReview, saveBatchReview } from '@/app/actions/batches';
+import { createVersionFromBatchReview } from '@/app/actions/batches';
 import type { BatchReviewItemNote, BatchReviewPayload, BatchVerdict, ScentBalance } from '@/lib/batches/label';
 import { formatAiErrorMessage } from '@/components/ai/AiModelPicker';
 import { formatAiModelBadge } from '@/lib/ai/providers';
 import { useToast } from '@/components/common/useToast';
 import { makeFormat } from '@/lib/utils/format';
-import { Button, Input, Textarea, cx } from '@/components/ui';
+import { plural } from '@/lib/utils/i18n/plural';
+import { Button, Input, SaveIndicator, Textarea, cx } from '@/components/ui';
+import { reviewStore, useReview } from './reviewStore';
 import { requestAiNotice } from '@/components/ai/AiNotice'; // WP-E
 
 export interface ReviewIngredient {
@@ -49,6 +50,14 @@ interface AiBatchAdvice {
   changes: AiBatchChange[];
   model: string | null;
 }
+
+const AI_ACTION: Record<AiBatchChange['action'], string> = {
+  increase: 'hAiIncrease',
+  decrease: 'hAiDecrease',
+  keep: 'hAiKeep',
+  remove: 'hAiRemove',
+  add: 'hAiAdd',
+};
 
 const POSITION_LABEL: Record<'top' | 'heart' | 'base', string> = {
   top: 'fTop',
@@ -82,13 +91,12 @@ export default function BatchReviewCard({
   const router = useRouter();
   const { flash, node } = useToast();
   const nl = locale === 'nl';
-  const f = makeFormat(nl ? 'nl' : 'en');
+  const f = makeFormat(locale === 'nl' ? 'nl' : 'en');
 
-  const [verdict, setVerdict] = useState<BatchVerdict | null>(initialReview?.verdict ?? null);
-  const [summary, setSummary] = useState(initialReview?.summary ?? '');
-  const [itemNotes, setItemNotes] = useState<Record<string, BatchReviewItemNote>>(
-    () => initialReview?.items ?? {},
-  );
+  /* De review staat in een gedeelde winkel: het oordeel in het Nu-paneel schrijft naar dezelfde review. */
+  const { review, save: saveState } = useReview(batchId, initialReview);
+  const { verdict, summary, items: itemNotes } = review;
+  const store = reviewStore(batchId);
   const [openNotes, setOpenNotes] = useState<Record<string, boolean>>(() => {
     const out: Record<string, boolean> = {};
     for (const [key, val] of Object.entries(initialReview?.items ?? {})) {
@@ -97,7 +105,6 @@ export default function BatchReviewCard({
     return out;
   });
   const [showSolvents, setShowSolvents] = useState(false);
-  const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const [cloning, setCloning] = useState(false);
 
   /* AI Batch-adviseur */
@@ -107,57 +114,10 @@ export default function BatchReviewCard({
   const [aiAdvice, setAiAdvice] = useState<AiBatchAdvice | null>(null);
   const [applyingAi, setApplyingAi] = useState(false);
 
-  const latestRef = useRef<BatchReviewPayload>({
-    verdict: initialReview?.verdict ?? null,
-    summary: initialReview?.summary ?? '',
-    items: initialReview?.items ?? {},
-  });
-  const savingRef = useRef(false);
-  const dirtyRef = useRef(false);
-  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  /* Alleen bij een open review: plannen, verlaten en opnieuw proberen houden een slot al tegen. */
-  const flush = useCallback(async () => {
-    if (savingRef.current) return true;
-    savingRef.current = true;
-    dirtyRef.current = false;
-    setSaveState('saving');
-
-    const res = await saveBatchReview(batchId, latestRef.current);
-    savingRef.current = false;
-
-    if (!res.ok) {
-      dirtyRef.current = true;
-      setSaveState('error');
-      return false;
-    }
-    if (dirtyRef.current) {
-      return flush();
-    }
-    setSaveState('saved');
-    return true;
-  }, [batchId]);
-
-  const schedule = useCallback(
-    (next: BatchReviewPayload, delay = 450) => {
-      latestRef.current = next;
-      if (locked) return;
-      dirtyRef.current = true;
-      setSaveState('saving');
-      if (timerRef.current) clearTimeout(timerRef.current);
-      timerRef.current = setTimeout(() => {
-        timerRef.current = null;
-        void flush();
-      }, delay);
-    },
-    [flush, locked],
-  );
-
-  useEffect(() => {
-    return () => {
-      if (timerRef.current) clearTimeout(timerRef.current);
-    };
-  }, []);
+  /* Een vergrendelde batch bewaart niets (de knoppen en velden staan dan ook uit). */
+  const schedule = (patch: Partial<BatchReviewPayload>, delay: number) => {
+    if (!locked) store.update(patch, delay);
+  };
 
   const totalGrams = useMemo(
     () => items.reduce((sum, item) => sum + Math.max(0, item.grams), 0),
@@ -189,9 +149,7 @@ export default function BatchReviewCard({
 
   /* De knoppen en velden hieronder staan uit bij een slot. */
   const pickVerdict = (nextVal: BatchVerdict) => {
-    const resolved = verdict === nextVal ? null : nextVal;
-    setVerdict(resolved);
-    schedule({ verdict: resolved, summary, items: itemNotes }, 120);
+    schedule({ verdict: verdict === nextVal ? null : nextVal }, 120);
   };
 
   const setItemBalance = (materialKey: string, nextBal: ScentBalance) => {
@@ -201,8 +159,7 @@ export default function BatchReviewCard({
       ...itemNotes,
       [materialKey]: { ...prev, balance: resolved },
     };
-    setItemNotes(nextMap);
-    schedule({ verdict, summary, items: nextMap }, 120);
+    schedule({ items: nextMap }, 120);
   };
 
   const setItemText = (materialKey: string, note: string) => {
@@ -211,31 +168,17 @@ export default function BatchReviewCard({
       ...itemNotes,
       [materialKey]: { ...prev, note },
     };
-    setItemNotes(nextMap);
-    schedule({ verdict, summary, items: nextMap }, 600);
+    schedule({ items: nextMap }, 600);
   };
 
-  const handleBlur = () => {
-    if (locked || !dirtyRef.current) return;
-    if (timerRef.current) {
-      clearTimeout(timerRef.current);
-      timerRef.current = null;
-    }
-    void flush();
-  };
+  const handleBlur = () => void store.flush();
 
   /* Beide knoppen staan uit zolang er een versie gemaakt wordt; de AI-knop bestaat alleen met een voorstel. */
   const handleCreateVersion = async (withAi = false) => {
     if (withAi) setApplyingAi(true);
     else setCloning(true);
 
-    if (timerRef.current) {
-      clearTimeout(timerRef.current);
-      timerRef.current = null;
-    }
-    if (dirtyRef.current) {
-      await flush();
-    }
+    await store.flush();
 
     const res =
       withAi
@@ -263,13 +206,7 @@ export default function BatchReviewCard({
     if (!(await requestAiNotice())) return; // WP-E
     setAiBusy(true);
     setAiError(null);
-    if (timerRef.current) {
-      clearTimeout(timerRef.current);
-      timerRef.current = null;
-    }
-    if (dirtyRef.current) {
-      await flush();
-    }
+    await store.flush();
     try {
       const res = await fetch('/api/ai/atelier', {
         method: 'POST',
@@ -300,28 +237,20 @@ export default function BatchReviewCard({
         model: body.model ?? null,
       });
     } catch {
-      setAiError(nl ? 'Netwerkfout tijdens batch-analyse.' : 'Network error analyzing batch.');
+      setAiError(L.hAiNetErr);
     } finally {
       setAiBusy(false);
     }
   };
 
   const showApplyCta = hasFormula && (verdict === 'adjust' || flaggedCount > 0);
-  const actionLabel = (action: AiBatchChange['action']) => {
-    if (nl) {
-      if (action === 'increase') return 'Verhoog';
-      if (action === 'decrease') return 'Verlaag';
-      if (action === 'add') return 'Voeg toe';
-      if (action === 'remove') return 'Verwijder';
-      return 'Behoud';
-    }
-    return action;
-  };
+  const actionLabel = (action: AiBatchChange['action']) => L[AI_ACTION[action]];
 
   return (
     <section
+      id="review"
       aria-labelledby="batch-review-title"
-      className="card rounded-card p-4 sm:p-5"
+      className="card scroll-mt-20 rounded-card p-4 sm:p-5"
     >
       {/* Header */}
       <div className="mb-4 flex flex-wrap items-start justify-between gap-2">
@@ -339,16 +268,7 @@ export default function BatchReviewCard({
               {L.revFlaggedCount.replace('{n}', String(flaggedCount))}
             </span>
           )}
-          {!locked && saveState === 'error' && (
-            <button
-              type="button"
-              onClick={() => void flush()}
-              className="inline-flex items-center gap-1 text-2xs font-medium text-danger underline-offset-2 hover:underline"
-            >
-              <RotateCcw className="size-3" aria-hidden="true" />
-              {L.errSave}
-            </button>
-          )}
+          {!locked && <SaveIndicator state={saveState} nl={nl} onRetry={() => void store.flush()} />}
         </div>
       </div>
 
@@ -428,11 +348,7 @@ export default function BatchReviewCard({
           maxLength={2000}
           placeholder={L.revSummaryPh}
           className="min-h-[70px] border border-line/60 bg-fill/25 font-sans text-sm focus:bg-solid"
-          onChange={(e) => {
-            const v = e.target.value;
-            setSummary(v);
-            schedule({ verdict, summary: v, items: itemNotes }, 600);
-          }}
+          onChange={(e) => schedule({ summary: e.target.value }, 600)}
           onBlur={handleBlur}
         />
       </div>
@@ -594,18 +510,10 @@ export default function BatchReviewCard({
             <div className="min-w-0">
               <div className="flex items-center gap-1.5 text-sm font-semibold text-ink">
                 <Sparkles className="size-4 text-accent-ink" aria-hidden="true" />
-                <span>{nl ? 'Advies van Lumen' : 'Advice from Lumen'}</span>
-                {evalCount > 0 && (
-                  <span className="font-mono text-2xs font-normal text-muted">
-                    {evalCount} {evalCount === 1 ? (nl ? 'beoordeling' : 'evaluation') : nl ? 'beoordelingen' : 'evaluations'}
-                  </span>
-                )}
+                <span>{L.hAiTitle}</span>
+                {evalCount > 0 && <span className="font-mono text-2xs font-normal text-muted">{plural(L, 'hAiEval', evalCount)}</span>}
               </div>
-              <p className="m-0 mt-0.5 text-xs text-muted">
-                {nl
-                  ? 'Leest je tijdpuntevaluaties, oordeel en oorspronkelijk idee en berekent een voorstel voor de volgende versie.'
-                  : 'Reads your timepoint evaluations, review flags, and original brief to propose next-version weights.'}
-              </p>
+              <p className="m-0 mt-0.5 text-xs text-muted">{L.hAiHelp}</p>
             </div>
           </div>
 
@@ -613,7 +521,7 @@ export default function BatchReviewCard({
             <Input
               value={aiInstruction}
               onChange={(e) => setAiInstruction(e.target.value)}
-              placeholder={nl ? 'Focus (optioneel), bv. langere houdbaarheid of zachtere opening…' : 'Focus (optional), e.g. longer longevity or softer opening…'}
+              placeholder={L.hAiFocusPh}
               maxLength={350}
               className="!h-8 min-w-[200px] flex-1 bg-solid text-xs"
             />
@@ -625,7 +533,7 @@ export default function BatchReviewCard({
               aria-busy={aiBusy}
             >
               <Sparkles className="size-3.5 text-accent-ink" aria-hidden="true" />
-              {aiBusy ? (nl ? 'Analyseren…' : 'Analyzing…') : nl ? 'Analyseer batch met AI' : 'Analyze batch with AI'}
+              {aiBusy ? L.hAiAnalyzing : L.hAiAnalyze}
             </Button>
           </div>
 
@@ -677,11 +585,7 @@ export default function BatchReviewCard({
                 aria-busy={applyingAi}
               >
                 <FlaskConical className="size-3.5" aria-hidden="true" />
-                {applyingAi
-                  ? L.revApplyVersionBusy
-                  : nl
-                    ? `Maak v${(formulaVersion ?? 1) + 1} met AI-voorstel`
-                    : `Create v${(formulaVersion ?? 1) + 1} with AI proposal`}
+                {applyingAi ? L.revApplyVersionBusy : L.hAiCreate.replace('{n}', String((formulaVersion ?? 1) + 1))}
                 <ArrowUpRight className="size-3.5" aria-hidden="true" />
               </Button>
             </div>

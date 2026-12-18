@@ -74,11 +74,21 @@ describe('nowFor', () => {
 
   test('maturing: a smell is due, matured, waiting with the day', () => {
     const until = '2026-12-30';
-    expect(nowFor('macerating', ctx({ maturationUntil: until, smellDue: 7 }))).toMatchObject({ headline: 'hSmellDue', vars: { n: 7 }, primary: { kind: 'logSmell', day: 7 }, secondaries: [] });
-    expect(nowFor('macerating', ctx({ maturationUntil: '2026-12-01' }))).toMatchObject({ headline: 'hMatured', primary: { kind: 'evaluate', move: true }, secondaries: ['logSmell'] });
-    expect(nowFor('macerating', ctx({ maturationUntil: '2026-12-01', locked: true }))).toMatchObject({ headline: 'hMatured', primary: null, secondaries: [] });
-    expect(nowFor('macerating', ctx({ maturationUntil: until, dayOf: { n: 9, total: 28 } }))).toMatchObject({ headline: 'hDayOf', vars: { n: 9, total: 28 }, primary: null, secondaries: ['logSmellNow'] });
-    expect(nowFor('macerating', ctx({ maturationUntil: until, dayOf: { n: 9, total: 28 }, locked: true })).secondaries).toEqual([]);
+    expect(nowFor('macerating', ctx({ maturationUntil: until, smellDue: 7 }))).toMatchObject({ headline: 'hSmellDue', vars: { n: 7 }, primary: { kind: 'logSmell', day: 7 }, secondaries: ['calendar'] });
+    expect(nowFor('macerating', ctx({ maturationUntil: until, smellDue: 7, notesOn: true }))).toMatchObject({ secondaries: ['quickNote', 'calendar'] });
+    expect(nowFor('macerating', ctx({ maturationUntil: '2026-12-01' }))).toMatchObject({ headline: 'hMatured', primary: { kind: 'evaluate', move: true }, secondaries: ['logSmell', 'calendar'] });
+    expect(nowFor('macerating', ctx({ maturationUntil: '2026-12-01', locked: true, notesOn: true }))).toMatchObject({ headline: 'hMatured', primary: null, secondaries: ['calendar'] });
+    expect(nowFor('macerating', ctx({ maturationUntil: until, dayOf: { n: 9, total: 28 }, notesOn: true }))).toMatchObject({ headline: 'hDayOf', vars: { n: 9, total: 28 }, primary: null, secondaries: ['logSmellNow', 'quickNote', 'calendar'] });
+    expect(nowFor('macerating', ctx({ maturationUntil: until, dayOf: { n: 9, total: 28 }, locked: true })).secondaries).toEqual(['calendar']);
+  });
+
+  test('bottled: a quick note when the notes column exists; review and finished: create from actual weights', () => {
+    expect(nowFor('bottled', ctx()).secondaries).toEqual(['makeLabel']);
+    expect(nowFor('bottled', ctx({ notesOn: true })).secondaries).toEqual(['makeLabel', 'quickNote']);
+    expect(nowFor('bottled', ctx({ notesOn: true, locked: true })).secondaries).toEqual(['makeLabel']);
+    expect(nowFor('review', ctx({ fromActuals: true })).secondaries).toEqual(['finishNoEval', 'fromActuals']);
+    expect(nowFor('review', ctx({ evalCount: 2, fromActuals: true, collectionOn: true })).secondaries).toEqual(['evaluateAgain', 'fromActuals', 'collection']);
+    expect(nowFor('finished', ctx({ fromActuals: true, locked: true, hasFormula: true })).secondaries).toEqual(['fromActuals', 'toggleIdea']);
   });
 
   test('review, finished, rejected and an unknown stage', () => {

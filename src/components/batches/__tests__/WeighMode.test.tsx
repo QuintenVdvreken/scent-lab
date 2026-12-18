@@ -10,7 +10,10 @@ import type { WeighItem } from '@/components/batches/BatchWeigh';
 type Any = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
 vi.mock('next/navigation', async () => (await import('@/test/nav')).navigation);
-const acts = vi.hoisted(() => ({ saveWeights: vi.fn(async (..._a: unknown[]): Promise<Any> => ({ ok: true, status: 'planned' })) }));
+const acts = vi.hoisted(() => ({
+  saveWeights: vi.fn(async (..._a: unknown[]): Promise<Any> => ({ ok: true, status: 'planned' })),
+  saveBatchNotes: vi.fn(async (..._a: unknown[]) => ({ ok: true })),
+}));
 vi.mock('@/app/actions/batches', () => acts);
 const toast = vi.hoisted(() => ({ push: vi.fn() }));
 vi.mock('@/components/ui/ToastProvider', () => ({ pushToast: toast.push }));
@@ -559,6 +562,40 @@ describe('WeighMode: keyboard, scale and pedal', () => {
     later();
     await user.keyboard('a');
     expect(await screen.findByRole('dialog', { name: 'All lines' })).toBeInTheDocument();
+  });
+
+  test('N (empty field only) and the Note button open the quick note, which saves through the notes store', async () => {
+    const user = setup();
+    const first = ui();
+    await open();
+    expect(screen.queryByRole('button', { name: /^Note/ })).not.toBeInTheDocument();
+    later();
+    await user.keyboard('n');
+    await act(() => new Promise((r) => setTimeout(r, 60)));
+    expect(screen.queryByRole('dialog', { name: L.hQuickNote })).not.toBeInTheDocument();
+    first.unmount();
+    ui({ notes: 'Start', batchId: 'bn' });
+    act(() => void window.dispatchEvent(new CustomEvent('scentlab:weigh-mode', { detail: {} })));
+    await waitFor(() => expect(input()).toHaveFocus());
+    /* Met tekst in het veld typt N niets en opent niets. */
+    later();
+    await user.keyboard('1');
+    later();
+    await user.keyboard('n');
+    await act(() => new Promise((r) => setTimeout(r, 60)));
+    expect(screen.queryByRole('dialog', { name: L.hQuickNote })).not.toBeInTheDocument();
+    await user.keyboard('{Backspace}');
+    later();
+    await user.keyboard('n');
+    const dialog = await screen.findByRole('dialog', { name: L.hQuickNote });
+    await user.type(within(dialog).getByRole('textbox', { name: L.hNote }), 'cloudy');
+    await user.click(within(dialog).getByRole('button', { name: L.hNoteAdd }));
+    await waitFor(() => expect(acts.saveBatchNotes).toHaveBeenCalledWith('bn', expect.stringMatching(/^Start\n\[[^\]]+\] cloudy$/)));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: L.hQuickNote })).not.toBeInTheDocument());
+    await user.click(screen.getByRole('button', { name: /^Note/ }));
+    expect(await screen.findByRole('dialog', { name: L.hQuickNote })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: L.cancel }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: L.hQuickNote })).not.toBeInTheDocument());
   });
 });
 

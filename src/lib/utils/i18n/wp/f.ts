@@ -4,6 +4,7 @@ export const nl = {
   fSchedEmpty: 'Geen rijpingsdatums voor deze batch. Het schema volgt de datums van Laten rijpen.',
   fRowD1: 'Dag 1 · {date}',
   fRowD7: 'Dag 7 · {date}',
+  fRowD14: 'Dag 14 · {date}',
   fRowEnd: 'Einde rijping · {date}',
   fStUpcoming: 'Gepland',
   fStDue: 'Vandaag',
@@ -52,13 +53,14 @@ export const nl = {
   fNotifyEnd: '{name} is klaar met rijpen',
   fNotifyEndBody: 'Tijd om te beoordelen.',
   fNotifySmell: 'Ruikschema',
-  fNotifySmellHelp: 'Seintje op dag 1, dag 7 en aan het einde van de rijping, voor een korte drydown-notitie.',
+  fNotifySmellHelp: 'Seintje op dag 1, dag 7, dag 14 en aan het einde van de rijping, voor een korte drydown-notitie.',
 } as const;
 export const en: Record<keyof typeof nl, string> = {
   fSchedTitle: 'Smell schedule',
   fSchedEmpty: 'No maturing dates for this batch. The schedule follows the dates of Start maturing.',
   fRowD1: 'Day 1 · {date}',
   fRowD7: 'Day 7 · {date}',
+  fRowD14: 'Day 14 · {date}',
   fRowEnd: 'End of maturing · {date}',
   fStUpcoming: 'Upcoming',
   fStDue: 'Due today',
@@ -107,5 +109,5 @@ export const en: Record<keyof typeof nl, string> = {
   fNotifyEnd: '{name} has finished maturing',
   fNotifyEndBody: 'Time to evaluate.',
   fNotifySmell: 'Smell schedule',
-  fNotifySmellHelp: 'A nudge on day 1, day 7 and at the end of maturing, for a short drydown note.',
+  fNotifySmellHelp: 'A nudge on day 1, day 7, day 14 and at the end of maturing, for a short drydown note.',
 };

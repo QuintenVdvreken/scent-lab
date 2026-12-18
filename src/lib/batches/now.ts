@@ -64,7 +64,10 @@ export type NowSecondary =
   | 'finishNoEval'
   | 'collection'
   | 'reopen'
-  | 'toggleIdea';
+  | 'toggleIdea'
+  | 'quickNote'
+  | 'calendar'
+  | 'fromActuals';
 
 export interface NowCtx extends PrimaryCtx {
   locked: boolean;
@@ -74,6 +77,10 @@ export interface NowCtx extends PrimaryCtx {
   checksOpen: number;
   /** Dag van de rijping vandaag en de totale duur, als de batch rijpt. */
   dayOf: { n: number; total: number } | null;
+  /** De kolom notes bestaat: dan kan er een snelle notitie bij (F10). */
+  notesOn?: boolean;
+  /** Er is een formule en een volledige snapshot: "Maak v{n} van de gewogen gewichten" (F9). */
+  fromActuals?: boolean;
 }
 
 export interface NowView {
@@ -101,6 +108,8 @@ export function nowFor(stage: Stage | null, ctx: NowCtx): NowView {
     locked: ctx.locked,
   });
   const when = (on: boolean, list: NowSecondary[]) => (on ? list : []);
+  const note = when(open && Boolean(ctx.notesOn), ['quickNote']);
+  const actuals = when(Boolean(ctx.fromActuals), ['fromActuals']);
 
   if (ctx.rejected) return view('rejected', 'hRejected', []);
   switch (stage) {
@@ -113,17 +122,18 @@ export function nowFor(stage: Stage | null, ctx: NowCtx): NowView {
     case 'weighed':
       return view('concentrate', 'hConcDone', when(open, ['editWeights']));
     case 'bottled':
-      return view('bottle', 'hBottledTitle', ['makeLabel']);
+      return view('bottle', 'hBottledTitle', ['makeLabel', ...note]);
     case 'macerating':
-      if (action?.kind === 'logSmell') return view('maturing', 'hSmellDue', [], { n: action.day });
-      if (action?.kind === 'evaluate') return view('maturing', 'hMatured', when(open, ['logSmell']));
+      /* De agenda kan altijd: het is een bestand op je eigen toestel. */
+      if (action?.kind === 'logSmell') return view('maturing', 'hSmellDue', [...note, 'calendar'], { n: action.day });
+      if (action?.kind === 'evaluate') return view('maturing', 'hMatured', [...when(open, ['logSmell']), ...note, 'calendar']);
       /* Nog niets te doen: geen hoofdactie, wel vroeg ruiken. Zonder evaluate heeft de batch een einddatum (dayOf). */
-      return view('maturing', 'hDayOf', when(open, ['logSmellNow']), { n: ctx.dayOf!.n, total: ctx.dayOf!.total });
+      return view('maturing', 'hDayOf', [...when(open, ['logSmellNow']), ...note, 'calendar'], { n: ctx.dayOf!.n, total: ctx.dayOf!.total });
     case 'review':
-      if (ctx.evalCount > 0) return view('evaluate', 'hSmelledN', [...when(open, ['evaluateAgain']), ...when(ctx.collectionOn, ['collection'])], { n: ctx.evalCount });
-      return view('evaluate', 'hEvalFirst', [...when(open, ['finishNoEval']), ...when(ctx.collectionOn, ['collection'])]);
+      if (ctx.evalCount > 0) return view('evaluate', 'hSmelledN', [...when(open, ['evaluateAgain']), ...actuals, ...when(ctx.collectionOn, ['collection'])], { n: ctx.evalCount });
+      return view('evaluate', 'hEvalFirst', [...when(open, ['finishNoEval']), ...actuals, ...when(ctx.collectionOn, ['collection'])]);
     case 'finished':
-      return view('finished', 'bsFinished', [...when(open, ['reopen']), ...when(ctx.hasFormula, ['toggleIdea'])]);
+      return view('finished', 'bsFinished', [...actuals, ...when(open, ['reopen']), ...when(ctx.hasFormula, ['toggleIdea'])]);
     default:
       return view('none', 'bsPlanned', []);
   }

@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { useRouter } from 'next/navigation';
-import { X } from 'lucide-react';
+import { StickyNote, X } from 'lucide-react';
 import { weighRes } from '@/lib/batches/calc';
 import {
   devStatus, effectiveTargets, lineTol, mgHint, nextOpen, projectedTotal, stripScaleInput, topUps, weighTotals, pendingTopUps,
@@ -14,6 +14,7 @@ import { Button, Drawer, Notice, SaveIndicator, chipClass, cx } from '@/componen
 import { confirmAction } from '@/components/ui/Confirm';
 import { pushToast } from '@/components/ui/ToastProvider';
 import type { WeighItem } from '@/components/batches/BatchWeigh';
+import QuickNote from '@/components/batches/QuickNote';
 import ToleranceMeter from './ToleranceMeter';
 import WeighEntry from './WeighEntry';
 import WeighKeypad from './WeighKeypad';
@@ -44,6 +45,8 @@ export interface WeighModeProps {
   dropsPerMl: number;
   /** De lotkolom bestaat en de module lotnummers staat aan. */
   showLots: boolean;
+  /** De notities van de batch, of null zonder kolom notes (dan geen notitieknop en geen N). */
+  notes?: string | null;
   locale: string;
   L: Record<string, string>;
 }
@@ -82,7 +85,7 @@ export default function WeighMode(props: WeighModeProps) {
   return <WeighModeInner {...props} lines={lines} />;
 }
 
-function WeighModeInner({ batchId, number, status, items, unmeasured, weigh, tareSet, tolerance, weighMode, showLots, locale, L, lines }: WeighModeProps & { lines: WeighModeLine[] }) {
+function WeighModeInner({ batchId, number, status, items, unmeasured, weigh, tareSet, tolerance, weighMode, showLots, notes = null, locale, L, lines }: WeighModeProps & { lines: WeighModeLine[] }) {
   const router = useRouter();
   const nl = locale === 'nl';
   const f = makeFormat(nl ? 'nl' : 'en');
@@ -99,6 +102,7 @@ function WeighModeInner({ batchId, number, status, items, unmeasured, weigh, tar
   const queue = useWeighQueue(batchId, state, (n) => pushToast(plural(L, 'hSynced', n)));
   const [open, setOpen] = useState(false);
   const [sheet, setSheet] = useState(false);
+  const [noteOpen, setNoteOpen] = useState(false);
   const [banner, setBanner] = useState<string | null>(null);
   const [flash, setFlash] = useState<Flash | null>(null);
   const [announce, setAnnounce] = useState('');
@@ -222,6 +226,7 @@ function WeighModeInner({ batchId, number, status, items, unmeasured, weigh, tar
     else if (key === 'r') s.rescale();
     else if (key === 'l') lotRef.current?.focus();
     else if (key === 'a') setSheet(true);
+    else if (key === 'n' && notes != null) setNoteOpen(true);
   };
 
   const endBurst = () => {
@@ -515,6 +520,15 @@ function WeighModeInner({ batchId, number, status, items, unmeasured, weigh, tar
               </span>
             )}
           </div>
+          {notes != null && (
+            <Button variant="quiet" size="sm" onClick={() => setNoteOpen(true)}>
+              <StickyNote aria-hidden="true" />
+              {L.hNote}
+              <kbd className={cx(kbd, 'max-sm:hidden')} aria-hidden="true">
+                N
+              </kbd>
+            </Button>
+          )}
           <Button variant="secondary" size="sm" onClick={() => setSheet(true)}>
             {L.hAllLines}
             <kbd className={cx(kbd, 'bg-solid max-sm:hidden')} aria-hidden="true">
@@ -630,6 +644,7 @@ function WeighModeInner({ batchId, number, status, items, unmeasured, weigh, tar
         onLotDone={() => void weighStore(batchId).flush()}
         onTol={s.setTol}
       />
+      {notes != null && <QuickNote batchId={batchId} notes={notes} open={noteOpen} onClose={() => setNoteOpen(false)} locale={locale} L={L} />}
     </Drawer>
   );
 }

@@ -18,6 +18,8 @@ const notice = vi.hoisted(() => ({ ok: true }));
 vi.mock('@/components/ai/AiNotice', () => ({ requestAiNotice: async () => notice.ok }));
 
 import BatchReviewCard, { type ReviewIngredient } from '@/components/batches/BatchReviewCard';
+import { resetReviewStores } from '@/components/batches/reviewStore';
+import { dict } from '@/lib/i18n/dict';
 
 const L: Record<string, string> = {
   fTop: 'Top',
@@ -53,12 +55,15 @@ const ITEMS: ReviewIngredient[] = [
   { id: 'i4', materialId: 'iso', name: 'Iso E Super (2)', dilution: 100, isSolvent: false, notePosition: 'top', grams: 0 },
 ];
 const wait = (ms: number) => act(() => new Promise((r) => setTimeout(r, ms)));
-const ui = (over: Partial<React.ComponentProps<typeof BatchReviewCard>> = {}) => render(<BatchReviewCard batchId="b1" items={ITEMS} locked={false} L={L} {...over} />);
+const ui = (over: Partial<React.ComponentProps<typeof BatchReviewCard>> = {}) =>
+  render(<BatchReviewCard batchId="b1" items={ITEMS} locked={false} L={{ ...(over.locale === 'nl' ? dict.nl : dict.en), ...L }} {...over} />);
 const row = (name: string) => screen.getByRole('group', { name }).parentElement!.parentElement as HTMLElement;
 const fetchMock = vi.fn();
 
 beforeEach(() => {
   nav.reset();
+  resetReviewStores();
+  acts.saveBatchReview.mockClear();
   notice.ok = true;
   fetchMock.mockReset();
   vi.stubGlobal('fetch', fetchMock);
@@ -135,15 +140,15 @@ describe('BatchReviewCard: review', () => {
     acts.saveBatchReview.mockResolvedValueOnce({ ok: false });
     await user.type(screen.getByRole('textbox', { name: 'Summary' }), 'y');
     await wait(700);
-    const retry = await screen.findByRole('button', { name: 'Not saved' });
+    const retry = await screen.findByRole('button', { name: 'Retry' });
     fireEvent.click(retry);
-    await waitFor(() => expect(screen.queryByRole('button', { name: 'Not saved' })).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument());
     expect(acts.saveBatchReview).toHaveBeenCalledTimes(4);
     // after another failure, leaving the field saves again
     acts.saveBatchReview.mockResolvedValueOnce({ ok: false });
     await user.type(screen.getByRole('textbox', { name: 'Summary' }), 'z');
     await wait(700);
-    await screen.findByRole('button', { name: 'Not saved' });
+    await screen.findByRole('button', { name: 'Retry' });
     fireEvent.blur(screen.getByRole('textbox', { name: 'Summary' }));
     await waitFor(() => expect(acts.saveBatchReview).toHaveBeenCalledTimes(6));
   });
@@ -174,7 +179,7 @@ describe('BatchReviewCard: review', () => {
     expect(screen.queryByText(/Advice from Lumen/)).not.toBeInTheDocument();
   });
 
-  test('no items: no per-scent list; zero grams show 0%; a note on a fresh row; unmount clears a pending save', async () => {
+  test('no items: no per-scent list; zero grams show 0%; a note on a fresh row; a pending save survives unmount', async () => {
     const user = userEvent.setup();
     const { unmount } = ui({ items: [] });
     expect(screen.queryByText('Per scent')).not.toBeInTheDocument();
@@ -185,8 +190,24 @@ describe('BatchReviewCard: review', () => {
     await user.click(screen.getByRole('button', { name: 'Note: Iso E Super' }));
     await user.type(screen.getByRole('textbox', { name: 'Note: Iso E Super' }), 'a');
     second.unmount();
-    await wait(700);
     expect(acts.saveBatchReview).not.toHaveBeenCalled();
+    /* De review staat in een gedeelde winkel: wat je typte, gaat niet verloren als het tabblad verdwijnt. */
+    await wait(700);
+    expect(acts.saveBatchReview).toHaveBeenCalledWith('b1', { verdict: null, summary: '', items: { iso: { note: 'a' } } });
+  });
+});
+
+describe('BatchReviewCard: shared review store', () => {
+  test('a new server review fills the card, but never over an unsaved edit', async () => {
+    const user = userEvent.setup();
+    const L2 = { ...dict.en, ...L };
+    const { rerender } = render(<BatchReviewCard batchId="b1" items={ITEMS} locked={false} L={L2} initialReview={{ verdict: null, summary: 'one', items: {} }} />);
+    rerender(<BatchReviewCard batchId="b1" items={ITEMS} locked={false} L={L2} initialReview={{ verdict: 'keep', summary: 'two', items: {} }} />);
+    expect(screen.getByRole('textbox', { name: 'Summary' })).toHaveValue('two');
+    await user.type(screen.getByRole('textbox', { name: 'Summary' }), '!');
+    rerender(<BatchReviewCard batchId="b1" items={ITEMS} locked={false} L={L2} initialReview={{ verdict: 'keep', summary: 'three', items: {} }} />);
+    expect(screen.getByRole('textbox', { name: 'Summary' })).toHaveValue('two!');
+    expect(document.getElementById('review')).toBe(screen.getByRole('region', { name: /Review/ }));
   });
 });
 

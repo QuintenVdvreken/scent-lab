@@ -1,7 +1,7 @@
 'use client';
 
 import type { ReactNode } from 'react';
-import { CheckCircle2, TriangleAlert } from 'lucide-react';
+import { CalendarPlus, CheckCircle2, TriangleAlert } from 'lucide-react';
 import { plural } from '@/lib/utils/i18n/plural';
 import { Button, Field, Input, SaveIndicator, chipClass } from '@/components/ui';
 import { packStore, usePack } from '@/components/batches/packStore';
@@ -23,6 +23,7 @@ export function NowBottle({
   onDays,
   locked,
   missing,
+  onCalendar,
   locale,
   L,
 }: {
@@ -36,6 +37,8 @@ export function NowBottle({
   locked: boolean;
   /** Grondstoffen zonder INCI, of null als er (nog) geen lijst is. */
   missing: string[] | null;
+  /** Zet de ruikmomenten van de gekozen rijptijd in je agenda; ontbreekt bij een ongeldige rijptijd. */
+  onCalendar?: () => void;
   locale: string;
   L: Record<string, string>;
 }) {
@@ -64,6 +67,12 @@ export function NowBottle({
                 onChange={(event) => onDays(event.target.value)}
                 className="max-w-[90px] text-right font-mono tabular-nums"
               />
+              {onCalendar && (
+                <Button variant="quiet" size="sm" className="mt-2" onClick={onCalendar}>
+                  <CalendarPlus className="size-3.5" aria-hidden="true" />
+                  {L.hAddCalendar}
+                </Button>
+              )}
             </Field>
           )}
           {pack && (

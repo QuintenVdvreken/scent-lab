@@ -9,26 +9,32 @@ const acts = vi.hoisted(() => ({ saveBatchNotes: vi.fn(async (..._a: unknown[]) 
 vi.mock('@/app/actions/batches', () => acts);
 
 import BatchNotesCard from '@/components/batches/BatchNotesCard';
+import { resetNotesStores } from '@/components/batches/notesStore';
 import BatchComposition from '@/components/batches/BatchComposition';
 import LabelArt from '@/components/batches/label/LabelArt';
 import type { LabelDesign } from '@/lib/batches/labelDesign';
 
 const wait = (ms: number) => act(() => new Promise((r) => setTimeout(r, ms)));
 
-beforeEach(() => nav.reset());
+beforeEach(() => {
+  nav.reset();
+  resetNotesStores();
+  acts.saveBatchNotes.mockClear();
+});
 
 describe('BatchNotesCard', () => {
-  const L = { bNotes: 'Notes', errSave: 'Could not save, retry' };
+  const L = { bNotes: 'Notes', hNotesCount: '{n} / {max}' };
 
-  test('saves 0.6 s after typing and refreshes; blur saves at once', async () => {
+  test('saves 0.6 s after typing; blur saves at once', async () => {
     const user = userEvent.setup();
     render(<BatchNotesCard batchId="b1" initialNotes="" locked={false} L={L} />);
     const box = screen.getByRole('textbox', { name: 'Notes' });
     await user.type(box, 'hi');
     expect(acts.saveBatchNotes).not.toHaveBeenCalled();
+    expect(screen.getByRole('status')).toHaveTextContent('Saving…');
     await wait(700);
     expect(acts.saveBatchNotes).toHaveBeenCalledWith('b1', 'hi');
-    expect(nav.router.refresh).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('status')).toHaveTextContent('Saved');
     // leaving without changes does nothing
     await user.tab();
     expect(acts.saveBatchNotes).toHaveBeenCalledTimes(1);
@@ -42,17 +48,17 @@ describe('BatchNotesCard', () => {
     const user = userEvent.setup();
     let release: (v: { ok: boolean }) => void = () => {};
     acts.saveBatchNotes.mockReturnValueOnce(new Promise((r) => (release = r)));
-    render(<BatchNotesCard batchId="b1" initialNotes="a" locked={false} L={L} />);
+    render(<BatchNotesCard batchId="b1" initialNotes="a" locked={false} locale="nl" L={L} />);
     const box = screen.getByRole('textbox', { name: 'Notes' });
     await user.type(box, 'b');
     await wait(700);
     expect(acts.saveBatchNotes).toHaveBeenCalledTimes(1);
     await user.type(box, 'c');
-    await user.tab(); // flush while saving: ignored
+    await user.tab(); // flush while saving: waits for the running save
     expect(acts.saveBatchNotes).toHaveBeenCalledTimes(1);
     await act(async () => release({ ok: true }));
     await waitFor(() => expect(acts.saveBatchNotes).toHaveBeenLastCalledWith('b1', 'abc'));
-    await waitFor(() => expect(nav.router.refresh).toHaveBeenCalledTimes(1));
+    expect(await screen.findByText('Bewaard')).toBeInTheDocument();
   });
 
   test('a failed save offers a retry; leaving the field also retries', async () => {
@@ -62,21 +68,21 @@ describe('BatchNotesCard', () => {
     const box = screen.getByRole('textbox', { name: 'Notes' });
     await user.type(box, 'x');
     await user.tab();
-    const retry = await screen.findByRole('button', { name: 'Could not save, retry' });
+    const retry = await screen.findByRole('button', { name: 'Retry' });
     await user.click(box);
     await user.tab();
     await waitFor(() => expect(acts.saveBatchNotes).toHaveBeenCalledTimes(2));
-    await user.click(await screen.findByRole('button', { name: 'Could not save, retry' }));
-    await waitFor(() => expect(screen.queryByRole('button', { name: /retry/ })).not.toBeInTheDocument());
+    await user.click(await screen.findByRole('button', { name: 'Retry' }));
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument());
     expect(retry).not.toBeInTheDocument();
     expect(acts.saveBatchNotes).toHaveBeenCalledTimes(3);
   });
 
-  test('locked: read-only, changes and blur save nothing; unmount clears a pending timer', async () => {
+  test('locked: read-only, changes and blur save nothing; a pending save survives unmount', async () => {
     const { unmount } = render(<BatchNotesCard batchId="b1" initialNotes="fixed" locked L={L} />);
     const box = screen.getByRole('textbox', { name: 'Notes' });
     expect(box).toBeDisabled();
-    fireEvent.change(box, { target: { value: 'changed' } });
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
     fireEvent.blur(box);
     await wait(700);
     expect(acts.saveBatchNotes).not.toHaveBeenCalled();
@@ -86,7 +92,17 @@ describe('BatchNotesCard', () => {
     await user.type(screen.getByRole('textbox', { name: 'Notes' }), 'z');
     second.unmount();
     await wait(700);
-    expect(acts.saveBatchNotes).not.toHaveBeenCalled();
+    expect(acts.saveBatchNotes).toHaveBeenCalledWith('b2', 'z');
+  });
+
+  test('the counter shows from 1 800 characters and turns red at the cap; a new server value fills the field', () => {
+    const { rerender } = render(<BatchNotesCard batchId="b1" initialNotes={'a'.repeat(1799)} locked={false} L={L} />);
+    expect(screen.queryByText(/\/ 2000/)).not.toBeInTheDocument();
+    rerender(<BatchNotesCard batchId="b1" initialNotes={'a'.repeat(1800)} locked={false} L={L} />);
+    expect(screen.getByText('1800 / 2000')).toHaveClass('text-muted');
+    expect(screen.getByRole('textbox', { name: 'Notes' })).toHaveAttribute('aria-describedby', 'bn-count');
+    rerender(<BatchNotesCard batchId="b1" initialNotes={'a'.repeat(2000)} locked={false} L={L} />);
+    expect(screen.getByText('2000 / 2000')).toHaveClass('text-danger');
   });
 });
 

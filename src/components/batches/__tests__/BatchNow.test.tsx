@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { nav } from '@/test/nav';
 
@@ -12,6 +12,9 @@ const acts = vi.hoisted(() => ({
   rejectBatch: vi.fn(async (..._a: unknown[]) => ({ ok: true })),
   reopenBatch: vi.fn(async (..._a: unknown[]) => ({ ok: true })),
   saveLabel: vi.fn(async (..._a: unknown[]) => ({ ok: true })),
+  saveBatchReview: vi.fn(async (..._a: unknown[]) => ({ ok: true })),
+  saveBatchNotes: vi.fn(async (..._a: unknown[]) => ({ ok: true })),
+  createVersionFromBatchReview: vi.fn(async (..._a: unknown[]): Promise<{ ok: boolean; formulaId?: string; version?: number }> => ({ ok: true, formulaId: 'f1', version: 5 })),
 }));
 vi.mock('@/app/actions/batches', () => acts);
 const formulas = vi.hoisted(() => ({ setFormulaStatus: vi.fn(async (..._a: unknown[]) => ({ ok: true })) }));
@@ -31,6 +34,8 @@ vi.mock('@/components/batches/BottleLabelStudio', () => ({
 
 import BatchNow, { STAGE_GUARD_MS } from '@/components/batches/now/BatchNow';
 import { packStore } from '@/components/batches/packStore';
+import { resetReviewStores } from '@/components/batches/reviewStore';
+import { resetNotesStores } from '@/components/batches/notesStore';
 import { DEFAULT_BOARD, DEFAULT_STAGE_MODULES, STAGES, nextActiveStage, stageOf, type BoardStage } from '@/lib/batches/calc';
 import { batchSteps, nowFor } from '@/lib/batches/now';
 import { todayIso } from '@/lib/batches/primary';
@@ -56,6 +61,9 @@ interface Opts {
   defaultMaturationDays?: number | null;
   labelModal?: Any;
   missing?: string[] | null;
+  notes?: string | null;
+  testerNotes?: number;
+  fromActuals?: { items: { material_id: string; grams: number }[]; note: string; next: number } | null;
   L?: Record<string, string>;
 }
 const props = (o: Opts = {}) => {
@@ -79,6 +87,8 @@ const props = (o: Opts = {}) => {
     nextFlow: stage ? nextActiveStage(stage, board) : null,
     checksOpen: o.checksOpen ?? 0,
     dayOf,
+    notesOn: o.notes != null,
+    fromActuals: Boolean(o.fromActuals),
   });
   return {
     batch: b,
@@ -94,6 +104,9 @@ const props = (o: Opts = {}) => {
     labelModal: o.labelModal,
     missing: o.missing,
     dayOf,
+    notes: o.notes,
+    testerNotes: o.testerNotes,
+    fromActuals: o.fromActuals,
     locale: o.locale,
     L: o.L ?? L,
   };
@@ -106,7 +119,10 @@ const lastToast = () => toast.push.mock.calls.at(-1)![0];
 beforeEach(() => {
   nav.reset();
   vi.clearAllMocks();
+  resetReviewStores();
+  resetNotesStores();
 });
+const keep = { review: { verdict: 'keep' as const, summary: '', items: {} } };
 
 describe('BatchNow: the stages', () => {
   test('planned: weighing progress, the weigh event and done-weighing with a fill confirmation', async () => {
@@ -266,7 +282,7 @@ describe('BatchNow: the stages', () => {
     const onEval = vi.fn();
     window.addEventListener(EVALUATE_EVENT, onEval);
     const formula = { id: 'f1', status: 'testing' };
-    const { unmount } = ui({ batch: { status: 'released' }, formula, collectionOn: true });
+    const { unmount } = ui({ batch: { status: 'released', label: keep }, formula, collectionOn: true });
     expect(screen.getByRole('link', { name: L.bSaveToCollection })).toHaveAttribute('href', '/app/collection/edit/new?fromBatch=b1');
     await user.click(screen.getByRole('button', { name: L.actEvaluate }));
     expect(onEval).toHaveBeenCalled();
@@ -280,19 +296,19 @@ describe('BatchNow: the stages', () => {
     await waitFor(() => expect(acts.moveBatch).toHaveBeenCalledWith('b1', 'finished', undefined));
     expect(formulas.setFormulaStatus).not.toHaveBeenCalled();
     unmount();
-    const { rerender } = ui({ batch: { status: 'released' }, formula, evalCount: 2 });
+    const { rerender } = ui({ batch: { status: 'released', label: keep }, formula, evalCount: 2 });
     await user.click(screen.getByRole('button', { name: L.hEvalAgain }));
     expect(onEval).toHaveBeenCalledTimes(2);
     await user.click(screen.getByRole('checkbox', { name: new RegExp(L.bCloseIdea) }));
     await user.click(screen.getByRole('button', { name: L.actFinish }));
     await waitFor(() => expect(formulas.setFormulaStatus).toHaveBeenCalledWith('f1', 'approved'));
     // the idea closed meanwhile: finishing does not close it again
-    rerender(<BatchNow {...props({ batch: { status: 'released' }, formula: { id: 'f1', status: 'approved' }, evalCount: 2 })} />);
+    rerender(<BatchNow {...props({ batch: { status: 'released', label: keep }, formula: { id: 'f1', status: 'approved' }, evalCount: 2 })} />);
     expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: L.actFinish }));
     await waitFor(() => expect(acts.moveBatch).toHaveBeenCalledTimes(3));
     expect(formulas.setFormulaStatus).toHaveBeenCalledTimes(1);
-    rerender(<BatchNow {...props({ batch: { status: 'released' }, evalCount: 2 })} />);
+    rerender(<BatchNow {...props({ batch: { status: 'released', label: keep }, evalCount: 2 })} />);
     acts.moveBatch.mockResolvedValueOnce({ ok: false });
     await user.click(screen.getByRole('button', { name: L.actFinish }));
     await waitFor(() => expect(toast.flash).toHaveBeenLastCalledWith(L.stepFail));
@@ -403,7 +419,7 @@ describe('BatchNow: one primary, undo and the double-click guard', () => {
     expect(acts.moveBatch).toHaveBeenLastCalledWith('b1', 'bottled');
     expect(nav.router.refresh).toHaveBeenCalledTimes(2);
     unmount();
-    const second = ui({ batch: { status: 'released' }, evalCount: 1 });
+    const second = ui({ batch: { status: 'released', label: keep }, evalCount: 1 });
     await user.click(screen.getByRole('button', { name: L.actFinish }));
     await waitFor(() => expect(toast.push).toHaveBeenCalledTimes(2));
     expect(lastToast().message).toBe('Moved to Finished');
@@ -470,6 +486,99 @@ describe('BatchNow: one primary, undo and the double-click guard', () => {
     expect(flush).toHaveBeenCalled();
     off2();
     window.removeEventListener('scentlab:weigh-mode', onMode);
+  });
+});
+
+describe('BatchNow: verdict, quick note, calendar, next version (WP3)', () => {
+  test('Finish without a verdict shows the message, focuses the verdict and does not move; the verdict keeps summary and items', async () => {
+    const user = userEvent.setup();
+    const review = { verdict: null, summary: 'Soft', items: { m1: { balance: 'too_weak' as const } } };
+    ui({ batch: { status: 'released', label: { review } }, evalCount: 1 });
+    await user.click(screen.getByRole('button', { name: L.actFinish }));
+    expect(screen.getByRole('alert')).toHaveTextContent(L.hVerdictFirst);
+    const group = screen.getByRole('group', { name: L.hVerdict });
+    expect(within(group).getAllByRole('button')[0]).toHaveFocus();
+    expect(acts.moveBatch).not.toHaveBeenCalled();
+    await user.click(within(group).getByRole('button', { name: L.fAdjust }));
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    await waitFor(() => expect(acts.saveBatchReview).toHaveBeenCalledWith('b1', { verdict: 'adjust', summary: 'Soft', items: { m1: { balance: 'too_weak' } } }));
+    await user.click(screen.getByRole('button', { name: L.actFinish }));
+    await waitFor(() => expect(acts.moveBatch).toHaveBeenCalledWith('b1', 'finished', undefined));
+  });
+
+  test('Finish without evaluating asks for the verdict the same way; locked shows no verdict control', async () => {
+    const user = userEvent.setup();
+    const { unmount } = ui({ batch: { status: 'released' } });
+    await user.click(screen.getByRole('button', { name: L.hFinishNoEval }));
+    expect(screen.getByRole('alert')).toHaveTextContent(L.hVerdictFirst);
+    expect(confirm.fn).not.toHaveBeenCalled();
+    unmount();
+    ui({ batch: { status: 'released', locked: true, label: keep }, evalCount: 1, testerNotes: 2 });
+    expect(screen.queryByRole('group', { name: L.hVerdict })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: L.hTesterNotes.replace('{n}', '2') })).toBeInTheDocument();
+  });
+
+  test('finished shows the verdict; Create v{n} from actual weights saves the review, calls the SA with the items and opens the atelier', async () => {
+    const user = userEvent.setup();
+    const fromActuals = { items: [{ material_id: 'm1', grams: 1.25 }], note: 'From B-1.', next: 4 };
+    ui({ batch: { status: 'released', label: { finished_at: '2026-12-01', review: { verdict: 'keep', summary: '', items: {} } } }, formula: { id: 'f1', status: 'testing' }, fromActuals });
+    expect(screen.getByText(L.fKeep)).toBeInTheDocument();
+    const button = screen.getByRole('button', { name: 'Create v4 from actual weights' });
+    acts.createVersionFromBatchReview.mockResolvedValueOnce({ ok: false });
+    await user.click(button);
+    await waitFor(() => expect(toast.flash).toHaveBeenCalledWith(L.errSave));
+    expect(acts.createVersionFromBatchReview).toHaveBeenCalledWith('b1', { items: fromActuals.items, note: 'From B-1.' });
+    await user.click(button);
+    await waitFor(() => expect(nav.router.push).toHaveBeenCalledWith('/app/atelier/f1?tab=lab&v=5'));
+    acts.createVersionFromBatchReview.mockResolvedValueOnce({ ok: true, formulaId: 'f2' });
+    await user.click(button);
+    await waitFor(() => expect(nav.router.push).toHaveBeenLastCalledWith('/app/atelier/f2?tab=lab&v='));
+  });
+
+  test('a quick note from the Now panel appends through the notes store; without the notes column there is none', async () => {
+    const user = userEvent.setup();
+    const { unmount } = ui({ batch: { status: 'bottled' } });
+    expect(screen.queryByRole('button', { name: L.hQuickNote })).not.toBeInTheDocument();
+    unmount();
+    ui({ batch: { status: 'bottled' }, notes: 'Old' });
+    await user.click(screen.getByRole('button', { name: L.hQuickNote }));
+    const dialog = await screen.findByRole('dialog', { name: L.hQuickNote });
+    await user.type(within(dialog).getByRole('textbox', { name: L.hNote }), 'rested');
+    await user.click(within(dialog).getByRole('button', { name: L.hNoteAdd }));
+    await waitFor(() => expect(acts.saveBatchNotes).toHaveBeenCalledWith('b1', expect.stringMatching(/^Old\n\[[^\]]+\] rested$/)));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+
+  test('Add to calendar downloads the smell schedule as .ics, while maturing and from the chosen days when bottled', async () => {
+    const user = userEvent.setup();
+    const texts: string[] = [];
+    Object.assign(URL, { createObjectURL: vi.fn((b: Blob) => (void b.text().then((t) => texts.push(t)), 'blob:x')), revokeObjectURL: vi.fn() });
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    /* Zonder schema: een lege agenda. */
+    const empty = ui({ batch: { status: 'maturing', maturation_until: day(14), number: 'B-1' } });
+    await user.click(screen.getByRole('button', { name: L.hAddCalendar }));
+    await waitFor(() => expect(texts).toHaveLength(1));
+    expect(texts.shift()).not.toContain('BEGIN:VEVENT');
+    empty.unmount();
+    click.mockClear();
+    const points = [{ key: 'd14' as const, day: 14, date: day(3), state: 'upcoming' as const, remind: false }];
+    const { unmount } = render(<BatchNow {...props({ batch: { status: 'maturing', maturation_until: day(14), number: 'B-1' } })} smell={{ points, next: points[0] }} />);
+    await user.click(screen.getByRole('button', { name: L.hAddCalendar }));
+    expect(click).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(texts[0]).toContain('SUMMARY:Smell B-1: day 14'));
+    unmount();
+    /* Afgevuld: de momenten uit de gekozen rijptijd; zonder geldige rijptijd geen knop. Zonder nummer heet het bestand "batch". */
+    ui({ batch: { status: 'bottled' }, defaultMaturationDays: 10 });
+    await user.click(screen.getByRole('button', { name: L.hAddCalendar }));
+    await waitFor(() => expect(texts).toHaveLength(2));
+    expect(texts[1].match(/BEGIN:VEVENT/g)).toHaveLength(3);
+    expect(texts[1]).toContain(`DTSTART;VALUE=DATE:${day(10).replace(/-/g, '')}`);
+    const field = screen.getByRole('textbox', { name: L.matDays });
+    await user.clear(field);
+    expect(screen.queryByRole('button', { name: L.hAddCalendar })).not.toBeInTheDocument();
+    await user.type(field, '400');
+    expect(screen.queryByRole('button', { name: L.hAddCalendar })).not.toBeInTheDocument();
+    click.mockRestore();
   });
 });
 

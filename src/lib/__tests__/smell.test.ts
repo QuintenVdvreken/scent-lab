@@ -51,16 +51,23 @@ test('Brussel: 23:30 UTC is al de volgende dag', () => {
   assert.equal(brusselsDay(new Date('2026-12-14T22:30:00Z')), '2026-12-14');
 });
 
-test('schema: dag 1, dag 7 en einde uit maturation_until en maturation_days', () => {
+test('schema: dag 1, dag 7, dag 14 en einde uit maturation_until en maturation_days', () => {
   const pts = smellSchedule(b28, [], at('2026-11-30'));
   assert.deepEqual(
     pts.map((p) => [p.key, p.day, p.date, p.state]),
     [
       ['d1', 1, '2026-12-02', 'upcoming'],
       ['d7', 7, '2026-12-08', 'upcoming'],
+      ['d14', 14, '2026-12-15', 'upcoming'],
       ['end', 28, '2026-12-29', 'upcoming'],
     ],
   );
+});
+
+test('schema: dag 14 alleen bij een rijping langer dan 14 dagen (F19)', () => {
+  assert.deepEqual(smellSchedule({ maturation_until: '2026-12-29', maturation_days: 10 }, []).map((p) => p.key), ['d1', 'd7', 'end']);
+  assert.deepEqual(smellSchedule({ maturation_until: '2026-12-29', maturation_days: 14 }, []).map((p) => p.key), ['d1', 'd7', 'end']);
+  assert.deepEqual(smellSchedule({ maturation_until: '2026-12-29', maturation_days: 15 }, []).map((p) => p.key), ['d1', 'd7', 'd14', 'end']);
 });
 
 test('schema: zonder einddatum leeg (nog niet aan het rijpen)', () => {
@@ -97,14 +104,15 @@ test('toestanden: vandaag, te laat met herinnering binnen de marge, daarna stil'
 
   /* Het einde blijft herinneren tot er beoordeeld is. */
   const endLate = smellSchedule(b28, [], at('2027-01-20'));
-  assert.equal(endLate[2].state, 'late');
-  assert.equal(endLate[2].remind, true);
+  assert.equal(endLate[3].state, 'late');
+  assert.equal(endLate[3].remind, true);
+  assert.equal(endLate[2].remind, false);
   assert.equal(endLate[1].remind, false);
 });
 
 test('gedaan: drydown-dag kiest het dichtstbijzijnde punt, gewone beoordeling telt op datum', () => {
   const withDrydown = smellSchedule(b28, [{ created_at: '2026-12-09T09:00:00Z', drydown: dd(6) }], at('2026-12-09'));
-  assert.deepEqual(withDrydown.map((p) => p.state), ['late', 'done', 'upcoming']);
+  assert.deepEqual(withDrydown.map((p) => p.state), ['late', 'done', 'upcoming', 'upcoming']);
 
   /* Gewone beoordeling op 3 dec (dag 2): telt voor dag 1. Eén op 30 nov (voor dag 1) telt nergens. */
   const plain = smellSchedule(
@@ -115,11 +123,11 @@ test('gedaan: drydown-dag kiest het dichtstbijzijnde punt, gewone beoordeling te
     ],
     at('2026-12-03'),
   );
-  assert.deepEqual(plain.map((p) => p.state), ['done', 'upcoming', 'upcoming']);
+  assert.deepEqual(plain.map((p) => p.state), ['done', 'upcoming', 'upcoming', 'upcoming']);
 
   const end = smellSchedule(b28, [{ created_at: '2026-12-30T08:00:00Z', drydown: dd(29) }], at('2026-12-30'));
-  assert.equal(end[2].state, 'done');
-  assert.equal(end[2].remind, false);
+  assert.equal(end[3].state, 'done');
+  assert.equal(end[3].remind, false);
 });
 
 test('meldingen: dag 1 als smell-item met stabiele id; einde vervangt "klaar om te filteren"', () => {
@@ -129,6 +137,11 @@ test('meldingen: dag 1 als smell-item met stabiele id; einde vervangt "klaar om 
   assert.equal(day1[0].kind, 'smell');
   assert.equal(day1[0].title, 'Smell Zomerregen (B-a): day 1');
   assert.equal(day1[0].href, '/app/batches/a#smell');
+
+  /* Dag 14 (F19) herinnert ook. */
+  const day14 = buildNotifications({ batches: [batch('a', '2026-12-29')], alerts: [], prefs: DEFAULT_PREFS.notify, today: at('2026-12-15'), nl: false });
+  assert.deepEqual(day14.map((i) => i.id), ['smell:a:d14']);
+  assert.equal(day14[0].title, 'Smell Zomerregen (B-a): day 14');
 
   const end = buildNotifications({ batches: [batch('a', '2026-12-29')], alerts: [], prefs: DEFAULT_PREFS.notify, today: at('2026-12-29'), nl: true });
   assert.deepEqual(end.map((i) => i.id), ['smell:a:end']);

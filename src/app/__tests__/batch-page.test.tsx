@@ -33,6 +33,7 @@ import BatchReviewCard from '@/components/batches/BatchReviewCard';
 import { BatchCardPanel } from '@/components/batches/BatchCardPanel';
 import BatchNotesCard from '@/components/batches/BatchNotesCard';
 import BatchEvaluations from '@/components/batches/BatchEvaluations';
+import EvaluationDrawer from '@/components/batches/EvaluationDrawer';
 import BatchMoreMenu from '@/components/batches/BatchMoreMenu';
 import BatchRecord from '@/components/batches/BatchRecord';
 import BatchNow from '@/components/batches/now/BatchNow';
@@ -239,7 +240,7 @@ describe('batch page', () => {
     expect(propsOf(tree, BatchReviewCard).items[0]).toEqual({ id: 'i1', materialId: 'm1', name: 'Iso E', dilution: 100, isSolvent: false, notePosition: 'base', grams: 2.1 });
     expect(propsOf(tree, BatchComposition)).toMatchObject({ concentratePct: 18, showLotNumbers: true, decimals: 2 });
     expect(propsOf(tree, BatchScentProfile)).toMatchObject({ pyramid: CARD.pyramid, concLabel: 'Eau de Parfum', projection: 3, longevityHours: 8 });
-    expect(propsOf(tree, BatchCardPanel)).toMatchObject({ story: 'A story', maker: 'Q', feedbackOpen: false, fallbackStory: 'Rain on stone', canReact: true, nl: true, publicPath: '/b/tok' });
+    expect(propsOf(tree, BatchCardPanel)).toMatchObject({ story: 'A story', maker: 'Q', feedbackOpen: false, fallbackStory: 'Rain on stone', evalCount: 2, locale: 'nl', publicPath: '/b/tok' });
     expect(propsOf(tree, BatchCardPanel).feedback).toHaveLength(1);
     expect(propsOf(tree, BatchNotesCard)).toMatchObject({ initialNotes: 'shake', locked: true });
 
@@ -277,7 +278,11 @@ describe('batch page', () => {
     /* Macerating: the evaluations show even though the module is off; no formula means no next version. */
     const ev = propsOf(tree, BatchEvaluations);
     expect(ev.schedule).toMatchObject({ defaultDays: null, items: [], nextVersion: 8 });
-    expect(propsOf(tree, BatchCardPanel)).toMatchObject({ story: '', maker: '', feedbackOpen: true, fallbackStory: 'Rain on stone', canReact: true, feedback: [] });
+    expect(propsOf(tree, BatchCardPanel)).toMatchObject({ story: '', maker: '', feedbackOpen: true, fallbackStory: 'Rain on stone', evalCount: 0, feedback: [] });
+    /* F17: before your own first evaluation the card tab shows no count. */
+    expect(tabsOf(tree[0]).tabs.find((tab) => tab.key === 'card')?.count).toBeUndefined();
+    /* The one evaluation drawer sits in the Smelling tab; without an end date the day counts from creation. */
+    expect(propsOf(tree, EvaluationDrawer)).toMatchObject({ batchId: ID, points: [], start: '2026-03-01', items: [] });
 
     /* Not even a host header: localhost:3000. No reconstruction possible: the empty snapshot stays. */
     resetPage();
@@ -317,14 +322,13 @@ describe('batch page', () => {
     expect(propsOf(tree, BatchReviewCard)).toMatchObject({ initialReview: null, formulaVersion: null, hasFormula: false, aiEnabled: true, evalCount: 0 });
     expect(has(tree, BatchWeigh)).toBe(false);
     expect(propsOf(tree, BatchEvaluations).schedule).toMatchObject({ nextVersion: null });
-    expect(propsOf(tree, BatchCardPanel).canReact).toBe(true);
+    expect(propsOf(tree, BatchCardPanel).evalCount).toBe(0);
     expect(textOf(propsOf(tree, PageHeader).sub)).toContain('5 g · ');
     expect(nowOf(tree).now).toMatchObject({ kind: 'evaluate', headline: 'hEvalFirst', primary: { kind: 'evaluate', move: false } });
 
     setup({ batch: { status: 'finished' } });
     tree = await open();
     expect(propsOf(tree, BatchMoreMenu).workflow.activeStage).toBe('finished');
-    expect(propsOf(tree, BatchCardPanel).canReact).toBe(false);
     expect(tabsOf(tree[0]).initial).toBe('lines');
     expect(nowOf(tree).now).toMatchObject({ kind: 'finished', primary: { kind: 'collection' } });
 
@@ -438,7 +442,10 @@ describe('batch page', () => {
     tree = await open();
     now = nowOf(tree);
     expect(now.dayOf).toEqual({ n: 18, total: 28, until });
-    expect(now.smell.points.map((pt: Any) => pt.key)).toEqual(['d1', 'd7', 'end']);
+    expect(now.smell.points.map((pt: Any) => pt.key)).toEqual(['d1', 'd7', 'd14', 'end']);
+    /* The drawer counts the day from the start of maturing. */
+    expect(propsOf(tree, EvaluationDrawer).start).toBe(addDays(todayIso(), -18));
+    expect(propsOf(tree, EvaluationDrawer).points).toBe(now.smell.points);
     expect(now.smell.next).toMatchObject({ key: 'end' });
     expect(now.now).toMatchObject({ kind: 'maturing', headline: 'hDayOf', primary: null, vars: { n: 18, total: 28 } });
 
@@ -447,5 +454,67 @@ describe('batch page', () => {
     now = nowOf(await open());
     expect(now.now).toMatchObject({ headline: 'hSmellDue', primary: { kind: 'logSmell', day: 7 } });
     expect(now.smell.next).toBeNull();
+  });
+
+  test('quick notes only with the notes column and an open batch; weigh mode gets the notes too', async () => {
+    h.schema = { notes: true, position: false, lotCode: false, maturationDays: false };
+    setup({ batch: { status: 'planned', notes: 'n1' }, items: [{ id: 'i1', material_id: 'm1', planned_g: 1, actual_g: null, materials: mat() }] });
+    let tree = await open();
+    expect(nowOf(tree).notes).toBe('n1');
+    expect(propsOf(tree, WeighMode).notes).toBe('n1');
+    setup({ batch: { status: 'bottled', notes: null } });
+    tree = await open();
+    expect(nowOf(tree).notes).toBe('');
+    setup({ batch: { status: 'planned', notes: null }, items: [{ id: 'i1', material_id: 'm1', planned_g: 1, actual_g: null, materials: mat() }] });
+    expect(propsOf(await open(), WeighMode).notes).toBe('');
+    expect(nowOf(tree).now.secondaries).toEqual(['makeLabel', 'quickNote']);
+    setup({ batch: { status: 'bottled', locked: true } });
+    tree = await open();
+    expect(nowOf(tree).notes).toBeNull();
+    h.schema = { notes: false, position: false, lotCode: false, maturationDays: false };
+    setup({ batch: { status: 'planned' }, items: [{ id: 'i1', material_id: 'm1', planned_g: 1, actual_g: null, materials: mat() }] });
+    tree = await open();
+    expect(nowOf(tree).notes).toBeNull();
+    expect(propsOf(tree, WeighMode).notes).toBeNull();
+  });
+
+  test('Create v{n} from actual weights: computed from the original snapshot, skipped lines named in the note', async () => {
+    const snapshot = {
+      inci_list: [],
+      public: CARD,
+      version: 3,
+      items: [
+        { material_id: 'm1', name: 'Iso E', grams: 1, planned_g: 2, dilution_pct: 100, is_solvent: false },
+        { material_id: 'm2', name: 'Oakmoss', grams: 1, planned_g: 2, dilution_pct: 100, is_solvent: false },
+        { material_id: 'm3', name: 'Musk', grams: 1, planned_g: 2, dilution_pct: 100, is_solvent: false },
+      ],
+    };
+    setup({
+      batch: { status: 'released', formula_version_id: 'v2', snapshot, label: { unmeasured: ['i3', 'gone'], weigh: { skips: { i2: 'stock' } } } },
+      version: { formula_id: 'f2', version: 3 },
+      formula: { id: 'f2', status: 'testing', board_stages: null },
+      items: [
+        { id: 'i1', material_id: 'm1', planned_g: 2, actual_g: 3, materials: mat() },
+        { id: 'i2', material_id: 'm2', planned_g: 2, actual_g: 0, materials: mat({ name: 'Oakmoss' }) },
+        { id: 'i3', material_id: 'm3', planned_g: 2, actual_g: 2, materials: mat({ name: 'Musk' }) },
+      ],
+      feedback: [{ id: 'fb1', name: 'Ann', rating: 5, words: 'nice', created_at: 'x' }],
+    });
+    let tree = await open();
+    const now = nowOf(tree);
+    expect(now.fromActuals).toEqual({ items: [{ material_id: 'm1', grams: 1.5 }], note: 'Made from the actual weights of batch B-001. Skipped and left unchanged: Oakmoss.', next: 4 });
+    expect(now.now.secondaries).toContain('fromActuals');
+    expect(now.testerNotes).toBe(1);
+    /* No skipped lines: the note is one sentence. Without a formula row: no button. */
+    setup({ batch: { status: 'finished', formula_version_id: 'v2', snapshot }, version: { formula_id: 'f2', version: null }, formula: { id: 'f2', status: 'testing', board_stages: null } });
+    tree = await open();
+    expect(nowOf(tree).fromActuals).toMatchObject({ items: [], note: 'Made from the actual weights of batch B-001.', next: 4 });
+    setup({ batch: { status: 'finished', formula_version_id: 'v2', snapshot: { ...snapshot, version: undefined } }, version: { formula_id: 'f2', version: null }, formula: { id: 'f2', status: 'testing', board_stages: null } });
+    tree = await open();
+    expect(nowOf(tree).fromActuals.next).toBe(1);
+    setup({ batch: { status: 'finished', formula_version_id: 'v2', snapshot }, version: { formula_id: 'f2', version: 3 } });
+    tree = await open();
+    expect(nowOf(tree).fromActuals).toBeNull();
+    expect(nowOf(tree).now.secondaries).not.toContain('fromActuals');
   });
 });

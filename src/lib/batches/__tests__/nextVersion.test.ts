@@ -1,0 +1,58 @@
+import { describe, expect, test } from 'vitest';
+import { nextVersionFromActuals } from '@/lib/batches/nextVersion';
+import type { BatchSnapshot, SnapItem } from '@/lib/batches/snapshot';
+
+const item = (material_id: string, grams: number, planned_g: number, over: Partial<SnapItem> = {}): SnapItem => ({
+  material_id,
+  name: material_id.toUpperCase(),
+  inci: null,
+  cas: null,
+  dilution_pct: 100,
+  is_solvent: false,
+  grams,
+  planned_g,
+  ...over,
+});
+const snap = (items: SnapItem[], over: Partial<BatchSnapshot> = {}): BatchSnapshot => ({ items, inci_list: [], public: {} as never, ...over });
+
+describe('nextVersionFromActuals', () => {
+  test('the factor actual / planned is applied to the formula grams', () => {
+    /* Formule 2 g, gepland 4 g (factor 2), gewogen 5 g: de nieuwe versie krijgt 2,5 g. */
+    const out = nextVersionFromActuals(snap([item('a', 2, 4)]), new Map([['a', 5]]), [], []);
+    expect(out).toEqual({ items: [{ material_id: 'a', grams: 2.5 }], skipped: [] });
+  });
+
+  test('carrier lines (flag or product carrier), unmeasured and unweighed lines are left out', () => {
+    const out = nextVersionFromActuals(
+      snap([item('a', 1, 1), item('alc', 5, 5, { carrier: true }), item('oil', 3, 3), item('u', 1, 1), item('n', 1, 1)], { product: { kind: 'oil', pct: 20, carrier_id: 'oil' } }),
+      new Map([
+        ['a', 1.2],
+        ['alc', 9],
+        ['oil', 9],
+        ['u', 4],
+      ]),
+      [],
+      ['u'],
+    );
+    expect(out!.items).toEqual([{ material_id: 'a', grams: 1.2 }]);
+  });
+
+  test('skipped lines are left out and named for the note', () => {
+    const out = nextVersionFromActuals(snap([item('a', 1, 1), item('s', 1, 1)]), new Map([['a', 1.1]]), ['s'], []);
+    expect(out).toEqual({ items: [{ material_id: 'a', grams: 1.1 }], skipped: ['S'] });
+  });
+
+  test('unchanged lines are omitted; a material on two lines is summed', () => {
+    const out = nextVersionFromActuals(snap([item('a', 1, 2), item('a', 1, 2), item('b', 1, 1), item('z', 1, 0)]), new Map([['a', 4.0004], ['b', 1.0004], ['z', 1]]), [], []);
+    expect(out!.items).toEqual([]);
+    const moved = nextVersionFromActuals(snap([item('a', 1, 2), item('a', 1, 2)]), new Map([['a', 5]]), [], []);
+    expect(moved!.items).toEqual([{ material_id: 'a', grams: 2.5 }]);
+  });
+
+  test('nothing weighed: no lines; an old snapshot without formula grams: no button', () => {
+    expect(nextVersionFromActuals(snap([item('a', 1, 1)]), null, [], [])).toEqual({ items: [], skipped: [] });
+    expect(nextVersionFromActuals(snap([]), null, [], [])).toBeNull();
+    expect(nextVersionFromActuals({}, null, [], [])).toBeNull();
+    expect(nextVersionFromActuals(snap([item('a', undefined as never, 1)]), new Map([['a', 1]]), [], [])).toBeNull();
+  });
+});

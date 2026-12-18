@@ -1,12 +1,14 @@
 'use client';
 
 import { makeFormat } from '@/lib/utils/format';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Copy, ExternalLink, Star, Trash2 } from 'lucide-react';
 import { deleteFeedback, saveBatchCard } from '@/app/actions/cards';
+import { plural } from '@/lib/utils/i18n/plural';
+import { confirmAction } from '@/components/ui/Confirm';
 import { pushToast } from '@/components/ui/ToastProvider';
-import { Button, Card, Check, Input, Textarea, buttonClass, cx } from '@/components/ui';
+import { Button, Card, Check, Input, SaveIndicator, Textarea, buttonClass, cx, type SaveState } from '@/components/ui';
 
 export interface CardFeedback {
   id: string;
@@ -24,9 +26,14 @@ interface Props {
   feedbackOpen: boolean;
   fallbackStory: string | null;
   feedback: CardFeedback[];
-  canReact: boolean;
-  nl: boolean;
+  /** Eigen beoordelingen: zolang dat 0 is, staan de reacties van testers dicht (F17, eerst je eigen indruk). */
+  evalCount: number;
+  locale: string;
+  L: Record<string, string>;
 }
+
+/** Na zoveel ms zonder typen bewaart de kaart zichzelf (één bewaarmodel met de rest van de pagina). */
+export const CARD_SAVE_MS = 650;
 
 function Stars({ value }: { value: number }) {
   return (
@@ -39,187 +46,189 @@ function Stars({ value }: { value: number }) {
 }
 
 /** Wat er op de publieke pagina achter de QR-code staat, en wat mensen erover zeggen. */
-export function BatchCardPanel({ batchId, publicPath, story, maker, feedbackOpen, fallbackStory, feedback, canReact, nl }: Props) {
+export function BatchCardPanel({ batchId, publicPath, story, maker, feedbackOpen, fallbackStory, feedback, evalCount, locale, L }: Props) {
   const router = useRouter();
+  const f = makeFormat(locale === 'nl' ? 'nl' : 'en');
   const [draft, setDraft] = useState({ story, maker });
   const [open, setOpen] = useState(feedbackOpen);
-  const [saving, setSaving] = useState(false);
-  const [confirmId, setConfirmId] = useState<string | null>(null);
+  const [save, setSave] = useState<SaveState>('idle');
+  const [shown, setShown] = useState(false);
   const [origin, setOrigin] = useState('');
   useEffect(() => setOrigin(window.location.origin), []);
 
-  const dirty = draft.story !== story || draft.maker !== maker;
+  /* Bewaren loopt één keer tegelijk; wat tijdens het bewaren getypt werd, gaat er meteen achteraan. */
+  const latest = useRef({ story, maker, feedbackOpen });
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const saving = useRef(false);
+  const dirty = useRef(false);
+  useEffect(() => () => clearTimeout(timer.current ?? undefined), []);
 
-  const save = async (next: { story: string; maker: string; feedbackOpen: boolean }) => {
-    setSaving(true);
-    const res = await saveBatchCard(batchId, next);
-    setSaving(false);
+  const flush = async (): Promise<boolean> => {
+    if (timer.current) {
+      clearTimeout(timer.current);
+      timer.current = null;
+    }
+    if (saving.current) return true;
+    saving.current = true;
+    dirty.current = false;
+    setSave('saving');
+    const res = await saveBatchCard(batchId, latest.current);
+    saving.current = false;
     if (!res.ok) {
-      pushToast({ message: nl ? 'Niet bewaard. Controleer je verbinding en probeer opnieuw.' : 'Not saved. Check your connection and try again.', tone: 'bad' });
+      dirty.current = true;
+      setSave('error');
+      pushToast({ message: L.hCardSaveErr, tone: 'bad' });
       return false;
     }
+    if (dirty.current) return flush();
+    setSave('saved');
     router.refresh();
     return true;
+  };
+
+  const schedule = (next: Partial<typeof latest.current>, delay = CARD_SAVE_MS) => {
+    latest.current = { ...latest.current, ...next };
+    dirty.current = true;
+    setSave('pending');
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => {
+      timer.current = null;
+      void flush();
+    }, delay);
   };
 
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(`${origin}${publicPath}`);
-      pushToast({ message: nl ? 'Link gekopieerd' : 'Link copied', tone: 'ok' });
+      pushToast({ message: L.hCardCopied, tone: 'ok' });
     } catch {
-      pushToast({ message: nl ? 'Kopiëren lukte niet. Open de kaart en kopieer de link uit de adresbalk.' : 'Couldn’t copy. Open the card and copy the address.', tone: 'bad' });
+      pushToast({ message: L.hCardCopyErr, tone: 'bad' });
     }
   };
 
   const remove = async (id: string) => {
-    setConfirmId(null);
+    const ok = await confirmAction({ title: L.hDeleteNoteTitle, confirmLabel: L.del, cancelLabel: L.cancel, danger: true });
+    if (!ok) return;
     const res = await deleteFeedback(id, batchId);
-    if (!res.ok) pushToast({ message: nl ? 'Reactie niet verwijderd. Probeer opnieuw.' : 'Note not deleted. Try again.', tone: 'bad' });
+    if (!res.ok) pushToast({ message: L.hCardDeleteErr, tone: 'bad' });
     else router.refresh();
   };
 
-  const avg = feedback.length ? feedback.reduce((sum, f) => sum + f.rating, 0) / feedback.length : null;
+  const avg = feedback.length ? feedback.reduce((sum, item) => sum + item.rating, 0) / feedback.length : null;
+  /* F17: eerst je eigen indruk. Eén klik toont ze toch. */
+  const collapsed = evalCount === 0 && !shown && feedback.length > 0;
 
   return (
     <Card
-      title={nl ? 'Geurkaart' : 'Scent card'}
+      title={L.hCardTitle}
       className="print:hidden"
       actions={
         <div className="flex items-center gap-1.5">
+          <SaveIndicator state={save} nl={locale === 'nl'} onRetry={() => void flush()} />
           <Button size="sm" variant="quiet" onClick={copy}>
             <Copy className="size-3.5" aria-hidden="true" />
-            {nl ? 'Kopieer link' : 'Copy link'}
+            {L.hCardCopy}
           </Button>
           <a href={publicPath} target="_blank" rel="noreferrer" className={buttonClass('quiet', 'sm')}>
             <ExternalLink className="size-3.5" aria-hidden="true" />
-            {nl ? 'Bekijk kaart' : 'View card'}
+            {L.hCardView}
           </a>
         </div>
       }
     >
-      <p className="m-0 mb-4 text-sm text-muted">
-        {nl
-          ? 'Dit is de pagina achter de QR-code op je etiket. Gewichten en percentages staan er nooit op.'
-          : 'This is the page behind the QR code on your label. Weights and percentages are never shown.'}
-      </p>
+      <p className="m-0 mb-4 text-sm text-muted">{L.hCardHelp}</p>
 
-      <form
-        onSubmit={async (event) => {
-          event.preventDefault();
-          if (await save({ ...draft, feedbackOpen: open })) pushToast({ message: nl ? 'Geurkaart bewaard' : 'Scent card saved', tone: 'ok' });
-        }}
-        className="space-y-3"
-      >
+      <div className="space-y-3">
         <div>
           <label htmlFor="card-story" className="mb-1 block text-sm font-medium">
-            {nl ? 'Het verhaal achter deze geur' : 'The story behind this scent'}
+            {L.hCardStory}
           </label>
           <Textarea
             id="card-story"
             rows={4}
             maxLength={1200}
             value={draft.story}
-            placeholder={fallbackStory ?? (nl ? 'Waar komt deze geur vandaan? Voor wie maakte je hem?' : 'Where does this scent come from? Who did you make it for?')}
-            onChange={(e) => setDraft((d) => ({ ...d, story: e.target.value }))}
+            placeholder={fallbackStory ?? L.hCardStoryPh}
+            onChange={(e) => {
+              setDraft((d) => ({ ...d, story: e.target.value }));
+              schedule({ story: e.target.value });
+            }}
+            onBlur={() => void (dirty.current && flush())}
             aria-describedby="card-story-h"
           />
           <p id="card-story-h" className="m-0 mt-1 text-xs text-muted">
-            {fallbackStory
-              ? nl
-                ? 'Laat je dit leeg, dan tonen we de notities van je idee.'
-                : 'Leave it empty to show the notes from your idea.'
-              : `${draft.story.length} / 1200`}
+            {fallbackStory ? L.hCardStoryFallback : `${draft.story.length} / 1200`}
           </p>
         </div>
 
-        <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
-          <div>
-            <label htmlFor="card-maker" className="mb-1 block text-sm font-medium">
-              {nl ? 'Gemaakt door' : 'Made by'} <span className="font-normal text-muted">{nl ? '(mag leeg)' : '(optional)'}</span>
-            </label>
-            <Input id="card-maker" maxLength={80} value={draft.maker} onChange={(e) => setDraft((d) => ({ ...d, maker: e.target.value }))} />
-          </div>
-          <Button type="submit" variant={dirty ? 'primary' : 'secondary'} disabled={!dirty || saving}>
-            {saving && dirty ? (nl ? 'Bewaren…' : 'Saving…') : nl ? 'Bewaar' : 'Save'}
-          </Button>
+        <div>
+          <label htmlFor="card-maker" className="mb-1 block text-sm font-medium">
+            {L.hCardMaker} <span className="font-normal text-muted">{L.hCardOptional}</span>
+          </label>
+          <Input
+            id="card-maker"
+            maxLength={80}
+            value={draft.maker}
+            onChange={(e) => {
+              setDraft((d) => ({ ...d, maker: e.target.value }));
+              schedule({ maker: e.target.value });
+            }}
+            onBlur={() => void (dirty.current && flush())}
+          />
         </div>
-      </form>
+      </div>
 
       <div className="mt-5 border-t border-line pt-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h3 className="m-0 text-base font-semibold">
-            {nl ? 'Reacties' : 'Notes from people'}
-            {feedback.length > 0 && <span className="ml-1.5 font-normal text-muted">{feedback.length}</span>}
+            {L.hCardNotes}
+            {feedback.length > 0 && !collapsed && <span className="ml-1.5 font-normal text-muted">{feedback.length}</span>}
           </h3>
           <Check
-            label={nl ? 'Mensen mogen reageren' : 'Let people leave a note'}
+            label={L.hCardLetReact}
             checked={open}
-            disabled={saving}
-            onChange={async (e) => {
-              const value = e.target.checked;
-              setOpen(value);
-              if (!(await save({ story, maker, feedbackOpen: value }))) setOpen(!value);
+            onChange={(e) => {
+              setOpen(e.target.checked);
+              schedule({ feedbackOpen: e.target.checked }, 0);
             }}
           />
         </div>
 
-        {!canReact && open && (
-          <p className="m-0 mt-2 text-sm text-muted">
-            {nl ? 'Het formulier verschijnt zodra de batch gebotteld is.' : 'The form appears once the batch is bottled.'}
-          </p>
-        )}
-
-        {avg != null && (
-          <p className="m-0 mt-2 flex items-center gap-2 text-sm text-muted">
-            <Stars value={Math.round(avg)} />
-            <span className="tabular-nums">
-              {makeFormat(nl ? 'nl' : 'en').num(avg, 1)} {nl ? 'gemiddeld' : 'average'}
-            </span>
-          </p>
-        )}
-
-        {feedback.length === 0 ? (
-          <p className="m-0 mt-3 text-sm text-muted">
-            {nl
-              ? 'Nog geen reacties. Wie de QR-code scant, kan je hier sterren en een paar woorden geven.'
-              : 'No notes yet. Anyone who scans the QR code can leave stars and a few words here.'}
-          </p>
+        {collapsed ? (
+          <Button size="sm" variant="quiet" className="mt-3" onClick={() => setShown(true)} aria-expanded={false}>
+            {plural(L, 'hShowTesterNotes', feedback.length)}
+          </Button>
         ) : (
-          <ul className="m-0 mt-3 list-none space-y-2 p-0">
-            {feedback.map((f) => (
-              <li key={f.id} className="rounded-control border border-line bg-fill/40 px-3.5 py-2.5">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex min-w-0 items-center gap-2 text-sm">
-                    <Stars value={f.rating} />
-                    <span className="truncate font-medium">{f.name || (nl ? 'Anoniem' : 'Anonymous')}</span>
-                    <span className="text-muted">
-                      {makeFormat(nl ? 'nl' : 'en').dayMonth(f.created_at)}
-                    </span>
-                  </div>
-                  {confirmId === f.id ? (
-                    <span className="flex items-center gap-1">
-                      <Button size="sm" variant="danger" onClick={() => remove(f.id)}>
-                        {nl ? 'Verwijder' : 'Delete'}
-                      </Button>
-                      <Button size="sm" variant="quiet" onClick={() => setConfirmId(null)}>
-                        {nl ? 'Houden' : 'Keep'}
-                      </Button>
-                    </span>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => setConfirmId(f.id)}
-                      className="rounded p-1 text-muted hover:text-danger"
-                      aria-label={nl ? 'Reactie verwijderen' : 'Delete note'}
-                    >
-                      <Trash2 className="size-3.5" aria-hidden="true" />
-                    </button>
-                  )}
-                </div>
-                {f.words && <p className="m-0 mt-1 whitespace-pre-line text-sm leading-relaxed">{f.words}</p>}
-              </li>
-            ))}
-          </ul>
+          <>
+            {avg != null && (
+              <p className="m-0 mt-2 flex items-center gap-2 text-sm text-muted">
+                <Stars value={Math.round(avg)} />
+                <span className="tabular-nums">{L.hCardAvg.replace('{n}', f.num(avg, 1))}</span>
+              </p>
+            )}
+
+            {feedback.length === 0 ? (
+              <p className="m-0 mt-3 text-sm text-muted">{L.hCardEmpty}</p>
+            ) : (
+              <ul id="card-feedback" className="m-0 mt-3 list-none space-y-2 p-0">
+                {feedback.map((item) => (
+                  <li key={item.id} className="rounded-control border border-line bg-fill/40 px-3.5 py-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex min-w-0 items-center gap-2 text-sm">
+                        <Stars value={item.rating} />
+                        <span className="truncate font-medium">{item.name || L.hCardAnon}</span>
+                        <span className="text-muted">{f.dayMonth(item.created_at)}</span>
+                      </div>
+                      <button type="button" onClick={() => void remove(item.id)} className="rounded p-1 text-muted hover:text-danger" aria-label={L.hCardDeleteNote}>
+                        <Trash2 className="size-3.5" aria-hidden="true" />
+                      </button>
+                    </div>
+                    {item.words && <p className="m-0 mt-1 whitespace-pre-line text-sm leading-relaxed">{item.words}</p>}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </>
         )}
       </div>
     </Card>

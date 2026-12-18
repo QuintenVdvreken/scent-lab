@@ -2,14 +2,17 @@
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
-import { BookOpen, CheckCircle2, Lock, Printer, RotateCcw, Scale } from 'lucide-react';
-import { moveBatch, reopenBatch } from '@/app/actions/batches';
+import { ArrowUpRight, BookOpen, CalendarPlus, CheckCircle2, Lock, Printer, RotateCcw, Scale, StickyNote } from 'lucide-react';
+import { createVersionFromBatchReview, moveBatch, reopenBatch } from '@/app/actions/batches';
 import { setFormulaStatus } from '@/app/actions/formulas';
 import { DEFAULT_BOARD, STAGES, nextActiveStage, stageIndex, stageOf, type BoardStage, type Stage } from '@/lib/batches/calc';
 import type { NowView } from '@/lib/batches/now';
 import { stageLabel } from '@/lib/batches/now';
 import type { PrimaryAction } from '@/lib/batches/primary';
-import { EVALUATE_EVENT, openLogSmell, type SmellPoint } from '@/lib/smell';
+import type { BatchReviewPayload, BatchVerdict } from '@/lib/batches/label';
+import { buildIcs, downloadIcs, smellEvents } from '@/lib/batches/ics';
+import { todayIso } from '@/lib/batches/primary';
+import { addDays, openEvaluate, openLogSmell, smellSchedule, type SmellPoint } from '@/lib/smell';
 import { makeFormat } from '@/lib/utils/format';
 import { plural } from '@/lib/utils/i18n/plural';
 import { num } from '@/lib/materials';
@@ -21,6 +24,8 @@ import { Stepper, type StepperStep } from '@/components/ui/Stepper';
 import BottleLabelDialog from '@/components/batches/BottleLabelDialog';
 import type { BottleLabelStudioProps } from '@/components/batches/BottleLabelStudio';
 import { packStore, usePack } from '@/components/batches/packStore';
+import { reviewStore, useReview } from '@/components/batches/reviewStore';
+import QuickNote from '@/components/batches/QuickNote';
 import { NowLayout } from './NowLayout';
 import { NowWeigh, type NowCheck, type NowWeighInfo } from './NowWeigh';
 import { NowConcentrate, type NowConcentrateInfo } from './NowConcentrate';
@@ -48,10 +53,12 @@ const touch = 'pointer-coarse:h-12';
 
 export interface NowBatch {
   id: string;
+  /** Batchnummer, voor de titels in de agenda. */
+  number?: string;
   status: string;
   locked: boolean;
   maturation_until: string | null;
-  label: { finished_at?: string | null } | null;
+  label: { finished_at?: string | null; review?: BatchReviewPayload | null } | null;
 }
 
 /**
@@ -79,6 +86,9 @@ export default function BatchNow({
   labelModal,
   smell = null,
   dayOf = null,
+  notes = null,
+  testerNotes = 0,
+  fromActuals = null,
   locale = 'en',
   L,
 }: {
@@ -103,6 +113,12 @@ export default function BatchNow({
   labelModal?: { title: string; studio: Omit<BottleLabelStudioProps, 'embedded'> };
   smell?: { points: SmellPoint[]; next: SmellPoint | null } | null;
   dayOf?: { n: number; total: number; until: string } | null;
+  /** De notities van de batch, of null zonder kolom notes (dan geen snelle notitie). */
+  notes?: string | null;
+  /** Aantal reacties van testers op de geurkaart. */
+  testerNotes?: number;
+  /** De volgende versie uit de gewogen gewichten: de regels, de notitie en het versienummer. */
+  fromActuals?: { items: { material_id: string; grams: number }[]; note: string; next: number } | null;
   locale?: string;
   L: Record<string, string>;
 }) {
@@ -121,6 +137,10 @@ export default function BatchNow({
   const [closeIdeaOnFinish, setCloseIdeaOnFinish] = useState(false);
   const [studioOpen, setStudioOpen] = useState(false);
   const livePack = usePack(batch.id);
+  const [noteOpen, setNoteOpen] = useState(false);
+  const [verdictMissing, setVerdictMissing] = useState(false);
+  const { review } = useReview(batch.id, batch.label?.review);
+  const verdict: BatchVerdict | null = review.verdict;
   const ideaClosed = formula?.status === 'approved' || formula?.status === 'archived';
 
   /* Na een fasewissel negeert de hoofdactie even elke klik (F7). */
@@ -184,7 +204,7 @@ export default function BatchNow({
     });
     router.refresh();
     /* Evaluate verplaatst naar beoordelen en opent meteen het beoordelingspaneel. */
-    if (opts?.evaluate) window.dispatchEvent(new CustomEvent(EVALUATE_EVENT));
+    if (opts?.evaluate) openEvaluate();
   }
 
   async function handleReopenBatch() {
@@ -213,7 +233,45 @@ export default function BatchNow({
     router.refresh();
   }
 
+  /** Afronden vraagt eerst een oordeel (F9): geen uitgeschakelde knop, wel een melding en de focus op de keuze. */
+  function needVerdict() {
+    if (verdict) return false;
+    setVerdictMissing(true);
+    document.querySelector<HTMLElement>('#now-verdict button')?.focus();
+    return true;
+  }
+
+  function pickVerdict(v: BatchVerdict) {
+    setVerdictMissing(false);
+    reviewStore(batch.id).update({ verdict: v }, 120);
+  }
+
+  /** "Maak v{n} van de gewogen gewichten": eerst de review bewaren (de markeringen gaan mee), dan de nieuwe versie. */
+  async function createFromActuals() {
+    setBusy(true);
+    await reviewStore(batch.id).flush();
+    const res = await createVersionFromBatchReview(batch.id, { items: fromActuals!.items, note: fromActuals!.note });
+    setBusy(false);
+    if (!res.ok || !res.formulaId) {
+      flash(L.errSave);
+      return;
+    }
+    router.push(`/app/atelier/${res.formulaId}?tab=lab&v=${res.version ?? ''}`);
+  }
+
+  /** De ruikmomenten als .ics: tijdens het rijpen uit het schema, bij het afvullen uit de gekozen rijptijd. */
+  function addToCalendar(points: { key: string; day: number; date: string }[]) {
+    const name = batch.number ?? '';
+    downloadIcs(`${name || 'batch'}-smell.ics`, buildIcs(smellEvents(points, name, L), batch.id));
+  }
+  const calDays = Math.round(num(days) ?? 0);
+  const plannedPoints = () => {
+    const today = todayIso();
+    return smellSchedule({ maturation_until: addDays(today, calDays), maturation_days: calDays }, [], new Date(), calDays);
+  };
+
   async function finishWithoutEvaluating() {
+    if (needVerdict()) return;
     const ok = await confirmAction({ title: L.hFinishNoEval, body: L.hFinishNoEvalBody, confirmLabel: L.actFinish, cancelLabel: L.cancel });
     if (ok) await move('finished', { closeIdea: closeIdeaOnFinish });
   }
@@ -263,9 +321,10 @@ export default function BatchNow({
         return;
       case 'evaluate':
         if (p.move) return move('review', { evaluate: true });
-        window.dispatchEvent(new CustomEvent(EVALUATE_EVENT));
+        openEvaluate();
         return;
       case 'finish':
+        if (needVerdict()) return;
         return move('finished', { closeIdea: closeIdeaOnFinish });
     }
   }
@@ -329,8 +388,29 @@ export default function BatchNow({
         );
       case 'evaluateAgain':
         return (
-          <Button key={key} variant="secondary" onClick={() => window.dispatchEvent(new CustomEvent(EVALUATE_EVENT))} className={touch}>
+          <Button key={key} variant="secondary" onClick={openEvaluate} className={touch}>
             {L.hEvalAgain}
+          </Button>
+        );
+      case 'quickNote':
+        return (
+          <Button key={key} variant="quiet" onClick={() => setNoteOpen(true)} className={touch}>
+            <StickyNote className="size-4" aria-hidden="true" />
+            {L.hQuickNote}
+          </Button>
+        );
+      case 'calendar':
+        return (
+          <Button key={key} variant="quiet" onClick={() => addToCalendar(smell?.points ?? [])} className={touch}>
+            <CalendarPlus className="size-4" aria-hidden="true" />
+            {L.hAddCalendar}
+          </Button>
+        );
+      case 'fromActuals':
+        return (
+          <Button key={key} variant="secondary" onClick={() => void createFromActuals()} aria-busy={busy} className={touch}>
+            {L.hCreateFromActual.replace('{n}', String(fromActuals!.next))}
+            <ArrowUpRight className="size-4" aria-hidden="true" />
           </Button>
         );
       case 'finishNoEval':
@@ -381,7 +461,21 @@ export default function BatchNow({
       body = <NowConcentrate headline={headline} actions={actions} info={concentrate!} decimals={decimals} L={L} f={f} />;
       break;
     case 'bottle':
-      body = <NowBottle headline={headline} actions={actions} batchId={batch.id} offersMaturing={maturingNext} days={days} onDays={setDays} locked={batch.locked} missing={missing} locale={locale} L={L} />;
+      body = (
+        <NowBottle
+          headline={headline}
+          actions={actions}
+          batchId={batch.id}
+          offersMaturing={maturingNext}
+          days={days}
+          onDays={setDays}
+          locked={batch.locked}
+          missing={missing}
+          onCalendar={calDays >= 1 && calDays <= 365 ? () => addToCalendar(plannedPoints()) : undefined}
+          locale={locale}
+          L={L}
+        />
+      );
       break;
     case 'maturing':
       body = <NowMaturing headline={headline} actions={actions} dayOf={dayOf} points={smell?.points ?? []} next={smell?.next ?? null} waiting={!now.primary && !now.locked} L={L} f={f} />;
@@ -392,6 +486,10 @@ export default function BatchNow({
           headline={headline}
           actions={actions}
           evalCount={evalCount}
+          verdict={verdict}
+          onVerdict={now.locked ? undefined : pickVerdict}
+          verdictMissing={verdictMissing}
+          testerNotes={testerNotes}
           L={L}
           extra={
             evalCount > 0 && formula && !ideaClosed && !batch.locked ? (
@@ -408,7 +506,7 @@ export default function BatchNow({
       );
       break;
     case 'finished':
-      body = <NowFinished headline={headline} actions={actions} finishedAt={batch.label?.finished_at ?? null} L={L} f={f} />;
+      body = <NowFinished headline={headline} actions={actions} finishedAt={batch.label?.finished_at ?? null} verdict={verdict} L={L} f={f} />;
       break;
     case 'rejected':
       body = <NowRejected headline={headline} actions={actions} L={L} />;
@@ -438,6 +536,7 @@ export default function BatchNow({
           </div>
         }
       />
+      {notes != null && <QuickNote batchId={batch.id} notes={notes} open={noteOpen} onClose={() => setNoteOpen(false)} locale={locale} L={L} />}
       {labelModal && (
         <BottleLabelDialog
           open={studioOpen}

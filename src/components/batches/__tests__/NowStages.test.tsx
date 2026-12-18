@@ -186,13 +186,39 @@ describe('NowMaturing, NowEvaluate, NowFinished', () => {
   });
 
   test('evaluate: the sentence only before the first evaluation; finished: the date when known', () => {
-    const { rerender } = render(<NowEvaluate headline="Evaluate" actions={null} evalCount={0} L={L} />);
+    const { rerender } = render(<NowEvaluate headline="Evaluate" actions={null} evalCount={0} verdict={null} verdictMissing={false} testerNotes={3} L={L} />);
     expect(screen.getByText(L.hEvalSentence)).toBeInTheDocument();
-    rerender(<NowEvaluate headline="Smelled" actions={null} evalCount={2} L={L} />);
+    /* Vergrendeld (geen onVerdict): geen keuze; reacties van testers pas na je eerste beoordeling (F17). */
+    expect(screen.queryByRole('group', { name: L.hVerdict })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /tester notes/ })).not.toBeInTheDocument();
+    rerender(<NowEvaluate headline="Smelled" actions={null} evalCount={2} verdict={null} verdictMissing={false} testerNotes={0} L={L} />);
     expect(screen.queryByText(L.hEvalSentence)).not.toBeInTheDocument();
-    rerender(<NowFinished headline="Finished" actions={null} finishedAt={null} L={L} f={f} />);
+    expect(screen.queryByRole('button', { name: /tester note/ })).not.toBeInTheDocument();
+    rerender(<NowFinished headline="Finished" actions={null} finishedAt={null} verdict={null} L={L} f={f} />);
     expect(screen.queryByText(/Finished on/)).not.toBeInTheDocument();
-    act(() => rerender(<NowFinished headline="Finished" actions={null} finishedAt="2027-02-12" L={L} f={f} />));
+    act(() => rerender(<NowFinished headline="Finished" actions={null} finishedAt="2027-02-12" verdict="adjust" L={L} f={f} />));
     expect(screen.getByText(L.hFinishedOn.replace('{date}', '12 Feb 2027'))).toBeInTheDocument();
+    expect(screen.getByText(L.fAdjust)).toBeInTheDocument();
+  });
+
+  test('the verdict control, the missing-verdict message and the tester-notes chip', async () => {
+    const user = userEvent.setup();
+    const onVerdict = vi.fn();
+    const tabs: unknown[] = [];
+    const listen = (e: Event) => tabs.push((e as CustomEvent).detail);
+    window.addEventListener('scentlab:batch-tab', listen);
+    const { rerender } = render(<NowEvaluate headline="Smelled" actions={null} evalCount={1} verdict={null} onVerdict={onVerdict} verdictMissing testerNotes={1} L={L} />);
+    expect(screen.getByRole('alert')).toHaveTextContent(L.hVerdictFirst);
+    const group = screen.getByRole('group', { name: L.hVerdict });
+    for (const b of within(group).getAllByRole('button')) expect(b).toHaveAttribute('aria-pressed', 'false');
+    await user.click(within(group).getByRole('button', { name: L.fReject }));
+    expect(onVerdict).toHaveBeenCalledWith('reject');
+    await user.click(screen.getByRole('button', { name: L.hTesterNotes1 }));
+    expect(tabs).toEqual([{ tab: 'card' }]);
+    rerender(<NowEvaluate headline="Smelled" actions={null} evalCount={1} verdict="keep" onVerdict={onVerdict} verdictMissing={false} testerNotes={4} L={L} />);
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(within(screen.getByRole('group', { name: L.hVerdict })).getByRole('button', { name: L.fKeep })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: L.hTesterNotes.replace('{n}', '4') })).toBeInTheDocument();
+    window.removeEventListener('scentlab:batch-tab', listen);
   });
 });

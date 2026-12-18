@@ -2,17 +2,17 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { BatchReviewItemNote, BatchVerdict } from '@/lib/batches/label';
 
 /*
- * Ruikschema tijdens het rijpen: dag 1, dag 7 en het einde van de rijping.
+ * Ruikschema tijdens het rijpen: dag 1, dag 7, dag 14 (bij een rijping langer dan 14 dagen) en het einde.
  * Puur en zonder serverimports, zodat de batchpagina, de bel en de dagelijkse e-mail hetzelfde rekenen.
  * Datums zijn kalenderdagen in Europe/Brussels, niet in de tijdzone van de server.
  */
 
-export type SmellKey = 'd1' | 'd7' | 'end';
+export type SmellKey = 'd1' | 'd7' | 'd14' | 'end';
 export type SmellState = 'upcoming' | 'due' | 'done' | 'late';
 
 export interface SmellPoint {
   key: SmellKey;
-  /** Dag sinds het begin van de rijping (1, 7 of de rijpingsduur). */
+  /** Dag sinds het begin van de rijping (1, 7, 14 of de rijpingsduur). */
   day: number;
   /** Kalenderdag, YYYY-MM-DD. */
   date: string;
@@ -37,7 +37,7 @@ export interface Drydown {
 }
 
 export const DEFAULT_MATURATION_DAYS = 28;
-/** Hoelang een gemist tussenpunt (dag 1, dag 7) nog herinnert. Het einde blijft herinneren tot je beoordeelt. */
+/** Hoelang een gemist tussenpunt (dag 1, 7, 14) nog herinnert. Het einde blijft herinneren tot je beoordeelt. */
 export const SMELL_GRACE_DAYS = 2;
 export const DRYDOWN_LIMITS = { day: [0, 365], longevityH: [0, 48], descriptors: 12, offNotes: 500 } as const;
 
@@ -91,6 +91,7 @@ export function smellSchedule(
   const base: { key: SmellKey; day: number }[] = [];
   if (days > 1) base.push({ key: 'd1', day: 1 });
   if (days > 7) base.push({ key: 'd7', day: 7 });
+  if (days > 14) base.push({ key: 'd14', day: 14 });
   base.push({ key: 'end', day: days });
 
   const done = new Set<SmellKey>();
@@ -220,5 +221,8 @@ export function openLogSmell(key?: SmellKey) {
   if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(LOG_SMELL_EVENT, { detail: key ?? null }));
 }
 
-/** "Evaluate" in het Nu-paneel: opent hetzelfde paneel als "Log smell" (WP3 maakt er één beoordelingspaneel van). */
+/** "Evaluate" (Nu-paneel, "Opnieuw beoordelen", "Beoordeling toevoegen"): opent hetzelfde beoordelingspaneel als "Log smell". */
 export const EVALUATE_EVENT = 'scentlab:evaluate';
+export function openEvaluate() {
+  window.dispatchEvent(new CustomEvent(EVALUATE_EVENT));
+}

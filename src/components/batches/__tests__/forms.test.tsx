@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { beforeEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { nav } from '@/test/nav';
@@ -21,6 +21,8 @@ const batches = vi.hoisted(() => ({ saveBatchWorkflowOverride: vi.fn(async (..._
 vi.mock('@/app/actions/batches', () => batches);
 const toast = vi.hoisted(() => ({ flash: vi.fn() }));
 vi.mock('@/components/common/useToast', () => ({ useToast: () => ({ flash: toast.flash, node: null }) }));
+const confirm = vi.hoisted(() => ({ fn: vi.fn(async (..._a: unknown[]) => true) }));
+vi.mock('@/components/ui/Confirm', () => ({ confirmAction: confirm.fn }));
 const kids = vi.hoisted(() => ({ editor: null as Any }));
 vi.mock('@/components/batches/WorkflowLayoutEditor', async (orig) => ({
   ...(await orig<object>()),
@@ -32,7 +34,8 @@ vi.mock('@/components/batches/WorkflowLayoutEditor', async (orig) => ({
 
 import { FeedbackForm } from '@/components/batches/FeedbackForm';
 import { BatchWorkflowButton, BatchWorkflowDialog } from '@/components/batches/BatchWorkflowDialog';
-import { BatchCardPanel } from '@/components/batches/BatchCardPanel';
+import { BatchCardPanel, CARD_SAVE_MS } from '@/components/batches/BatchCardPanel';
+import { dict } from '@/lib/i18n/dict';
 
 beforeEach(() => {
   nav.reset();
@@ -187,25 +190,38 @@ describe('BatchCardPanel', () => {
     { id: 'f1', name: 'Ann', rating: 5, words: 'Lovely\nrain', created_at: '2026-12-01T10:00:00Z' },
     { id: 'f2', name: null, rating: 2, words: '', created_at: '2026-12-02T10:00:00Z' },
   ];
-  const base = { batchId: 'b1', publicPath: '/b/tok', story: '', maker: '', feedbackOpen: true, fallbackStory: null, feedback: fb, canReact: true, nl: false };
+  const base = { batchId: 'b1', publicPath: '/b/tok', story: '', maker: '', feedbackOpen: true, fallbackStory: null, feedback: fb, evalCount: 1, locale: 'en', L: dict.en };
+  const nlBase = { ...base, locale: 'nl', L: dict.nl };
+  const pause = () => act(async () => void vi.advanceTimersByTime(CARD_SAVE_MS));
+
+  beforeEach(() => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    cards.saveBatchCard.mockClear();
+    confirm.fn.mockClear();
+    ui.pushToast.mockClear();
+  });
+  afterEach(() => vi.useRealTimers());
 
   test('edit the story and maker, save; copy the link; feedback with average and delete confirm', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     const writeText = vi.fn(async () => {});
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
     render(<BatchCardPanel {...base} />);
     expect(screen.getByText('0 / 1200')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    /* Geen bewaarknop meer: de kaart bewaart zichzelf na een korte pauze. */
+    expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
     await user.type(screen.getByLabelText('The story behind this scent'), 'Rain');
-    await user.type(screen.getByLabelText(/Made by/), 'Q');
     expect(screen.getByText('4 / 1200')).toBeInTheDocument();
-    let release: (v: { ok: boolean }) => void = () => {};
-    cards.saveBatchCard.mockReturnValueOnce(new Promise((r) => (release = r)));
-    await user.click(screen.getByRole('button', { name: 'Save' }));
-    expect(screen.getByRole('button', { name: 'Saving…' })).toBeDisabled();
-    await act(async () => release({ ok: true }));
-    expect(cards.saveBatchCard).toHaveBeenCalledWith('b1', { story: 'Rain', maker: 'Q', feedbackOpen: true });
-    expect(ui.pushToast).toHaveBeenCalledWith({ message: 'Scent card saved', tone: 'ok' });
+    expect(screen.getByRole('status')).toHaveTextContent('Saving…');
+    expect(cards.saveBatchCard).not.toHaveBeenCalled();
+    await pause();
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Saved'));
+    expect(cards.saveBatchCard).toHaveBeenCalledWith('b1', { story: 'Rain', maker: '', feedbackOpen: true });
+    await user.type(screen.getByLabelText(/Made by/), 'Q');
+    /* Verlaten van het veld bewaart meteen. */
+    await user.tab();
+    await waitFor(() => expect(cards.saveBatchCard).toHaveBeenCalledTimes(2));
+    expect(cards.saveBatchCard).toHaveBeenLastCalledWith('b1', { story: 'Rain', maker: 'Q', feedbackOpen: true });
     expect(nav.router.refresh).toHaveBeenCalled();
     // copy
     await user.click(screen.getByRole('button', { name: 'Copy link' }));
@@ -220,49 +236,62 @@ describe('BatchCardPanel', () => {
     expect(screen.getByText('3.5 average')).toBeInTheDocument();
     expect(screen.getByText('Anonymous')).toBeInTheDocument();
     expect(screen.getByText(/Lovely/)).toBeInTheDocument();
-    const del = screen.getAllByRole('button', { name: 'Delete note' });
-    await user.click(del[0]);
-    await user.click(screen.getByRole('button', { name: 'Keep' }));
+    confirm.fn.mockResolvedValueOnce(false);
     await user.click(screen.getAllByRole('button', { name: 'Delete note' })[0]);
-    await user.click(screen.getByRole('button', { name: 'Delete' }));
+    expect(confirm.fn).toHaveBeenCalledWith({ title: 'Delete this tester note?', confirmLabel: 'Delete', cancelLabel: 'Cancel', danger: true });
+    expect(cards.deleteFeedback).not.toHaveBeenCalled();
+    await user.click(screen.getAllByRole('button', { name: 'Delete note' })[0]);
     await waitFor(() => expect(cards.deleteFeedback).toHaveBeenCalledWith('f1', 'b1'));
-    expect(nav.router.refresh).toHaveBeenCalledTimes(2);
+    expect(nav.router.refresh).toHaveBeenCalledTimes(3);
     cards.deleteFeedback.mockResolvedValueOnce({ ok: false });
     await user.click(screen.getAllByRole('button', { name: 'Delete note' })[1]);
-    await user.click(screen.getByRole('button', { name: 'Delete' }));
     await waitFor(() => expect(ui.pushToast).toHaveBeenLastCalledWith({ message: 'Note not deleted. Try again.', tone: 'bad' }));
   });
 
-  test('the feedback switch saves the stored card and rolls back on failure; a failed save', async () => {
-    const user = userEvent.setup();
-    render(<BatchCardPanel {...base} story="Old" maker="M" feedback={[]} canReact={false} fallbackStory="Idea" />);
+  test('the feedback switch saves the stored card at once; a failed save shows the error and retries', async () => {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    render(<BatchCardPanel {...base} story="Old" maker="M" feedback={[]} fallbackStory="Idea" />);
     expect(screen.getByText('Leave it empty to show the notes from your idea.')).toBeInTheDocument();
-    expect(screen.getByText('The form appears once the batch is bottled.')).toBeInTheDocument();
+    expect(screen.queryByText(/form appears/)).not.toBeInTheDocument();
     expect(screen.getByText(/No notes yet/)).toBeInTheDocument();
     const box = screen.getByRole('checkbox', { name: 'Let people leave a note' });
     cards.saveBatchCard.mockResolvedValueOnce({ ok: false });
     await user.click(box);
+    await act(async () => void vi.advanceTimersByTime(0));
     await waitFor(() => expect(ui.pushToast).toHaveBeenCalledWith({ message: 'Not saved. Check your connection and try again.', tone: 'bad' }));
-    expect(box).toBeChecked();
-    await user.click(box);
-    await waitFor(() => expect(cards.saveBatchCard).toHaveBeenLastCalledWith('b1', { story: 'Old', maker: 'M', feedbackOpen: false }));
-    await waitFor(() => expect(box).not.toBeChecked());
-    expect(screen.queryByText(/form appears/)).not.toBeInTheDocument();
-    await user.type(screen.getByLabelText('The story behind this scent'), '!');
-    cards.saveBatchCard.mockResolvedValueOnce({ ok: false });
-    await user.click(screen.getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(ui.pushToast).toHaveBeenCalledTimes(2));
-    expect(ui.pushToast).not.toHaveBeenCalledWith(expect.objectContaining({ message: 'Scent card saved' }));
+    expect(cards.saveBatchCard).toHaveBeenLastCalledWith('b1', { story: 'Old', maker: 'M', feedbackOpen: false });
+    expect(box).not.toBeChecked();
+    expect(screen.getByRole('status')).toHaveTextContent('Not saved');
+    await user.click(screen.getByRole('button', { name: 'Retry' }));
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Saved'));
+    expect(cards.saveBatchCard).toHaveBeenCalledTimes(2);
+    /* Typen tijdens het bewaren: daarna nog één keer; verlaten van het veld bewaart meteen. */
+    let release: (v: { ok: boolean }) => void = () => {};
+    cards.saveBatchCard.mockReturnValueOnce(new Promise((r) => (release = r)));
+    const story = screen.getByLabelText('The story behind this scent');
+    await user.type(story, '!');
+    await user.tab();
+    expect(cards.saveBatchCard).toHaveBeenCalledTimes(3);
+    await user.type(story, '?');
+    await user.tab();
+    expect(cards.saveBatchCard).toHaveBeenCalledTimes(3);
+    await act(async () => release({ ok: true }));
+    await waitFor(() => expect(cards.saveBatchCard).toHaveBeenCalledTimes(4));
+    expect(cards.saveBatchCard).toHaveBeenLastCalledWith('b1', { story: 'Old!?', maker: 'M', feedbackOpen: false });
+    /* Niets gewijzigd: verlaten bewaart niets. */
+    await user.click(story);
+    await user.tab();
+    await pause();
+    expect(cards.saveBatchCard).toHaveBeenCalledTimes(4);
   });
 
   test('in Dutch with a fallback story', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     Object.defineProperty(navigator, 'clipboard', { value: { writeText: vi.fn(async () => {}) }, configurable: true });
-    render(<BatchCardPanel {...base} nl fallbackStory="Idea notes" canReact={false} />);
+    render(<BatchCardPanel {...nlBase} fallbackStory="Idea notes" />);
     expect(screen.getByRole('heading', { name: 'Geurkaart' })).toBeInTheDocument();
     expect(screen.getByLabelText('Het verhaal achter deze geur')).toHaveAttribute('placeholder', 'Idea notes');
     expect(screen.getByText('Laat je dit leeg, dan tonen we de notities van je idee.')).toBeInTheDocument();
-    expect(screen.getByText('Het formulier verschijnt zodra de batch gebotteld is.')).toBeInTheDocument();
     expect(screen.getByText('3,5 gemiddeld')).toBeInTheDocument();
     expect(screen.getByText('Anoniem')).toBeInTheDocument();
     expect(screen.getByText('(mag leeg)')).toBeInTheDocument();
@@ -272,34 +301,39 @@ describe('BatchCardPanel', () => {
     (navigator.clipboard.writeText as Any).mockRejectedValueOnce(new Error('no'));
     await user.click(screen.getByRole('button', { name: 'Kopieer link' }));
     expect(ui.pushToast).toHaveBeenLastCalledWith(expect.objectContaining({ message: expect.stringMatching(/^Kopiëren lukte niet/) }));
-    await user.click(screen.getAllByRole('button', { name: 'Reactie verwijderen' })[0]);
-    await user.click(screen.getByRole('button', { name: 'Houden' }));
     cards.deleteFeedback.mockResolvedValueOnce({ ok: false });
     await user.click(screen.getAllByRole('button', { name: 'Reactie verwijderen' })[0]);
-    await user.click(screen.getByRole('button', { name: 'Verwijder' }));
+    expect(confirm.fn).toHaveBeenLastCalledWith(expect.objectContaining({ title: 'Deze reactie verwijderen?', confirmLabel: 'Verwijderen' }));
     await waitFor(() => expect(ui.pushToast).toHaveBeenLastCalledWith({ message: 'Reactie niet verwijderd. Probeer opnieuw.', tone: 'bad' }));
+    await user.type(screen.getByLabelText(/Gemaakt door/), 'x');
+    expect(screen.getByRole('status')).toHaveTextContent('Bewaren…');
     cards.saveBatchCard.mockResolvedValueOnce({ ok: false });
-    await user.click(screen.getByRole('checkbox', { name: 'Mensen mogen reageren' }));
+    await pause();
     await waitFor(() => expect(ui.pushToast).toHaveBeenLastCalledWith({ message: 'Niet bewaard. Controleer je verbinding en probeer opnieuw.', tone: 'bad' }));
-    let release: (v: { ok: boolean }) => void = () => {};
-    cards.saveBatchCard.mockReturnValueOnce(new Promise((r) => (release = r)));
-    await user.type(screen.getByLabelText('Het verhaal achter deze geur'), 'x');
-    expect(screen.getByRole('button', { name: 'Bewaar' })).toBeEnabled();
-    await user.click(screen.getByRole('button', { name: 'Bewaar' }));
-    expect(screen.getByRole('button', { name: 'Bewaren…' })).toBeInTheDocument();
-    await act(async () => release({ ok: true }));
-    expect(ui.pushToast).toHaveBeenLastCalledWith({ message: 'Geurkaart bewaard', tone: 'ok' });
   });
 
-  test('Dutch placeholder without a fallback; the switch while saving keeps the plain label', async () => {
-    const user = userEvent.setup();
-    let release: (v: { ok: boolean }) => void = () => {};
-    cards.saveBatchCard.mockReturnValueOnce(new Promise((r) => (release = r)));
-    render(<BatchCardPanel {...base} nl feedback={[]} feedbackOpen={false} />);
+  test('Dutch placeholder without a fallback', () => {
+    render(<BatchCardPanel {...nlBase} feedback={[]} feedbackOpen={false} />);
     expect(screen.getByLabelText('Het verhaal achter deze geur')).toHaveAttribute('placeholder', 'Waar komt deze geur vandaan? Voor wie maakte je hem?');
     expect(screen.getByText(/Nog geen reacties/)).toBeInTheDocument();
-    await user.click(screen.getByRole('checkbox', { name: 'Mensen mogen reageren' }));
-    expect(screen.getByRole('button', { name: 'Bewaar' })).toBeDisabled();
-    await act(async () => release({ ok: true }));
+    expect(screen.getByRole('checkbox', { name: 'Mensen mogen reageren' })).not.toBeChecked();
+  });
+
+  test('tester notes stay collapsed before your own first evaluation; one click shows them (F17)', async () => {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    const { unmount } = render(<BatchCardPanel {...base} evalCount={0} />);
+    expect(screen.getByRole('heading', { name: /^Notes from people$/ })).toBeInTheDocument();
+    expect(screen.queryByText(/Lovely/)).not.toBeInTheDocument();
+    expect(screen.queryByText('3.5 average')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Show 2 tester notes' }));
+    expect(screen.getByText(/Lovely/)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /^Notes from people\s*2$/ })).toBeInTheDocument();
+    unmount();
+    const one = render(<BatchCardPanel {...nlBase} evalCount={0} feedback={fb.slice(0, 1)} />);
+    expect(screen.getByRole('button', { name: 'Toon 1 reactie van een tester' })).toBeInTheDocument();
+    one.unmount();
+    render(<BatchCardPanel {...base} evalCount={0} feedback={[]} />);
+    expect(screen.queryByRole('button', { name: /tester note/ })).not.toBeInTheDocument();
+    expect(screen.getByText(/No notes yet/)).toBeInTheDocument();
   });
 });

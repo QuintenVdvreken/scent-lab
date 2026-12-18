@@ -3,7 +3,7 @@ import BatchRecord, { resolveTab, type RecordTab } from '@/components/batches/Ba
 import BatchNow from '@/components/batches/now/BatchNow';
 import BatchLabelPanel from '@/components/batches/BatchLabelPanel';
 import { PageHeader } from '@/components/ui';
-import { daysBetween, loadSmellData, maturationStart, nextSmell, smellSchedule } from '@/lib/smell'; // WP-F
+import { brusselsDay, daysBetween, loadSmellData, maturationStart, nextSmell, smellSchedule } from '@/lib/smell'; // WP-F
 import { devStatus, effectiveTargets, firstOpen, lastEventTime, parseWeighLabel, storedTare, weighTotals } from '@/lib/batches/weigh';
 import { nextActiveStage, parseIdeaConfig, resolveBatchWorkflow, stageIndex, stageOf, weighRes } from '@/lib/batches/calc';
 import { batchSteps, nowFor } from '@/lib/batches/now';
@@ -31,6 +31,8 @@ import BatchReviewCard from '@/components/batches/BatchReviewCard';
 import { BatchCardPanel, type CardFeedback } from '@/components/batches/BatchCardPanel';
 import BatchNotesCard from '@/components/batches/BatchNotesCard';
 import BatchEvaluations from '@/components/batches/BatchEvaluations';
+import EvaluationDrawer from '@/components/batches/EvaluationDrawer';
+import { nextVersionFromActuals } from '@/lib/batches/nextVersion';
 import { loadModules } from '@/lib/modules-server';
 import BatchMoreMenu from '@/components/batches/BatchMoreMenu';
 import { batchSchema } from '@/lib/batches/schema';
@@ -286,6 +288,28 @@ export default async function BatchPage({ params, searchParams }: { params: Prom
           return { n: Math.max(0, Math.min(total, daysBetween(start, today))), total, until: batch.maturation_until };
         })()
       : null;
+  /* "Maak v{n} van de gewogen gewichten": alleen met een formule en een volledige snapshot van bij het aanmaken. */
+  const original = asSnapshot(batch.snapshot);
+  const materialOf = new Map(allItems.map((item) => [item.id, item.material_id]));
+  const toMaterials = (ids: string[]) => ids.flatMap((itemId) => (materialOf.has(itemId) ? [materialOf.get(itemId)!] : []));
+  const actualsPlan =
+    formulaRow && batch.formula_version_id && hasFullSnapshot(original)
+      ? nextVersionFromActuals(original, actualByMaterial(allItems), toMaterials(Object.keys(weighLabel.skips)), toMaterials(unmeasured))
+      : null;
+  const fromActuals = actualsPlan
+    ? {
+        items: actualsPlan.items,
+        note: [t('hFromActualNote').replace('{number}', batch.number), actualsPlan.skipped.length ? t('hFromActualSkipped').replace('{names}', actualsPlan.skipped.join(', ')) : '']
+          .filter(Boolean)
+          .join(' ')
+          .slice(0, 1200),
+        next: (formulaVersion?.version ?? snapshot.version ?? 0) + 1,
+      }
+    : null;
+  /* Snelle notities kunnen alleen met de kolom notes (en een open batch). */
+  const notesOn = schema.notes && !batch.locked;
+  const feedbackCount = (feedbackRows ?? []).length;
+
   const now = nowFor(stage, {
     rejected,
     locked: Boolean(batch.locked),
@@ -301,6 +325,8 @@ export default async function BatchPage({ params, searchParams }: { params: Prom
     nextFlow: stage ? nextActiveStage(stage, board) : null,
     checksOpen: preflightOpen.length,
     dayOf,
+    notesOn,
+    fromActuals: Boolean(fromActuals),
   });
 
   /* Het dossier in tabbladen, in een vaste volgorde: regels, ruiken, etiket & kaart, notities. */
@@ -384,10 +410,17 @@ export default async function BatchPage({ params, searchParams }: { params: Prom
               L={dict[l]}
             />
           )}
+          <EvaluationDrawer
+            batchId={batch.id}
+            items={items.filter((i) => !i.materials.is_solvent).map((i) => ({ id: i.material_id, name: i.materials.name }))}
+            points={smellPoints}
+            start={batch.maturation_until ? maturationStart(batch.maturation_until, smell.maturationDays, defaultDays) : brusselsDay(new Date(batch.created_at))}
+            L={dict[l]}
+            locale={l}
+          />
           {smellOn && (
             <div className="print:hidden">
               <BatchEvaluations
-                batchId={batch.id}
                 rows={(evals ?? []).map((evaluation) => ({
                   id: evaluation.id as string,
                   timepoint_min: Number(evaluation.timepoint_min),
@@ -395,7 +428,6 @@ export default async function BatchPage({ params, searchParams }: { params: Prom
                   notes: evaluation.notes as string | null,
                   created_at: evaluation.created_at as string,
                 }))}
-                stageNum={stageNum}
                 L={dict[l]}
                 locale={l}
                 drydowns={smell.drydowns} // WP-F
@@ -413,7 +445,8 @@ export default async function BatchPage({ params, searchParams }: { params: Prom
     tabs.push({
       key: 'card',
       label: t('hTabLabel'),
-      count: (feedbackRows ?? []).length,
+      /* F17: geen aantal reacties van testers voor je eerste eigen beoordeling. */
+      count: evalCount > 0 ? feedbackCount : undefined,
       content: (
         <>
           <BatchLabelPanel
@@ -437,8 +470,9 @@ export default async function BatchPage({ params, searchParams }: { params: Prom
               feedbackOpen={cardInfo?.feedback_open ?? true}
               fallbackStory={labelData.inspiration ?? snapshot.notes ?? null}
               feedback={(feedbackRows ?? []) as CardFeedback[]}
-              canReact={['bottled', 'maturing', 'released'].includes(batch.status)}
-              nl={l === 'nl'}
+              evalCount={evalCount}
+              locale={l}
+              L={dict[l]}
             />
           )}
         </>
@@ -453,6 +487,7 @@ export default async function BatchPage({ params, searchParams }: { params: Prom
           batchId={batch.id}
           initialNotes={batch.notes ?? ''}
           locked={Boolean(batch.locked)}
+          locale={l}
           L={dict[l]}
         />
       ),
@@ -511,7 +546,7 @@ export default async function BatchPage({ params, searchParams }: { params: Prom
       />
 
       <BatchNow
-        batch={{ id: batch.id, status: batch.status, locked: Boolean(batch.locked), maturation_until: batch.maturation_until, label: batch.label }}
+        batch={{ id: batch.id, number: batch.number, status: batch.status, locked: Boolean(batch.locked), maturation_until: batch.maturation_until, label: batch.label }}
         now={now}
         steps={batchSteps(batch.status, batch.label, board, dict[l])}
         board={board}
@@ -530,6 +565,9 @@ export default async function BatchPage({ params, searchParams }: { params: Prom
         labelModal={labelModal}
         smell={{ points: smellPoints, next: nextSmellPoint && !nextSmellPoint.due ? nextSmellPoint.point : null }}
         dayOf={dayOf}
+        notes={notesOn ? (batch.notes ?? '') : null}
+        testerNotes={feedbackCount}
+        fromActuals={fromActuals}
         locale={l}
         L={dict[l]}
       />
@@ -550,6 +588,7 @@ export default async function BatchPage({ params, searchParams }: { params: Prom
           weighMode={weighModeKey}
           dropsPerMl={dropsPerMl}
           showLots={showLots && schema.lotCode}
+          notes={schema.notes ? (batch.notes ?? '') : null}
           locale={l}
           L={dict[l]}
         />

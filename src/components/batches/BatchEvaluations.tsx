@@ -3,14 +3,14 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { ArrowUpRight, Trash2 } from 'lucide-react';
-import { addEvaluation, createVersionFromDrydown, deleteEvaluation } from '@/app/actions/evaluations';
-import { num } from '@/lib/materials';
+import { createVersionFromDrydown, deleteEvaluation } from '@/app/actions/evaluations';
 import { scentLabel } from '@/lib/materials/families';
-import { drydownWantsVersion, type Drydown } from '@/lib/smell';
+import { drydownWantsVersion, openEvaluate, type Drydown } from '@/lib/smell';
 import { makeFormat } from '@/lib/utils/format';
 import type { Locale } from '@/lib/utils/i18n/dict';
 import { useToast } from '@/components/common/useToast';
-import { Button, Field, Input, Textarea, chipClass, cx, table, td, th } from '@/components/ui';
+import { confirmAction } from '@/components/ui/Confirm';
+import { Button, cx, table, td, th } from '@/components/ui';
 import SmellSchedule, { type SmellScheduleInput } from './SmellSchedule';
 
 export interface EvalRow {
@@ -21,28 +21,18 @@ export interface EvalRow {
   created_at: string;
 }
 
-const PRESETS = [
-  { hours: 1, key: 'h' },
-  { hours: 4, key: 'h' },
-  { hours: 8, key: 'h' },
-  { hours: 24, key: 'd' },
-  { hours: 168, weeks: 1 },
-  { hours: 336, weeks: 2 },
-  { hours: 672, weeks: 4 },
-] as const;
-
+/**
+ * De beoordelingen van een batch: het ruikschema (tijdens en na het rijpen) en de lijst. Een nieuwe beoordeling
+ * gaat via het ene beoordelingspaneel (EvaluationDrawer); het oude formulier hier is weg (F8).
+ */
 export default function BatchEvaluations({
-  batchId,
   rows,
-  stageNum = 0,
   L,
   locale,
   drydowns = {},
   schedule,
 }: {
-  batchId: string;
   rows: EvalRow[];
-  stageNum?: number;
   L: Record<string, string>;
   locale: string;
   /** Drydown-notities per evaluatie-id (WP-F). */
@@ -52,17 +42,9 @@ export default function BatchEvaluations({
 }) {
   const router = useRouter();
   const { flash, node } = useToast();
-  void stageNum;
-  const [hours, setHours] = useState('24');
-  const [intensity, setIntensity] = useState(3);
-  const [notes, setNotes] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
   const loc: Locale = locale === 'nl' ? 'nl' : 'en';
   const f = makeFormat(loc);
   const [making, setMaking] = useState<string | null>(null);
-  /* Het formulier staat dicht tot je iets wilt vastleggen: anders domineert het de pagina. */
-  const [formOpen, setFormOpen] = useState(false);
 
   /* Een drydown-notitie in één regel, met dezelfde woorden als het formulier. */
   const drydownText = (d: Drydown) =>
@@ -111,31 +93,9 @@ export default function BatchEvaluations({
     ? /* Alleen beoordeelde regels tellen mee. */ f.num(rated.reduce((sum, r) => sum + r.intensity!, 0) / rated.length, 1)
     : null;
 
-  const add = async () => {
-    const value = num(hours);
-    if (value == null || value < 0) {
-      setError(L.evalErr);
-      return;
-    }
-    setError('');
-    setBusy(true);
-    const result = await addEvaluation(batchId, {
-      timepoint_min: Math.round(value * 60),
-      intensity,
-      notes,
-    });
-    setBusy(false);
-    if (!result.ok) {
-      setError(L.evalErr);
-      return;
-    }
-    setNotes('');
-    setFormOpen(false);
-    flash(L.evalSaved);
-    router.refresh();
-  };
-
   const remove = async (id: string) => {
+    const ok = await confirmAction({ title: L.hDeleteEvalTitle, body: L.hDeleteEvalBody, confirmLabel: L.del, cancelLabel: L.cancel, danger: true });
+    if (!ok) return;
     if (!(await deleteEvaluation(id)).ok) {
       flash(L.errSave);
       return;
@@ -148,7 +108,6 @@ export default function BatchEvaluations({
     <>
     {schedule && (
       <SmellSchedule
-        batchId={batchId}
         schedule={schedule}
         evals={rows.map((r) => ({ created_at: r.created_at, drydown: drydowns[r.id] ?? null }))}
         L={L}
@@ -231,102 +190,12 @@ export default function BatchEvaluations({
         </div>
       )}
 
-      {!formOpen ? (
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          {rows.length === 0 && <p className="m-0 text-sm text-muted">{L.evalEmpty}</p>}
-          <Button variant="secondary" size="sm" onClick={() => setFormOpen(true)} className="ml-auto" aria-expanded={false} aria-controls="ev-form">
-            {L.evalAdd}
-          </Button>
-        </div>
-      ) : (
-      <div id="ev-form" className="rounded-control border border-line bg-fill/30 p-4">
-        <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_auto]">
-          <Field label={L.evalWhen} htmlFor="ev-h" error={error} className="mb-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <Input
-                id="ev-h"
-                type="text"
-                inputMode="decimal"
-                value={hours}
-                onChange={(event) => {
-                  setHours(event.target.value);
-                  if (error) setError('');
-                }}
-                aria-invalid={Boolean(error)}
-                placeholder={L.hours}
-                className="!w-20 bg-solid font-mono tabular-nums"
-              />
-              <div className="flex flex-wrap gap-1.5">
-                {PRESETS.map((preset) => {
-                  const active = num(hours) === preset.hours;
-                  const label =
-                    'weeks' in preset
-                      ? `${preset.weeks}${L.week.charAt(0)}`
-                      : `${preset.hours}${L.hours.charAt(0)}`;
-                  return (
-                    <button
-                      key={preset.hours}
-                      type="button"
-                      className={chipClass(active)}
-                      aria-pressed={active}
-                      onClick={() => {
-                        setHours(String(preset.hours));
-                        if (error) setError('');
-                      }}
-                    >
-                      {label}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          </Field>
-
-          <Field label={L.evalIntensity} className="mb-0">
-            <div role="group" aria-label={L.evalIntensity} className="inline-flex h-[34px] items-center rounded-control border border-line bg-solid p-0.5">
-              {[0, 1, 2, 3, 4, 5].map((value) => {
-                const active = intensity === value;
-                return (
-                  <button
-                    key={value}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => setIntensity(value)}
-                    className={cx(
-                      'h-full rounded-sm px-2.5 font-mono text-xs font-medium tabular-nums transition-colors',
-                      active ? 'bg-accent font-semibold text-on-accent' : 'text-muted hover:text-ink',
-                    )}
-                  >
-                    {value}
-                  </button>
-                );
-              })}
-            </div>
-          </Field>
-        </div>
-
-        <Field label={L.evalNotes} htmlFor="ev-n" className="mt-3 mb-3">
-          <Textarea
-            id="ev-n"
-            value={notes}
-            maxLength={500}
-            rows={2}
-            className="min-h-[64px] border border-line/60 bg-solid font-sans text-sm"
-            onChange={(event) => setNotes(event.target.value)}
-          />
-        </Field>
-
-        <div className="flex justify-end gap-2">
-          <Button variant="quiet" size="sm" onClick={() => setFormOpen(false)}>
-            {L.cancel}
-          </Button>
-          {/* Secundair: de enige hoofdactie van de batchpagina hoort bij de fase (het Nu-paneel, BatchNow). */}
-          <Button variant="secondary" size="sm" onClick={add} aria-busy={busy}>
-            {L.save}
-          </Button>
-        </div>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        {rows.length === 0 && <p className="m-0 text-sm text-muted">{L.evalEmpty}</p>}
+        <Button variant="secondary" size="sm" onClick={openEvaluate} className="ml-auto">
+          {L.evalAdd}
+        </Button>
       </div>
-      )}
 
       {node}
     </section>

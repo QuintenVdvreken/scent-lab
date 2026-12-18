@@ -15,6 +15,8 @@ const acts = vi.hoisted(() => ({
 vi.mock('@/app/actions/evaluations', () => acts);
 const toast = vi.hoisted(() => ({ flash: vi.fn() }));
 vi.mock('@/components/common/useToast', () => ({ useToast: () => ({ flash: toast.flash, node: null }) }));
+const confirm = vi.hoisted(() => ({ fn: vi.fn(async (..._a: unknown[]) => true) }));
+vi.mock('@/components/ui/Confirm', () => ({ confirmAction: confirm.fn }));
 const kids = vi.hoisted(() => ({ schedule: null as Any }));
 vi.mock('@/components/batches/SmellSchedule', () => ({
   default: (props: Any) => {
@@ -24,7 +26,7 @@ vi.mock('@/components/batches/SmellSchedule', () => ({
 }));
 
 import BatchEvaluations, { type EvalRow } from '@/components/batches/BatchEvaluations';
-import type { Drydown } from '@/lib/smell';
+import { EVALUATE_EVENT, type Drydown } from '@/lib/smell';
 
 const L = {
   fSkin: 'Skin',
@@ -64,6 +66,8 @@ const L = {
   fMakeVersion: 'Make v{next}',
   evalAdd: 'Add note',
   evalEmpty: 'No notes yet',
+  hDeleteEvalTitle: 'Delete this evaluation?',
+  hDeleteEvalBody: 'No undo.',
   cancel: 'Cancel',
   save: 'Save',
 };
@@ -95,7 +99,7 @@ beforeEach(() => nav.reset());
 
 describe('BatchEvaluations', () => {
   test('rows show hours, days and weeks, intensity and notes, with a count and average', () => {
-    render(<BatchEvaluations batchId="b1" rows={ROWS} L={L} locale="en" />);
+    render(<BatchEvaluations rows={ROWS} L={L} locale="en" />);
     expect(screen.getByText('6 notes, avg 3')).toBeInTheDocument();
     expect(row('Bright')).toHaveTextContent('0.5 hours');
     expect(row('Bright')).toHaveTextContent('4 / 5');
@@ -108,66 +112,35 @@ describe('BatchEvaluations', () => {
   });
 
   test('no rows: no table and no count; nothing rated: count only', () => {
-    const { unmount } = render(<BatchEvaluations batchId="b1" rows={[]} L={L} locale="en" />);
+    const { unmount } = render(<BatchEvaluations rows={[]} L={L} locale="en" />);
     expect(screen.queryByRole('table')).not.toBeInTheDocument();
     expect(screen.queryByText(/notes,/)).not.toBeInTheDocument();
     unmount();
-    render(<BatchEvaluations batchId="b1" rows={[ROWS[1]]} L={L} locale="nl" />);
+    render(<BatchEvaluations rows={[ROWS[1]]} L={L} locale="nl" />);
     expect(screen.getByText('1 notes')).toBeInTheDocument();
   });
 
-  test('add a note: presets, intensity, validation, failure and success', async () => {
+  test('add a note opens the one evaluation drawer (the old inline form is gone)', async () => {
     const user = userEvent.setup();
-    render(<BatchEvaluations batchId="b1" rows={[]} L={L} locale="en" />);
-    // Het formulier staat dicht tot je erom vraagt; Annuleren sluit het weer.
+    render(<BatchEvaluations rows={[]} L={L} locale="en" />);
     expect(screen.getByText('No notes yet')).toBeInTheDocument();
-    expect(screen.queryByRole('textbox', { name: 'When' })).not.toBeInTheDocument();
+    const opened = vi.fn();
+    window.addEventListener(EVALUATE_EVENT, opened);
     await user.click(screen.getByRole('button', { name: 'Add note' }));
-    await user.click(screen.getByRole('button', { name: 'Cancel' }));
-    expect(screen.queryByRole('textbox', { name: 'When' })).not.toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Add note' }));
-    const when = screen.getByRole('textbox', { name: 'When' });
-    expect(screen.getByRole('button', { name: '24h' })).toHaveAttribute('aria-pressed', 'true');
-    await user.click(screen.getByRole('button', { name: '1w' }));
-    expect(when).toHaveValue('168');
-    await user.clear(when);
-    await user.type(when, '-1');
-    await user.click(screen.getByRole('button', { name: 'Save' }));
-    expect(screen.getByText('Enter a time')).toBeInTheDocument();
-    expect(when).toHaveAttribute('aria-invalid', 'true');
-    await user.type(when, '2');
-    expect(screen.queryByText('Enter a time')).not.toBeInTheDocument();
-    await user.clear(when);
-    await user.type(when, 'x');
-    await user.click(screen.getByRole('button', { name: 'Save' }));
-    expect(screen.getByText('Enter a time')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: '4h' }));
-    expect(screen.queryByText('Enter a time')).not.toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: '1h' }));
-    await user.click(screen.getByRole('button', { name: '8h' }));
-    await user.click(screen.getByRole('button', { name: '2w' }));
-    await user.click(screen.getByRole('button', { name: '4w' }));
-    await user.click(screen.getByRole('button', { name: '4h' }));
-    const group = screen.getByRole('group', { name: 'Intensity' });
-    await user.click(within(group).getByRole('button', { name: '5' }));
-    expect(within(group).getByRole('button', { name: '5' })).toHaveAttribute('aria-pressed', 'true');
-    await user.type(screen.getByRole('textbox', { name: 'Notes' }), 'Soft');
-    acts.addEvaluation.mockResolvedValueOnce({ ok: false });
-    await user.click(screen.getByRole('button', { name: 'Save' }));
-    expect(await screen.findByText('Enter a time')).toBeInTheDocument();
-    expect(acts.addEvaluation).toHaveBeenCalledWith('b1', { timepoint_min: 240, intensity: 5, notes: 'Soft' });
-    await user.click(screen.getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(toast.flash).toHaveBeenCalledWith('Saved'));
-    // Bewaard: het formulier klapt weer dicht en begint de volgende keer leeg.
-    expect(screen.queryByRole('textbox', { name: 'Notes' })).not.toBeInTheDocument();
-    expect(nav.router.refresh).toHaveBeenCalled();
-    await user.click(screen.getByRole('button', { name: 'Add note' }));
-    expect(screen.getByRole('textbox', { name: 'Notes' })).toHaveValue('');
+    window.removeEventListener(EVALUATE_EVENT, opened);
+    expect(opened).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+    expect(acts.addEvaluation).not.toHaveBeenCalled();
   });
 
   test('delete a row; a failed delete', async () => {
     const user = userEvent.setup();
-    render(<BatchEvaluations batchId="b1" rows={ROWS.slice(0, 1)} L={L} locale="en" />);
+    render(<BatchEvaluations rows={ROWS.slice(0, 1)} L={L} locale="en" />);
+    /* Eerst bevestigen: nee laat de rij staan. */
+    confirm.fn.mockResolvedValueOnce(false);
+    await user.click(screen.getByRole('button', { name: 'Delete' }));
+    await waitFor(() => expect(confirm.fn).toHaveBeenCalledWith({ title: 'Delete this evaluation?', body: 'No undo.', confirmLabel: 'Delete', cancelLabel: 'Cancel', danger: true }));
+    expect(acts.deleteEvaluation).not.toHaveBeenCalled();
     acts.deleteEvaluation.mockResolvedValueOnce({ ok: false });
     await user.click(screen.getByRole('button', { name: 'Delete' }));
     await waitFor(() => expect(toast.flash).toHaveBeenCalledWith('Could not save'));
@@ -188,7 +161,7 @@ describe('BatchEvaluations', () => {
     const schedule = { nextVersion: 3 } as Any;
     let release: (v: Any) => void = () => {};
     acts.createVersionFromDrydown.mockReturnValueOnce(new Promise((r) => (release = r)));
-    render(<BatchEvaluations batchId="b1" rows={ROWS.slice(0, 5)} L={L} locale="en" drydowns={drydowns} schedule={schedule} />);
+    render(<BatchEvaluations rows={ROWS.slice(0, 5)} L={L} locale="en" drydowns={drydowns} schedule={schedule} />);
     expect(kids.schedule.evals[4].drydown).toBeNull();
     expect(screen.getByTestId('schedule')).toBeInTheDocument();
     expect(kids.schedule.evals[0]).toEqual({ created_at: ROWS[0].created_at, drydown: drydowns.e1 });
@@ -215,9 +188,9 @@ describe('BatchEvaluations', () => {
 
   test('without a next version there is no button', () => {
     const drydowns = { e1: dd({ verdict: 'adjust' }), e2: dd({ verdict: 'adjust', day: 9 }) };
-    const { rerender } = render(<BatchEvaluations batchId="b1" rows={ROWS.slice(0, 2)} L={L} locale="nl" drydowns={drydowns} schedule={{ nextVersion: 2 } as Any} />);
+    const { rerender } = render(<BatchEvaluations rows={ROWS.slice(0, 2)} L={L} locale="nl" drydowns={drydowns} schedule={{ nextVersion: 2 } as Any} />);
     expect(screen.getAllByRole('button', { name: 'Make v2' })).toHaveLength(2);
-    rerender(<BatchEvaluations batchId="b1" rows={ROWS.slice(0, 2)} L={L} locale="nl" drydowns={drydowns} schedule={{ nextVersion: null } as Any} />);
+    rerender(<BatchEvaluations rows={ROWS.slice(0, 2)} L={L} locale="nl" drydowns={drydowns} schedule={{ nextVersion: null } as Any} />);
     expect(screen.queryByRole('button', { name: /Make/ })).not.toBeInTheDocument();
     expect(kids.schedule.locale).toBe('nl');
   });
