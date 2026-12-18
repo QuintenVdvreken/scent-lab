@@ -29,7 +29,7 @@ import { packStore, usePack } from '@/components/batches/packStore';
 import { reviewStore, useReview } from '@/components/batches/reviewStore';
 import QuickNote from '@/components/batches/QuickNote';
 import { NowLayout } from './NowLayout';
-import { focusNow } from './focus';
+import { focusLost, focusNow } from './focus';
 import { noteStage, pushChanged, pushMoveToast } from './moveToast';
 import { createFromActuals, type FromActualsInfo } from './fromActuals';
 import { NowWeigh, type NowCheck, type NowWeighInfo } from './NowWeigh';
@@ -231,6 +231,9 @@ export default function BatchNow({
     noteStage(batch.id, from);
     pushMoveToast({ batchId: batch.id, message: L.hMoved.replace('{stage}', stageLabel(from, activeBoard, L)) });
     router.refresh();
+    /* G2: de knop Ongedaan maken is met zijn melding weg. Ook als de pagina de fase ertussen nooit toonde (twee
+       verversingen in één), staat de focus op de teruggezette hoofdactie en niet op <body>. */
+    if (focusLost()) focusNow(rootRef.current);
   }
 
   async function move(to: Stage, opts?: { closeIdea?: boolean; evaluate?: boolean }) {

@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { Keyboard, ListChecks, StickyNote, X } from 'lucide-react';
 import { weighRes } from '@/lib/batches/calc';
 import {
-  devStatus, effectiveTargets, lineTol, mgHint, nextOpen, plannedShare, projectedTotal, stripScaleInput, sumTopUps, weighTotals, pendingTopUps,
+  devStatus, lineTol, mgHint, nextOpen, plannedShare, projectedTotal, stripScaleInput, sumTopUps, weighTotals, pendingTopUps,
   type DevStatus, type WeighLabel,
 } from '@/lib/batches/weigh';
 import { makeFormat } from '@/lib/utils/format';
@@ -452,12 +452,12 @@ function WeighModeInner({ batchId, number, status, items, unmeasured, weigh, tar
     const pst = devStatus(s.target, prompt.value, s.tolPct, line.res);
     const by = { g: f.g(Math.abs(pst.dg), { dp, fixed: true }), pct: f.dev(pst.dpct) };
     const factor = prompt.value / s.target;
-    /* Wat Meeschalen vraagt: dezelfde bijvullingen die daarna als stap komen (C1), en de batch mét die bijvullingen. */
+    /* Wat Meeschalen vraagt: dezelfde bijvullingen die daarna als stap komen (C1), en de batch zoals hij eindigt als je alles volgt (G1). */
     const withNew = { ...state.weigh, rescales: [...state.weigh.rescales, { after: line.id, factor, at: '' }] };
     const promptValues = { ...values, [line.id]: prompt.value };
     const upsMap = pendingTopUps(lines, promptValues, withNew);
     const ups = lines.filter((l) => upsMap[l.id]).map((l) => ({ id: l.id, g: upsMap[l.id] }));
-    const becomes = projectedTotal(lines, promptValues, effectiveTargets(lines, withNew)) + sumTopUps(upsMap);
+    const becomes = projectedTotal(lines, promptValues, withNew);
     const remaining = lines.filter((l, i) => i !== s.index && values[l.id] == null).length;
     const parts = [remaining > 0 ? plural(L, 'r2OverNext', remaining) : '', ups.length ? plural(L, 'r2OverUps', ups.length) : ''].filter(Boolean);
     const title = L.hOverBy.replace('{g}', by.g).replace('{pct}', by.pct);

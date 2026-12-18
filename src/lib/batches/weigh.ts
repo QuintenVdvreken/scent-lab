@@ -173,29 +173,42 @@ export const lineTol = (target: number, line: WeighLine, weigh: Pick<WeighLabel,
   tolG(target, weigh.tol[line.id] ?? pct, line.res);
 
 /**
- * Wat elke regel nog moet bijkrijgen om de verhouding te herstellen na alle herschalingen op latere regels.
- * Wat al bijgevuld is (weigh.topups) telt mee.
+ * Wat elke regel nog moet bijkrijgen na een herschaling op een latere regel (G1): het verschil tot het doel van
+ * ratioTargets (plan × alle factoren), nooit de gewogen hoeveelheid × factor. Zo vraagt een eerder gehouden afwijking
+ * niet om nog meer, en staat de regel na het bijvullen op ✓. `actual` bevat al wat eerder bijgevuld is.
  */
-export function pendingTopUps(lines: WeighLine[], values: Values, weigh: Pick<WeighLabel, 'rescales' | 'skips' | 'topups'>): Record<string, number> {
+export function pendingTopUps(lines: WeighLine[], values: Values, weigh: Pick<WeighLabel, 'rescales' | 'skips'>): Record<string, number> {
   const index = new Map(lines.map((line, i) => [line.id, i]));
+  const targets = ratioTargets(lines, values, weigh);
   const out: Record<string, number> = {};
   lines.forEach((line, i) => {
     const actual = values[line.id];
     if (actual == null || weigh.skips[line.id] || actual <= 0) return;
-    const factor = weigh.rescales.reduce((f, r) => ((index.get(r.after) ?? -1) > i ? f * r.factor : f), 1);
-    const added = weigh.topups.filter((t) => t.id === line.id).reduce((sum, t) => sum + t.g, 0);
-    const need = (actual - added) * factor - actual;
+    if (!weigh.rescales.some((r) => (index.get(r.after) ?? -1) > i)) return;
+    const need = targets[line.id] - actual;
     if (need > 0.0005) out[line.id] = need;
   });
   return out;
 }
 
-/** Hoeveel gram bijvullen in totaal (voor "de batch wordt"). */
+/** Hoeveel gram bijvullen in totaal (de samenvatting op Meeschalen). */
 export const sumTopUps = (pending: Record<string, number>) => Object.values(pending).reduce((sum, g) => sum + g, 0);
 
-/** "De batch wordt X g": wat gewogen is plus de doelen van wat nog open staat. */
-export function projectedTotal(lines: WeighLine[], values: Values, targets: Record<string, number>) {
-  return lines.reduce((sum, line) => sum + (values[line.id] ?? targets[line.id]), 0);
+/**
+ * "De batch wordt X g" (G1): wat je krijgt als je elke aanwijzing volgt. Gewogen regels plus hun bijvulling, open
+ * concentraat op zijn doel, en open draagstof op wat de geplande sterkte vraagt bij dat concentraat.
+ */
+export function projectedTotal(lines: WeighLine[], values: Values, weigh: Pick<WeighLabel, 'rescales' | 'skips'>) {
+  const pending = pendingTopUps(lines, values, weigh);
+  const targets = ratioTargets(lines, values, weigh);
+  const projected: Values = {};
+  for (const line of lines) {
+    const actual = values[line.id];
+    if (actual != null) projected[line.id] = actual + (pending[line.id] ?? 0);
+    else if (!line.isSolvent) projected[line.id] = targets[line.id];
+  }
+  const carrierTargets = ratioTargets(lines, projected, weigh);
+  return lines.reduce((sum, line) => sum + (projected[line.id] ?? carrierTargets[line.id]), 0);
 }
 
 /** Wat de weegschaal toont vóór regel `index` bij cumulatief wegen (overgeslagen regels tellen 0). */

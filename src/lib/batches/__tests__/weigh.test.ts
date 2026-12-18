@@ -127,18 +127,30 @@ describe('top-ups and totals', () => {
     expect(sumTopUps({ a: 0.2, b: 0.3 })).toBeCloseTo(0.5);
   });
 
-  test('pendingTopUps follow every later rescale and count what was added', () => {
-    const w = { rescales: [{ after: 'b', factor: 1.1, at: '' }], skips: {}, topups: [] };
-    expect(pendingTopUps(L3, { a: 2, b: 1, c: null }, w)).toEqual({ a: expect.closeTo(0.2, 9) });
-    expect(pendingTopUps(L3, { a: 2.2, b: 1, c: null }, { ...w, topups: [{ id: 'a', g: 0.2, at: '' }, { id: 'b', g: 1, at: '' }] })).toEqual({});
-    expect(pendingTopUps(L3, { a: 2, b: 1, c: 7 }, { ...w, rescales: [...w.rescales, { after: 'c', factor: 2, at: '' }] })).toEqual({ a: expect.closeTo(2.4, 9), b: 1 });
+  test('pendingTopUps: target − weighed for lines before a rescale; what was added already counts (G1)', () => {
+    const w = { rescales: [{ after: 'b', factor: 1.1, at: '' }], skips: {} };
+    expect(pendingTopUps(L3, { a: 2, b: 1.1, c: null }, w)).toEqual({ a: expect.closeTo(0.2, 9) });
+    /* Topped up in full (the value holds the top-up): nothing left. */
+    expect(pendingTopUps(L3, { a: 2.2, b: 1.1, c: null }, w)).toEqual({});
+    /* Two rescales: every earlier line goes to plan × both factors; the carrier is never before a rescale here. */
+    expect(pendingTopUps(L3, { a: 2, b: 1.1, c: 7 }, { ...w, rescales: [...w.rescales, { after: 'c', factor: 2, at: '' }] })).toEqual({
+      a: expect.closeTo(2.4, 9),
+      b: expect.closeTo(1.1, 9),
+    });
     expect(pendingTopUps(L3, { a: 2, b: 0, c: 7 }, { ...w, skips: { b: 'omit' } })).toEqual({ a: expect.closeTo(0.2, 9) });
-    expect(pendingTopUps(L3, { a: 2 }, { rescales: [{ after: 'zz', factor: 2, at: '' }], skips: {}, topups: [] })).toEqual({});
+    expect(pendingTopUps(L3, { a: 2 }, { rescales: [{ after: 'zz', factor: 2, at: '' }], skips: {} })).toEqual({});
+    /* Already above the new target: no top-up (the deviation stays honest in the record). */
+    expect(pendingTopUps(L3, { a: 2.3, b: 1.1 }, w)).toEqual({});
+    /* A line weighed after the rescale gets no top-up step. */
+    expect(pendingTopUps(L3, { a: 2.2, b: 1.1, c: 7 }, w)).toEqual({});
   });
 
-  test('projected total, running totals and cumulative targets (skips add 0)', () => {
-    const targets = effectiveTargets(L3, { rescales: [{ after: 'a', factor: 1.1, at: '' }] });
-    expect(projectedTotal(L3, { a: 2.2 }, targets)).toBeCloseTo(2.2 + 1.1 + 7.7, 9);
+  test('projectedTotal: weighed + top-ups, open concentrate at target, open carrier at the planned strength', () => {
+    const w = { rescales: [{ after: 'a', factor: 1.1, at: '' }], skips: {} };
+    expect(projectedTotal(L3, { a: 2.2 }, w)).toBeCloseTo(11, 9);
+    expect(projectedTotal(L3, { a: 2.2, b: 1.1, c: 7.5 }, w)).toBeCloseTo(10.8, 9);
+    /* Without a rescale: the plan. */
+    expect(projectedTotal(L3, {}, { rescales: [], skips: {} })).toBeCloseTo(10, 9);
     expect(previousTotal(2, L3, { a: 2, b: 0 })).toBe(2);
     expect(previousTotal(2, L3, { b: 1 })).toBe(1);
     expect(cumulativeTarget(2, L3, { a: 2, b: 0 }, { a: 2, b: 1, c: 7 })).toBe(9);
@@ -263,6 +275,51 @@ describe('C1: targets that hold the ratios', () => {
     expect(zero.e0).toBe(0);
     /* More concentrate than the plan allows can never ask for negative carrier. */
     expect(ratioTargets([{ id: 'c', planned: 1, res: 0.001 }, { id: 's', planned: 0, res: 0.001, isSolvent: true }], { c: 2 }, { rescales: [{ after: 'c', factor: 2, at: '' }] }).s).toBe(0);
+  });
+});
+
+describe('G1: a top-up brings a kept off-target line back to the formula', () => {
+  /* The seeded P2 in small: Iso E (i) was kept at +6 %, then a later line is poured +12 % and rescaled. */
+  const P: WeighLine[] = [
+    { id: 'h', planned: 2.88, res: 0.001 },
+    { id: 'i', planned: 2.16, res: 0.001 },
+    { id: 'x', planned: 3.96, res: 0.001 },
+    { id: 'e', planned: 41, res: 0.001, isSolvent: true },
+  ];
+  const w = { rescales: [{ after: 'x', factor: 1.12, at: '' }], skips: {} as Record<string, 'stock' | 'omit'> };
+  const kept = { h: 2.88, i: 2.2896, x: 3.96 * 1.12 };
+
+  test('top-up = ratio target − weighed, the same number the record uses as target', () => {
+    const ups = pendingTopUps(P, kept, w);
+    const t = ratioTargets(P, kept, w);
+    expect(t.i).toBeCloseTo(2.4192, 9);
+    expect(ups.i).toBeCloseTo(2.4192 - 2.2896, 9);
+    expect(ups.h).toBeCloseTo(2.88 * 0.12, 9);
+    /* The step's "needs" (weighed + top-up) is the record's target. */
+    expect(kept.i + ups.i).toBeCloseTo(t.i, 9);
+    expect(ups.x).toBeUndefined();
+  });
+
+  test('obeying every instruction gives ✓ on every line and ends at "Batch becomes"', () => {
+    const becomes = projectedTotal(P, kept, w);
+    const ups = pendingTopUps(P, kept, w);
+    const after: Record<string, number> = { ...kept, h: kept.h + ups.h, i: kept.i + ups.i };
+    expect(pendingTopUps(P, after, w)).toEqual({});
+    after.e = ratioTargets(P, after, w).e;
+    const t = ratioTargets(P, after, w);
+    for (const line of P) expect(devStatus(t[line.id], after[line.id], 1, line.res).band, line.id).toBe('ok');
+    expect(Object.values(after).reduce((a, b) => a + b, 0)).toBeCloseTo(becomes, 9);
+    /* And the strength is the plan's. */
+    const conc = after.h + after.i + after.x;
+    expect(conc / (conc + after.e)).toBeCloseTo(0.18, 9);
+  });
+
+  test('a skipped top-up keeps its shortfall equal to the top-up that was asked; the carrier follows what was weighed', () => {
+    const ups = pendingTopUps(P, kept, w);
+    const t = ratioTargets(P, kept, w);
+    expect(devStatus(t.i, kept.i, 1, 0.001).dg).toBeCloseTo(-ups.i, 9);
+    const conc = kept.h + kept.i + kept.x;
+    expect(t.e).toBeCloseTo(conc / 0.18 - conc, 9);
   });
 });
 

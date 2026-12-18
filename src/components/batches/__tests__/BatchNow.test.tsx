@@ -441,6 +441,28 @@ describe('BatchNow: one primary, undo and the double-click guard', () => {
     expect(toast.flash).toHaveBeenLastCalledWith(L.stepFail);
   });
 
+  test('G2: after Undo the restored primary has focus, also when the page never showed the stage in between', async () => {
+    const user = userEvent.setup();
+    ui({ batch: { status: 'bottled' } });
+    const primary = screen.getByRole('button', { name: L.actMature });
+    await user.click(primary);
+    await waitFor(() => expect(lastToast().message).toBe('Moved to Maturing'));
+    /* The toast's Undo button had focus and is gone with its toast: focus is on <body>. */
+    primary.blur();
+    expect(document.body).toHaveFocus();
+    await act(async () => lastToast().action.run());
+    expect(primary).toHaveFocus();
+    /* Focus the user moved elsewhere (a field) stays where it is. */
+    await user.click(primary);
+    await waitFor(() => expect(acts.moveBatch).toHaveBeenCalledTimes(3));
+    const field = document.createElement('input');
+    document.body.appendChild(field);
+    field.focus();
+    await act(async () => lastToast().action.run());
+    expect(field).toHaveFocus();
+    field.remove();
+  });
+
   test('a stale Undo (the batch moved on since) does nothing and says so (B3)', async () => {
     const user = userEvent.setup();
     const { rerender } = ui({ batch: { status: 'weighed' } });

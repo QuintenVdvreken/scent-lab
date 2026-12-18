@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, test } from 'vitest';
+import { afterEach, describe, expect, test, vi } from 'vitest';
 import { renderHook } from '@testing-library/react';
-import { NOW_HEADLINE, NOW_PRIMARY, returnFocus, useReturnFocus } from '@/components/batches/now/focus';
+import { NOW_HEADLINE, NOW_PRIMARY, focusLost, returnFocus, useReturnFocus } from '@/components/batches/now/focus';
 
 afterEach(() => {
   document.body.innerHTML = '';
@@ -43,5 +43,23 @@ describe('returnFocus (C4)', () => {
     expect(result.current()).toBe(opener);
     opener.remove();
     expect(result.current()).toBe(primary);
+  });
+});
+
+describe('focusLost (G2)', () => {
+  test('on <body>, nothing, or inside a fading (inert) stage: lost; a live control or field: not lost', () => {
+    document.body.focus();
+    expect(focusLost()).toBe(true);
+    const field = el('input');
+    field.focus();
+    expect(focusLost()).toBe(false);
+    const fading = el('div');
+    const old = el('button', {}, fading);
+    old.focus();
+    fading.setAttribute('inert', '');
+    expect(focusLost()).toBe(true);
+    const spy = vi.spyOn(document, 'activeElement', 'get').mockReturnValue(null);
+    expect(focusLost()).toBe(true);
+    spy.mockRestore();
   });
 });

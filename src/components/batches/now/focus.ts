@@ -27,6 +27,12 @@ export function focusNow(panel: HTMLElement | null) {
   (nowPrimary() ?? nowHeadline())?.focus();
 }
 
+/** De focus is kwijt: op <body>, of op iets in een fase die aan het verdwijnen is (inert). */
+export function focusLost(): boolean {
+  const active = document.activeElement;
+  return !active || active === document.body || Boolean(active.closest('[inert]'));
+}
+
 /** De kop van het Nu-paneel die nu te zien is (niet die van een fase die aan het verdwijnen is). */
 export function nowHeadline(): HTMLElement | null {
   return [...document.querySelectorAll<HTMLElement>(`[${NOW_HEADLINE}]`)].find((el) => !el.closest('[inert]')) ?? null;
