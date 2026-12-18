@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { beforeEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { act, createEvent, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { dict } from '@/lib/i18n/dict';
@@ -24,6 +24,7 @@ import ScentIdeas from '@/components/atelier/ScentIdeas';
 import { InspirationProvider } from '@/components/atelier/InspirationContext';
 import { MAX_IDEAS } from '@/components/atelier/scentIdeasModel';
 import { nav } from '@/test/nav';
+import { fakeClock } from '@/test/fakeClock';
 
 const L = dict.en as Record<string, string>;
 const N = dict.nl as Record<string, string>;
@@ -51,10 +52,14 @@ const withCtx = (props: Props = {}, ctx: { brief?: string; aiEnabled?: boolean; 
     </InspirationProvider>,
   );
 const quickList = () => screen.getByRole('searchbox').parentElement!.querySelector('ul')!;
-const tick = async (ms = 500) => {
-  /* The card waits 450 ms before saving; fake timers stall user-event here, so wait for real. */
-  await act(() => new Promise((r) => setTimeout(r, ms)));
+/* The card waits 450 ms before saving. Tests about that pause run on a fake clock, so a busy machine cannot let it
+   pass early. */
+const useFakeClock = () => {
+  user = fakeClock({ delay: null });
 };
+const tick = (ms = 500) => act(() => vi.advanceTimersByTimeAsync(ms));
+/* Lumen's answer is read in several steps; wait until no button is busy before reading the result or asking again. */
+const lumenDone = () => waitFor(() => expect(document.querySelector('[aria-busy="true"]')).toBeNull());
 const chips = () => [...document.querySelectorAll('li[data-note-id] button[aria-haspopup="menu"]')].map((b) => b.querySelector('span')!.textContent);
 const chipButton = (name: string) => screen.getAllByRole('button', { expanded: false }).find((b) => b.getAttribute('aria-haspopup') === 'menu' && b.textContent?.startsWith(name))!;
 
@@ -65,9 +70,14 @@ beforeEach(() => {
   dlg.last = null;
   vi.stubGlobal('fetch', fetchMock);
 });
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
 
 describe('ScentIdeas: quick add and saving', () => {
   test('empty state, quick add from the collection, debounced save, refresh', async () => {
+    useFakeClock();
     ui();
     expect(screen.getByRole('heading', { name: 'Scents you want to use' })).toBeInTheDocument();
     expect(screen.getByText('0 notes')).toBeInTheDocument();
@@ -157,6 +167,7 @@ describe('ScentIdeas: quick add and saving', () => {
     let first!: (v: { ok: boolean }) => void;
     acts.saveScentIdeas.mockImplementationOnce(() => new Promise((r) => (first = r)));
     acts.saveScentIdeas.mockRejectedValueOnce(new Error('down'));
+    useFakeClock();
     const view = ui({ initial: { items: [item('a', 'Bergamot', 'top')] } });
     act(() => dlg.last!.onMove('a', 'base'));
     await tick();
@@ -376,6 +387,7 @@ describe('ScentIdeas: Lumen', () => {
     );
     withCtx({ initial: { items: [item('b', 'Bergamot', 'top')] } }, { brief: 'Rain on stone' });
     await user.type(screen.getByRole('textbox', { name: 'Direction for Lumen' }), '{Enter}');
+    await lumenDone();
     const body = JSON.parse(fetchMock.mock.calls[0][1].body);
     expect(body).toMatchObject({ mode: 'suggest', formulaName: 'Storm', brief: 'Rain on stone', currentTree: [{ name: 'Bergamot', position: 'top', family: null }] });
     expect(body.instruction).toBeUndefined();
@@ -392,6 +404,7 @@ describe('ScentIdeas: Lumen', () => {
     expect(screen.getByText('Suggestions added')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Suggest' }));
+    await lumenDone();
     expect(screen.queryByText('Suggestions from Lumen')).toBeNull();
   });
 
@@ -399,6 +412,7 @@ describe('ScentIdeas: Lumen', () => {
     fetchMock.mockImplementation(() => reply(200, { notes: [{ name: 'Rose', position: 'heart', family: null, reason: '' }, { name: 'rose', position: 'top', family: null, reason: '' }] }));
     ui({ initial: { items: Array.from({ length: MAX_IDEAS - 1 }, (_, i) => item(`i${i}`, `S${i}`)) } });
     await user.click(screen.getByRole('button', { name: 'Suggest' }));
+    await lumenDone();
     act(() => dlg.last!.onPlace({ name: 'Rose', family: null }, 'top'));
     for (const b of screen.getAllByRole('button', { name: 'Add' }).filter((x) => x.closest('li'))) expect(b).toBeDisabled();
     await user.click(screen.getByRole('button', { name: 'Add all' }));
@@ -406,6 +420,7 @@ describe('ScentIdeas: Lumen', () => {
     expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
     fetchMock.mockImplementation(() => reply(200, { notes: [{ name: 'Amber', position: 'base', family: null, reason: '' }] }));
     await user.click(screen.getByRole('button', { name: 'Suggest' }));
+    await lumenDone();
     await screen.findByText('Suggestions from Lumen');
     await user.click(screen.getAllByRole('button', { name: 'Dismiss' }).at(-1)!);
     expect(screen.queryByText('Suggestions from Lumen')).toBeNull();
@@ -415,22 +430,27 @@ describe('ScentIdeas: Lumen', () => {
     ui({ initial: { items: [item('b', 'Bergamot')] } });
     ai.requestAiNotice.mockResolvedValueOnce(false);
     await user.click(screen.getByRole('button', { name: 'Suggest' }));
+    await lumenDone();
     expect(fetchMock).not.toHaveBeenCalled();
 
     fetchMock.mockReturnValueOnce(reply(429, { error: 'rate_limited', retryAfterSec: 30 }));
     await user.click(screen.getByRole('button', { name: 'Suggest' }));
+    await lumenDone();
     expect(screen.getByRole('alert')).toBeInTheDocument();
 
     fetchMock.mockReturnValueOnce(reply(200, { notes: [] }));
     await user.click(screen.getByRole('button', { name: 'Suggest' }));
+    await lumenDone();
     expect(screen.getByRole('alert')).toHaveTextContent('Lumen found no matching scents in your collection.');
 
     fetchMock.mockReturnValueOnce(reply(200, 'not json'));
     await user.click(screen.getByRole('button', { name: 'Rebuild' }));
+    await lumenDone();
     expect(screen.getByRole('alert')).toHaveTextContent('Lumen found no matching scents');
 
     fetchMock.mockRejectedValueOnce(new Error('offline'));
     await user.click(screen.getByRole('button', { name: 'Suggest' }));
+    await lumenDone();
     expect(screen.getByRole('alert')).toHaveTextContent('Lumen is unreachable. Check your connection.');
 
     let release!: () => void;
@@ -440,6 +460,7 @@ describe('ScentIdeas: Lumen', () => {
     await user.type(screen.getByRole('textbox', { name: 'Direction for Lumen' }), '{Enter}');
     expect(fetchMock).toHaveBeenCalledTimes(5);
     await act(async () => release());
+    await lumenDone();
     expect(screen.queryByRole('alert')).toBeNull();
     expect(screen.getByText('Suggestions from Lumen')).toBeInTheDocument();
 
@@ -482,13 +503,17 @@ describe('ScentIdeas: Dutch', () => {
 
     expect(screen.getByRole('textbox', { name: 'Richting voor Lumen' })).toHaveAttribute('placeholder', 'Richting voor Lumen (optioneel)…');
     await user.click(screen.getByRole('button', { name: 'Stel voor' }));
+    await lumenDone();
     expect(screen.getByRole('alert')).toHaveTextContent('Lumen vond geen passende geuren');
     await user.click(screen.getByRole('button', { name: 'Stel voor' }));
+    await lumenDone();
     expect(screen.getByRole('alert')).toHaveTextContent('Lumen is niet bereikbaar');
     expect(screen.getByRole('button', { name: 'Opnieuw opbouwen' })).toHaveAttribute('title', 'Vervangt je piramide (ongedaan te maken)');
     await user.click(screen.getByRole('button', { name: 'Opnieuw opbouwen' }));
+    await lumenDone();
     expect(screen.getByText('Piramide door Lumen opgebouwd')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Stel voor' }));
+    await lumenDone();
     expect(screen.getByText('Voorstellen van Lumen')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Voeg toe' })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Alles toevoegen' }));

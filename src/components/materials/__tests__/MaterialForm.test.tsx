@@ -215,7 +215,8 @@ describe('MaterialForm: validation and saving', () => {
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent('Check these');
     expect(alert).toHaveTextContent('Use a number');
-    expect(alert).toHaveFocus();
+    /* Focus moves in an effect after the notice renders: wait for it instead of reading it in the same tick. */
+    await waitFor(() => expect(alert).toHaveFocus());
     expect(q(c, '#m-price')).toHaveAttribute('aria-invalid', 'true');
   });
 
@@ -307,7 +308,7 @@ describe('MaterialForm: lookup', () => {
     await user.click(btn);
     expect(screen.getByRole('button', { name: dict.en.lookupBusy })).toBeDisabled();
     await act(async () => finish({ ok: true, hit: full }));
-    expect(lastToast().tone).toBe('ok');
+    await waitFor(() => expect(lastToast().tone).toBe('ok'));
     expect(lastToast().message).toBe(dict.en.lookupDone.replace('{what}', [dict.en.mName, 'INCI', 'CAS', dict.en.mSupplier, dict.en.mDensity, dict.en.mDilution, dict.en.mFamily, dict.en.mPos, dict.en.mStrength, dict.en.mTenacity, dict.en.mOdor, 'IFRA (2)', `${dict.en.allergens} (1)`].join(', ')));
     expect(q(c, '#m-name')).toHaveValue('Linalool');
     expect(q(c, '#m-cas')).toHaveValue('78-70-6');
@@ -500,7 +501,7 @@ describe.each(['en', 'nl'] as const)('MaterialForm: PDF and description (%s)', (
     await user.click(extract);
     expect(screen.getByRole('button', { name: lang === 'en' ? 'Analyzing…' : 'Analyseren…' })).toBeDisabled();
     await act(async () => finish({ ok: true, hit: { ...full, kind: 'essential', ifra_amendment: '51-annex' } }));
-    expect(lastToast().tone).toBe('ok');
+    await waitFor(() => expect(lastToast().tone).toBe('ok'));
     expect(q(c, '#m-name')).toHaveValue('Linalool');
     expect(q(c, '#m-tenacity_hours')).toHaveValue('4');
     expect(screen.getByRole('radio', { name: lang === 'en' ? /^Aroma chemical/ : /^Aromachemical/ })).toHaveAttribute('aria-checked', 'true');
@@ -710,7 +711,7 @@ describe.each(['en', 'nl'] as const)('MaterialForm: busy PDF and tags (%s)', (la
     const busy = await screen.findByRole('button', { name: lang === 'en' ? 'Reading PDF…' : 'Document lezen…' });
     expect(busy).toBeDisabled();
     await act(async () => finish({ ok: false, reason: 'parse' }));
-    expect(screen.getByRole('button', { name: S[lang].choosePdf })).toBeEnabled();
+    expect(await screen.findByRole('button', { name: S[lang].choosePdf })).toBeEnabled();
     expect(c.textContent).toContain(lang === 'en' ? 'Your own labels to group and filter.' : 'Eigen labels om te groeperen en te filteren.');
     await user.type(q(c, '#m-tags'), 'wood{Enter}');
     expect(screen.getByRole('button', { name: lang === 'en' ? 'Remove tag wood' : 'Tag wood verwijderen' })).toBeInTheDocument();

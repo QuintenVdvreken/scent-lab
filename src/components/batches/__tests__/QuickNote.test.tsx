@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { beforeEach, describe, expect, test, vi } from 'vitest';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 vi.mock('next/navigation', async () => (await import('@/test/nav')).navigation);
@@ -13,9 +13,15 @@ import QuickNote from '@/components/batches/QuickNote';
 import BatchNotesCard from '@/components/batches/BatchNotesCard';
 import { NOTES_MAX, notesStore, resetNotesStores, stampNote } from '@/components/batches/notesStore';
 import { dict } from '@/lib/i18n/dict';
+import { fakeClock } from '@/test/fakeClock';
 
 const L = dict.en;
 const STAMP = /^\[[^\]]+\] /;
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
 
 beforeEach(() => {
   resetNotesStores();
@@ -25,7 +31,9 @@ beforeEach(() => {
 
 describe('QuickNote', () => {
   test('a quick note while the Notes tab has unsaved typing: one save keeps both', async () => {
-    const user = userEvent.setup();
+    /* The tab's autosave waits 600 ms; on a busy machine typing can take longer than that. On a fake clock only
+       this test decides when that pause is over. */
+    const user = fakeClock();
     const onClose = vi.fn();
     render(
       <>
@@ -37,8 +45,10 @@ describe('QuickNote', () => {
     const tab = document.getElementById('bn-standalone') as HTMLTextAreaElement;
     fireEvent.change(tab, { target: { value: 'Day 1, bright' } });
     await user.type(screen.getByRole('textbox', { name: L.hNote }), 'sharper today');
+    expect(acts.saveBatchNotes).not.toHaveBeenCalled();
     await user.click(screen.getByRole('button', { name: L.hNoteAdd }));
-    await waitFor(() => expect(acts.saveBatchNotes).toHaveBeenCalledTimes(1));
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(acts.saveBatchNotes).toHaveBeenCalledTimes(1);
     const saved = acts.saveBatchNotes.mock.calls[0][1] as string;
     expect(saved.startsWith('Day 1, bright\n[')).toBe(true);
     expect(saved).toMatch(/\] sharper today$/);
@@ -46,7 +56,7 @@ describe('QuickNote', () => {
     expect(onClose).toHaveBeenCalled();
     expect(tab).toHaveValue(saved);
     /* De wachtende bewaring van het tabblad is al meegenomen: geen tweede. */
-    await act(() => new Promise((r) => setTimeout(r, 700)));
+    await act(() => vi.advanceTimersByTimeAsync(700));
     expect(acts.saveBatchNotes).toHaveBeenCalledTimes(1);
   });
 

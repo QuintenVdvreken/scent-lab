@@ -505,9 +505,25 @@ describe('BottleLabelStudio: editing a part', () => {
 });
 
 const pngFile = (name = 'logo.png', type = 'image/png') => new File(['png-bytes'], name, { type });
+/* Every file read the studio starts; `upload` waits for these instead of a fixed pause, so a busy machine cannot outrun it. */
+const reads: Promise<unknown>[] = [];
+const realRead = FileReader.prototype.readAsDataURL;
+beforeEach(() => {
+  reads.length = 0;
+  FileReader.prototype.readAsDataURL = function (this: FileReader, blob: Blob) {
+    reads.push(new Promise((r) => this.addEventListener('loadend', r, { once: true })));
+    return realRead.call(this, blob);
+  };
+});
+afterEach(() => {
+  FileReader.prototype.readAsDataURL = realRead;
+});
 const upload = (file?: File) => act(async () => {
+  reads.length = 0;
   fireEvent.change(screen.getByLabelText(/^(Upload logo|Logo uploaden)$/), { target: { files: file ? [file] : [] } });
-  await new Promise((r) => setTimeout(r, 20));
+  await Promise.all(reads);
+  /* After the read the rest (picture, save, placing) is promise work: one task later it is all done. */
+  await new Promise((r) => setTimeout(r, 0));
 });
 
 describe('BottleLabelStudio: adding parts', () => {
