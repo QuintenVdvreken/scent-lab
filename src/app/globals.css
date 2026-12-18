@@ -141,6 +141,11 @@ html[data-density="compact"] { --spacing: 3.4px; }
   --text-xl--line-height: 1.2;
   --text-2xl: 28px;
   --text-2xl--line-height: 1.12;
+  /* Alleen in de weegmodus: het ingevoerde gewicht (3xl) en het doel in grote cijfers (display). */
+  --text-3xl: 40px;
+  --text-3xl--line-height: 1.1;
+  --text-display: clamp(4rem, min(15vh, 20vw), 9rem);
+  --text-display--line-height: 1;
   /* Concentrische hoeken: binnenhoek = buitenhoek min binnenmarge (segment = control - 2 px). */
   --radius-sm: 7px;
   --radius-control: 10px;

@@ -173,12 +173,44 @@ export async function createBatch(versionId: string, targetG: number, pack?: { b
     return { ok: false, reason: 'db', detail: (e instanceof Error ? e.message : 'onbekende fout').slice(0, 180) };
   }
 }
+const stamp = z.string().max(40);
+/** Wat de weegmodus bewaart in batches.label.weigh. Vervangt label.weigh als het meekomt. */
+const WeighPatch = z.object({
+  tare: z.enum(['line', 'cumulative']).optional(),
+  rescales: z.array(z.object({ after: z.string().uuid(), factor: z.number().gt(0.2).lt(5), at: stamp })).max(80).optional(),
+  skips: z.record(z.string().uuid(), z.enum(['stock', 'omit'])).optional(),
+  tol: z.record(z.string().uuid(), z.number().min(0.1).max(50)).optional(),
+  topups: z.array(z.object({ id: z.string().uuid(), g: z.number().min(0).max(1_000_000), at: stamp })).max(200).optional(),
+  events: z.array(z.object({ type: z.string().max(20), id: z.string().uuid().optional(), at: stamp, g: z.number().optional(), dpct: z.number().optional() })).max(200).optional(),
+});
 const Weights = z.object({
-  items: z.array(z.object({ id: z.string().uuid(), actual_g: z.number().min(0).max(1_000_000).nullable(), lot_code: z.string().max(60) })).max(80),
+  items: z.array(z.object({
+    id: z.string().uuid(),
+    actual_g: z.number().min(0).max(1_000_000).nullable(),
+    /** Zonder lot_code blijft het lot van de regel zoals het is. */
+    lot_code: z.string().max(60).optional(),
+    /** Met strictNull: deze lege waarde is bewust (wissen of ongedaan maken). */
+    clear: z.boolean().optional(),
+  })).max(80),
   notes: z.string().max(2000).optional(),
   /** Regels die "volgens plan" gevuld zijn, niet echt gemeten. Vervangt de lijst als hij meekomt. */
   unmeasured: z.array(z.string().uuid()).max(80).optional(),
+  /** Een lege waarde wist een gewogen regel alleen met clear: true (stuur alleen wat veranderde). */
+  strictNull: z.boolean().optional(),
+  weigh: WeighPatch.optional(),
 });
+/** De weegsessie zonder regels die niet (meer) bij deze batch horen. */
+function cleanWeigh(w: z.infer<typeof WeighPatch>, known: Set<string>) {
+  const pick = <T,>(rec: Record<string, T> | undefined) => Object.fromEntries(Object.entries(rec ?? {}).filter(([id]) => known.has(id)));
+  return {
+    tare: w.tare ?? 'line',
+    rescales: (w.rescales ?? []).filter((r) => known.has(r.after)),
+    skips: pick(w.skips),
+    tol: pick(w.tol),
+    topups: (w.topups ?? []).filter((t) => known.has(t.id)),
+    events: (w.events ?? []).filter((e) => e.id === undefined || known.has(e.id)),
+  };
+}
 /** Boekt het verschil tussen de oude en nieuwe weging af op de loten (eerst wat het eerst verloopt). */
 async function adjustStock(
   s: Awaited<ReturnType<typeof createClient>>,
@@ -226,15 +258,15 @@ export async function saveWeights(batchId: string, payload: z.input<typeof Weigh
   const schema = await batchSchema(s);
   const effectiveItems = p.data.items.filter((it) => beforeMap.has(it.id)).map((it) => {
     const prevRow = beforeMap.get(it.id)!;
-    /* Zodra de batch gewogen is, mag een al afgewogen regel niet meer terug op leeg gezet worden. */
-    const nextActual = it.actual_g == null && curStage >= 1 && prevRow.actual_g != null
-      ? Number(prevRow.actual_g)
-      : it.actual_g;
+    /* Zodra de batch gewogen is, mag een al afgewogen regel niet meer terug op leeg gezet worden (ook niet met clear).
+       Met strictNull wist een lege waarde alleen als de regel clear: true meekrijgt. */
+    const keep = it.actual_g == null && prevRow.actual_g != null && (curStage >= 1 || (p.data.strictNull && !it.clear));
+    const nextActual = keep ? Number(prevRow.actual_g) : it.actual_g;
     return { ...it, actual_g: nextActual };
   });
   for (const it of effectiveItems) {
     const patch: Record<string, unknown> = { actual_g: it.actual_g == null ? null : Math.round(it.actual_g * 1000) / 1000 };
-    if (schema.lotCode) patch.lot_code = it.lot_code.trim() || null;
+    if (schema.lotCode && it.lot_code !== undefined) patch.lot_code = it.lot_code.trim() || null;
     const { error } = await s.from('batch_items').update(patch).eq('id', it.id).eq('batch_id', batchId);
     if (error) return { ok: false, detail: `${error.code ?? ''} ${error.message ?? ''}`.trim().slice(0, 180) };
   }
@@ -245,10 +277,13 @@ export async function saveWeights(batchId: string, payload: z.input<typeof Weigh
   if (!missing && b.status === 'planned') st = 'weighed';
   const patch: Record<string, unknown> = { status: st };
   if (schema.notes && p.data.notes !== undefined) patch.notes = p.data.notes;
-  if (p.data.unmeasured) {
+  if (p.data.unmeasured || p.data.weigh) {
     const prevLabel = b.label && typeof b.label === 'object' ? (b.label as Record<string, unknown>) : {};
     const known = new Set(before.map((r) => String(r.id)));
-    patch.label = { ...prevLabel, unmeasured: p.data.unmeasured.filter((id) => known.has(id)) };
+    const label: Record<string, unknown> = { ...prevLabel };
+    if (p.data.unmeasured) label.unmeasured = p.data.unmeasured.filter((id) => known.has(id));
+    if (p.data.weigh) label.weigh = cleanWeigh(p.data.weigh, known);
+    patch.label = label;
   }
   const { error } = await s.from('batches').update(patch).eq('id', batchId);
   if (error) return { ok: false, detail: `${error.code ?? ''} ${error.message ?? ''}`.trim().slice(0, 180) };

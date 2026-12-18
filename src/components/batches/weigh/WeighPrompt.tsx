@@ -1,0 +1,62 @@
+import { Button, cx } from '@/components/ui';
+
+/**
+ * De vraag bij een grote afwijking, in het invoervak (geen venster). De knoppen staan in de kaart;
+ * Bevestigen eronder heet dan "Houden" en is de enige knop die van naam verandert.
+ */
+export default function WeighPrompt({
+  kind,
+  title,
+  help,
+  topUps,
+  topUpsTitle,
+  rescaleLabel,
+  reenterLabel,
+  onRescale,
+  onReenter,
+  coarse,
+}: {
+  kind: 'over' | 'under';
+  title: string;
+  help: string;
+  topUps: { id: string; text: string }[];
+  topUpsTitle: string;
+  rescaleLabel: string;
+  reenterLabel: string;
+  onRescale: () => void;
+  onReenter: () => void;
+  coarse: boolean;
+}) {
+  const tall = coarse ? '!h-16' : '!h-12';
+  return (
+    <div className="animate-pop-in rounded-card bg-fill p-4" role="group" aria-labelledby="weigh-prompt-title">
+      <p id="weigh-prompt-title" className={cx('m-0 text-lg font-semibold', kind === 'over' ? 'text-danger' : 'text-warn-ink')}>
+        {kind === 'over' ? '↑' : '↓'} {title}
+      </p>
+      <p className="m-0 mt-1 text-sm text-muted">{help}</p>
+      {topUps.length > 0 && (
+        <div className="mt-3">
+          <p className="m-0 text-xs font-medium text-muted">{topUpsTitle}</p>
+          <ul className="m-0 mt-1 list-none space-y-0.5 p-0 font-mono text-sm tabular-nums">
+            {topUps.map((t) => (
+              <li key={t.id}>{t.text}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+      <div className="mt-3 flex flex-wrap gap-2">
+        {kind === 'over' && (
+          <Button variant="secondary" className={tall} onClick={onRescale}>
+            {rescaleLabel}
+            <kbd className="rounded-sm bg-solid px-1.5 py-px font-sans text-2xs text-muted" aria-hidden="true">
+              R
+            </kbd>
+          </Button>
+        )}
+        <Button variant="quiet" className={tall} onClick={onReenter}>
+          {reenterLabel}
+        </Button>
+      </div>
+    </div>
+  );
+}

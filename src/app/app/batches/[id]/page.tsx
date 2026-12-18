@@ -16,6 +16,8 @@ import { makeFormat } from '@/lib/utils/format';
 import { preflightText } from '@/components/batches/preflightText';
 import type { PreflightCheck } from '@/lib/batches/preflight';
 import BatchWeigh, { type WeighItem } from '@/components/batches/BatchWeigh';
+import WeighMode from '@/components/batches/weigh/WeighMode';
+import { parseWeighLabel, storedTare } from '@/lib/batches/weigh';
 import BatchComposition from '@/components/batches/BatchComposition';
 import BatchScentProfile from '@/components/batches/BatchScentProfile';
 import BatchReviewCard from '@/components/batches/BatchReviewCard';
@@ -222,6 +224,12 @@ export default async function BatchPage({ params }: { params: Promise<{ id: stri
   const purposeText = snap.preflight?.purpose === 'sale' ? t('bPurposeSale') : snap.preflight?.purpose === 'gift' ? t('bPurposeGift') : null;
 
   const showLots = activeModules.includes('lotNumbers');
+  /* Wat de weegtabel en de weegmodus allebei nodig hebben. */
+  const tolerance = ideaConfig.prefs.tolerancePct ?? 1;
+  const weighModeKey = String(profile?.weigh_mode ?? 'g3');
+  const dropsPerMl = profile?.drops_per_ml != null && Number(profile.drops_per_ml) > 0 ? Number(profile.drops_per_ml) : 20;
+  const unmeasured = Array.isArray((batch.label as { unmeasured?: unknown } | null)?.unmeasured) ? (batch.label as { unmeasured: string[] }).unmeasured : [];
+  const weighLabel = parseWeighLabel(batch.label);
   const showWeighTable = activeModules.includes('weighTable');
   const showBatchReview = activeModules.includes('batchReview');
   const showComposition = activeModules.includes('composition');
@@ -243,18 +251,16 @@ export default async function BatchPage({ params }: { params: Promise<{ id: stri
           initialStatus={batch.status}
           stageNum={stageNum}
           items={weigh}
-          notes={batch.notes ?? ''}
           locked={Boolean(batch.locked)}
           showLotNumbers={showLots}
-          showNotes={false}
-          tolerance={ideaConfig.prefs.tolerancePct ?? 1}
+          tolerance={tolerance}
           L={dict[l]}
           decimals={decimals}
           locale={l}
-          weighMode={String(profile?.weigh_mode ?? 'g3')}
-          dropsPerMl={profile?.drops_per_ml != null && Number(profile.drops_per_ml) > 0 ? Number(profile.drops_per_ml) : 20}
-          unmeasured={Array.isArray((batch.label as { unmeasured?: unknown } | null)?.unmeasured) ? ((batch.label as { unmeasured: string[] }).unmeasured) : []}
-          printLabel={t('bPrintSheet')}
+          weighMode={weighModeKey}
+          dropsPerMl={dropsPerMl}
+          unmeasured={unmeasured}
+          weigh={weighLabel}
         />
       ),
     });
@@ -480,6 +486,24 @@ export default async function BatchPage({ params }: { params: Promise<{ id: stri
         />
       </div>
 
+      {/* De weegmodus: één keer gemonteerd zolang er gewogen kan worden, ook als hij dicht is (wachtrij). */}
+      {showWeighTable && stageNum < 2 && !batch.locked && (
+        <WeighMode
+          batchId={batch.id}
+          number={batch.number}
+          status={batch.status}
+          items={weigh}
+          unmeasured={unmeasured}
+          weigh={weighLabel}
+          tareSet={storedTare(batch.label) != null}
+          tolerance={tolerance}
+          weighMode={weighModeKey}
+          dropsPerMl={dropsPerMl}
+          showLots={showLots && schema.lotCode}
+          locale={l}
+          L={dict[l]}
+        />
+      )}
     </>
   );
 }

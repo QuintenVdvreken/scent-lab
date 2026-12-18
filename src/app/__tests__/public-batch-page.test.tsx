@@ -1,3 +1,5 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { NotFoundError } from '@/test/next';
 import { page, resetPage, sp } from '@/test/pages';
@@ -91,5 +93,30 @@ describe('public batch page', () => {
     expect(textOf(tree)).not.toContain('Eau de Toilette ·');
     tree = await open(card({ public: null, maker: undefined, feedback_open: undefined }));
     expect(propsOf(tree, FeedbackForm).maker).toBeNull();
+  });
+
+  test('the weigh session, the review and the notes never reach the public card (G8)', async () => {
+    /* The page shows only what the RPC returns; even a row that wrongly carried private data shows none of it. */
+    const tree = await open(
+      card({
+        public: { kind: 'product', conc_class: 'Eau de Parfum', ingredients: ['PARFUM'], weigh: { events: [{ type: 'confirm', at: 'SECRET-WEIGH' }] }, review: { summary: 'SECRET-REVIEW' }, notes: 'SECRET-NOTES' },
+        label: { weigh: { tare: 'cumulative', events: [{ type: 'kept', at: 'SECRET-WEIGH' }] }, review: { summary: 'SECRET-REVIEW' } },
+        notes: 'SECRET-NOTES',
+      }),
+    );
+    const json = JSON.stringify(tree, (_key, value) => (typeof value === 'function' || typeof value === 'symbol' ? undefined : value));
+    for (const secret of ['SECRET-WEIGH', 'SECRET-REVIEW', 'SECRET-NOTES', 'cumulative']) expect(json).not.toContain(secret);
+    /* The RPC itself: the newest definition of public_card builds a whitelist and never passes label.weigh, review or notes. */
+    const dir = join(process.cwd(), 'supabase/migrations');
+    const sql = readdirSync(dir)
+      .sort()
+      .map((file) => readFileSync(join(dir, file), 'utf8'))
+      .filter((text) => text.includes('function public.public_card'))
+      .at(-1)!;
+    const body = sql.slice(sql.indexOf('function public.public_card'), sql.indexOf('$$;', sql.indexOf('function public.public_card')));
+    expect(body).toContain("'ingredients', b.label -> 'ingredients'");
+    expect(body).not.toMatch(/'label',\s*b\.label/);
+    expect(body).not.toMatch(/label\s*->\s*'(weigh|review|notes)'/);
+    expect(body).not.toMatch(/b\.notes/);
   });
 });

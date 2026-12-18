@@ -1,31 +1,17 @@
 'use client';
 
 import { plural } from '@/lib/utils/i18n/plural';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { CheckCheck, Lock, RotateCcw } from 'lucide-react';
-import { saveWeights } from '@/app/actions/batches';
+import { CheckCheck, Lock, Scale } from 'lucide-react';
 import { deviationPct, devBand, weighRes } from '@/lib/batches/calc';
+import { effectiveTargets, emptyWeigh, type WeighLabel } from '@/lib/batches/weigh';
 import { num } from '@/lib/materials';
 import { makeFormat } from '@/lib/utils/format';
-import { useToast } from '@/components/common/useToast';
-import { Button, Field, Input, Textarea, cx, table, td, th } from '@/components/ui';
+import { Button, Input, SaveIndicator, cx, table, td, th } from '@/components/ui';
 import { confirmAction } from '@/components/ui/Confirm';
-import PrintButton from '@/components/ui/PrintButton';
-import BenchMode from '@/components/batches/BenchMode';
-
-/** Weegmodus op schermen smaller dan 768 px. */
-function useIsBench() {
-  const [bench, setBench] = useState(false);
-  useEffect(() => {
-    const query = window.matchMedia('(max-width: 767.98px)');
-    const update = () => setBench(query.matches);
-    update();
-    query.addEventListener('change', update);
-    return () => query.removeEventListener('change', update);
-  }, []);
-  return bench;
-}
+import { pushToast } from '@/components/ui/ToastProvider';
+import { useWeighStore, weighStore } from '@/components/batches/weigh/weighStore';
 
 export interface WeighItem {
   id: string;
@@ -45,34 +31,36 @@ const DEV = {
   over: { tone: 'text-danger', symbol: '✕' },
 } as const;
 
-const isTrailingDecimal = (v: string) => /[.,]$/.test(v.trim());
+const round3 = (n: number) => Math.round(n * 1000) / 1000;
+const NO_UNMEASURED: string[] = [];
+const NO_WEIGH = emptyWeigh();
 
+/**
+ * De weegtabel: aan het bureau gewichten en loten invullen. Leest en schrijft via dezelfde winkel als de
+ * weegmodus (alleen wat veranderde gaat naar de server). "Vanaf hier wegen" opent de weegmodus op die regel.
+ */
 export default function BatchWeigh({
   batchId,
   initialStatus,
   stageNum = 0,
   items,
-  notes,
   locked,
   showLotNumbers = false,
-  showNotes = true,
   L,
   decimals,
   locale,
   tolerance = 1,
   weighMode = 'g3',
   dropsPerMl = 20,
-  unmeasured = [],
-  printLabel,
+  unmeasured = NO_UNMEASURED,
+  weigh = NO_WEIGH,
 }: {
   batchId: string;
   initialStatus: string;
   stageNum?: number;
   items: WeighItem[];
-  notes: string;
   locked: boolean;
   showLotNumbers?: boolean;
-  showNotes?: boolean;
   L: Record<string, string>;
   decimals: number;
   locale: string;
@@ -82,130 +70,36 @@ export default function BatchWeigh({
   dropsPerMl?: number;
   /** Regels die volgens plan gevuld zijn, niet echt gemeten. */
   unmeasured?: string[];
-  /** Werkblad afdrukken, rustig in de werkbalk van de weegkaart. */
-  printLabel?: string;
+  /** De weegsessie uit batches.label.weigh (herschalingen, overgeslagen regels). */
+  weigh?: WeighLabel;
 }) {
   const router = useRouter();
-  const { flash, node } = useToast();
-  const [rows, setRows] = useState(() =>
-    items.map((item) => ({
-      id: item.id,
-      actual: item.actual == null ? '' : String(item.actual),
-      lot: item.lot ?? '',
-    })),
+  const server = useMemo(
+    () => ({ items: items.map((item) => ({ id: item.id, actual: item.actual, lot: item.lot })), unmeasured, weigh, status: initialStatus }),
+    [items, unmeasured, weigh, initialStatus],
   );
-  const [note, setNote] = useState(notes);
-  const [autoState, setAutoState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
+  const state = useWeighStore(batchId, server, (result) => {
+    if (result.short) pushToast({ message: L.stockDeductShort.replace('{n}', String(result.short)), tone: 'warn' });
+    router.refresh();
+  });
+  const rows = items.map((item) => state.lines.find((line) => line.id === item.id)!);
+  const unmeasuredIds = state.unmeasured;
   const [errors, setErrors] = useState<Record<string, string>>({});
-
-  const latestRef = useRef({ rows, note });
-  const savingRef = useRef(false);
-  const queuedRef = useRef(false);
-  const dirtyRef = useRef(false);
-  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const statusRef = useRef(initialStatus);
-  const unmeasuredRef = useRef<string[]>(unmeasured);
 
   const weightsLocked = locked || stageNum >= 2;
   const F = makeFormat(locale === 'nl' ? 'nl' : 'en');
   const fmt = (value: number, digits = decimals) => F.num(value, digits);
   const resOf = (item: WeighItem) => weighRes(weighMode, item.density, dropsPerMl);
-  const isBench = useIsBench();
-  const [benchOpen, setBenchOpen] = useState(false);
-  const [unmeasuredIds, setUnmeasuredIds] = useState<string[]>(unmeasured);
-
-  const validateRows = useCallback(
-    (candidateRows: { id: string; actual: string; lot: string }[]) => {
-      const next: Record<string, string> = {};
-      for (const row of candidateRows) {
-        const trimmed = row.actual.trim();
-        if (!trimmed || isTrailingDecimal(trimmed)) continue;
-        const parsed = num(trimmed);
-        if (parsed == null || parsed < 0) next[row.id] = L.errMatNum;
-      }
-      return next;
-    },
-    [L.errMatNum],
+  const targets = effectiveTargets(
+    items.map((item) => ({ id: item.id, planned: item.planned, res: resOf(item) })),
+    state.weigh,
   );
-
-  /* Alleen bereikbaar met open gewichten: plannen, verlaten en opnieuw proberen houden een slot al tegen. */
-  const runSave = useCallback(async () => {
-    if (savingRef.current) {
-      queuedRef.current = true;
-      return;
-    }
-
-    const snap = latestRef.current;
-    const nextErrors = validateRows(snap.rows);
-    setErrors(nextErrors);
-    if (Object.keys(nextErrors).length > 0) return;
-
-    if (snap.rows.some((r) => isTrailingDecimal(r.actual))) return;
-
-    savingRef.current = true;
-    queuedRef.current = false;
-    dirtyRef.current = false;
-    setAutoState('saving');
-
-    const result = await saveWeights(batchId, {
-      items: snap.rows.map((row) => ({ id: row.id, actual_g: num(row.actual), lot_code: row.lot })),
-      ...(showNotes ? { notes: snap.note } : {}),
-      unmeasured: unmeasuredRef.current,
-    });
-
-    savingRef.current = false;
-
-    if (!result.ok) {
-      dirtyRef.current = true;
-      setAutoState('error');
-      return;
-    }
-
-    if (result.short) flash(L.stockDeductShort.replace('{n}', String(result.short)));
-
-    if (queuedRef.current || dirtyRef.current) {
-      void runSave();
-      return;
-    }
-
-    setAutoState('saved');
-    if (result.status && result.status !== statusRef.current) {
-      statusRef.current = result.status;
-    }
-    router.refresh();
-  }, [batchId, flash, L.stockDeductShort, router, validateRows]);
-
-  const scheduleSave = useCallback(
-    (nextRows: { id: string; actual: string; lot: string }[], nextNote: string, delay = 600) => {
-      latestRef.current = { rows: nextRows, note: nextNote };
-      if (weightsLocked) return;
-      dirtyRef.current = true;
-      setAutoState('saving');
-      if (timerRef.current) clearTimeout(timerRef.current);
-      timerRef.current = setTimeout(() => {
-        timerRef.current = null;
-        void runSave();
-      }, delay);
-    },
-    [weightsLocked, runSave],
-  );
-
-  useEffect(() => {
-    return () => {
-      if (timerRef.current) clearTimeout(timerRef.current);
-    };
-  }, []);
+  const store = () => weighStore(batchId);
 
   const set = (id: string, patch: Partial<{ actual: string; lot: string }>) => {
-    if (patch.actual !== undefined && unmeasuredRef.current.includes(id)) {
-      unmeasuredRef.current = unmeasuredRef.current.filter((x) => x !== id);
-      setUnmeasuredIds(unmeasuredRef.current);
-    }
-    setRows((current) => {
-      const next = current.map((row) => (row.id === id ? { ...row, ...patch } : row));
-      scheduleSave(next, latestRef.current.note, 600);
-      return next;
-    });
+    if (patch.actual !== undefined && unmeasuredIds.includes(id)) store().setUnmeasured(unmeasuredIds.filter((x) => x !== id));
+    store().setLine(id, patch);
+    store().schedule(600);
   };
 
   const check = (id: string, value: string) => {
@@ -218,35 +112,15 @@ export default function BatchWeigh({
     });
   };
 
+  /* Alleen met open gewichten: een slot houdt typen en verlaten al tegen. */
   const flushOnBlur = () => {
-    if (weightsLocked || !dirtyRef.current) return;
-    if (timerRef.current) {
-      clearTimeout(timerRef.current);
-      timerRef.current = null;
-    }
-    void runSave();
+    if (!weightsLocked) void store().flush();
   };
 
   const filled = rows.filter((row) => num(row.actual) != null).length;
   const remainingCount = items.length - filled;
-  const plannedTotal = items.reduce((total, item) => total + item.planned, 0);
+  const plannedTotal = items.reduce((total, item) => total + targets[item.id], 0);
   const actualTotal = rows.reduce((total, row) => total + (num(row.actual) ?? 0), 0);
-
-  /* Net gemaakt vanuit "Batch maken": meteen naar de eerste stof die nog gewogen moet worden. */
-  useEffect(() => {
-    if (window.location.hash !== '#weigh' || weightsLocked) return;
-    if (window.matchMedia('(max-width: 767.98px)').matches) {
-      setBenchOpen(true);
-      window.history.replaceState(null, '', window.location.pathname + window.location.search);
-      return;
-    }
-    const first = rows.find((row) => row.actual.trim() === '') ?? rows[0];
-    const el = first ? (document.getElementById(`a-${first.id}`) as HTMLInputElement | null) : null;
-    if (!el) return;
-    el.scrollIntoView({ block: 'center' });
-    el.focus({ preventScroll: true });
-    window.history.replaceState(null, '', window.location.pathname + window.location.search);
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const nextRow = (index: number) => (event: React.KeyboardEvent) => {
     if (event.key === 'Enter') {
@@ -266,16 +140,10 @@ export default function BatchWeigh({
       cancelLabel: L.cancel,
     });
     if (!ok) return;
-    unmeasuredRef.current = [...new Set([...unmeasuredRef.current, ...empty])];
-    setUnmeasuredIds(unmeasuredRef.current);
+    store().setUnmeasured([...new Set([...unmeasuredIds, ...empty])]);
     setErrors({});
-    setRows((current) => {
-      const next = current.map((row, index) =>
-        num(row.actual) == null ? { ...row, actual: String(items[index].planned) } : row,
-      );
-      scheduleSave(next, latestRef.current.note, 120);
-      return next;
-    });
+    for (const id of empty) store().setLine(id, { actual: String(round3(targets[id])) });
+    store().schedule(120);
   };
 
   /*
@@ -289,57 +157,12 @@ export default function BatchWeigh({
       delete next[item.id];
       return next;
     });
-    setRows((current) => {
-      const next = current.map((row, position) =>
-        position === index
-          ? { ...row, actual: on ? String(item.planned) : '' }
-          : row,
-      );
-      scheduleSave(next, latestRef.current.note, 150);
-      return next;
-    });
+    store().setLine(item.id, { actual: on ? String(round3(targets[item.id])) : '' });
+    store().schedule(150);
   };
 
   const totalDeviation = plannedTotal > 0 ? ((actualTotal - plannedTotal) / plannedTotal) * 100 : null;
   const totalLevel = totalDeviation == null ? null : devBand(plannedTotal, actualTotal, tolerance, weighRes(weighMode, null, dropsPerMl));
-
-  /* De hoofdactie "Weigh": op de telefoon de weegmodus, op een computer de eerste lege regel. */
-  useEffect(() => {
-    const onWeigh = () => {
-      if (weightsLocked) return;
-      if (window.matchMedia('(max-width: 767.98px)').matches) {
-        setBenchOpen(true);
-        return;
-      }
-      const first = rows.find((row) => row.actual.trim() === '') ?? rows[0];
-      const el = first ? (document.getElementById(`a-${first.id}`) as HTMLInputElement | null) : null;
-      el?.scrollIntoView({ block: 'center', behavior: 'smooth' });
-      el?.focus({ preventScroll: true });
-    };
-    window.addEventListener('scentlab:weigh', onWeigh);
-    return () => window.removeEventListener('scentlab:weigh', onWeigh);
-  }, [rows, weightsLocked]);
-
-  /** Weegmodus: één regel meteen bewaren (zonder wachten). */
-  const saveLine = async (id: string, actual: number): Promise<boolean> => {
-    if (unmeasuredRef.current.includes(id)) {
-      unmeasuredRef.current = unmeasuredRef.current.filter((x) => x !== id);
-      setUnmeasuredIds(unmeasuredRef.current);
-    }
-    const next = rows.map((row) => (row.id === id ? { ...row, actual: String(actual) } : row));
-    setRows(next);
-    latestRef.current = { rows: next, note: latestRef.current.note };
-    if (timerRef.current) {
-      clearTimeout(timerRef.current);
-      timerRef.current = null;
-    }
-    const result = await saveWeights(batchId, {
-      items: next.map((row) => ({ id: row.id, actual_g: num(row.actual), lot_code: row.lot })),
-      unmeasured: unmeasuredRef.current,
-    });
-    if (result.ok && result.short) flash(L.stockDeductShort.replace('{n}', String(result.short)));
-    return result.ok;
-  };
 
   return (
     <section aria-labelledby="wh" className="min-w-0 space-y-4 max-md:pb-[var(--dock,0px)]">
@@ -359,35 +182,20 @@ export default function BatchWeigh({
             </span>
             <span className="hidden text-xs text-muted sm:inline">· ±{F.pct(tolerance, 1)}</span>
 
-            {!weightsLocked && autoState === 'error' && (
-              <button
-                type="button"
-                onClick={() => void runSave()}
-                className="inline-flex items-center gap-1 text-xs font-medium text-danger underline-offset-2 hover:underline"
-              >
-                <RotateCcw className="size-3" aria-hidden="true" />
-                {L.errSave}
-              </button>
-            )}
+            {!weightsLocked && <SaveIndicator state={state.save} nl={locale === 'nl'} onRetry={() => void store().flush()} />}
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5 print:hidden">
-            {!weightsLocked && isBench && (
-              <Button size="sm" variant="secondary" onClick={() => setBenchOpen(true)}>
-                {L.bBenchOpen}
-              </Button>
-            )}
             {!weightsLocked && remainingCount > 0 && (
               <Button size="sm" variant="quiet" onClick={() => void fillPlanned()}>
                 <CheckCheck className="size-3.5" aria-hidden="true" />
                 {L.bFillPlanned}
               </Button>
             )}
-            {printLabel && <PrintButton label={printLabel} />}
             {weightsLocked && (
               <span className="inline-flex items-center gap-1 rounded-full bg-fill px-2.5 py-1 text-2xs font-medium text-muted">
                 <Lock className="size-3" aria-hidden="true" />
-                {L.bItemsLocked}
+                {L.hLockedWeights}
               </span>
             )}
           </div>
@@ -409,8 +217,10 @@ export default function BatchWeigh({
               {items.map((item, index) => {
                 const row = rows[index];
                 const actual = num(row.actual);
-                const deviation = deviationPct(item.planned, actual);
-                const level = actual == null || deviation == null ? null : devBand(item.planned, actual, tolerance, resOf(item));
+                const target = targets[item.id];
+                const skipped = actual != null && state.weigh.skips[item.id];
+                const deviation = skipped ? null : deviationPct(target, actual);
+                const level = actual == null || deviation == null ? null : devBand(target, actual, tolerance, resOf(item));
                 const notMeasured = unmeasuredIds.includes(item.id) && actual != null;
                 const checkLocked = weightsLocked || (stageNum >= 1 && (item.actual != null || actual != null));
                 return (
@@ -421,9 +231,27 @@ export default function BatchWeigh({
                         <small className="block font-mono text-2xs text-muted tabular-nums">{F.pct(item.dilution, 1)}</small>
                       )}
                       {notMeasured && <small className="block text-2xs font-medium text-warn-ink">{L.bNotMeasured}</small>}
+                      {skipped && (
+                        <small className="block text-2xs font-medium text-warn-ink">
+                          {L.hSkipped.replace('{why}', state.weigh.skips[item.id] === 'stock' ? L.hSkipStock : L.hSkipOmit)}
+                        </small>
+                      )}
+                      {!weightsLocked && actual == null && (
+                        <Button
+                          size="sm"
+                          variant="quiet"
+                          className="-ml-2.5 print:hidden"
+                          aria-label={`${L.hWeighFromHere}: ${item.name}`}
+                          onClick={() => window.dispatchEvent(new CustomEvent('scentlab:weigh-mode', { detail: { at: item.id } }))}
+                        >
+                          <Scale className="size-3.5" aria-hidden="true" />
+                          {L.hWeighFromHere}
+                        </Button>
+                      )}
                     </td>
                     <td className={cx(td, 'text-right font-mono text-sm text-muted tabular-nums')}>
-                      {fmt(item.planned)}
+                      {fmt(target)}
+                      {Math.abs(target - item.planned) > 0.0005 && <small className="block text-2xs">{L.bPlanned}: {fmt(item.planned)}</small>}
                     </td>
                     <td className={cx(td, 'text-right')}>
                       <label className="sr-only" htmlFor={`a-${item.id}`}>
@@ -436,7 +264,7 @@ export default function BatchWeigh({
                           inputMode="decimal"
                           value={row.actual}
                           disabled={weightsLocked}
-                          placeholder={fmt(item.planned)}
+                          placeholder={fmt(target)}
                           aria-invalid={Boolean(errors[item.id])}
                           aria-describedby={errors[item.id] ? `e-${item.id}` : undefined}
                           className="!h-8 !w-[104px] px-2 text-right font-mono text-sm tabular-nums"
@@ -528,52 +356,7 @@ export default function BatchWeigh({
           </table>
         </div>
 
-        {showNotes && (
-          <div className="border-t border-line bg-fill/20 px-4 py-3.5">
-            <Field label={L.bNotes} htmlFor="bn" className="mb-0">
-              <Textarea
-                id="bn"
-                value={note}
-                disabled={weightsLocked}
-                rows={2}
-                className="min-h-[68px] border border-line/60 bg-solid/80 font-sans text-sm focus:bg-solid"
-                onChange={(event) => {
-                  const v = event.target.value;
-                  setNote(v);
-                  scheduleSave(latestRef.current.rows, v, 700);
-                }}
-                onBlur={flushOnBlur}
-              />
-            </Field>
-          </div>
-        )}
       </div>
-
-      {!weightsLocked && (
-        <BenchMode
-          open={benchOpen}
-          onClose={() => setBenchOpen(false)}
-          title={L.bBench}
-          items={items.map((item) => ({
-            id: item.id,
-            name: item.name,
-            planned: item.planned,
-            dilution: item.dilution,
-            res: resOf(item),
-            dropG: weighMode === 'drops' ? resOf(item) : null,
-          }))}
-          initial={Object.fromEntries(rows.map((row) => [row.id, num(row.actual)]))}
-          tolerancePct={tolerance}
-          onSaveLine={saveLine}
-          onDone={() => {
-            setBenchOpen(false);
-            router.refresh();
-          }}
-          f={F}
-          L={L}
-        />
-      )}
-      {node}
     </section>
   );
 }

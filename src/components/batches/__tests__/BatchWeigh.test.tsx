@@ -3,115 +3,66 @@ import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { nav } from '@/test/nav';
+import { dict } from '@/lib/i18n/dict';
+import { emptyWeigh } from '@/lib/batches/weigh';
 
 type Any = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
 vi.mock('next/navigation', async () => (await import('@/test/nav')).navigation);
-const acts = vi.hoisted(() => ({ saveWeights: vi.fn(async (..._a: unknown[]): Promise<{ ok: boolean; short?: number; status?: string }> => ({ ok: true })) }));
+const acts = vi.hoisted(() => ({ saveWeights: vi.fn(async (..._a: unknown[]): Promise<Any> => ({ ok: true, status: 'planned' })) }));
 vi.mock('@/app/actions/batches', () => acts);
-const toast = vi.hoisted(() => ({ flash: vi.fn() }));
-vi.mock('@/components/common/useToast', () => ({ useToast: () => ({ flash: toast.flash, node: null }) }));
+const toast = vi.hoisted(() => ({ push: vi.fn() }));
+vi.mock('@/components/ui/ToastProvider', () => ({ pushToast: toast.push }));
 const confirm = vi.hoisted(() => ({ fn: vi.fn(async (..._a: unknown[]) => true) }));
 vi.mock('@/components/ui/Confirm', () => ({ confirmAction: confirm.fn }));
-const kids = vi.hoisted(() => ({ bench: null as Any }));
-vi.mock('@/components/batches/BenchMode', () => ({
-  default: (props: Any) => {
-    kids.bench = props;
-    return props.open ? <div data-testid="bench" /> : null;
-  },
-}));
 
 import BatchWeigh, { type WeighItem } from '@/components/batches/BatchWeigh';
+import WeighMode from '@/components/batches/weigh/WeighMode';
 
-const L = {
-  errMatNum: 'Enter a number',
-  stockDeductShort: '{n} short in stock',
-  bFillTitle: 'Fill {n} lines?',
-  bFillTitle1: 'Fill 1 line?',
-  bFillBody: 'Not measured',
-  bFillConfirm: 'Fill',
-  cancel: 'Cancel',
-  bWeighTitle: 'Weighing',
-  errSave: 'Not saved, retry',
-  bBenchOpen: 'Bench mode',
-  bFillPlanned: 'Fill as planned',
-  bItemsLocked: 'Locked',
-  colMaterial: 'Material',
-  bPlanned: 'Planned',
-  bActual: 'Actual',
-  bDeviation: 'Deviation',
-  bLot: 'Lot',
-  bAdded: 'Added',
-  bNotMeasured: 'Not measured',
-  devOk: 'ok',
-  devWarn: 'a bit off',
-  devOver: 'too far',
-  bTotal: 'Total',
-  bNotes: 'Notes',
-  bBench: 'Bench',
-};
+const L = dict.en;
 const ITEMS: WeighItem[] = [
   { id: 'a', name: 'Iso E Super', dilution: 100, isSolvent: false, planned: 2, actual: null, lot: null },
   { id: 'b', name: 'Rose', dilution: 10, isSolvent: false, planned: 1, actual: 1, lot: 'L1', density: 0.9 },
   { id: 'c', name: 'Alcohol', dilution: 100, isSolvent: true, planned: 7, actual: null, lot: null },
 ];
 const wait = (ms: number) => act(() => new Promise((r) => setTimeout(r, ms)));
-const actual = (name: string) => screen.getByLabelText(`Actual: ${name}`) as HTMLInputElement;
+const actual = (name: string) => screen.getByLabelText(`${L.bActual}: ${name}`) as HTMLInputElement;
 const added = (name: string) => screen.getByRole('checkbox', { name: `Added: ${name}` });
+const sent = (n = -1) => acts.saveWeights.mock.calls.at(n)![1] as Any;
 
-let mq: { matches: boolean; change?: () => void };
 beforeEach(() => {
   nav.reset();
-  mq = { matches: false };
-  vi.spyOn(window, 'matchMedia').mockImplementation(
-    (query: string) =>
-      ({
-        get matches() {
-          return mq.matches;
-        },
-        media: query,
-        addEventListener: (_: string, cb: () => void) => void (mq.change = cb),
-        removeEventListener: () => {},
-      }) as unknown as MediaQueryList,
-  );
-  window.location.hash = '';
-  kids.bench = null;
+  localStorage.clear();
+  acts.saveWeights.mockResolvedValue({ ok: true, status: 'planned' });
+  confirm.fn.mockResolvedValue(true);
 });
 
 const ui = (over: Partial<React.ComponentProps<typeof BatchWeigh>> = {}) =>
-  render(<BatchWeigh batchId="b1" initialStatus="planned" items={ITEMS} notes="" locked={false} L={L} decimals={3} locale="en" {...over} />);
+  render(<BatchWeigh batchId="b1" initialStatus="planned" items={ITEMS} locked={false} L={L} decimals={3} locale="en" {...over} />);
 
 describe('BatchWeigh', () => {
   test('rows with planned weights, deviations per band, totals and a lot column', () => {
-    ui({ showLotNumbers: true, tolerance: 1, items: [...ITEMS.slice(0, 2), { ...ITEMS[2], actual: 9 }, { id: 'z', name: 'Zero', dilution: 100, isSolvent: false, planned: 0, actual: 1, lot: null }], printLabel: 'Print' });
+    ui({ showLotNumbers: true, tolerance: 1, items: [...ITEMS.slice(0, 2), { ...ITEMS[2], actual: 9 }, { id: 'z', name: 'Zero', dilution: 100, isSolvent: false, planned: 0, actual: 1, lot: null }] });
     expect(screen.getByText('3/4', { selector: 'span' })).toBeInTheDocument();
     expect(screen.getByText('10%')).toBeInTheDocument();
-    const rose = actual('Rose').closest('tr')!;
-    expect(rose).toHaveTextContent('✓±0%ok');
-    const alcohol = actual('Alcohol').closest('tr')!;
-    expect(alcohol).toHaveTextContent('✕+28.6%too far');
+    expect(actual('Rose').closest('tr')).toHaveTextContent(`✓±0%${L.devOk}`);
+    expect(actual('Alcohol').closest('tr')).toHaveTextContent(`✕+28.6%${L.devOver}`);
     expect(actual('Zero').closest('tr')).toHaveTextContent('—');
-    expect(screen.getByLabelText('Lot: Rose')).toHaveValue('L1');
+    expect(screen.getByLabelText('Lot number: Rose')).toHaveValue('L1');
     expect(screen.getByRole('row', { name: /Total/ })).toHaveTextContent('Total10 g11 g+10%3/4');
-    expect(screen.getByRole('button', { name: 'Print' })).toBeInTheDocument();
-    expect(screen.queryByText('Locked')).not.toBeInTheDocument();
+    /* Print lives in More and the Now panel, not in the table toolbar. */
+    expect(screen.queryByRole('button', { name: /Print/ })).not.toBeInTheDocument();
+    expect(screen.queryByText(L.hLockedWeights)).not.toBeInTheDocument();
   });
 
   test('typing autosaves after 0.6 s; a warn band; bad numbers block saving; blur saves now', async () => {
     const user = userEvent.setup();
     ui({ tolerance: 5 });
     await user.type(actual('Iso E Super'), '2.2');
-    expect(actual('Iso E Super').closest('tr')).toHaveTextContent('!+10%a bit off');
+    expect(actual('Iso E Super').closest('tr')).toHaveTextContent(`!+10%${L.devWarn}`);
     await wait(700);
-    expect(acts.saveWeights).toHaveBeenCalledWith('b1', {
-      items: [
-        { id: 'a', actual_g: 2.2, lot_code: '' },
-        { id: 'b', actual_g: 1, lot_code: 'L1' },
-        { id: 'c', actual_g: null, lot_code: '' },
-      ],
-      notes: '',
-      unmeasured: [],
-    });
+    /* Only the changed line goes, with strictNull (D1). */
+    expect(acts.saveWeights).toHaveBeenCalledWith('b1', { items: [{ id: 'a', actual_g: 2.2 }], strictNull: true });
     expect(nav.router.refresh).toHaveBeenCalledTimes(1);
     // a trailing decimal waits, an invalid number shows an error
     await user.type(actual('Alcohol'), '7.');
@@ -120,14 +71,15 @@ describe('BatchWeigh', () => {
     await user.clear(actual('Alcohol'));
     await user.type(actual('Alcohol'), '-1');
     await user.tab();
-    expect(screen.getByText('Enter a number')).toBeInTheDocument();
+    expect(screen.getByText(L.errMatNum)).toBeInTheDocument();
     expect(actual('Alcohol')).toHaveAttribute('aria-describedby', 'e-c');
     expect(acts.saveWeights).toHaveBeenCalledTimes(1);
     await user.clear(actual('Alcohol'));
-    expect(screen.queryByText('Enter a number')).not.toBeInTheDocument();
+    expect(screen.queryByText(L.errMatNum)).not.toBeInTheDocument();
     await user.type(actual('Alcohol'), '7');
     await user.tab();
     await waitFor(() => expect(acts.saveWeights).toHaveBeenCalledTimes(2));
+    expect(sent().items).toEqual([{ id: 'c', actual_g: 7 }]);
     // blur without changes does nothing; Enter moves to the next row, the last row stays
     await user.click(actual('Iso E Super'));
     await user.keyboard('{Enter}');
@@ -135,6 +87,7 @@ describe('BatchWeigh', () => {
     await user.click(actual('Alcohol'));
     await user.keyboard('{Enter}');
     expect(actual('Alcohol')).toHaveFocus();
+    expect(acts.saveWeights).toHaveBeenCalledTimes(2);
   });
 
   test('the validator catches a bad value typed before an autosave', async () => {
@@ -143,9 +96,10 @@ describe('BatchWeigh', () => {
     fireEvent.change(actual('Iso E Super'), { target: { value: 'abc' } });
     await wait(700);
     expect(acts.saveWeights).not.toHaveBeenCalled();
-    expect(screen.getByText('Enter a number')).toBeInTheDocument();
+    fireEvent.blur(actual('Iso E Super'));
+    expect(screen.getByText(L.errMatNum)).toBeInTheDocument();
     await user.type(actual('Iso E Super'), 'd');
-    expect(screen.getByText('Enter a number')).toBeInTheDocument();
+    expect(screen.getByText(L.errMatNum)).toBeInTheDocument();
   });
 
   test('changes during a save queue another; a short stock and a new status; failure offers retry', async () => {
@@ -156,59 +110,62 @@ describe('BatchWeigh', () => {
     await user.type(actual('Iso E Super'), '2');
     await user.tab();
     expect(acts.saveWeights).toHaveBeenCalledTimes(1);
-    await user.type(screen.getByLabelText('Lot: Iso E Super'), 'X');
-    await user.tab(); // flush while saving: queued
-    await user.type(screen.getByRole('textbox', { name: 'Notes' }), 'n');
-    await act(async () => release({ ok: true, short: 2 }));
-    expect(toast.flash).toHaveBeenCalledWith('2 short in stock');
+    expect(screen.getByText('Saving…')).toBeInTheDocument();
+    await user.type(screen.getByLabelText('Lot number: Iso E Super'), 'X');
+    await user.tab(); // flush while saving: waits for the first one (D1 AC3)
+    expect(acts.saveWeights).toHaveBeenCalledTimes(1);
+    await act(async () => release({ ok: true, short: 2, status: 'planned' }));
+    expect(toast.push).toHaveBeenCalledWith({ message: L.stockDeductShort.replace('{n}', '2'), tone: 'warn' });
     await waitFor(() => expect(acts.saveWeights).toHaveBeenCalledTimes(2));
-    expect((acts.saveWeights.mock.calls[1][1] as Any).items[0].lot_code).toBe('X');
-    acts.saveWeights.mockResolvedValueOnce({ ok: true, status: 'weighed' }).mockResolvedValueOnce({ ok: true, status: 'weighed' });
-    await wait(800);
-    await waitFor(() => expect(acts.saveWeights).toHaveBeenCalledTimes(3));
-    expect((acts.saveWeights.mock.calls[2][1] as Any).notes).toBe('n');
-    await user.type(actual('Alcohol'), '7');
-    await user.tab();
-    await waitFor(() => expect(acts.saveWeights).toHaveBeenCalledTimes(4));
+    /* Only the lot of the line that changed; its weight is already confirmed. */
+    expect(sent().items).toEqual([{ id: 'a', actual_g: 2, lot_code: 'X' }]);
+    expect(await screen.findByText('Saved')).toBeInTheDocument();
     acts.saveWeights.mockResolvedValueOnce({ ok: false });
     await user.type(actual('Alcohol'), '1');
     await user.tab();
-    const retry = await screen.findByRole('button', { name: 'Not saved, retry' });
-    expect(acts.saveWeights).toHaveBeenCalledTimes(5);
-    // a click without moving focus: leaving the lot field would save by itself
+    const retry = await screen.findByRole('button', { name: 'Retry' });
+    expect(screen.getByText(/Not saved/)).toBeInTheDocument();
     fireEvent.click(retry);
-    expect(acts.saveWeights).toHaveBeenCalledTimes(6);
-    await waitFor(() => expect(screen.queryByRole('button', { name: 'Not saved, retry' })).not.toBeInTheDocument());
-    // after another failure, leaving a field saves again
-    acts.saveWeights.mockResolvedValueOnce({ ok: false });
-    await user.type(actual('Alcohol'), '2');
+    await waitFor(() => expect(acts.saveWeights).toHaveBeenCalledTimes(4));
+    expect(sent().items).toEqual([{ id: 'c', actual_g: 1 }]);
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument());
+  });
+
+  test('blanking a weighed line sends a clear', async () => {
+    const user = userEvent.setup();
+    ui();
+    await user.clear(actual('Rose'));
     await user.tab();
-    await screen.findByRole('button', { name: 'Not saved, retry' });
-    fireEvent.blur(screen.getByLabelText('Lot: Alcohol'));
-    expect(acts.saveWeights).toHaveBeenCalledTimes(8);
-    await waitFor(() => expect(screen.queryByRole('button', { name: 'Not saved, retry' })).not.toBeInTheDocument());
+    await waitFor(() => expect(sent()).toEqual({ items: [{ id: 'b', actual_g: null, clear: true }], strictNull: true }));
   });
 
   test('fill as planned asks first and marks lines as not measured; typing clears the mark', async () => {
     const user = userEvent.setup();
     ui({ unmeasured: ['b'] });
-    expect(screen.getByText('Not measured')).toBeInTheDocument();
+    expect(screen.getByText(L.bNotMeasured)).toBeInTheDocument();
     confirm.fn.mockResolvedValueOnce(false);
-    await user.click(screen.getByRole('button', { name: 'Fill as planned' }));
-    expect(confirm.fn).toHaveBeenCalledWith({ title: 'Fill 2 lines?', body: 'Not measured', confirmLabel: 'Fill', cancelLabel: 'Cancel' });
+    await user.click(screen.getByRole('button', { name: L.bFillPlanned }));
+    expect(confirm.fn).toHaveBeenCalledWith({ title: L.bFillTitle.replace('{n}', '2'), body: L.bFillBody, confirmLabel: L.bFillConfirm, cancelLabel: L.cancel });
     expect(actual('Iso E Super')).toHaveValue('');
-    await user.click(screen.getByRole('button', { name: 'Fill as planned' }));
+    await user.click(screen.getByRole('button', { name: L.bFillPlanned }));
     expect(actual('Iso E Super')).toHaveValue('2');
     expect(actual('Alcohol')).toHaveValue('7');
     expect(actual('Rose')).toHaveValue('1');
-    expect(screen.getAllByText('Not measured')).toHaveLength(3);
-    expect(screen.queryByRole('button', { name: 'Fill as planned' })).not.toBeInTheDocument();
+    expect(screen.getAllByText(L.bNotMeasured)).toHaveLength(3);
+    expect(screen.queryByRole('button', { name: L.bFillPlanned })).not.toBeInTheDocument();
     await wait(200);
-    expect((acts.saveWeights.mock.calls[0][1] as Any).unmeasured).toEqual(['b', 'a', 'c']);
+    expect(sent()).toEqual({
+      items: [
+        { id: 'a', actual_g: 2 },
+        { id: 'c', actual_g: 7 },
+      ],
+      strictNull: true,
+      unmeasured: ['b', 'a', 'c'],
+    });
     await user.type(actual('Iso E Super'), '1');
-    expect(screen.getAllByText('Not measured')).toHaveLength(2);
-    await user.type(screen.getByRole('textbox', { name: 'Notes' }), 'x');
-    expect(screen.getAllByText('Not measured')).toHaveLength(2);
+    expect(screen.getAllByText(L.bNotMeasured)).toHaveLength(2);
+    await user.type(actual('Iso E Super'), '1');
+    expect(screen.getAllByText(L.bNotMeasured)).toHaveLength(2);
   });
 
   test('the added checkbox fills the planned weight or clears it; one line asks in the singular', async () => {
@@ -220,108 +177,133 @@ describe('BatchWeigh', () => {
     expect(actual('Iso E Super')).toHaveValue('');
     await user.type(actual('Iso E Super'), 'x');
     await user.tab();
-    expect(screen.getByText('Enter a number')).toBeInTheDocument();
+    expect(screen.getByText(L.errMatNum)).toBeInTheDocument();
     await user.click(added('Iso E Super'));
-    expect(screen.queryByText('Enter a number')).not.toBeInTheDocument();
+    expect(screen.queryByText(L.errMatNum)).not.toBeInTheDocument();
     await user.click(added('Iso E Super'));
-    await user.click(screen.getByRole('button', { name: 'Fill as planned' }));
-    expect(confirm.fn).toHaveBeenLastCalledWith(expect.objectContaining({ title: 'Fill 1 line?' }));
+    await user.click(screen.getByRole('button', { name: L.bFillPlanned }));
+    expect(confirm.fn).toHaveBeenLastCalledWith(expect.objectContaining({ title: L.bFillTitle1 }));
   });
 
   test('from stage 1 a weighed line cannot be unticked; from stage 2 or locked everything is read-only', async () => {
-    const { unmount } = ui({ stageNum: 1, showNotes: false });
+    const { unmount } = ui({ stageNum: 1 });
     fireEvent.change(actual('Iso E Super'), { target: { value: '2' } });
     await wait(700);
-    expect(acts.saveWeights.mock.calls[0][1]).not.toHaveProperty('notes');
+    expect(sent()).toEqual({ items: [{ id: 'a', actual_g: 2 }], strictNull: true });
     acts.saveWeights.mockClear();
     expect(added('Rose')).toBeDisabled();
-    expect(added('Rose')).toHaveAttribute('title', 'Locked');
+    expect(added('Rose')).toHaveAttribute('title', L.bItemsLocked);
     expect(added('Alcohol')).toBeEnabled();
-    expect(screen.queryByRole('textbox', { name: 'Notes' })).not.toBeInTheDocument();
     unmount();
-    kids.bench = null;
     const second = ui({ stageNum: 2 });
-    expect(screen.getByText('Locked')).toBeInTheDocument();
+    expect(screen.getByText(L.hLockedWeights)).toBeInTheDocument();
     expect(actual('Iso E Super')).toBeDisabled();
-    expect(screen.queryByRole('button', { name: 'Fill as planned' })).not.toBeInTheDocument();
-    expect(kids.bench).toBeNull();
-    // a locked row ignores typing and blur, and nothing opens on the weigh event
-    fireEvent.change(screen.getByRole('textbox', { name: 'Notes' }), { target: { value: 'x' } });
-    fireEvent.blur(screen.getByRole('textbox', { name: 'Notes' }));
-    act(() => void window.dispatchEvent(new Event('scentlab:weigh')));
+    expect(screen.queryByRole('button', { name: L.bFillPlanned })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: new RegExp(L.hWeighFromHere) })).not.toBeInTheDocument();
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    // a locked table ignores blur
+    fireEvent.blur(actual('Iso E Super'));
     expect(acts.saveWeights).not.toHaveBeenCalled();
     second.unmount();
     ui({ locked: true });
     expect(actual('Rose')).toBeDisabled();
   });
 
-  test('bench mode on a phone: open, save a line, done; the weigh event and #weigh open it', async () => {
+  test('"Weigh from here" on every open row opens weigh mode at that line (F13f)', async () => {
     const user = userEvent.setup();
-    mq.matches = true;
-    window.location.hash = '#weigh';
-    const replace = vi.spyOn(window.history, 'replaceState');
-    ui({ weighMode: 'drops', unmeasured: ['a'] });
-    expect(screen.getByTestId('bench')).toBeInTheDocument();
-    expect(replace).toHaveBeenCalled();
-    expect(kids.bench.items[1]).toMatchObject({ id: 'b', res: 0.045, dropG: 0.045 });
-    expect(kids.bench.initial).toEqual({ a: null, b: 1, c: null });
-    act(() => kids.bench.onClose());
-    expect(screen.queryByTestId('bench')).not.toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Bench mode' }));
-    expect(screen.getByTestId('bench')).toBeInTheDocument();
-    // a pending autosave is cancelled by a bench save
-    act(() => kids.bench.onClose());
-    await user.type(actual('Alcohol'), '7');
-    acts.saveWeights.mockResolvedValueOnce({ ok: true, short: 1 });
-    let ok: unknown;
-    await act(async () => {
-      ok = await kids.bench.onSaveLine('a', 2.1);
-    });
-    expect(ok).toBe(true);
-    expect(toast.flash).toHaveBeenCalledWith('1 short in stock');
-    expect(actual('Iso E Super')).toHaveValue('2.1');
-    expect(acts.saveWeights).toHaveBeenLastCalledWith('b1', { items: [{ id: 'a', actual_g: 2.1, lot_code: '' }, { id: 'b', actual_g: 1, lot_code: 'L1' }, { id: 'c', actual_g: 7, lot_code: '' }], unmeasured: [] });
-    await wait(700);
-    expect(acts.saveWeights).toHaveBeenCalledTimes(1);
-    acts.saveWeights.mockResolvedValueOnce({ ok: false });
-    await act(async () => {
-      ok = await kids.bench.onSaveLine('b', 1);
-    });
-    expect(ok).toBe(false);
-    act(() => void window.dispatchEvent(new Event('scentlab:weigh')));
-    expect(screen.getByTestId('bench')).toBeInTheDocument();
-    act(() => kids.bench.onDone());
-    expect(screen.queryByTestId('bench')).not.toBeInTheDocument();
-    expect(nav.router.refresh).toHaveBeenCalled();
-    // the screen grows: the bench button goes
-    mq.matches = false;
-    act(() => mq.change!());
-    expect(screen.queryByRole('button', { name: 'Bench mode' })).not.toBeInTheDocument();
+    const seen = vi.fn();
+    window.addEventListener('scentlab:weigh-mode', (event) => seen((event as CustomEvent).detail));
+    ui();
+    const buttons = screen.getAllByRole('button', { name: new RegExp(`^${L.hWeighFromHere}`) });
+    expect(buttons.map((b) => b.getAttribute('aria-label'))).toEqual([`${L.hWeighFromHere}: Iso E Super`, `${L.hWeighFromHere}: Alcohol`]);
+    await user.click(buttons[1]);
+    expect(seen).toHaveBeenLastCalledWith({ at: 'c' });
   });
 
-  test('on a computer the weigh event and #weigh focus the first empty row', async () => {
-    window.location.hash = '#weigh';
-    const scroll = vi.fn();
-    Element.prototype.scrollIntoView = scroll;
-    const { unmount } = ui();
-    expect(actual('Iso E Super')).toHaveFocus();
-    expect(scroll).toHaveBeenCalledWith({ block: 'center' });
-    unmount();
-    const second = ui({ items: [{ ...ITEMS[1] }] });
-    act(() => void window.dispatchEvent(new Event('scentlab:weigh')));
-    expect(actual('Rose')).toHaveFocus();
-    expect(scroll).toHaveBeenLastCalledWith({ block: 'center', behavior: 'smooth' });
-    second.unmount();
-    window.location.hash = '#weigh';
+  test('rescaled targets show the plan below; a skipped line shows its reason', () => {
+    const weigh = { ...emptyWeigh(), rescales: [{ after: 'a', factor: 1.1, at: 't' }], skips: { c: 'stock' as const } };
+    ui({ items: [{ ...ITEMS[0], actual: 2.2 }, ITEMS[1], { ...ITEMS[2], actual: 0 }], weigh });
+    const rose = actual('Rose').closest('tr')!;
+    expect(rose).toHaveTextContent(`1.1${L.bPlanned}: 1`);
+    const alcohol = actual('Alcohol').closest('tr')!;
+    expect(alcohol).toHaveTextContent(L.hSkipped.replace('{why}', L.hSkipStock));
+    expect(alcohol).toHaveTextContent('—');
+    expect(actual('Iso E Super').closest('tr')).not.toHaveTextContent(`${L.bPlanned}:`);
+    const omit = { ...emptyWeigh(), skips: { c: 'omit' as const } };
+    ui({ batchId: 'b2', items: [{ ...ITEMS[2], actual: 0 }], weigh: omit });
+    expect(screen.getByText(L.hSkipped.replace('{why}', L.hSkipOmit))).toBeInTheDocument();
+  });
+
+  test('Dutch numbers', () => {
+    ui({ locked: true, locale: 'nl', items: [{ ...ITEMS[0], actual: 2.5 }] });
+    expect(within(screen.getByRole('row', { name: /Total/ })).getAllByText(/^2,5(00)? g$/)[0]).toBeInTheDocument();
+  });
+
+  test('an empty list shows dashes in the total', () => {
     ui({ items: [] });
-    act(() => void window.dispatchEvent(new Event('scentlab:weigh')));
     expect(screen.getByRole('row', { name: /Total/ })).toHaveTextContent('—');
   });
+});
 
-  test('#weigh on a locked batch does nothing; Dutch numbers', () => {
-    window.location.hash = '#weigh';
-    ui({ locked: true, locale: 'nl', items: [{ ...ITEMS[0], actual: 2.5 }] });
-    expect(window.location.hash).toBe('#weigh');
-    expect(within(screen.getByRole('row', { name: /Total/ })).getAllByText(/^2,5(00)? g$/)[0]).toBeInTheDocument();
+describe('BatchWeigh and weigh mode share one store (F1)', () => {
+  let now = 1_000_000;
+  beforeEach(() => {
+    now = 1_000_000;
+    vi.spyOn(Date, 'now').mockImplementation(() => now);
+    vi.spyOn(window, 'matchMedia').mockImplementation((query: string) => ({ matches: false, media: query, addEventListener: () => {}, removeEventListener: () => {} }) as unknown as MediaQueryList);
+  });
+  const both = (items: WeighItem[]) =>
+    render(
+      <>
+        <BatchWeigh batchId="f1" initialStatus="planned" items={items} locked={false} showLotNumbers L={L} decimals={3} locale="en" />
+        <WeighMode batchId="f1" number="B-1" status="planned" items={items} unmeasured={[]} weigh={emptyWeigh()} tareSet tolerance={1} weighMode="g3" dropsPerMl={20} showLots locale="en" L={L} />
+      </>,
+    );
+  const confirmLine = async (user: ReturnType<typeof userEvent.setup>, text: string) => {
+    now += 1000;
+    await user.keyboard(`${text}{Enter}`);
+  };
+
+  test('weigh mode confirms line A, then a lot edit on B in the table sends only B (D1 AC1)', async () => {
+    const user = userEvent.setup({ delay: null });
+    both(ITEMS.map((item) => ({ ...item, actual: null })));
+    /* A half-typed value in the table counts as open in weigh mode. */
+    fireEvent.change(actual('Iso E Super'), { target: { value: '2.' } });
+    act(() => void window.dispatchEvent(new CustomEvent('scentlab:weigh-mode', { detail: { at: 'nope' } })));
+    await screen.findByRole('dialog', { name: 'Weigh mode · B-1' });
+    expect(screen.getByRole('heading', { name: 'Iso E Super' })).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByLabelText('Actual')).toHaveFocus());
+    await confirmLine(user, '2');
+    await waitFor(() => expect(acts.saveWeights).toHaveBeenCalledTimes(1));
+    expect(sent().items).toEqual([{ id: 'a', actual_g: 2 }]);
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(actual('Iso E Super')).toHaveValue('2');
+    await user.type(screen.getByLabelText('Lot number: Rose'), 'Q');
+    fireEvent.blur(screen.getByLabelText('Lot number: Rose'));
+    await waitFor(() => expect(acts.saveWeights).toHaveBeenCalledTimes(2));
+    expect(sent().items).toEqual([{ id: 'b', actual_g: null, lot_code: 'L1Q' }]);
+    expect(actual('Iso E Super')).toHaveValue('2');
+  });
+
+  test('11 lines confirmed in weigh mode, then a lot edit in the table never blanks them (D1 AC2)', async () => {
+    const user = userEvent.setup({ delay: null });
+    const items: WeighItem[] = Array.from({ length: 12 }, (_, i) => ({ id: `l${i}`, name: `Line ${i}`, dilution: 100, isSolvent: false, planned: 1, actual: null, lot: null }));
+    both(items);
+    act(() => void window.dispatchEvent(new CustomEvent('scentlab:weigh-mode')));
+    await screen.findByRole('dialog', { name: 'Weigh mode · B-1' });
+    await waitFor(() => expect(screen.getByLabelText('Actual')).toHaveFocus());
+    for (let i = 1; i <= 11; i++) {
+      await confirmLine(user, '1');
+      await waitFor(() => expect(acts.saveWeights).toHaveBeenCalledTimes(i));
+    }
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    await user.type(screen.getByLabelText('Lot number: Line 3'), 'X');
+    fireEvent.blur(screen.getByLabelText('Lot number: Line 3'));
+    await waitFor(() => expect(acts.saveWeights).toHaveBeenCalledTimes(12));
+    expect(sent().items).toEqual([{ id: 'l3', actual_g: 1, lot_code: 'X' }]);
+    const blanks = acts.saveWeights.mock.calls.flatMap((c) => (c[1] as Any).items).filter((it: Any) => it.actual_g === null);
+    expect(blanks).toEqual([]);
   });
 });

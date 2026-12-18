@@ -313,6 +313,76 @@ describe('saveWeights', () => {
   });
 });
 
+describe('saveWeights: strict null, clear, optional lot and the weigh patch', () => {
+  const W = { tare: 'cumulative' as const, rescales: [{ after: I1, factor: 1.1, at: 't' }, { after: UUID, factor: 1.2, at: 't' }], skips: { [I2]: 'stock' as const, [UUID]: 'omit' as const }, tol: { [I1]: 2, [UUID]: 3 }, topups: [{ id: I1, g: 0.1, at: 't' }, { id: UUID, g: 1, at: 't' }], events: [{ type: 'confirm', id: I1, at: 't' }, { type: 'tare', at: 't' }, { type: 'skip', id: UUID, at: 't' }] };
+  const two = () => db.on('batch_items', 'select', { data: [{ id: I1, material_id: 'm1', actual_g: 2 }, { id: I2, material_id: 'm2', actual_g: null }] }, { data: [{ id: I1, actual_g: 2, planned_g: 2 }, { id: I2, actual_g: null, planned_g: 1 }] });
+
+  test('strict null keeps a stored value; clear: true clears it while planned', async () => {
+    db.on('batches', 'select', { data: { status: 'planned', label: null } });
+    two();
+    db.on('material_lots', 'select', { data: [] });
+    await saveWeights(B, { items: [{ id: I1, actual_g: null, lot_code: '' }], strictNull: true });
+    expect(db.find('batch_items', 'update')[0].payload).toEqual({ actual_g: 2, lot_code: null });
+    two();
+    await saveWeights(B, { items: [{ id: I1, actual_g: null, clear: true }], strictNull: true });
+    expect(db.find('batch_items', 'update')[1].payload).toEqual({ actual_g: null });
+    /* Without strictNull the old rule: null overwrites while planned. */
+    two();
+    await saveWeights(B, { items: [{ id: I1, actual_g: null, lot_code: '' }] });
+    expect(db.find('batch_items', 'update')[2].payload).toEqual({ actual_g: null, lot_code: null });
+  });
+
+  test('clear: true is refused once the batch is weighed (reopen path)', async () => {
+    db.on('batches', 'select', { data: { status: 'weighed', label: null } });
+    two();
+    expect(await saveWeights(B, { items: [{ id: I1, actual_g: null, clear: true }], strictNull: true })).toEqual({ ok: true, status: 'weighed', short: 0 });
+    expect(db.find('batch_items', 'update')[0].payload).toEqual({ actual_g: 2 });
+  });
+
+  test('an omitted lot code is not written', async () => {
+    db.on('batches', 'select', { data: { status: 'planned', label: null } });
+    two();
+    db.on('material_lots', 'select', { data: [] });
+    await saveWeights(B, { items: [{ id: I2, actual_g: 0.5 }], strictNull: true });
+    expect(db.find('batch_items', 'update')[0].payload).toEqual({ actual_g: 0.5 });
+  });
+
+  test('the weigh patch replaces label.weigh, keeps the other keys and drops unknown ids', async () => {
+    const label = { workflow: { x: 1 }, review: { verdict: 'keep' }, unmeasured: [I2], ingredients: ['A'], allergens: [], finished_at: null, weigh: { tare: 'line', events: [{ type: 'old', at: 'x' }] } };
+    db.on('batches', 'select', { data: { status: 'planned', label } });
+    two();
+    expect(await saveWeights(B, { items: [], strictNull: true, weigh: W })).toEqual({ ok: true, status: 'planned', short: 0 });
+    expect(db.find('batches', 'update')[0].payload).toEqual({
+      status: 'planned',
+      label: {
+        ...label,
+        weigh: { tare: 'cumulative', rescales: [W.rescales[0]], skips: { [I2]: 'stock' }, tol: { [I1]: 2 }, topups: [W.topups[0]], events: [W.events[0], W.events[1]] },
+      },
+    });
+    /* An empty patch gets the defaults; unmeasured and weigh together. */
+    db.on('batches', 'select', { data: { status: 'planned', label: null } });
+    two();
+    await saveWeights(B, { items: [], weigh: {}, unmeasured: [I1, UUID] });
+    expect(db.find('batches', 'update')[1].payload).toEqual({ status: 'planned', label: { unmeasured: [I1], weigh: { tare: 'line', rescales: [], skips: {}, tol: {}, topups: [], events: [] } } });
+  });
+
+  test('zod refuses 81 rescales and a tolerance of 60', async () => {
+    const r = Array.from({ length: 81 }, () => ({ after: I1, factor: 1.1, at: 't' }));
+    expect(await saveWeights(B, { items: [], weigh: { rescales: r } })).toEqual({ ok: false });
+    expect(await saveWeights(B, { items: [], weigh: { tol: { [I1]: 60 } } })).toEqual({ ok: false });
+    expect(await saveWeights(B, { items: [], weigh: { rescales: [{ after: I1, factor: 5, at: 't' }] } })).toEqual({ ok: false });
+    expect(db.find('batches')).toHaveLength(0);
+  });
+
+  test('a single-line save auto-promotes when the last open line is filled', async () => {
+    db.on('batches', 'select', { data: { status: 'planned', label: null } });
+    db.on('batch_items', 'select', { data: [{ id: I1, material_id: 'm1', actual_g: 2 }, { id: I2, material_id: 'm2', actual_g: null }] }, { data: [{ id: I1, actual_g: 2, planned_g: 2 }, { id: I2, actual_g: 1, planned_g: 1 }] });
+    db.on('material_lots', 'select', { data: [] });
+    expect(await saveWeights(B, { items: [{ id: I2, actual_g: 1 }], strictNull: true })).toEqual({ ok: true, status: 'weighed', short: 0 });
+    expect(db.find('batch_items', 'update')).toHaveLength(1);
+  });
+});
+
 describe('saveBatchNotes', () => {
   test('all paths', async () => {
     expect(await saveBatchNotes('bad', 'x')).toEqual({ ok: false });

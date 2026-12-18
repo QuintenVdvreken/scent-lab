@@ -347,7 +347,7 @@ describe('feedback', () => {
     void received;
   });
 
-  test('confirm: window.confirm without a host, styled dialog with one', async () => {
+  test('confirm: the native browser confirm without a host, styled dialog with one', async () => {
     const native = vi.spyOn(window, 'confirm').mockReturnValue(true);
     expect(await confirmAction({ title: 'Sure?', body: 'Really' })).toBe(true);
     expect(native).toHaveBeenCalledWith('Sure?\n\nReally');

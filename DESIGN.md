@@ -20,7 +20,7 @@ Elke kleur staat één keer als `light-dark(licht, donker)`. `data-theme` op `<h
 | Fout / goed / waarschuwing | `text-danger` / `text-success` / `text-warn-ink` | | |
 | Nootlagen | `text-tier-top/heart/base` | | |
 
-**Typeschaal** (de enige tekstmaten): `text-2xs` 11, `text-xs` 12, `text-sm` 13, `text-base` 14 (lopende tekst), `text-md` 15, `text-lg` 17, `text-xl` 22, `text-2xl` 28 (paginatitel, bold, `text-wrap: balance`). Geen `text-[..px]` in app-schermen (de landingspagina en printschermen uitgezonderd).
+**Typeschaal** (de enige tekstmaten): `text-2xs` 11, `text-xs` 12, `text-sm` 13, `text-base` 14 (lopende tekst), `text-md` 15, `text-lg` 17, `text-xl` 22, `text-2xl` 28 (paginatitel, bold, `text-wrap: balance`). Geen `text-[..px]` in app-schermen (de landingspagina en printschermen uitgezonderd). Alleen in de weegmodus komen er twee stappen bij: `text-3xl` 40 (het ingevoerde gewicht, of een doel van meer dan zes cijfers) en `text-display` (`clamp(4rem, min(15vh, 20vw), 9rem)`, het doel in grote cijfers).
 
 **Hoeken, concentrisch** (binnenhoek = buitenhoek min binnenmarge): `rounded-inner` (control − 2 px, gekozen segment), `rounded-sm` 7, `rounded-control` 10 (knoppen, velden), `rounded-card` 14, `rounded-shell` 20, `rounded-full` voor chips, statuslabels en avatars.
 

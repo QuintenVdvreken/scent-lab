@@ -1,0 +1,638 @@
+'use client';
+
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useRouter } from 'next/navigation';
+import { X } from 'lucide-react';
+import { weighRes } from '@/lib/batches/calc';
+import {
+  devStatus, effectiveTargets, lineTol, mgHint, nextOpen, projectedTotal, stripScaleInput, topUps, weighTotals, pendingTopUps,
+  type DevStatus, type WeighLabel,
+} from '@/lib/batches/weigh';
+import { makeFormat } from '@/lib/utils/format';
+import { plural } from '@/lib/utils/i18n/plural';
+import { Button, Drawer, Notice, SaveIndicator, chipClass, cx } from '@/components/ui';
+import { confirmAction } from '@/components/ui/Confirm';
+import { pushToast } from '@/components/ui/ToastProvider';
+import type { WeighItem } from '@/components/batches/BatchWeigh';
+import ToleranceMeter from './ToleranceMeter';
+import WeighEntry from './WeighEntry';
+import WeighKeypad from './WeighKeypad';
+import WeighLines, { type SheetLine } from './WeighLines';
+import WeighProgress, { type Segment } from './WeighProgress';
+import WeighPrompt from './WeighPrompt';
+import WeighReadout from './WeighReadout';
+import { useWakeLock } from './useWakeLock';
+import { useWeighQueue } from './useWeighQueue';
+import { useWeighSession, type Flash, type WeighModeLine } from './useWeighSession';
+import { weighStore, useWeighStore } from './weighStore';
+
+/** Toetsen die sneller dan dit na elkaar komen, komen van een weegschaal of scanner (F3). */
+export const BURST_MS = 35;
+const kbd = 'rounded-sm bg-fill px-1.5 py-px font-sans text-2xs text-muted';
+
+export interface WeighModeProps {
+  batchId: string;
+  number: string;
+  status: string;
+  items: WeighItem[];
+  unmeasured: string[];
+  weigh: WeighLabel;
+  /** Of de batch al een eigen tarrakeuze heeft (anders geldt je laatste keuze op dit apparaat). */
+  tareSet: boolean;
+  tolerance: number;
+  weighMode: string;
+  dropsPerMl: number;
+  /** De lotkolom bestaat en de module lotnummers staat aan. */
+  showLots: boolean;
+  locale: string;
+  L: Record<string, string>;
+}
+
+/** Op een aanraakscherm: eigen cijfertoetsen in plaats van het schermtoetsenbord. */
+function useCoarse() {
+  const [coarse, setCoarse] = useState(false);
+  useEffect(() => {
+    const query = window.matchMedia('(pointer: coarse)');
+    const update = () => setCoarse(query.matches);
+    update();
+    query.addEventListener('change', update);
+    return () => query.removeEventListener('change', update);
+  }, []);
+  return coarse;
+}
+
+/**
+ * De weegmodus op elk apparaat: één regel tegelijk, het doel in grote cijfers, toetsenbord, weegschaal en
+ * voetpedaal, een vraag bij een grote afwijking en een wachtrij op dit apparaat zodat geen meting verloren gaat.
+ * Gaat open op `scentlab:weigh-mode` ({ at, view }), `scentlab:weigh` en `#weigh`. Blijft gemonteerd als hij dicht is.
+ */
+export default function WeighMode(props: WeighModeProps) {
+  const { items, weighMode, dropsPerMl } = props;
+  const lines = useMemo<WeighModeLine[]>(
+    () =>
+      items
+        .filter((item) => item.planned > 0)
+        .map((item) => {
+          const res = weighRes(weighMode, item.density, dropsPerMl);
+          return { id: item.id, name: item.name, planned: item.planned, dilution: item.dilution, isSolvent: item.isSolvent, res, dropG: weighMode === 'drops' ? res : null };
+        }),
+    [items, weighMode, dropsPerMl],
+  );
+  if (!lines.length) return null;
+  return <WeighModeInner {...props} lines={lines} />;
+}
+
+function WeighModeInner({ batchId, number, status, items, unmeasured, weigh, tareSet, tolerance, weighMode, showLots, locale, L, lines }: WeighModeProps & { lines: WeighModeLine[] }) {
+  const router = useRouter();
+  const nl = locale === 'nl';
+  const f = makeFormat(nl ? 'nl' : 'en');
+  const dp = weighMode === 'g2' ? 2 : 3;
+  const g = (v: number) => f.g(v, { dp, fixed: true });
+  const server = useMemo(
+    () => ({ items: items.map((item) => ({ id: item.id, actual: item.actual, lot: item.lot })), unmeasured, weigh, status }),
+    [items, unmeasured, weigh, status],
+  );
+  const state = useWeighStore(batchId, server, (result) => {
+    if (result.short) pushToast({ message: L.stockDeductShort.replace('{n}', String(result.short)), tone: 'warn' });
+    router.refresh();
+  });
+  const queue = useWeighQueue(batchId, state, (n) => pushToast(plural(L, 'hSynced', n)));
+  const [open, setOpen] = useState(false);
+  const [sheet, setSheet] = useState(false);
+  const [banner, setBanner] = useState<string | null>(null);
+  const [flash, setFlash] = useState<Flash | null>(null);
+  const [announce, setAnnounce] = useState('');
+  const [lineAnnounce, setLineAnnounce] = useState('');
+  const coarse = useCoarse();
+  const rootRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  /* De hoofdknop van het tussenscherm (drager) of het eindscherm: krijgt de focus, zodat Enter verder gaat. */
+  const viewActionRef = useRef<HTMLButtonElement>(null);
+  const lotRef = useRef<HTMLInputElement>(null);
+  const skipRef = useRef<HTMLDivElement>(null);
+  const lastName = useRef('');
+  const burst = useRef<{ buf: string; last: number; active: boolean; native: boolean } | null>(null);
+  const burstTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const shortcutTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useWakeLock(open);
+
+  const onFlash = (st: DevStatus, kept: boolean) => {
+    const text = kept ? `${st.dir === 'under' ? '↓' : '↑'} ${L.hKept.replace('{pct}', f.signed(st.dpct, '%', 1))}` : `✓ ${f.signed(st.dg, 'g', dp)}`;
+    /* De strook heeft role="status": dat is meteen de melding bij bevestigen. */
+    setFlash((cur) => ({ text, tone: kept ? 'warn' : 'ok', n: (cur?.n ?? 0) + 1 }));
+  };
+  const s = useWeighSession({
+    batchId,
+    lines,
+    state,
+    tolerance,
+    enqueue: (entries, w) => {
+      const id = Object.keys(entries)[0];
+      if (id) lastName.current = lines.find((l) => l.id === id)!.name;
+      queue.enqueue(entries, w);
+    },
+    onFlash,
+  });
+  const { line, values, targets } = s;
+
+  /* Openen: via een gebeurtenis of #weigh. */
+  const openMode = (detail?: { at?: string; view?: 'lines' }) => {
+    if (!tareSet && s.done === 0) {
+      const local = localStorage.getItem('scentlab:tare');
+      if ((local === 'cumulative' || local === 'line') && local !== state.weigh.tare) weighStore(batchId).setWeigh({ ...state.weigh, tare: local });
+    }
+    s.start(detail?.at);
+    setOpen(true);
+    setSheet(detail?.view === 'lines');
+    if (s.done > 0 && s.done < lines.length) {
+      const last = state.weigh.events.at(-1)?.at;
+      setBanner(L.hResumed.replace('{done}', String(s.done)).replace('{total}', String(lines.length)) + (last ? L.hResumedAt.replace('{time}', f.time(last)) : ''));
+    }
+  };
+  const openRef = useRef(openMode);
+  openRef.current = openMode;
+  useEffect(() => {
+    const onMode = (event: Event) => openRef.current((event as CustomEvent<{ at?: string; view?: 'lines' } | null>).detail ?? undefined);
+    const onWeigh = () => openRef.current();
+    window.addEventListener('scentlab:weigh-mode', onMode);
+    window.addEventListener('scentlab:weigh', onWeigh);
+    if (window.location.hash === '#weigh') {
+      openRef.current();
+      window.history.replaceState(null, '', window.location.pathname + window.location.search);
+    }
+    return () => {
+      window.removeEventListener('scentlab:weigh-mode', onMode);
+      window.removeEventListener('scentlab:weigh', onWeigh);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!banner) return;
+    const timer = setTimeout(() => setBanner(null), 4000);
+    return () => clearTimeout(timer);
+  }, [banner]);
+  useEffect(() => {
+    if (!flash) return;
+    const timer = setTimeout(() => setFlash(null), 900);
+    return () => clearTimeout(timer);
+  }, [flash]);
+  useEffect(() => {
+    if (!open) return;
+    if (s.view !== 'line') {
+      viewActionRef.current?.focus();
+      return;
+    }
+    inputRef.current?.focus();
+    if (s.select) inputRef.current?.select();
+  }, [s.focusN, open, s.view]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (s.prompt?.kind === 'skip') skipRef.current?.focus();
+  }, [s.prompt]);
+  useEffect(() => {
+    setLineAnnounce(L.hLineAnnounce.replace('{n}', String(s.index + 1)).replace('{total}', String(lines.length)).replace('{name}', line.name).replace('{g}', g(s.target)));
+  }, [s.index, line.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(
+    () => () => {
+      clearTimeout(burstTimer.current);
+      clearTimeout(shortcutTimer.current);
+    },
+    [],
+  );
+
+  const close = async () => {
+    if (queue.pending > 0) {
+      const ok = await confirmAction({ title: plural(L, 'hUnsyncedTitle', queue.pending), body: L.hUnsyncedBody, confirmLabel: L.hLeaveAnyway, cancelLabel: L.cancel });
+      if (!ok) return;
+    }
+    setOpen(false);
+    setSheet(false);
+  };
+
+  /* De status in woorden, en na 500 ms zonder typen voor de schermlezer (niet bij elke toets). */
+  const st = s.current.status;
+  const statusText = st
+    ? `${st.dir === 'ok' ? `✓ ${L.hWithin}` : st.dir === 'under' ? `↓ ${L.hUnder}` : `↑ ${L.hOver}`} ${f.signed(st.dg, 'g', dp)} · ${f.signed(st.dpct, '%', 1)}`
+    : null;
+  useEffect(() => {
+    const timer = setTimeout(() => setAnnounce(statusText ?? ''), 500);
+    return () => clearTimeout(timer);
+  }, [statusText]);
+
+  const runShortcut = (key: string) => {
+    if (key === 's') {
+      if (s.view === 'line' && !s.prompt) s.setPrompt({ kind: 'skip' });
+    } else if (key === 'u') s.undo();
+    else if (key === 'r') s.rescale();
+    else if (key === 'l') lotRef.current?.focus();
+    else if (key === 'a') setSheet(true);
+  };
+
+  const endBurst = () => {
+    const b = burst.current;
+    burst.current = null;
+    if (b?.active && (!b.native || /[^\d.,]/.test(b.buf))) s.setDraft(stripScaleInput(b.buf));
+  };
+
+  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    const target = event.target as HTMLElement;
+    if (!rootRef.current!.contains(target) || target.closest('[data-weigh-field]')) return;
+    const key = event.key;
+    const now = Date.now();
+    const inInput = target === inputRef.current;
+    const mod = event.ctrlKey || event.metaKey || event.altKey;
+    const digit = /^[\d.,]$/.test(key);
+
+    if (key.length === 1 && !mod) {
+      const b = burst.current;
+      clearTimeout(burstTimer.current);
+      burstTimer.current = setTimeout(endBurst, BURST_MS);
+      if (b && now - b.last < BURST_MS) {
+        /* Een weegschaal typt: alles verzamelen, letters doen niets. */
+        b.buf += key;
+        b.last = now;
+        b.active = true;
+        clearTimeout(shortcutTimer.current);
+        if (!digit || !inInput) {
+          event.preventDefault();
+          if (digit) b.native = false;
+        }
+        return;
+      }
+      burst.current = { buf: key, last: now, active: false, native: true };
+      if (digit) {
+        if (!inInput && s.view === 'line') {
+          event.preventDefault();
+          s.setDraft(s.draft + key);
+          inputRef.current?.focus();
+        }
+        return;
+      }
+      if (/^[a-z]$/i.test(key)) {
+        if (inInput) event.preventDefault();
+        /* Lettertoetsen alleen met een leeg veld (F3), of als er een vraag openstaat (R, houden). */
+        if (s.draft !== '' && !s.prompt) return;
+        event.preventDefault();
+        shortcutTimer.current = setTimeout(() => runShortcut(key.toLowerCase()), BURST_MS);
+        return;
+      }
+      if (inInput) event.preventDefault();
+      return;
+    }
+    /* Elke andere toets sluit een reeks af (Enter aan het eind van een weegschaalreeks bevestigt hem hieronder). */
+    const b = burst.current;
+    burst.current = null;
+    if ((event.ctrlKey || event.metaKey) && key.toLowerCase() === 'z') {
+      /* Met tekst in het veld: de gewone tekst-undo van de browser. */
+      if (s.draft === '') {
+        event.preventDefault();
+        s.undo();
+      }
+      return;
+    }
+    if (key === 'Enter') {
+      /* Een weegschaal die eindigt op Enter bevestigt, ook als de focus op een knop staat (die drukt hij dan niet in). */
+      const scale = b?.active && now - b.last < BURST_MS;
+      if (target.tagName === 'BUTTON' && !scale) return;
+      event.preventDefault();
+      if (scale) {
+        clearTimeout(burstTimer.current);
+        s.confirm(!b.native || /[^\d.,]/.test(b.buf) ? stripScaleInput(b.buf) : undefined);
+        return;
+      }
+      /* Op het tussen- en eindscherm heeft de knop de focus: Enter drukt hem in (hierboven). */
+      s.confirm();
+      return;
+    }
+    if (key === 'ArrowDown' || key === 'ArrowUp') {
+      event.preventDefault();
+      const dir = key === 'ArrowDown' ? 1 : -1;
+      if (s.prompt?.kind === 'skip') {
+        const buttons = [...skipRef.current!.querySelectorAll('button')];
+        const at = buttons.indexOf(document.activeElement as HTMLButtonElement);
+        buttons[at < 0 ? (dir > 0 ? 0 : buttons.length - 1) : (at + dir + buttons.length) % buttons.length].focus();
+        return;
+      }
+      s.move(dir);
+      return;
+    }
+    if (key === 'Escape') {
+      event.preventDefault();
+      if (s.prompt) {
+        s.setPrompt(null);
+        s.focus();
+      } else if (s.draft !== '') s.setDraft('');
+      else void close();
+    }
+  };
+
+  /* Afgeleide teksten en waarden. */
+  const totals = weighTotals(lines, values, targets, state.weigh.skips);
+  const tolGrams = lineTol(s.target, line, state.weigh, tolerance);
+  const progressText = `${L.hProgress.replace('{done}', String(totals.done)).replace('{total}', String(totals.total)).replace('{g}', g(totals.grams)).replace('{target}', g(totals.target))} · ${L.hTotalDelta.replace('{pct}', f.signed(totals.deltaPct, '%', 1))}`;
+  const nextIndex = nextOpen(lines, values, s.index);
+  const nextText = nextIndex >= 0 ? L.hNext.replace('{name}', lines[nextIndex].name).replace('{g}', g(targets[lines[nextIndex].id])) : null;
+  /* Alleen voor gewogen regels. */
+  const bandOf = (l: WeighModeLine) => devStatus(targets[l.id], values[l.id]!, state.weigh.tol[l.id] ?? tolerance, l.res).band;
+  const segments: Segment[] = lines.map((l) => ({
+    id: l.id,
+    state: values[l.id] == null ? 'open' : state.weigh.skips[l.id] ? 'skipped' : bandOf(l) === 'ok' ? 'done' : 'off',
+  }));
+  const outCount = (filter: (l: WeighModeLine) => boolean) => lines.filter((l) => filter(l) && segments.find((x) => x.id === l.id)!.state === 'off').length;
+  const skipText = (id: string) => L.hSkipped.replace('{why}', state.weigh.skips[id] === 'stock' ? L.hSkipStock : L.hSkipOmit);
+  const pending = pendingTopUps(lines, values, state.weigh);
+
+  const sheetLines: SheetLine[] = lines.map((l) => {
+    const v = values[l.id];
+    const st2 = v == null ? null : devStatus(targets[l.id], v, state.weigh.tol[l.id] ?? tolerance, l.res);
+    const skipped = v != null && Boolean(state.weigh.skips[l.id]);
+    return {
+      id: l.id,
+      name: l.name,
+      status: v == null ? 'open' : skipped ? 'skipped' : 'done',
+      statusText: v == null ? L.hStatusOpen : skipped ? skipText(l.id) : L.hStatusDone,
+      target: g(targets[l.id]),
+      actual: v == null ? '—' : g(v),
+      delta: st2 && !skipped ? `${f.signed(st2.dg, 'g', dp)} · ${f.signed(st2.dpct, '%', 1)}` : '',
+      deltaTone: st2 && !skipped ? st2.band : null,
+      lot: state.lines.find((x) => x.id === l.id)!.lot,
+      tol: state.weigh.tol[l.id] ?? null,
+      topUp: pending[l.id] ? L.hTopUp.replace('{g}', f.signed(pending[l.id], 'g', dp)) : null,
+    };
+  });
+
+  /* De vraag bij een grote afwijking. */
+  const prompt = s.prompt;
+  let promptNode = null;
+  /* Een conflict staat boven elke weergave (ook als de laatste regel al op het eindscherm uitkwam). */
+  const conflictNode = queue.conflict ? (
+    <Notice tone="bad" role="alert">
+      <p className="m-0">{L.hConflict.replace('{name}', lastName.current)}</p>
+      <Button variant="secondary" size="sm" className="mt-2" onClick={() => setOpen(false)}>
+        {L.hClose}
+      </Button>
+    </Notice>
+  ) : null;
+  if (prompt?.kind === 'skip') {
+    promptNode = (
+      <div ref={skipRef} tabIndex={-1} role="group" aria-labelledby="weigh-skip-why" className="animate-pop-in rounded-card bg-fill p-4 outline-none">
+        <p id="weigh-skip-why" className="m-0 font-medium text-ink">
+          {L.hSkipWhy}
+        </p>
+        <div className="mt-2 grid gap-2 sm:grid-cols-2">
+          <Button variant="secondary" className={coarse ? '!h-16' : '!h-12'} onClick={() => s.skip('stock')}>
+            {L.hSkipStock}
+          </Button>
+          <Button variant="secondary" className={coarse ? '!h-16' : '!h-12'} onClick={() => s.skip('omit')}>
+            {L.hSkipOmit}
+          </Button>
+        </div>
+      </div>
+    );
+  } else if (prompt) {
+    const pst = devStatus(s.target, prompt.value, s.tolPct, line.res);
+    const by = { g: f.g(Math.abs(pst.dg), { dp }), pct: f.pct(Math.abs(pst.dpct), 1) };
+    const factor = prompt.value / s.target;
+    const ups = topUps(lines, values, s.index, factor, state.weigh.skips);
+    const rescaled = effectiveTargets(lines, { rescales: [...state.weigh.rescales, { after: line.id, factor, at: '' }] });
+    const becomes = projectedTotal(lines, { ...values, [line.id]: prompt.value }, rescaled);
+    const remaining = lines.filter((l, i) => i !== s.index && values[l.id] == null).length;
+    promptNode =
+      prompt.kind === 'over' ? (
+        <WeighPrompt
+          kind="over"
+          title={L.hOverBy.replace('{g}', by.g).replace('{pct}', by.pct)}
+          help={L.hOverHelp.replace('{n}', String(remaining)).replace('{m}', String(ups.length)).replace('{pct}', f.pct((1 - 1 / factor) * 100, 1)).replace('{g}', g(becomes))}
+          topUps={ups.map((u) => ({ id: u.id, text: `${lines.find((l) => l.id === u.id)!.name}: ${L.hTopUp.replace('{g}', f.signed(u.g, 'g', dp))}` }))}
+          topUpsTitle={L.hTopUps}
+          rescaleLabel={L.hRescale}
+          reenterLabel={L.hReenter}
+          onRescale={s.rescale}
+          onReenter={() => s.reenter()}
+          coarse={coarse}
+        />
+      ) : (
+        <WeighPrompt
+          kind="under"
+          title={L.hUnderBy.replace('{g}', by.g).replace('{pct}', by.pct)}
+          help={L.hUnderHelp}
+          topUps={[]}
+          topUpsTitle={L.hTopUps}
+          rescaleLabel={L.hRescale}
+          reenterLabel={L.hTopUpReenter}
+          onRescale={s.rescale}
+          onReenter={() => s.reenter(true)}
+          coarse={coarse}
+        />
+      );
+  }
+
+  const decimal = nl ? ',' : '.';
+  const targetDigits = s.readingMode ? g(s.prevTotal + s.target) : g(s.target);
+  const lineIndexText = L.hLine.replace('{n}', String(s.index + 1)).replace('{total}', String(lines.length));
+  const storeLine = state.lines.find((x) => x.id === line.id)!;
+  const hint = mgHint(s.target);
+  const tareLocked = s.done > 0;
+
+  const saveNode =
+    queue.view === 'queued' ? (
+      <span role="status" className="inline-flex items-center gap-1.5 text-xs text-muted">
+        <span className="size-2 rounded-full bg-warn" aria-hidden="true" />
+        <span className="max-[389px]:hidden">{L.hSavedDevice}</span>
+        <span className="min-[390px]:hidden">{L.hSyncingShort}</span>
+      </span>
+    ) : (
+      <SaveIndicator state={queue.view} nl={nl} onRetry={queue.conflict ? undefined : queue.retry} />
+    );
+
+  const doneView = (
+    <section className="card flex flex-col items-start gap-3 rounded-shell p-8 max-sm:p-5">
+      <h2 className="m-0 text-2xl font-semibold text-ink">{L.hAllDone.replace('{n}', String(lines.length))}</h2>
+      <p className="m-0 font-mono text-sm text-muted tabular-nums">{progressText}</p>
+      <p className="m-0 text-sm text-muted">{L.hConcSummary.replace('{g}', g(totals.grams)).replace('{target}', g(totals.target)).replace('{n}', String(outCount(() => true)))}</p>
+      <div className="mt-2 flex flex-wrap gap-3">
+        <Button ref={viewActionRef} variant="primary" className="!h-12 px-6" onClick={() => void close()}>
+          {L.hDone}
+        </Button>
+        <Button variant="secondary" className="!h-12" onClick={s.undo} disabled={!s.canUndo}>
+          {s.canUndo ? L.hUndoLine.replace('{name}', s.undoName) : L.hUndo}
+        </Button>
+      </div>
+    </section>
+  );
+
+  const concentrate = lines.filter((l) => !l.isSolvent);
+  const carrierView = (
+    <section className="card flex flex-col items-start gap-3 rounded-shell p-8 max-sm:p-5">
+      <h2 className="m-0 text-2xl font-semibold text-ink">{L.hConcDone}</h2>
+      <p className="m-0 font-mono text-sm text-muted tabular-nums">
+        {L.hConcSummary
+          .replace('{g}', g(concentrate.reduce((sum, l) => sum + (values[l.id] ?? 0), 0)))
+          .replace('{target}', g(concentrate.reduce((sum, l) => sum + targets[l.id], 0)))
+          .replace('{n}', String(outCount((l) => !l.isSolvent)))}
+      </p>
+      <p className="m-0 text-md text-ink">{L.hCarrierNext.replace('{g}', g(s.target)).replace('{name}', line.name)}</p>
+      <Button ref={viewActionRef} variant="primary" className="!h-12 px-6" onClick={s.continueOn}>
+        {L.hContinue}
+        <kbd className="rounded-sm bg-white/20 px-1.5 py-px font-sans text-2xs" aria-hidden="true">
+          ⏎
+        </kbd>
+      </Button>
+    </section>
+  );
+
+  return (
+    <Drawer
+      open={open}
+      onClose={() => void close()}
+      title={`${L.hWeighMode} · ${number}`}
+      size="full"
+      phone="side"
+      hideHeader
+      swipeInContent={false}
+      escapeCloses={false}
+      initialFocus={inputRef}
+      bodyClassName="p-3 sm:p-4"
+    >
+      <div ref={rootRef} onKeyDown={onKeyDown} className="flex min-h-full flex-col gap-3">
+        <header className="card flex min-h-14 flex-wrap items-center gap-x-3 gap-y-2 rounded-card px-3 py-2">
+          <Button variant="quiet" onClick={() => void close()}>
+            <X aria-hidden="true" />
+            {L.hClose}
+            <kbd className={cx(kbd, 'max-sm:hidden')} aria-hidden="true">
+              esc
+            </kbd>
+          </Button>
+          <p className="m-0 min-w-0 flex-1 truncate font-medium text-ink">
+            <span className="font-mono">{number}</span> · {lineIndexText}
+          </p>
+          {saveNode}
+          <div role="group" aria-label={L.hTare} className="inline-flex gap-1" title={tareLocked ? L.hTareLocked : undefined}>
+            {(['line', 'cumulative'] as const).map((t) => (
+              <button key={t} type="button" aria-pressed={s.tare === t} disabled={tareLocked} aria-describedby={tareLocked ? 'weigh-tare-locked' : undefined} className={cx(chipClass(s.tare === t), 'disabled:opacity-60')} onClick={() => s.setTare(t)}>
+                {t === 'line' ? L.hTareLine : L.hTareCum}
+              </button>
+            ))}
+            {tareLocked && (
+              <span id="weigh-tare-locked" className="sr-only">
+                {L.hTareLocked}
+              </span>
+            )}
+          </div>
+          <Button variant="secondary" size="sm" onClick={() => setSheet(true)}>
+            {L.hAllLines}
+            <kbd className={cx(kbd, 'bg-solid max-sm:hidden')} aria-hidden="true">
+              A
+            </kbd>
+          </Button>
+        </header>
+
+        {banner && (
+          <p className="m-0 animate-pop-in rounded-card bg-tint px-4 py-2 text-sm text-ink" role="status">
+            {banner}
+          </p>
+        )}
+
+        {conflictNode}
+
+        {s.view === 'done' ? (
+          doneView
+        ) : s.view === 'carrier' ? (
+          carrierView
+        ) : (
+          <div className="grid flex-1 gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(320px,420px)]">
+            <WeighReadout
+              name={line.name}
+              dilution={line.dilution < 100 ? f.pct(line.dilution, 1) : L.hNeat}
+              lot={
+                showLots
+                  ? {
+                      label: L.bLot,
+                      value: storeLine.lot,
+                      ref: lotRef,
+                      onChange: (lot) => {
+                        weighStore(batchId).setLine(line.id, { lot });
+                        weighStore(batchId).schedule(600);
+                      },
+                      onBlur: () => void weighStore(batchId).flush(),
+                      onDone: () => s.focus(),
+                    }
+                  : null
+              }
+              targetLabel={s.readingMode ? L.hPourUntil.replace('{g}', '').trim() : L.hTarget}
+              digits={targetDigits.replace(/\s?g$/, '')}
+              unit="g"
+              meta={
+                <>
+                  {s.readingMode && <span>{L.hThisLine.replace('{g}', g(s.target))}</span>}
+                  <span>{L.hTol.replace('{g}', f.g(tolGrams, { dp })).replace('{pct}', f.pct(s.tolPct, 1))}</span>
+                  {hint && <span>{hint}</span>}
+                  {line.dropG && <span>{L.hDrops.replace('{n}', f.num(s.target / line.dropG, 0))}</span>}
+                  {state.weigh.skips[line.id] && s.stored != null && <span className="text-warn-ink">{skipText(line.id)}</span>}
+                </>
+              }
+              meter={<ToleranceMeter target={s.target} actual={s.topupFor ? null : s.current.lineValue} tol={tolGrams} labels={[L.hUnder, L.devOk, L.hOver]} />}
+            />
+            <WeighEntry
+              label={s.topupFor ? L.hAddedNow : s.readingMode ? L.hScaleReads : L.hActual}
+              inputId="weigh-actual"
+              inputRef={inputRef}
+              value={s.draft}
+              onChange={(v) => s.setDraft(v)}
+              coarse={coarse}
+              unit="g"
+              below={s.current.below ? L.hBelowTotal : null}
+              derived={s.readingMode && s.current.lineValue != null ? L.hThisLine.replace('{g}', g(s.current.lineValue)) : null}
+              status={statusText && st ? { text: statusText, tone: st.band } : null}
+              hint={s.reopened === line.id ? L.hReopened : null}
+              prompt={promptNode}
+              keypad={coarse ? <WeighKeypad decimal={decimal} label={L.hKeypad} deleteLabel={L.hKeyDelete} onKey={(k) => s.setDraft(s.draft + k)} onDelete={() => s.setDraft(s.draft.slice(0, -1))} /> : null}
+              confirmLabel={prompt && prompt.kind !== 'skip' ? L.hKeep.replace('{g}', f.signed(prompt.value - s.target, 'g', dp)) : L.hConfirm}
+              canConfirm={prompt ? prompt.kind !== 'skip' : s.current.isNew}
+              onConfirm={() => s.confirm()}
+              undoLabel={s.canUndo ? L.hUndoLine.replace('{name}', s.undoName) : L.hUndo}
+              canUndo={s.canUndo}
+              onUndo={s.undo}
+              skipLabel={L.hSkip}
+              canSkip={!s.topupFor}
+              onSkip={() => s.setPrompt({ kind: 'skip' })}
+              locked={Boolean(prompt)}
+            />
+          </div>
+        )}
+
+        <WeighProgress segments={segments} text={progressText} next={nextText} flash={flash} />
+        <p className="sr-only" role="status" data-testid="weigh-announce">
+          {announce}
+        </p>
+        <p className="sr-only" aria-live="polite" data-testid="weigh-line-announce">
+          {lineAnnounce}
+        </p>
+      </div>
+
+      <WeighLines
+        open={sheet}
+        onClose={() => setSheet(false)}
+        title={L.hAllLines}
+        lines={sheetLines}
+        current={line.id}
+        showLots={showLots}
+        canTopUp={s.tare === 'line'}
+        L={L}
+        onJump={(id) => {
+          setSheet(false);
+          s.jump(id);
+        }}
+        onTopUp={(id) => {
+          setSheet(false);
+          s.jump(id, 'topup');
+        }}
+        onLot={(id, lot) => {
+          weighStore(batchId).setLine(id, { lot });
+          weighStore(batchId).schedule(600);
+        }}
+        onLotDone={() => void weighStore(batchId).flush()}
+        onTol={s.setTol}
+      />
+    </Drawer>
+  );
+}

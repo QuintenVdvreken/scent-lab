@@ -23,6 +23,8 @@ vi.mock('@/lib/smell', async (orig) => ({ ...(await orig<typeof import('@/lib/sm
 import Link from 'next/link';
 import { dict } from '@/lib/i18n/dict';
 import BatchWeigh from '@/components/batches/BatchWeigh';
+import WeighMode from '@/components/batches/weigh/WeighMode';
+import { emptyWeigh } from '@/lib/batches/weigh';
 import BatchComposition from '@/components/batches/BatchComposition';
 import BatchScentProfile from '@/components/batches/BatchScentProfile';
 import BatchReviewCard from '@/components/batches/BatchReviewCard';
@@ -127,7 +129,14 @@ describe('batch page', () => {
     expect(tabsOf(tree[0]).tabs.map((tab) => tab.key)).toEqual(['weigh', 'notes']);
     expect(tabsOf(tree[0]).initial).toBe('weigh');
     const weigh = propsOf(tree, BatchWeigh);
-    expect(weigh).toMatchObject({ stageNum: 0, notes: '', locked: false, showLotNumbers: false, tolerance: 1, decimals: 3, weighMode: 'g3', dropsPerMl: 20, unmeasured: [] });
+    expect(weigh).toMatchObject({ stageNum: 0, locked: false, showLotNumbers: false, tolerance: 1, decimals: 3, weighMode: 'g3', dropsPerMl: 20, unmeasured: [], weigh: emptyWeigh() });
+    expect(weigh).not.toHaveProperty('notes');
+    expect(weigh).not.toHaveProperty('showNotes');
+    expect(weigh).not.toHaveProperty('printLabel');
+    /* The weigh mode is mounted once before bottling, with the same lines and settings as the table. */
+    const mode = propsOf(tree, WeighMode);
+    expect(mode).toMatchObject({ batchId: ID, number: 'B-001', status: 'planned', unmeasured: [], weigh: emptyWeigh(), tareSet: false, tolerance: 1, weighMode: 'g3', dropsPerMl: 20, showLots: false, locale: 'en' });
+    expect(mode.items).toBe(weigh.items);
     expect(weigh.items).toEqual([
       { id: 'i1', name: 'Iso E', dilution: 100, isSolvent: false, planned: 2, actual: null, lot: null, density: null },
       { id: 'i3', name: 'Late', dilution: 100, isSolvent: false, planned: 0, actual: 0.5, lot: 'L1', density: 0.9 },
@@ -206,7 +215,8 @@ describe('batch page', () => {
     expect(notice).toContain('Oakmoss');
     expect(textOf(propsOf(tree, Pill).children)).toBe(dict.nl.bReconstructed);
 
-    expect(propsOf(tree, BatchWeigh)).toMatchObject({ notes: 'shake', locked: true, showLotNumbers: true, tolerance: 2, decimals: 2, weighMode: 'g2', dropsPerMl: 25, unmeasured: ['m1'] });
+    expect(propsOf(tree, BatchWeigh)).toMatchObject({ locked: true, showLotNumbers: true, tolerance: 2, decimals: 2, weighMode: 'g2', dropsPerMl: 25, unmeasured: ['m1'] });
+    expect(has(tree, WeighMode)).toBe(false);
     expect(propsOf(tree, BatchReviewCard)).toMatchObject({ initialReview: { score: 4 }, formulaVersion: 3, hasFormula: true, aiEnabled: false, evalCount: 2 });
     expect(propsOf(tree, BatchReviewCard).items[0]).toEqual({ id: 'i1', materialId: 'm1', name: 'Iso E', dilution: 100, isSolvent: false, notePosition: 'base', grams: 2.1 });
     expect(propsOf(tree, BatchComposition)).toMatchObject({ concentratePct: 18, showLotNumbers: true, decimals: 2 });
@@ -309,11 +319,21 @@ describe('batch page', () => {
 
   test('the weigh list honours a positive drops-per-ml and the scent profile falls back to an empty pyramid', async () => {
     setup({
-      batch: { status: 'weighed', label: { workflow: { modules: { weighed: ['weighTable', 'scentProfile'] } } } },
+      batch: { status: 'weighed', label: { weigh: { tare: 'cumulative' }, workflow: { modules: { weighed: ['weighTable', 'scentProfile', 'lotNumbers'] } } } },
       profile: { drops_per_ml: '18' },
     });
-    const tree = await open();
+    h.schema = { notes: false, position: false, lotCode: true, maturationDays: false };
+    let tree = await open();
     expect(propsOf(tree, BatchWeigh).dropsPerMl).toBe(18);
+    /* Weighed and open: weigh mode stays mounted (Edit weights); the stored tare counts as chosen. */
+    expect(propsOf(tree, WeighMode)).toMatchObject({ dropsPerMl: 18, tareSet: true, showLots: true, weigh: { ...emptyWeigh(), tare: 'cumulative' } });
+    /* A locked batch never mounts it. */
+    setup({ batch: { status: 'planned', locked: true } });
+    tree = await open();
+    expect(has(tree, BatchWeigh)).toBe(true);
+    expect(has(tree, WeighMode)).toBe(false);
+    setup({ batch: { status: 'weighed', label: { workflow: { modules: { weighed: ['weighTable', 'scentProfile'] } } } }, profile: { drops_per_ml: '18' } });
+    tree = await open();
     expect(propsOf(tree, BatchScentProfile)).toMatchObject({ pyramid: { top: [], heart: [], base: [] }, projection: null, longevityHours: null });
   });
 
