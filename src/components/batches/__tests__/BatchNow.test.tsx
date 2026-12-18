@@ -1,0 +1,478 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { act, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { nav } from '@/test/nav';
+
+type Any = any; // eslint-disable-line @typescript-eslint/no-explicit-any
+
+vi.mock('next/navigation', async () => (await import('@/test/nav')).navigation);
+const acts = vi.hoisted(() => ({
+  moveBatch: vi.fn(async (..._a: unknown[]): Promise<{ ok: boolean; filled?: number }> => ({ ok: true })),
+  rejectBatch: vi.fn(async (..._a: unknown[]) => ({ ok: true })),
+  reopenBatch: vi.fn(async (..._a: unknown[]) => ({ ok: true })),
+  saveLabel: vi.fn(async (..._a: unknown[]) => ({ ok: true })),
+}));
+vi.mock('@/app/actions/batches', () => acts);
+const formulas = vi.hoisted(() => ({ setFormulaStatus: vi.fn(async (..._a: unknown[]) => ({ ok: true })) }));
+vi.mock('@/app/actions/formulas', () => formulas);
+const toast = vi.hoisted(() => ({ flash: vi.fn(), push: vi.fn() }));
+vi.mock('@/components/common/useToast', () => ({ useToast: () => ({ flash: toast.flash, node: null }) }));
+vi.mock('@/components/ui/ToastProvider', () => ({ pushToast: toast.push }));
+const confirm = vi.hoisted(() => ({ fn: vi.fn(async (..._a: unknown[]) => true) }));
+vi.mock('@/components/ui/Confirm', () => ({ confirmAction: confirm.fn }));
+const kids = vi.hoisted(() => ({ studio: null as Any }));
+vi.mock('@/components/batches/BottleLabelStudio', () => ({
+  default: (props: Any) => {
+    kids.studio = props;
+    return <div data-testid="studio" />;
+  },
+}));
+
+import BatchNow, { STAGE_GUARD_MS } from '@/components/batches/now/BatchNow';
+import { packStore } from '@/components/batches/packStore';
+import { DEFAULT_BOARD, DEFAULT_STAGE_MODULES, STAGES, nextActiveStage, stageOf, type BoardStage } from '@/lib/batches/calc';
+import { batchSteps, nowFor } from '@/lib/batches/now';
+import { todayIso } from '@/lib/batches/primary';
+import { EVALUATE_EVENT, LOG_SMELL_EVENT, addDays } from '@/lib/smell';
+import { dict } from '@/lib/i18n/dict';
+
+const L = dict.en;
+const day = (offset: number) => addDays(todayIso(), offset);
+const batch = (over: Any = {}) => ({ id: 'b1', status: 'planned', locked: false, maturation_until: null, label: null, ...over });
+const info = (done: number, total: number) => ({ done, total, grams: done, target: total, lastAt: null, tare: 'line' as const, weighedMaterials: [] });
+
+interface Opts {
+  batch?: Any;
+  board?: BoardStage[];
+  formula?: { id: string; status: string } | null;
+  collectionOn?: boolean;
+  evalCount?: number;
+  weigh?: { done: number; total: number };
+  smellDue?: number | null;
+  checksOpen?: number;
+  locale?: string;
+  dayOf?: { n: number; total: number; until: string } | null;
+  defaultMaturationDays?: number | null;
+  labelModal?: Any;
+  missing?: string[] | null;
+  L?: Record<string, string>;
+}
+const props = (o: Opts = {}) => {
+  const b = batch(o.batch);
+  const stage = stageOf(b.status, b.label);
+  const board = o.board ?? DEFAULT_BOARD;
+  const w = o.weigh ?? { done: 0, total: 4 };
+  const dayOf = o.dayOf ?? (stage === 'macerating' && b.maturation_until ? { n: 3, total: 28, until: b.maturation_until } : null);
+  const now = nowFor(stage, {
+    rejected: b.status === 'rejected',
+    locked: b.locked,
+    done: w.done,
+    total: w.total,
+    next: w.done < w.total ? w.done + 1 : null,
+    maturationUntil: b.maturation_until,
+    today: todayIso(),
+    evalCount: o.evalCount ?? 0,
+    collectionOn: o.collectionOn ?? false,
+    hasFormula: Boolean(o.formula),
+    smellDue: o.smellDue ?? null,
+    nextFlow: stage ? nextActiveStage(stage, board) : null,
+    checksOpen: o.checksOpen ?? 0,
+    dayOf,
+  });
+  return {
+    batch: b,
+    now,
+    steps: batchSteps(b.status, b.label, board, L),
+    board: o.board,
+    formula: o.formula ?? null,
+    collectionOn: o.collectionOn,
+    evalCount: o.evalCount,
+    defaultMaturationDays: o.defaultMaturationDays,
+    weigh: info(w.done, w.total),
+    concentrate: { grams: 4, target: 4, deltaPct: 0, out: [], unmeasured: 0, skipped: 0 },
+    labelModal: o.labelModal,
+    missing: o.missing,
+    dayOf,
+    locale: o.locale,
+    L: o.L ?? L,
+  };
+};
+const ui = (o: Opts = {}) => render(<BatchNow {...props(o)} />);
+/* Elementen met de klassen van een primaire knop (chips zijn rond, knoppen niet). */
+const primaries = () => [...document.querySelectorAll('button, a')].filter((el) => el.matches('.bg-accent.text-on-accent.rounded-control'));
+const lastToast = () => toast.push.mock.calls.at(-1)![0];
+
+beforeEach(() => {
+  nav.reset();
+  vi.clearAllMocks();
+});
+
+describe('BatchNow: the stages', () => {
+  test('planned: weighing progress, the weigh event and done-weighing with a fill confirmation', async () => {
+    const user = userEvent.setup();
+    const onWeigh = vi.fn();
+    window.addEventListener('scentlab:weigh-mode', onWeigh);
+    ui({ weigh: { done: 1, total: 4 } });
+    expect(screen.getByRole('heading', { name: L.hResume })).toBeInTheDocument();
+    expect(screen.getByText('1 / 4')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Resume · line 2 of 4' }));
+    expect(onWeigh).toHaveBeenCalled();
+    confirm.fn.mockResolvedValueOnce(false);
+    await user.click(screen.getByRole('button', { name: L.bMarkWeighed }));
+    expect(confirm.fn).toHaveBeenCalledWith(expect.objectContaining({ title: plural3() }));
+    expect(acts.moveBatch).not.toHaveBeenCalled();
+    acts.moveBatch.mockResolvedValueOnce({ ok: true, filled: 3 });
+    await user.click(screen.getByRole('button', { name: L.bMarkWeighed }));
+    await waitFor(() => expect(acts.moveBatch).toHaveBeenCalledWith('b1', 'weighed', undefined));
+    expect(lastToast().message).toBe(`Moved to Weighed. ${L.moveFilled.replace('{n}', '3')} ${L.hUndoKeeps}`);
+    expect(nav.router.refresh).toHaveBeenCalled();
+    window.removeEventListener('scentlab:weigh-mode', onWeigh);
+  });
+
+  test('planned without lines; a custom flow skips weighed; a failed step', async () => {
+    const user = userEvent.setup();
+    const { unmount } = ui({ weigh: { done: 0, total: 0 }, formula: { id: 'f1', status: 'testing' } });
+    expect(screen.getByRole('heading', { name: L.hNoLines })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: L.openEditor })).toHaveAttribute('href', '/app/atelier/f1?tab=lab');
+    unmount();
+    const board: BoardStage[] = [{ key: 'planned' }, { key: 'weighed', hidden: true }, { key: 'bottled', label: 'Fill bottles' }];
+    ui({ board });
+    expect(screen.getByRole('button', { name: 'Weigh · 4 lines' })).toBeInTheDocument();
+    expect(screen.queryByText('Weighed')).not.toBeInTheDocument();
+    acts.moveBatch.mockResolvedValueOnce({ ok: false });
+    confirm.fn.mockResolvedValueOnce(true);
+    await user.click(screen.getByRole('button', { name: 'Fill bottles' }));
+    await waitFor(() => expect(toast.flash).toHaveBeenCalledWith(L.stepFail));
+    expect(acts.moveBatch).toHaveBeenCalledWith('b1', 'bottled', undefined);
+  });
+
+  test('planned with an uncustomised next step uses its verb; a last step has no quiet button', () => {
+    const { unmount } = ui({ board: [{ key: 'planned' }, { key: 'weighed', hidden: true }, { key: 'bottled' }] });
+    expect(screen.getByRole('button', { name: L.actBottle })).toBeInTheDocument();
+    unmount();
+    ui({ board: [{ key: 'planned', label: ' Prep ' }], weigh: { done: 4, total: 4 } });
+    expect(screen.getByText('Prep')).toBeInTheDocument();
+    /* Alles gewogen maar nog gepland: de teller. Alleen wegen en afdrukken. */
+    expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['Weigh · 4 of 4', L.bPrintSheet]);
+  });
+
+  test('weighed: bottle; a custom flow label; skipping bottled goes straight to maturing', async () => {
+    const user = userEvent.setup();
+    const { unmount } = ui({ batch: { status: 'weighed' }, weigh: { done: 4, total: 4 } });
+    await user.click(screen.getByRole('button', { name: L.actBottle }));
+    await waitFor(() => expect(acts.moveBatch).toHaveBeenCalledWith('b1', 'bottled', undefined));
+    expect(confirm.fn).not.toHaveBeenCalled();
+    expect(lastToast()).toMatchObject({ message: 'Moved to Bottled', durationMs: 10000, action: { label: L.hUndo } });
+    unmount();
+    ui({ batch: { status: 'weighed' }, weigh: { done: 4, total: 4 }, board: [{ key: 'weighed' }, { key: 'bottled', hidden: true }, { key: 'macerating', label: 'Rest' }] });
+    await user.click(screen.getByRole('button', { name: 'Rest' }));
+    await waitFor(() => expect(acts.moveBatch).toHaveBeenLastCalledWith('b1', 'macerating', 28));
+    expect(lastToast().message).toBe('Moved to Rest');
+  });
+
+  test('weighed at the end of a custom flow falls back to the bottle verb', async () => {
+    const user = userEvent.setup();
+    const { unmount } = ui({ batch: { status: 'weighed' }, board: [{ key: 'weighed' }, { key: 'review' }] });
+    expect(screen.getByRole('button', { name: L.actEvaluate })).toBeInTheDocument();
+    unmount();
+    const second = ui({ batch: { status: 'weighed' }, board: [{ key: 'planned' }, { key: 'weighed' }] });
+    await user.click(screen.getByRole('button', { name: L.actBottle }));
+    await waitFor(() => expect(acts.moveBatch).toHaveBeenCalledWith('b1', 'bottled', undefined));
+    second.unmount();
+    ui({ batch: { status: 'weighed' }, board: [{ key: 'weighed' }, { key: 'review' }], L: { ...L, actEvaluate: '' } });
+    expect(screen.getByRole('button', { name: L.actBottle })).toBeInTheDocument();
+  });
+
+  test('bottled: maturing days with presets; a custom next step', async () => {
+    const user = userEvent.setup();
+    const { unmount } = ui({ batch: { status: 'bottled' }, defaultMaturationDays: 21 });
+    const days = screen.getByRole('textbox', { name: L.matDays });
+    expect(days).toHaveValue('21');
+    await user.click(screen.getByRole('button', { name: '42d' }));
+    expect(screen.getByRole('button', { name: '42d' })).toHaveAttribute('aria-pressed', 'true');
+    await user.clear(days);
+    await user.type(days, 'x');
+    await user.click(screen.getByRole('button', { name: L.actMature }));
+    await waitFor(() => expect(acts.moveBatch).toHaveBeenCalledWith('b1', 'macerating', undefined));
+    await user.clear(days);
+    await user.type(days, '30');
+    await user.click(screen.getByRole('button', { name: L.actMature }));
+    await waitFor(() => expect(acts.moveBatch).toHaveBeenLastCalledWith('b1', 'macerating', 30));
+    unmount();
+    const second = ui({ batch: { status: 'bottled' }, board: [{ key: 'bottled' }, { key: 'macerating', hidden: true }, { key: 'review', label: 'Taste' }] });
+    expect(screen.queryByRole('textbox', { name: L.matDays })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Taste' }));
+    await waitFor(() => expect(acts.moveBatch).toHaveBeenLastCalledWith('b1', 'review', undefined));
+    second.unmount();
+    ui({ batch: { status: 'bottled' }, board: [{ key: 'bottled' }, { key: 'macerating', label: 'Rest' }] });
+    expect(screen.getByRole('button', { name: 'Rest' })).toBeInTheDocument();
+  });
+
+  test('bottled as the last step of a custom flow still offers maturing', async () => {
+    const user = userEvent.setup();
+    ui({ batch: { status: 'bottled' }, board: [{ key: 'planned' }, { key: 'bottled' }] });
+    expect(screen.getByRole('textbox', { name: L.matDays })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: L.actMature }));
+    await waitFor(() => expect(acts.moveBatch).toHaveBeenCalledWith('b1', 'macerating', 28));
+  });
+
+  test('maturing: the end date with days left, evaluate on that date; log a smell; ready today moves to review', async () => {
+    const user = userEvent.setup();
+    const onLog = vi.fn();
+    const onEval = vi.fn();
+    window.addEventListener(LOG_SMELL_EVENT, onLog);
+    window.addEventListener(EVALUATE_EVENT, onEval);
+    const until = day(5);
+    /* Voor de einddatum en zonder ruikmoment: geen hoofdactie (ook geen uitgeschakelde), wel vroeg ruiken. */
+    const { unmount } = ui({ batch: { status: 'maturing', maturation_until: until }, dayOf: { n: 23, total: 28, until } });
+    expect(screen.getByRole('heading', { name: 'Day 23 of 28' })).toBeInTheDocument();
+    expect(screen.getByText(/5 days left/)).toBeInTheDocument();
+    expect(primaries()).toHaveLength(0);
+    await user.click(screen.getByRole('button', { name: L.hLogSmellNow }));
+    expect(onLog).toHaveBeenCalledTimes(1);
+    unmount();
+    /* Een ruikmoment is aan de beurt: dat is de hoofdactie. */
+    const second = ui({ batch: { status: 'maturing', maturation_until: until }, smellDue: 7 });
+    expect(screen.getByRole('heading', { name: 'Time to smell (day 7)' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: L.fLogSmell }));
+    expect(onLog).toHaveBeenCalledTimes(2);
+    second.unmount();
+    ui({ batch: { status: 'maturing', maturation_until: day(-1) } });
+    expect(screen.getByRole('heading', { name: L.hMatured })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: L.fLogSmell }));
+    expect(onLog).toHaveBeenCalledTimes(3);
+    await user.click(screen.getByRole('button', { name: L.actEvaluate }));
+    await waitFor(() => expect(acts.moveBatch).toHaveBeenCalledWith('b1', 'review', undefined));
+    expect(onEval).toHaveBeenCalled();
+    window.removeEventListener(LOG_SMELL_EVENT, onLog);
+    window.removeEventListener(EVALUATE_EVENT, onEval);
+  });
+
+  test('maturing without an end date: Evaluate moves on and opens the evaluation drawer', async () => {
+    const user = userEvent.setup();
+    const onEval = vi.fn();
+    window.addEventListener(EVALUATE_EVENT, onEval);
+    ui({ batch: { status: 'maturing' } });
+    expect(screen.queryByText(/days left/)).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: L.actEvaluate }));
+    await waitFor(() => expect(onEval).toHaveBeenCalled());
+    expect(acts.moveBatch).toHaveBeenCalledWith('b1', 'review', undefined);
+    window.removeEventListener(EVALUATE_EVENT, onEval);
+  });
+
+  test('review: evaluate focuses the form; finish quietly; with notes, finish and close the idea', async () => {
+    const user = userEvent.setup();
+    const onEval = vi.fn();
+    window.addEventListener(EVALUATE_EVENT, onEval);
+    const formula = { id: 'f1', status: 'testing' };
+    const { unmount } = ui({ batch: { status: 'released' }, formula, collectionOn: true });
+    expect(screen.getByRole('link', { name: L.bSaveToCollection })).toHaveAttribute('href', '/app/collection/edit/new?fromBatch=b1');
+    await user.click(screen.getByRole('button', { name: L.actEvaluate }));
+    expect(onEval).toHaveBeenCalled();
+    expect(acts.moveBatch).not.toHaveBeenCalled();
+    /* Afronden zonder beoordeling vraagt eerst. */
+    confirm.fn.mockResolvedValueOnce(false);
+    await user.click(screen.getByRole('button', { name: L.hFinishNoEval }));
+    expect(confirm.fn).toHaveBeenLastCalledWith(expect.objectContaining({ title: L.hFinishNoEval }));
+    expect(acts.moveBatch).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: L.hFinishNoEval }));
+    await waitFor(() => expect(acts.moveBatch).toHaveBeenCalledWith('b1', 'finished', undefined));
+    expect(formulas.setFormulaStatus).not.toHaveBeenCalled();
+    unmount();
+    const { rerender } = ui({ batch: { status: 'released' }, formula, evalCount: 2 });
+    await user.click(screen.getByRole('button', { name: L.hEvalAgain }));
+    expect(onEval).toHaveBeenCalledTimes(2);
+    await user.click(screen.getByRole('checkbox', { name: new RegExp(L.bCloseIdea) }));
+    await user.click(screen.getByRole('button', { name: L.actFinish }));
+    await waitFor(() => expect(formulas.setFormulaStatus).toHaveBeenCalledWith('f1', 'approved'));
+    // the idea closed meanwhile: finishing does not close it again
+    rerender(<BatchNow {...props({ batch: { status: 'released' }, formula: { id: 'f1', status: 'approved' }, evalCount: 2 })} />);
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: L.actFinish }));
+    await waitFor(() => expect(acts.moveBatch).toHaveBeenCalledTimes(3));
+    expect(formulas.setFormulaStatus).toHaveBeenCalledTimes(1);
+    rerender(<BatchNow {...props({ batch: { status: 'released' }, evalCount: 2 })} />);
+    acts.moveBatch.mockResolvedValueOnce({ ok: false });
+    await user.click(screen.getByRole('button', { name: L.actFinish }));
+    await waitFor(() => expect(toast.flash).toHaveBeenLastCalledWith(L.stepFail));
+    window.removeEventListener(EVALUATE_EVENT, onEval);
+  });
+
+  test('finished: reopen the batch, close or reopen the idea, save to collection', async () => {
+    const user = userEvent.setup();
+    const done = { status: 'released', label: { finished_at: '2026-01-01' } };
+    const { unmount } = ui({ batch: done, formula: { id: 'f1', status: 'testing' }, collectionOn: true });
+    expect(screen.getByText(L.hFinishedOn.replace('{date}', '1 Jan 2026'))).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: L.bSaveToCollection })).toHaveClass('bg-accent');
+    await user.click(screen.getByRole('button', { name: L.reopenBatch }));
+    await waitFor(() => expect(toast.flash).toHaveBeenCalledWith(L.stepDone.replace('{s}', L.bsReview)));
+    acts.reopenBatch.mockResolvedValueOnce({ ok: false });
+    await user.click(screen.getByRole('button', { name: L.reopenBatch }));
+    await waitFor(() => expect(toast.flash).toHaveBeenLastCalledWith(L.stepFail));
+    await user.click(screen.getByRole('button', { name: L.ideaCloseBtn }));
+    await waitFor(() => expect(formulas.setFormulaStatus).toHaveBeenCalledWith('f1', 'approved'));
+    expect(toast.flash).toHaveBeenLastCalledWith(L.bIdeaClosed);
+    formulas.setFormulaStatus.mockResolvedValueOnce({ ok: false });
+    await user.click(screen.getByRole('button', { name: L.ideaCloseBtn }));
+    await waitFor(() => expect(toast.flash).toHaveBeenLastCalledWith(L.errSave));
+    unmount();
+    ui({ batch: { ...done, locked: true }, formula: { id: 'f1', status: 'archived' } });
+    expect(screen.queryByRole('button', { name: L.reopenBatch })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: L.bReopenIdea }));
+    await waitFor(() => expect(formulas.setFormulaStatus).toHaveBeenLastCalledWith('f1', 'testing'));
+    expect(toast.flash).toHaveBeenLastCalledWith(L.bReopenIdea);
+  });
+
+  test('rejected: open the editor or nothing; reject flow with cancel and failure', () => {
+    /* Afkeuren zit nu in het Meer-menu (small.test.tsx). */
+    const { unmount } = ui({ batch: { status: 'rejected' }, formula: { id: 'f1', status: 'testing' } });
+    expect(screen.getByRole('heading', { name: L.hRejected })).toHaveClass('text-danger');
+    expect(screen.getByText(L.rejectHelp)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: L.openEditor })).toHaveAttribute('href', '/app/atelier/f1?tab=lab');
+    unmount();
+    ui({ batch: { status: 'rejected' } });
+    expect(screen.queryByRole('link')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+  });
+
+  test('a locked batch disables the main button; a finished batch without collection has none', () => {
+    /* Vergrendeld: geen hoofdactie (nooit een uitgeschakelde), wel de reden. */
+    const { unmount } = ui({ batch: { status: 'weighed', locked: true } });
+    expect(screen.getByText(L.hLocked)).toBeInTheDocument();
+    expect(screen.getByText(L.hLockedHelp)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: L.actBottle })).not.toBeInTheDocument();
+    unmount();
+    ui({ batch: { status: 'released', label: { finished_at: '2026-02-01' } } });
+    expect(primaries()).toHaveLength(0);
+    expect(screen.getByRole('button', { name: L.reopenBatch })).not.toHaveClass('bg-accent');
+  });
+
+  test('open checks in the headline, Dutch dates; an old "finished" status without a date', () => {
+    const { unmount } = ui({ checksOpen: 2, locale: 'nl' });
+    expect(screen.getByRole('heading', { name: L.hChecksOpen.replace('{n}', '2') })).toBeInTheDocument();
+    unmount();
+    ui({ batch: { status: 'finished' } });
+    expect(screen.getByRole('heading', { name: L.bsFinished })).toBeInTheDocument();
+    expect(screen.queryByText(/Finished on/)).not.toBeInTheDocument();
+  });
+
+  test('an unknown status shows planned with no main action', () => {
+    ui({ batch: { status: 'odd' } });
+    expect(screen.getByRole('heading', { name: L.bsPlanned })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Weigh/ })).not.toBeInTheDocument();
+  });
+});
+
+describe('BatchNow: one primary, undo and the double-click guard', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  test('every stage, custom flows, rejected and locked: exactly one primary or none, never disabled', () => {
+    const cases: [Opts, number][] = [
+      ...STAGES.map((s): [Opts, number] => {
+        const status = { planned: 'planned', weighed: 'weighed', bottled: 'bottled', macerating: 'maturing', review: 'released', finished: 'released' }[s];
+        return [{ batch: { status, label: s === 'finished' ? { finished_at: '2026-02-01' } : null } }, s === 'finished' ? 0 : 1];
+      }),
+      [{ batch: { status: 'maturing', maturation_until: day(4) } }, 0],
+      [{ batch: { status: 'maturing', maturation_until: day(4) }, smellDue: 1 }, 1],
+      [{ batch: { status: 'released' }, evalCount: 2, collectionOn: true }, 1],
+      [{ batch: { status: 'released', label: { finished_at: '2026-02-01' } }, collectionOn: true }, 1],
+      [{ batch: { status: 'rejected' }, formula: { id: 'f', status: 'testing' } }, 1],
+      [{ batch: { status: 'rejected' } }, 0],
+      [{ batch: { status: 'planned', locked: true } }, 0],
+      [{ batch: { status: 'bottled', locked: true } }, 0],
+      [{ batch: { status: 'weighed' }, board: [{ key: 'planned' }, { key: 'weighed', label: 'Mixed' }, { key: 'bottled', hidden: true }, { key: 'macerating' }] }, 1],
+      [{ batch: { status: 'planned' }, weigh: { done: 0, total: 0 } }, 0],
+    ];
+    expect(Object.keys(DEFAULT_STAGE_MODULES)).toEqual([...STAGES]);
+    for (const [opts, expected] of cases) {
+      const { unmount } = ui(opts);
+      const found = primaries();
+      expect(found, JSON.stringify(opts)).toHaveLength(expected);
+      for (const el of found) expect(el).not.toBeDisabled();
+      unmount();
+    }
+  });
+
+  test('Undo after a move goes back to the previous stage; undoing a finish reopens; a failed undo says so', async () => {
+    const user = userEvent.setup();
+    const { unmount } = ui({ batch: { status: 'bottled' } });
+    await user.click(screen.getByRole('button', { name: L.actMature }));
+    await waitFor(() => expect(toast.push).toHaveBeenCalled());
+    await act(async () => lastToast().action.run());
+    expect(acts.moveBatch).toHaveBeenLastCalledWith('b1', 'bottled');
+    expect(nav.router.refresh).toHaveBeenCalledTimes(2);
+    unmount();
+    const second = ui({ batch: { status: 'released' }, evalCount: 1 });
+    await user.click(screen.getByRole('button', { name: L.actFinish }));
+    await waitFor(() => expect(toast.push).toHaveBeenCalledTimes(2));
+    expect(lastToast().message).toBe('Moved to Finished');
+    await act(async () => lastToast().action.run());
+    expect(acts.reopenBatch).toHaveBeenCalledWith('b1');
+    second.unmount();
+    ui({ batch: { status: 'weighed' } });
+    await user.click(screen.getByRole('button', { name: L.actBottle }));
+    await waitFor(() => expect(toast.push).toHaveBeenCalledTimes(3));
+    acts.moveBatch.mockResolvedValueOnce({ ok: false });
+    await act(async () => lastToast().action.run());
+    expect(acts.moveBatch).toHaveBeenLastCalledWith('b1', 'weighed');
+    expect(toast.flash).toHaveBeenLastCalledWith(L.stepFail);
+  });
+
+  test('a click within 600 ms of a stage change does nothing; after that it acts', async () => {
+    const now = vi.spyOn(Date, 'now').mockReturnValue(10_000);
+    const { rerender } = ui({ batch: { status: 'weighed' } });
+    rerender(<BatchNow {...props({ batch: { status: 'bottled' } })} />);
+    now.mockReturnValue(10_000 + STAGE_GUARD_MS - 1);
+    await act(async () => screen.getByRole('button', { name: L.actMature }).click());
+    expect(acts.moveBatch).not.toHaveBeenCalled();
+    now.mockReturnValue(10_000 + STAGE_GUARD_MS);
+    await act(async () => screen.getByRole('button', { name: L.actMature }).click());
+    expect(acts.moveBatch).toHaveBeenCalledWith('b1', 'macerating', 28);
+    /* The same stage again does not restart the guard. */
+    rerender(<BatchNow {...props({ batch: { status: 'bottled' }, defaultMaturationDays: 14 })} />);
+    await act(async () => screen.getByRole('button', { name: L.actMature }).click());
+    expect(acts.moveBatch).toHaveBeenCalledTimes(2);
+  });
+
+  test('quiet actions: print, edit weights, make the label as a dialog or through the label page', async () => {
+    const user = userEvent.setup();
+    const print = vi.spyOn(window, 'print').mockImplementation(() => {});
+    const onMode = vi.fn();
+    window.addEventListener('scentlab:weigh-mode', onMode);
+    const first = ui();
+    await user.click(screen.getByRole('button', { name: L.bPrintSheet }));
+    expect(print).toHaveBeenCalled();
+    first.unmount();
+    const second = ui({ batch: { status: 'weighed' } });
+    await user.click(screen.getByRole('button', { name: L.hEditWeights }));
+    expect((onMode.mock.calls[0][0] as CustomEvent).detail).toEqual({ view: 'lines' });
+    second.unmount();
+    /* With a public link: the studio as a dialog, with the live bottle size from the pack store. */
+    const studio = { batchId: 'b1', bottleMl: 30 } as Any;
+    const third = ui({ batch: { status: 'bottled' }, labelModal: { title: 'Label B-1', studio } });
+    await user.click(screen.getByRole('button', { name: L.hMakeLabel }));
+    expect(await screen.findByTestId('studio')).toBeInTheDocument();
+    expect(kids.studio.bottleMl).toBe(30);
+    const off = packStore('b1').register({ bottles: vi.fn(), ml: vi.fn(), flush: vi.fn(async () => {}) });
+    act(() => packStore('b1').publish({ bottles: '2', ml: '15', save: 'idle' }));
+    expect(kids.studio.bottleMl).toBe(15);
+    act(() => kids.studio.onClose());
+    await waitFor(() => expect(screen.queryByTestId('studio')).not.toBeInTheDocument());
+    third.unmount();
+    /* Without one: save what is pending, then the label page. */
+    const flush = vi.fn(async () => {});
+    off();
+    const off2 = packStore('b1').register({ bottles: vi.fn(), ml: vi.fn(), flush });
+    ui({ batch: { status: 'bottled' }, missing: ['Rose'] });
+    await user.click(screen.getByRole('button', { name: L.hMakeLabel }));
+    await waitFor(() => expect(nav.router.push).toHaveBeenCalledWith('/app/batches/b1/label'));
+    expect(flush).toHaveBeenCalled();
+    off2();
+    window.removeEventListener('scentlab:weigh-mode', onMode);
+  });
+});
+
+function plural3() {
+  return L.bFillTitle.replace('{n}', '3');
+}

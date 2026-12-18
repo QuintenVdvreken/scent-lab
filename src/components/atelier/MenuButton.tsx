@@ -13,6 +13,8 @@ export interface MenuEntry {
   /** Een streepje boven dit item. */
   separator?: boolean;
   title?: string;
+  /** Rood: afkeuren of verwijderen. */
+  danger?: boolean;
 }
 
 /**
@@ -124,7 +126,10 @@ export function MenuButton({
                   close();
                   item.onSelect();
                 }}
-                className="flex min-h-9 w-full items-center gap-2 rounded-control px-2.5 text-left text-sm text-ink transition-colors hover:bg-fill focus-visible:bg-fill disabled:opacity-50"
+                className={cx(
+                  'flex min-h-9 w-full items-center gap-2 rounded-control px-2.5 text-left text-sm transition-colors hover:bg-fill focus-visible:bg-fill disabled:opacity-50',
+                  item.danger ? 'text-danger' : 'text-ink',
+                )}
               >
                 {item.icon}
                 <span className="min-w-0 flex-1 truncate">{item.label}</span>

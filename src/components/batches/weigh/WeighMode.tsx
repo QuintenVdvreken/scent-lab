@@ -64,7 +64,7 @@ function useCoarse() {
 /**
  * De weegmodus op elk apparaat: één regel tegelijk, het doel in grote cijfers, toetsenbord, weegschaal en
  * voetpedaal, een vraag bij een grote afwijking en een wachtrij op dit apparaat zodat geen meting verloren gaat.
- * Gaat open op `scentlab:weigh-mode` ({ at, view }), `scentlab:weigh` en `#weigh`. Blijft gemonteerd als hij dicht is.
+ * Gaat open op `scentlab:weigh-mode` ({ at, view }) en `#weigh`. Blijft gemonteerd als hij dicht is.
  */
 export default function WeighMode(props: WeighModeProps) {
   const { items, weighMode, dropsPerMl } = props;
@@ -153,16 +153,13 @@ function WeighModeInner({ batchId, number, status, items, unmeasured, weigh, tar
   openRef.current = openMode;
   useEffect(() => {
     const onMode = (event: Event) => openRef.current((event as CustomEvent<{ at?: string; view?: 'lines' } | null>).detail ?? undefined);
-    const onWeigh = () => openRef.current();
     window.addEventListener('scentlab:weigh-mode', onMode);
-    window.addEventListener('scentlab:weigh', onWeigh);
     if (window.location.hash === '#weigh') {
       openRef.current();
       window.history.replaceState(null, '', window.location.pathname + window.location.search);
     }
     return () => {
       window.removeEventListener('scentlab:weigh-mode', onMode);
-      window.removeEventListener('scentlab:weigh', onWeigh);
     };
   }, []);
 

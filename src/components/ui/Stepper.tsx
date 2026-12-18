@@ -8,17 +8,21 @@ export interface StepperStep {
   key: string;
   label: string;
   state: StepState;
+  /** 'bad': de stap kleurt rood (een afgekeurde batch). */
+  tone?: 'bad';
 }
 
 /**
  * De ene stappenbalk van de app: voor een idee (van idee tot afgerond) en voor een batch (van gepland tot klaar).
  * Klaar = gevuld met een vinkje, nu = een ring, nog te doen = grijs. Op een telefoon blijft alleen het label van de huidige stap staan.
  * Met `footer` krijgt de balk een regel eronder met de volgende stap en zijn knop.
+ * Met `body` komt er inhoud onder de stappen (het Nu-paneel van een batch), boven de `footer`.
  */
 export function Stepper({
   steps,
   label,
   footer,
+  body,
   highlight,
   doneLabel,
   skippedLabel,
@@ -27,6 +31,7 @@ export function Stepper({
   steps: StepperStep[];
   label: string;
   footer?: ReactNode;
+  body?: ReactNode;
   /** Index van een stap die net gehaald is: licht even op. */
   highlight?: number | null;
   /** Schermlezertekst achter een afgeronde stap. */
@@ -47,7 +52,7 @@ export function Stepper({
                   'grid size-5 shrink-0 place-items-center rounded-full text-2xs font-semibold tabular-nums transition-colors duration-500',
                   step.state === 'done' && 'bg-accent text-on-accent',
                   step.state === 'now' && 'bg-solid text-accent-ink ring-2 ring-accent',
-                  (step.state === 'todo' || step.state === 'skipped') && 'bg-fill text-muted',
+                  (step.state === 'todo' || step.state === 'skipped') && (step.tone === 'bad' ? 'bg-danger/15 text-danger' : 'bg-fill text-muted'),
                   highlight === index && 'animate-pop ring-4 ring-accent/30',
                 )}
               >
@@ -73,6 +78,7 @@ export function Stepper({
           </Fragment>
         ))}
       </ol>
+      {body && <div className="border-t border-line">{body}</div>}
       {footer && <div className="flex items-center justify-between gap-3 border-t border-line px-4 py-3">{footer}</div>}
     </section>
   );

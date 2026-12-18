@@ -6,6 +6,7 @@ import { addDrydown } from '@/app/actions/evaluations';
 import type { BatchVerdict, ScentBalance } from '@/lib/batches/label';
 import { scentChoices } from '@/lib/materials/families';
 import {
+  EVALUATE_EVENT,
   LOG_SMELL_EVENT,
   brusselsDay,
   daysBetween,
@@ -34,8 +35,8 @@ export interface SmellScheduleInput {
 type Tier = 'opening' | 'heart' | 'drydown';
 type Scale = 1 | 2 | 3 | 4 | 5;
 
-const ROW_KEY: Record<SmellKey, string> = { d1: 'fRowD1', d7: 'fRowD7', end: 'fRowEnd' };
-const STATE: Record<SmellPoint['state'], { key: string; tone: PillTone }> = {
+export const ROW_KEY: Record<SmellKey, string> = { d1: 'fRowD1', d7: 'fRowD7', end: 'fRowEnd' };
+export const STATE: Record<SmellPoint['state'], { key: string; tone: PillTone }> = {
   upcoming: { key: 'fStUpcoming', tone: 'neutral' },
   due: { key: 'fStDue', tone: 'accent' },
   done: { key: 'fStDone', tone: 'ok' },
@@ -104,7 +105,11 @@ export default function SmellSchedule({
   useEffect(() => {
     const onLog = () => startForm();
     window.addEventListener(LOG_SMELL_EVENT, onLog);
-    return () => window.removeEventListener(LOG_SMELL_EVENT, onLog);
+    window.addEventListener(EVALUATE_EVENT, onLog);
+    return () => {
+      window.removeEventListener(LOG_SMELL_EVENT, onLog);
+      window.removeEventListener(EVALUATE_EVENT, onLog);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ageToday]);
 

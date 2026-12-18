@@ -19,7 +19,7 @@ vi.mock('@/lib/smell', async (orig) => ({
 }));
 
 import SmellSchedule from '@/components/batches/SmellSchedule';
-import { LOG_SMELL_EVENT, brusselsDay } from '@/lib/smell';
+import { EVALUATE_EVENT, LOG_SMELL_EVENT, brusselsDay } from '@/lib/smell';
 import { scentChoices } from '@/lib/materials/families';
 
 const L = {
@@ -216,6 +216,12 @@ describe('SmellSchedule', () => {
     second.unmount();
     render(<SmellSchedule batchId="b1" schedule={{ ...base, maturationUntil: null }} evals={[]} L={L} locale="en" />);
     fireEvent(window, new Event(LOG_SMELL_EVENT));
+    expect(await screen.findByRole('textbox', { name: 'Day' })).toHaveValue('0');
+  });
+
+  test('the Evaluate event from the Now panel opens the same drawer', async () => {
+    render(<SmellSchedule batchId="b1" schedule={{ ...base, maturationUntil: null }} evals={[]} L={L} locale="en" />);
+    fireEvent(window, new Event(EVALUATE_EVENT));
     expect(await screen.findByRole('textbox', { name: 'Day' })).toHaveValue('0');
   });
 });

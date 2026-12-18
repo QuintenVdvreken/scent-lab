@@ -1,0 +1,94 @@
+import { describe, expect, test } from 'vitest';
+import { batchSteps, nowFor, stageLabel, type NowCtx } from '@/lib/batches/now';
+import type { BoardStage } from '@/lib/batches/calc';
+
+const L: Record<string, string> = { bsPlanned: 'Planned', bsWeighed: 'Weighed', bsBottled: 'Bottled', bsMacerating: 'Macerating', bsReview: 'Review', bsFinished: 'Finished' };
+const states = (steps: ReturnType<typeof batchSteps>) => steps.map((s) => `${s.label}:${s.state}`);
+
+/* Verhuisd uit de stappenbalktests in small.test.tsx. */
+describe('batchSteps', () => {
+  test('a rejected batch: every step skipped in the bad tone', () => {
+    const steps = batchSteps('rejected', null, undefined, L);
+    expect(steps).toHaveLength(6);
+    expect(steps.every((s) => s.state === 'skipped' && s.tone === 'bad')).toBe(true);
+  });
+
+  test('default board: done, now and todo; a finished batch is done', () => {
+    expect(states(batchSteps('bottled', null, undefined, L))).toEqual(['Planned:done', 'Weighed:done', 'Bottled:now', 'Macerating:todo', 'Review:todo', 'Finished:todo']);
+    expect(states(batchSteps('released', { finished_at: '2026-01-01' }, [], L)).at(-1)).toBe('Finished:done');
+  });
+
+  test('a custom board: own labels, a hidden current stage falls back, unknown status starts at planned', () => {
+    const board: BoardStage[] = [{ key: 'planned', label: '  Plan  ' }, { key: 'weighed', hidden: true }, { key: 'bottled', label: ' ' }, { key: 'macerating', hidden: true }];
+    expect(states(batchSteps('maturing', null, board, L))).toEqual(['Plan:done', 'Bottled:now']);
+    expect(states(batchSteps('odd', null, board, { ...L, bsBottled: '' }))).toEqual(['Plan:now', 'bottled:todo']);
+  });
+
+  test('every stage hidden: the first one shows; a hidden stage with nothing visible before it', () => {
+    const board: BoardStage[] = [{ key: 'weighed', hidden: true }, { key: 'planned', hidden: true }];
+    expect(states(batchSteps('weighed', null, board, L))).toEqual(['Weighed:now']);
+  });
+
+  test('stageLabel: own name, then the standard name, then the key', () => {
+    expect(stageLabel('weighed', [{ key: 'weighed', label: ' Done ' }], L)).toBe('Done');
+    expect(stageLabel('weighed', [], L)).toBe('Weighed');
+    expect(stageLabel('weighed', [], {})).toBe('weighed');
+  });
+});
+
+const ctx = (over: Partial<NowCtx> = {}): NowCtx => ({
+  rejected: false,
+  locked: false,
+  done: 0,
+  total: 4,
+  next: 1,
+  maturationUntil: null,
+  today: '2026-12-15',
+  evalCount: 0,
+  collectionOn: false,
+  hasFormula: true,
+  smellDue: null,
+  nextFlow: 'weighed',
+  checksOpen: 0,
+  dayOf: null,
+  ...over,
+});
+
+describe('nowFor', () => {
+  test('planned: ready, checks to look at, resume; no lines; mark as weighed only with a next step and unlocked', () => {
+    expect(nowFor('planned', ctx())).toMatchObject({ kind: 'weigh', headline: 'hReady', primary: { kind: 'weigh', done: 0, total: 4, next: 1 }, secondaries: ['markWeighed', 'print'], locked: false });
+    expect(nowFor('planned', ctx({ checksOpen: 2 }))).toMatchObject({ headline: 'hChecksOpen', count: 2 });
+    expect(nowFor('planned', ctx({ checksOpen: 2, nextFlow: null }))).toMatchObject({ secondaries: ['print'] });
+    expect(nowFor('planned', ctx({ done: 2, next: 3 }))).toMatchObject({ headline: 'hResume', secondaries: ['markWeighed', 'print'] });
+    expect(nowFor('planned', ctx({ done: 2, locked: true }))).toMatchObject({ primary: null, secondaries: ['print'], locked: true });
+    expect(nowFor('planned', ctx({ nextFlow: null })).secondaries).toEqual(['print']);
+    expect(nowFor('planned', ctx({ total: 0 }))).toMatchObject({ kind: 'empty', headline: 'hNoLines', primary: { kind: 'openEditor' }, secondaries: [] });
+    expect(nowFor('planned', ctx()).count).toBeUndefined();
+  });
+
+  test('weighed, bottled', () => {
+    expect(nowFor('weighed', ctx())).toMatchObject({ kind: 'concentrate', headline: 'hConcDone', primary: { kind: 'bottle' }, secondaries: ['editWeights'] });
+    expect(nowFor('weighed', ctx({ locked: true })).secondaries).toEqual([]);
+    expect(nowFor('bottled', ctx())).toMatchObject({ kind: 'bottle', headline: 'hBottledTitle', primary: { kind: 'mature' }, secondaries: ['makeLabel'] });
+  });
+
+  test('maturing: a smell is due, matured, waiting with the day', () => {
+    const until = '2026-12-30';
+    expect(nowFor('macerating', ctx({ maturationUntil: until, smellDue: 7 }))).toMatchObject({ headline: 'hSmellDue', vars: { n: 7 }, primary: { kind: 'logSmell', day: 7 }, secondaries: [] });
+    expect(nowFor('macerating', ctx({ maturationUntil: '2026-12-01' }))).toMatchObject({ headline: 'hMatured', primary: { kind: 'evaluate', move: true }, secondaries: ['logSmell'] });
+    expect(nowFor('macerating', ctx({ maturationUntil: '2026-12-01', locked: true }))).toMatchObject({ headline: 'hMatured', primary: null, secondaries: [] });
+    expect(nowFor('macerating', ctx({ maturationUntil: until, dayOf: { n: 9, total: 28 } }))).toMatchObject({ headline: 'hDayOf', vars: { n: 9, total: 28 }, primary: null, secondaries: ['logSmellNow'] });
+    expect(nowFor('macerating', ctx({ maturationUntil: until, dayOf: { n: 9, total: 28 }, locked: true })).secondaries).toEqual([]);
+  });
+
+  test('review, finished, rejected and an unknown stage', () => {
+    expect(nowFor('review', ctx())).toMatchObject({ kind: 'evaluate', headline: 'hEvalFirst', primary: { kind: 'evaluate', move: false }, secondaries: ['finishNoEval'] });
+    expect(nowFor('review', ctx({ collectionOn: true, locked: true })).secondaries).toEqual(['collection']);
+    expect(nowFor('review', ctx({ evalCount: 3, collectionOn: true }))).toMatchObject({ headline: 'hSmelledN', vars: { n: 3 }, primary: { kind: 'finish' }, secondaries: ['evaluateAgain', 'collection'] });
+    expect(nowFor('review', ctx({ evalCount: 3, locked: true })).secondaries).toEqual([]);
+    expect(nowFor('finished', ctx({ collectionOn: true }))).toMatchObject({ kind: 'finished', headline: 'bsFinished', primary: { kind: 'collection' }, secondaries: ['reopen', 'toggleIdea'] });
+    expect(nowFor('finished', ctx({ locked: true, hasFormula: false })).secondaries).toEqual([]);
+    expect(nowFor(null, ctx({ rejected: true }))).toMatchObject({ kind: 'rejected', headline: 'hRejected', primary: { kind: 'openEditor' } });
+    expect(nowFor(null, ctx())).toMatchObject({ kind: 'none', headline: 'bsPlanned', primary: null });
+  });
+});

@@ -1,4 +1,13 @@
 import { plural } from '@/lib/utils/i18n/plural';
+import BatchRecord, { resolveTab, type RecordTab } from '@/components/batches/BatchRecord';
+import BatchNow from '@/components/batches/now/BatchNow';
+import BatchLabelPanel from '@/components/batches/BatchLabelPanel';
+import { PageHeader } from '@/components/ui';
+import { daysBetween, loadSmellData, maturationStart, nextSmell, smellSchedule } from '@/lib/smell'; // WP-F
+import { devStatus, effectiveTargets, firstOpen, lastEventTime, parseWeighLabel, storedTare, weighTotals } from '@/lib/batches/weigh';
+import { nextActiveStage, parseIdeaConfig, resolveBatchWorkflow, stageIndex, stageOf, weighRes } from '@/lib/batches/calc';
+import { batchSteps, nowFor } from '@/lib/batches/now';
+import { todayIso } from '@/lib/batches/primary';
 import Link from 'next/link';
 import { readRound } from '@/lib/rounds';
 import { parseAccountPrefs, withAccountDefaults } from '@/lib/prefs';
@@ -8,7 +17,6 @@ import QRCode from 'qrcode';
 import { getT } from '@/lib/i18n';
 import { dict } from '@/lib/i18n/dict';
 import { createClient } from '@/lib/db/server';
-import { parseIdeaConfig, resolveBatchWorkflow, stageIndex, stageOf } from '@/lib/batches/calc';
 import { defaultBottleSplitFromGrams, estimatedMlFromGrams, type BatchLabelPayload } from '@/lib/batches/label';
 import { actualByMaterial, asSnapshot, concText, hasFullSnapshot, labelFromSnapshot, publicFromSnapshot } from '@/lib/batches/snapshot';
 import { reconstructSnapshot } from '@/lib/batches/snapshotServer';
@@ -17,21 +25,15 @@ import { preflightText } from '@/components/batches/preflightText';
 import type { PreflightCheck } from '@/lib/batches/preflight';
 import BatchWeigh, { type WeighItem } from '@/components/batches/BatchWeigh';
 import WeighMode from '@/components/batches/weigh/WeighMode';
-import { parseWeighLabel, storedTare } from '@/lib/batches/weigh';
 import BatchComposition from '@/components/batches/BatchComposition';
 import BatchScentProfile from '@/components/batches/BatchScentProfile';
 import BatchReviewCard from '@/components/batches/BatchReviewCard';
 import { BatchCardPanel, type CardFeedback } from '@/components/batches/BatchCardPanel';
 import BatchNotesCard from '@/components/batches/BatchNotesCard';
-import BatchTabs, { type BatchTab } from '@/components/batches/BatchTabs';
-import BatchActions from '@/components/batches/BatchActions';
 import BatchEvaluations from '@/components/batches/BatchEvaluations';
-import { loadSmellData } from '@/lib/smell'; // WP-F
 import { loadModules } from '@/lib/modules-server';
 import BatchMoreMenu from '@/components/batches/BatchMoreMenu';
 import { batchSchema } from '@/lib/batches/schema';
-import BatchStepper from '@/components/batches/BatchStepper';
-import { ButtonLink, Notice, PageHeader, Pill } from '@/components/ui';
 
 interface Item {
   id: string;
@@ -68,7 +70,7 @@ interface BatchRow {
   formula_version_id: string | null;
 }
 
-export default async function BatchPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function BatchPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams?: Promise<{ tab?: string }> }) {
   const { id } = await params;
   const { t, l } = await getT();
   const modules = await loadModules();
@@ -138,7 +140,6 @@ export default async function BatchPage({ params }: { params: Promise<{ id: stri
 
   const snapshot = snap as { formula_name?: string; version?: number; notes?: string | null };
   const roundOf = readRound(batch.snapshot);
-  const weighed = items.filter((item) => item.actual_g != null).length;
 
   const ideaHref = formulaVersion?.formula_id ? `/app/atelier/${formulaVersion.formula_id as string}` : null;
   /* planned_g is altijd een getal (en Number(null) is toch 0), dus geen extra `?? 0`. */
@@ -222,9 +223,10 @@ export default async function BatchPage({ params }: { params: Promise<{ id: stri
   /* Gemaakt met open controles: de codes staan in de snapshot, de zinnen maken we opnieuw. */
   const preflightOpen: PreflightCheck[] = snap.preflight?.checks ?? (snap.preflight?.open ?? []).map((code) => ({ code, level: 'warn' as const }));
   const purposeText = snap.preflight?.purpose === 'sale' ? t('bPurposeSale') : snap.preflight?.purpose === 'gift' ? t('bPurposeGift') : null;
+  const checkTexts = preflightOpen.map((c) => preflightText(c, dict[l], f, String(batch.ifra_category)));
 
   const showLots = activeModules.includes('lotNumbers');
-  /* Wat de weegtabel en de weegmodus allebei nodig hebben. */
+  /* Wat de weegtabel, de weegmodus en het Nu-paneel allemaal nodig hebben. */
   const tolerance = ideaConfig.prefs.tolerancePct ?? 1;
   const weighModeKey = String(profile?.weigh_mode ?? 'g3');
   const dropsPerMl = profile?.drops_per_ml != null && Number(profile.drops_per_ml) > 0 ? Number(profile.drops_per_ml) : 20;
@@ -237,39 +239,97 @@ export default async function BatchPage({ params }: { params: Promise<{ id: stri
   const showNotesCard = activeModules.includes('batchNotes');
   const showPackaging = activeModules.includes('packagingQr');
   const showEvaluations = activeModules.includes('evaluations');
+  const rejected = batch.status === 'rejected';
+  const evalCount = (evals ?? []).length;
 
-  /* De batchpagina in tabbladen: wat bij de fase hoort staat open, de rest is één klik verder. */
+  /* Het Nu-paneel: voortgang van het wegen (met herschaalde doelen), de afwijkingen en het ruikschema. */
+  const lines = weigh.map((item) => ({ id: item.id, planned: item.planned, res: weighRes(weighModeKey, item.density ?? null, dropsPerMl) }));
+  const values = Object.fromEntries(weigh.map((item) => [item.id, item.actual]));
+  const targets = effectiveTargets(lines, weighLabel);
+  const totals = weighTotals(lines, values, targets, weighLabel.skips);
+  const open1 = firstOpen(lines, values);
+  const weighInfo = {
+    done: totals.done,
+    total: totals.total,
+    grams: totals.grams,
+    target: totals.target,
+    lastAt: lastEventTime(weighLabel),
+    tare: weighLabel.tare,
+    weighedMaterials: items.filter((item) => item.actual_g != null).map((item) => item.material_id),
+  };
+  const concentrate = {
+    grams: totals.grams,
+    target: totals.target,
+    deltaPct: totals.deltaPct,
+    out: weigh.flatMap((item, i) => {
+      if (item.actual == null || weighLabel.skips[item.id] || unmeasured.includes(item.id)) return [];
+      const status = devStatus(targets[item.id], item.actual, weighLabel.tol[item.id] ?? tolerance, lines[i].res);
+      return status.band === 'ok' ? [] : [{ id: item.id, name: item.name, dg: status.dg, dpct: status.dpct }];
+    }),
+    unmeasured: unmeasured.length,
+    skipped: Object.keys(weighLabel.skips).length,
+  };
+  const today = todayIso();
+  const defaultDays = ideaConfig.prefs.defaultMaturationDays ?? undefined;
+  const smellPoints = smellSchedule(
+    { maturation_until: batch.maturation_until, maturation_days: smell.maturationDays },
+    (evals ?? []).map((e) => ({ created_at: e.created_at as string, drydown: smell.drydowns[e.id as string] ?? null })),
+    new Date(),
+    defaultDays,
+  );
+  const nextSmellPoint = nextSmell(smellPoints, today);
+  const dayOf =
+    stage === 'macerating' && batch.maturation_until
+      ? (() => {
+          const start = maturationStart(batch.maturation_until, smell.maturationDays, defaultDays);
+          const total = daysBetween(start, batch.maturation_until.slice(0, 10));
+          return { n: Math.max(0, Math.min(total, daysBetween(start, today))), total, until: batch.maturation_until };
+        })()
+      : null;
+  const now = nowFor(stage, {
+    rejected,
+    locked: Boolean(batch.locked),
+    done: totals.done,
+    total: totals.total,
+    next: open1 >= 0 ? open1 + 1 : null,
+    maturationUntil: batch.maturation_until,
+    today,
+    evalCount,
+    collectionOn: Boolean(modules.collection),
+    hasFormula: Boolean(formulaRow),
+    smellDue: nextSmellPoint?.due ? nextSmellPoint.point.day : null,
+    nextFlow: stage ? nextActiveStage(stage, board) : null,
+    checksOpen: preflightOpen.length,
+    dayOf,
+  });
+
+  /* Het dossier in tabbladen, in een vaste volgorde: regels, ruiken, etiket & kaart, notities. */
   const smellOn = showEvaluations || stage === 'bottled' || stage === 'macerating'; // WP-F: ruikschema tijdens het rijpen
-  const tabs: BatchTab[] = [];
-  if (showWeighTable)
+  const tabs: RecordTab[] = [];
+  if (showWeighTable || showComposition || showScentProfile)
     tabs.push({
-      key: 'weigh',
-      label: t('gTabWeigh'),
-      content: (
-        <BatchWeigh
-          batchId={batch.id}
-          initialStatus={batch.status}
-          stageNum={stageNum}
-          items={weigh}
-          locked={Boolean(batch.locked)}
-          showLotNumbers={showLots}
-          tolerance={tolerance}
-          L={dict[l]}
-          decimals={decimals}
-          locale={l}
-          weighMode={weighModeKey}
-          dropsPerMl={dropsPerMl}
-          unmeasured={unmeasured}
-          weigh={weighLabel}
-        />
-      ),
-    });
-  if (showComposition || showScentProfile)
-    tabs.push({
-      key: 'recipe',
-      label: t('gTabRecipe'),
+      key: 'lines',
+      label: stageNum >= 0 && stageNum < 2 ? t('hTabWeighing') : t('hTabComposition'),
       content: (
         <>
+          {showWeighTable && (
+            <BatchWeigh
+              batchId={batch.id}
+              initialStatus={batch.status}
+              stageNum={stageNum}
+              items={weigh}
+              locked={Boolean(batch.locked)}
+              showLotNumbers={showLots}
+              tolerance={tolerance}
+              L={dict[l]}
+              decimals={decimals}
+              locale={l}
+              weighMode={weighModeKey}
+              dropsPerMl={dropsPerMl}
+              unmeasured={unmeasured}
+              weigh={weighLabel}
+            />
+          )}
           {showComposition && (
             <BatchComposition
               items={weigh}
@@ -298,8 +358,8 @@ export default async function BatchPage({ params }: { params: Promise<{ id: stri
   if (showBatchReview || smellOn)
     tabs.push({
       key: 'smell',
-      label: t('gTabSmell'),
-      count: (evals ?? []).length,
+      label: t('hTabSmell'),
+      count: evalCount,
       content: (
         <>
           {showBatchReview && (
@@ -319,7 +379,7 @@ export default async function BatchPage({ params }: { params: Promise<{ id: stri
               formulaVersion={formulaVersion?.version ?? snapshot.version ?? null}
               hasFormula={Boolean(batch.formula_version_id)}
               aiEnabled={profile?.ai_enabled ?? true}
-              evalCount={(evals ?? []).length}
+              evalCount={evalCount}
               locale={l}
               L={dict[l]}
             />
@@ -346,29 +406,48 @@ export default async function BatchPage({ params }: { params: Promise<{ id: stri
         </>
       ),
     });
-  if (showCard)
+  /* Etiket & kaart pas vanaf afvullen (de publieke kaart bestaat daarvoor nog niet). Een afgekeurde batch met een
+     etiket houdt hem, zoals voorheen. */
+  const cardStage = stageNum >= 2 || (rejected && hasQr);
+  if (cardStage && (showPackaging || showCard))
     tabs.push({
       key: 'card',
-      label: t('gTabCard'),
+      label: t('hTabLabel'),
       count: (feedbackRows ?? []).length,
       content: (
-        <BatchCardPanel
-          batchId={batch.id}
-          publicPath={`/b/${batch.public_token}`}
-          story={cardInfo?.story ?? ''}
-          maker={cardInfo?.maker ?? ''}
-          feedbackOpen={cardInfo?.feedback_open ?? true}
-          fallbackStory={labelData.inspiration ?? snapshot.notes ?? null}
-          feedback={(feedbackRows ?? []) as CardFeedback[]}
-          canReact={['bottled', 'maturing', 'released'].includes(batch.status)}
-          nl={l === 'nl'}
-        />
+        <>
+          <BatchLabelPanel
+            batch={{ id: batch.id, locked: Boolean(batch.locked), bottles: batch.bottles, bottle_ml: batch.bottle_ml, label: batch.label }}
+            suggestion={suggestion}
+            totalGrams={totalGrams}
+            estimatedMl={estimatedMl}
+            labelModal={labelModal}
+            showPack={showPackaging && stageNum >= 2}
+            preflight={preflightOpen.length ? { summary: plural(dict[l], 'bMadeWithOpen', preflightOpen.length) + (purposeText ? ` · ${t('bMadeFor').replace('{p}', purposeText)}` : ''), items: checkTexts } : null}
+            reconstructed={Boolean(labelData.reconstructed)}
+            locale={l}
+            L={dict[l]}
+          />
+          {showCard && (
+            <BatchCardPanel
+              batchId={batch.id}
+              publicPath={`/b/${batch.public_token}`}
+              story={cardInfo?.story ?? ''}
+              maker={cardInfo?.maker ?? ''}
+              feedbackOpen={cardInfo?.feedback_open ?? true}
+              fallbackStory={labelData.inspiration ?? snapshot.notes ?? null}
+              feedback={(feedbackRows ?? []) as CardFeedback[]}
+              canReact={['bottled', 'maturing', 'released'].includes(batch.status)}
+              nl={l === 'nl'}
+            />
+          )}
+        </>
       ),
     });
   if (showNotesCard)
     tabs.push({
       key: 'notes',
-      label: t('gTabNotes'),
+      label: t('hTabNotes'),
       content: (
         <BatchNotesCard
           batchId={batch.id}
@@ -378,13 +457,24 @@ export default async function BatchPage({ params }: { params: Promise<{ id: stri
         />
       ),
     });
-  const initialTab =
-    stage === 'planned' || stage === 'weighed' ? 'weigh' : stage === 'macerating' || stage === 'review' ? 'smell' : 'recipe';
+  /* ?tab= (met de oude sleutels als alias) als dat tabblad er is, anders het tabblad van de fase. */
+  const keys = tabs.map((tab) => tab.key);
+  const asked = resolveTab((await searchParams)?.tab);
+  const stageTab = stage === 'macerating' || stage === 'review' ? 'smell' : stage === 'bottled' && keys.includes('card') ? 'card' : 'lines';
+  const initialTab = keys.includes(asked) ? asked : stageTab;
+
+  const ideaName = snapshot.formula_name ?? batch.product_name ?? '';
+  const meta = [
+    ideaName ? `${ideaName} v${snapshot.version ?? formulaVersion?.version ?? '–'}` : null,
+    batch.target_g != null ? f.g(Number(batch.target_g)) : null,
+    t('hIfraCat').replace('{cat}', String(batch.ifra_category)),
+    f.date(batch.created_at),
+  ].filter((part): part is string => part != null);
 
   return (
     <>
       <PageHeader
-        title={<span className="font-mono text-[1.7rem]">{batch.number}</span>}
+        title={<span className="font-mono text-2xl font-bold tabular-nums">{batch.number}</span>}
         children={
           <p className="text-sm text-muted">
             <Link href="/app/batches">{t('batchesTitle')}</Link>
@@ -398,93 +488,53 @@ export default async function BatchPage({ params }: { params: Promise<{ id: stri
         }
         sub={
           <>
-            {t('bSnapshot')
-              .replace('{name}', snapshot.formula_name ?? batch.product_name ?? '')
-              .replace('{v}', String(snapshot.version ?? formulaVersion?.version ?? '–'))
-              .replace('{cat}', String(batch.ifra_category))}
-            {batch.target_g != null && (
-              <span className="font-mono tabular-nums">
-                {', '}
-                {f.g(Number(batch.target_g))}
-              </span>
+            {meta.join(' · ')}
+            {roundOf && (
+              <>
+                {' · '}
+                <Link href={`/app/rounds/${roundOf.id}`}>{t('hTrialRound').replace('{mod}', String(roundOf.mod))}</Link>
+              </>
             )}
-            {', '}
-            {f.date(batch.created_at)}
           </>
         }
         actions={
-          <>
-            {roundOf && (
-              <ButtonLink href={`/app/rounds/${roundOf.id}`} variant="secondary">
-                {l === 'nl' ? `Proefronde, strip ${roundOf.mod}` : `Trial round, blotter ${roundOf.mod}`}
-              </ButtonLink>
-            )}
-            {/* Afdrukken, proces en etiket zitten in "Meer": de hoofdactie staat bij de fase. */}
-            <BatchMoreMenu
-              printLabel={t('bPrintSheet')}
-              workflow={{ stages: board, modules: stageModules, activeStage: stage, batchId: batch.id, hasOverride: workflow.source === 'batch' }}
-              label={labelModal ? { title: labelModal.title, text: t('labelOpen'), studio: labelModal.studio } : null}
-              L={dict[l]}
-            />
-          </>
+          /* Afdrukken, etiket, proces, een stap terug en afkeuren zitten in "Meer": de hoofdactie staat in het Nu-paneel. */
+          <BatchMoreMenu
+            printLabel={t('bPrintSheet')}
+            workflow={{ stages: board, modules: stageModules, activeStage: stage, batchId: batch.id, hasOverride: workflow.source === 'batch' }}
+            label={labelModal ? { title: labelModal.title, text: t('labelOpen'), studio: labelModal.studio } : null}
+            status={batch.status}
+            locked={Boolean(batch.locked)}
+            L={dict[l]}
+          />
         }
       />
 
-      <BatchStepper status={batch.status} label={batch.label} board={board} L={dict[l]} />
+      <BatchNow
+        batch={{ id: batch.id, status: batch.status, locked: Boolean(batch.locked), maturation_until: batch.maturation_until, label: batch.label }}
+        now={now}
+        steps={batchSteps(batch.status, batch.label, board, dict[l])}
+        board={board}
+        formula={formulaRow ? { id: String(formulaRow.id), status: String(formulaRow.status) } : null}
+        collectionOn={Boolean(modules.collection)}
+        evalCount={evalCount}
+        defaultMaturationDays={ideaConfig.prefs.defaultMaturationDays ?? null}
+        weigh={weighInfo}
+        checks={preflightOpen.map((c, n) => ({ text: checkTexts[n], materialId: c.materialId ?? null }))}
+        purpose={purposeText}
+        decimals={decimals}
+        tolerance={tolerance}
+        pack={stageNum < 2 && batch.bottles != null && batch.bottle_ml != null ? { bottles: Number(batch.bottles), ml: Number(batch.bottle_ml) } : null}
+        concentrate={concentrate}
+        missing={suggestion ? suggestion.missing : null}
+        labelModal={labelModal}
+        smell={{ points: smellPoints, next: nextSmellPoint && !nextSmellPoint.due ? nextSmellPoint.point : null }}
+        dayOf={dayOf}
+        locale={l}
+        L={dict[l]}
+      />
 
-      {preflightOpen.length > 0 && (
-        <div className="mb-4">
-          <Notice tone="warn" role="status">
-            <details>
-              <summary className="cursor-pointer">
-                {plural(dict[l], 'bMadeWithOpen', preflightOpen.length)}
-                {purposeText ? ` · ${t('bMadeFor').replace('{p}', purposeText)}` : ''} · <span className="font-medium underline">{t('bShow')}</span>
-              </summary>
-              <ul className="m-0 mt-2 list-disc space-y-1 pl-5">
-                {preflightOpen.map((c, n) => (
-                  <li key={`${c.code}-${n}`}>{preflightText(c, dict[l], f, String(batch.ifra_category))}</li>
-                ))}
-              </ul>
-            </details>
-          </Notice>
-        </div>
-      )}
-      {labelData.reconstructed && hasQr && (
-        <p className="m-0 mb-4">
-          <Pill tone="warn">{t('bReconstructed')}</Pill>
-        </p>
-      )}
-
-      <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
-        <div className="min-w-0">
-          <BatchTabs label={t('gTabsLabel')} initial={initialTab} tabs={tabs} />
-        </div>
-
-        <BatchActions
-          collectionOn={modules.collection}
-          batch={{
-            id: batch.id,
-            status: batch.status,
-            locked: Boolean(batch.locked),
-            maturation_until: batch.maturation_until,
-            bottles: batch.bottles,
-            bottle_ml: batch.bottle_ml,
-            label: batch.label,
-          }}
-          suggestion={suggestion ? { ingredients: suggestion.ingredients, allergens: suggestion.allergens, missing: suggestion.missing } : null}
-          weighProgress={{ weighed, total: items.length }}
-          totalGrams={totalGrams}
-          estimatedMl={estimatedMl}
-          labelModal={labelModal}
-          board={board}
-          showPackaging={showPackaging}
-          formula={formulaRow ? { id: String(formulaRow.id), status: String(formulaRow.status) } : null}
-          defaultMaturationDays={ideaConfig.prefs.defaultMaturationDays ?? null}
-          evalCount={(evals ?? []).length}
-          locale={l}
-          L={dict[l]}
-        />
-      </div>
+      <BatchRecord label={t('hRecordLabel')} initial={initialTab} tabs={tabs} />
 
       {/* De weegmodus: één keer gemonteerd zolang er gewogen kan worden, ook als hij dicht is (wachtrij). */}
       {showWeighTable && stageNum < 2 && !batch.locked && (

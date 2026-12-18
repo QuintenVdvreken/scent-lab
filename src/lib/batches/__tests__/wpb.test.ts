@@ -1,6 +1,6 @@
 import { test } from 'vitest';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { pctEdit } from '@/lib/formulas/pctEdit';
 import { devBand, suggestLabel, tolG, weighRes } from '@/lib/batches/calc';
 import { concentrationFor } from '@/lib/batches/label';
@@ -185,27 +185,35 @@ test('pre-flight: cumulatief over meerdere grondstoffen', () => {
 
 /* --- Eén primaire knop per fase --- */
 test('batch: precies één hoofdactie per fase met de werkwoorden uit DESIGN.md', () => {
-  const ctx: PrimaryCtx = { rejected: false, done: 3, total: 8, maturationUntil: '2026-12-27', today: '2026-12-15', evalCount: 0, collectionOn: true, hasFormula: true };
+  const ctx: PrimaryCtx = { rejected: false, done: 3, total: 8, next: 4, maturationUntil: '2026-12-27', today: '2026-12-15', evalCount: 0, collectionOn: true, hasFormula: true, smellDue: null };
   const kinds = STAGES.map((s) => primaryFor(s, ctx)?.kind ?? null);
-  assert.deepEqual(kinds, ['weigh', 'bottle', 'mature', 'evaluateOn', 'evaluate', 'collection']);
+  /* Rijpen zonder ruikmoment: geen (uitgeschakelde) hoofdactie meer. */
+  assert.deepEqual(kinds, ['weigh', 'bottle', 'mature', null, 'evaluate', 'collection']);
+  assert.deepEqual(primaryFor('planned', ctx), { kind: 'weigh', done: 3, total: 8, next: 4 });
+  assert.deepEqual(primaryFor('planned', { ...ctx, next: undefined }), { kind: 'weigh', done: 3, total: 8, next: null });
+  assert.deepEqual(primaryFor('macerating', { ...ctx, smellDue: 7 }), { kind: 'logSmell', day: 7 });
   assert.equal(primaryFor('macerating', { ...ctx, today: '2026-12-27' })?.kind, 'evaluate');
+  assert.equal(primaryFor('macerating', { ...ctx, maturationUntil: null })?.kind, 'evaluate');
   assert.equal(primaryFor('review', { ...ctx, evalCount: 1 })?.kind, 'finish');
   assert.equal(primaryFor('finished', { ...ctx, collectionOn: false }), null);
   assert.equal(primaryFor('planned', { ...ctx, rejected: true })?.kind, 'openEditor');
+  /* Een batch zonder regels: naar de editor, of niets zonder formule. */
+  assert.equal(primaryFor('planned', { ...ctx, total: 0 })?.kind, 'openEditor');
+  assert.equal(primaryFor('planned', { ...ctx, total: 0, hasFormula: false }), null);
 });
 test('batch: geen extra primaire knoppen in de batchkaarten', () => {
-  /* BatchActions rendert precies één primaire knop: die van primaryFor. De rest is secondary of quiet. */
+  /* Alleen BatchNow mag een primaire knop hebben. De echte garantie (precies één gerenderde hoofdactie per fase)
+     staat in de gedragstest in src/components/batches/__tests__/BatchNow.test.tsx. */
   const count = (file: string) => (readFileSync(file, 'utf8').match(/variant="primary"/g) ?? []).length;
-  /* In BatchActions staan alle primaire knoppen in het ene blok van primaryFor (elkaar uitsluitende takken). */
-  const actions = readFileSync('src/components/batches/BatchActions.tsx', 'utf8');
-  const start = actions.indexOf('De ene hoofdactie');
-  const end = actions.indexOf('Rustige extra acties');
-  assert.ok(start > 0 && end > start);
-  assert.ok((actions.slice(start, end).match(/variant="primary"/g) ?? []).length >= 1);
-  assert.equal((actions.slice(0, start).match(/variant="primary"/g) ?? []).length + (actions.slice(end).match(/variant="primary"/g) ?? []).length, 0);
   assert.equal(count('src/components/batches/BatchEvaluations.tsx'), 0);
   assert.equal(count('src/components/batches/BatchReviewCard.tsx'), 0);
   assert.equal(count('src/components/ui/PrintButton.tsx'), 0);
+  assert.equal(count('src/components/batches/BatchLabelPanel.tsx'), 0);
+  assert.equal(count('src/components/batches/BatchCardPanel.tsx'), 0);
+  const stages = readdirSync('src/components/batches/now').filter((file) => file !== 'BatchNow.tsx');
+  assert.ok(stages.length >= 7);
+  for (const file of stages) assert.equal(count(`src/components/batches/now/${file}`), 0, file);
+  assert.ok(count('src/components/batches/now/BatchNow.tsx') >= 1);
 });
 
 /* --- Standaardetiket --- */

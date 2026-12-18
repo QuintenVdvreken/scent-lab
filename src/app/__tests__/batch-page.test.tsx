@@ -25,16 +25,19 @@ import { dict } from '@/lib/i18n/dict';
 import BatchWeigh from '@/components/batches/BatchWeigh';
 import WeighMode from '@/components/batches/weigh/WeighMode';
 import { emptyWeigh } from '@/lib/batches/weigh';
+import { addDays } from '@/lib/smell';
+import { todayIso } from '@/lib/batches/primary';
 import BatchComposition from '@/components/batches/BatchComposition';
 import BatchScentProfile from '@/components/batches/BatchScentProfile';
 import BatchReviewCard from '@/components/batches/BatchReviewCard';
 import { BatchCardPanel } from '@/components/batches/BatchCardPanel';
 import BatchNotesCard from '@/components/batches/BatchNotesCard';
-import BatchActions from '@/components/batches/BatchActions';
 import BatchEvaluations from '@/components/batches/BatchEvaluations';
 import BatchMoreMenu from '@/components/batches/BatchMoreMenu';
-import BatchTabs from '@/components/batches/BatchTabs';
-import { ButtonLink, Notice, PageHeader, Pill } from '@/components/ui';
+import BatchRecord from '@/components/batches/BatchRecord';
+import BatchNow from '@/components/batches/now/BatchNow';
+import BatchLabelPanel from '@/components/batches/BatchLabelPanel';
+import { PageHeader } from '@/components/ui';
 
 const ID = '0b0e8c8e-5f6a-4c1e-9c39-6d1b7d8a9f10';
 const ALL = ['weighTable', 'composition', 'scentProfile', 'batchReview', 'batchNotes', 'lotNumbers', 'packagingQr', 'evaluations'];
@@ -92,12 +95,14 @@ function setup(s: Scenario = {}) {
   page.db.on('batch_cards', 'select', { data: s.card ?? null });
   page.db.on('batch_feedback', 'select', { data: s.feedback === undefined ? [] : s.feedback });
 }
-/* De hoofdkolom staat in tabbladen (BatchTabs krijgt ze als data); we kijken naar de pagina plus de inhoud van elk tabblad. */
-const tabsOf = (tree: Any) => propsOf<{ tabs: { key: string; label: string; count?: number; content: Any }[]; initial: string }>(tree, BatchTabs);
-const open = async (id = ID): Promise<Any> => {
-  const tree = await (await import('@/app/app/batches/[id]/page')).default({ params: sp({ id }) });
+/* Het dossier staat in tabbladen (BatchRecord krijgt ze als data); we kijken naar de pagina plus de inhoud van elk tabblad. */
+const tabsOf = (tree: Any) => propsOf<{ tabs: { key: string; label: string; count?: number; content: Any }[]; initial: string }>(tree, BatchRecord);
+const open = async (id = ID, tab?: string): Promise<Any> => {
+  const page = (await import('@/app/app/batches/[id]/page')).default;
+  const tree = await (tab === undefined ? page({ params: sp({ id }) }) : page({ params: sp({ id }), searchParams: sp({ tab }) }));
   return [tree, ...tabsOf(tree).tabs.map((tab) => tab.content)];
 };
+const nowOf = (tree: Any) => propsOf(tree, BatchNow);
 const has = (tree: Any, type: Any) => findAll(tree, type).length > 0;
 
 beforeEach(() => {
@@ -126,8 +131,8 @@ describe('batch page', () => {
     });
     const tree = await open();
     // Wegen en notities als tabbladen; een geplande batch opent op Wegen.
-    expect(tabsOf(tree[0]).tabs.map((tab) => tab.key)).toEqual(['weigh', 'notes']);
-    expect(tabsOf(tree[0]).initial).toBe('weigh');
+    expect(tabsOf(tree[0]).tabs.map((tab) => [tab.key, tab.label])).toEqual([['lines', dict.en.hTabWeighing], ['notes', dict.en.hTabNotes]]);
+    expect(tabsOf(tree[0]).initial).toBe('lines');
     const weigh = propsOf(tree, BatchWeigh);
     expect(weigh).toMatchObject({ stageNum: 0, locked: false, showLotNumbers: false, tolerance: 1, decimals: 3, weighMode: 'g3', dropsPerMl: 20, unmeasured: [], weigh: emptyWeigh() });
     expect(weigh).not.toHaveProperty('notes');
@@ -142,13 +147,18 @@ describe('batch page', () => {
       { id: 'i3', name: 'Late', dilution: 100, isSolvent: false, planned: 0, actual: 0.5, lot: 'L1', density: 0.9 },
     ]);
     expect(has(tree, BatchNotesCard)).toBe(true);
-    for (const T of [BatchComposition, BatchScentProfile, BatchReviewCard, BatchCardPanel, BatchEvaluations, Notice, Pill, ButtonLink]) expect(has(tree, T)).toBe(false);
-    const actions = propsOf(tree, BatchActions);
-    expect(actions).toMatchObject({ collectionOn: true, suggestion: null, weighProgress: { weighed: 1, total: 2 }, totalGrams: 2.5, labelModal: undefined, formula: null, defaultMaturationDays: null, evalCount: 0, showPackaging: false });
-    expect(propsOf(tree, BatchMoreMenu)).toMatchObject({ label: null, workflow: { activeStage: 'planned', hasOverride: false } });
+    for (const T of [BatchComposition, BatchScentProfile, BatchReviewCard, BatchCardPanel, BatchEvaluations, BatchLabelPanel]) expect(has(tree, T)).toBe(false);
+    /* The Now panel: resume weighing at line 1 (the open one), with the live totals. */
+    const now = nowOf(tree);
+    expect(now.now).toMatchObject({ kind: 'weigh', headline: 'hResume', primary: { kind: 'weigh', done: 1, total: 2, next: 1 }, secondaries: ['markWeighed', 'print'] });
+    expect(now).toMatchObject({ collectionOn: true, formula: null, evalCount: 0, pack: null, missing: null, decimals: 3, tolerance: 1, checks: [], purpose: null, dayOf: null });
+    expect(now.weigh).toMatchObject({ done: 1, total: 2, grams: 0.5, target: 2, lastAt: null, tare: 'line', weighedMaterials: ['m3'] });
+    expect(now.steps.map((st: Any) => st.state)).toEqual(['now', 'todo', 'todo', 'todo', 'todo', 'todo']);
+    expect(propsOf(tree, BatchMoreMenu)).toMatchObject({ label: null, status: 'planned', locked: false, workflow: { activeStage: 'planned', hasOverride: false } });
     const header = propsOf(tree, PageHeader);
-    expect(textOf(header.sub)).toContain(', ');
-    expect(findAll(header.sub, 'span')).toHaveLength(0);
+    expect(findAll(header.title, 'span')[0].props.className).toContain('font-mono text-2xl');
+    expect(textOf(header.sub)).toBe(`${dict.en.hIfraCat.replace('{cat}', '4')} · 1 Mar 2026`);
+    expect(findAll(header.sub, Link)).toHaveLength(0);
     expect(findAll(header.children, Link).length).toBe(1);
   });
 
@@ -194,26 +204,34 @@ describe('batch page', () => {
       feedback: [{ id: 'fb1', name: 'Ann', rating: 5, words: 'nice', created_at: 'x' }],
     });
     const tree = await open();
-    // Na het bottelen opent de pagina op Samenstelling; Ruiken telt de beoordelingen, Geurkaart de reacties.
-    expect(tabsOf(tree[0]).initial).toBe('recipe');
-    expect(tabsOf(tree[0]).tabs.map((tab) => tab.label)).toContain(dict.nl.gTabCard);
+    // Na het afvullen opent de pagina op Etiket & kaart; Ruiken telt de beoordelingen, de kaart de reacties.
+    expect(tabsOf(tree[0]).initial).toBe('card');
+    expect(tabsOf(tree[0]).tabs.map((tab) => tab.key)).toEqual(['lines', 'smell', 'card', 'notes']);
+    expect(tabsOf(tree[0]).tabs.map((tab) => tab.label)).toEqual([dict.nl.hTabComposition, dict.nl.hTabSmell, dict.nl.hTabLabel, dict.nl.hTabNotes]);
+    expect(tabsOf(tree[0]).tabs.find((tab) => tab.key === 'card')?.count).toBe(1);
 
-    const actions = propsOf(tree, BatchActions);
-    expect(actions).toMatchObject({ collectionOn: false, formula: { id: 'f1', status: 'testing' }, evalCount: 2, showPackaging: true, locale: 'nl' });
-    expect(actions.suggestion).toEqual({ ingredients: CARD.ingredients, allergens: CARD.allergens, missing: expect.any(Array) });
-    const studio = actions.labelModal.studio;
-    expect(actions.labelModal.title).toBe(dict.nl.labelFor.replace('{number}', 'B-001'));
+    const now = nowOf(tree);
+    expect(now).toMatchObject({ collectionOn: false, formula: { id: 'f1', status: 'testing' }, evalCount: 2, locale: 'nl', pack: null, decimals: 2, tolerance: 2 });
+    /* Locked: the bottled body, no primary. */
+    expect(now.now).toMatchObject({ kind: 'bottle', primary: null, locked: true });
+    expect(now.missing).toEqual(expect.any(Array));
+    const panel = propsOf(tree, BatchLabelPanel);
+    expect(panel).toMatchObject({ showPack: true, reconstructed: true, locale: 'nl', batch: { id: ID, locked: true, bottles: '2', bottle_ml: '30' } });
+    expect(panel.suggestion).toEqual({ ingredients: CARD.ingredients, allergens: CARD.allergens, missing: expect.any(Array) });
+    expect(panel.preflight.summary).toContain(dict.nl.bPurposeSale);
+    expect(panel.preflight.items.join(' ')).toContain('Oakmoss');
+    const studio = panel.labelModal.studio;
+    expect(panel.labelModal.title).toBe(dict.nl.labelFor.replace('{number}', 'B-001'));
+    expect(now.labelModal).toBe(panel.labelModal);
     expect(studio).toMatchObject({ productName: 'Regen', version: 4, bottleMl: 30, bottles: 2, concentratePct: 18, concentrationLabel: 'Eau de Parfum', publicUrl: '/b/tok', locale: 'nl' });
     expect(studio.qrSize).toBeGreaterThan(20);
     expect(studio.qrPath).toMatch(/^M\d+,\d+h1v1h-1z/);
     expect(propsOf(tree, BatchMoreMenu).label).toMatchObject({ text: dict.nl.labelOpen });
-    expect(propsOf(tree, BatchMoreMenu).workflow.hasOverride).toBe(true);
+    expect(propsOf(tree, BatchMoreMenu)).toMatchObject({ status: 'bottled', locked: true, workflow: { hasOverride: true } });
 
-    expect(propsOf(tree, ButtonLink)).toMatchObject({ href: '/app/rounds/r1', children: 'Proefronde, strip A' });
-    const notice = textOf(findAll(tree, Notice)[0]);
-    expect(notice).toContain(dict.nl.bPurposeSale);
-    expect(notice).toContain('Oakmoss');
-    expect(textOf(propsOf(tree, Pill).children)).toBe(dict.nl.bReconstructed);
+    const round = findAll(propsOf(tree, PageHeader).sub, Link)[0];
+    expect(round.props.href).toBe('/app/rounds/r1');
+    expect(textOf(round)).toBe('Proefronde, strip A');
 
     expect(propsOf(tree, BatchWeigh)).toMatchObject({ locked: true, showLotNumbers: true, tolerance: 2, decimals: 2, weighMode: 'g2', dropsPerMl: 25, unmeasured: ['m1'] });
     expect(has(tree, WeighMode)).toBe(false);
@@ -235,7 +253,7 @@ describe('batch page', () => {
 
     const header = propsOf(tree, PageHeader);
     expect(textOf(header.children)).toContain('Rain');
-    expect(textOf(header.sub)).toContain('Rain');
+    expect(textOf(header.sub)).toContain('Rain v3 · 10 g · IFRA-cat. 4');
   });
 
   test('older batches are rebuilt once; QR host falls back through the headers', async () => {
@@ -246,12 +264,16 @@ describe('batch page', () => {
       version: { formula_id: null, version: 7 },
     });
     let tree = await open();
-    const studio = propsOf(tree, BatchActions).labelModal.studio;
-    expect(studio).toMatchObject({ productName: 'Prod', version: null, bottles: null, concentrationLabel: 'Concentrate, not for skin' });
-    expect(studio.bottleMl).toBeGreaterThan(0);
-    expect(textOf(findAll(tree, Notice)[0])).toContain(dict.en.bPurposeGift);
-    expect(textOf(findAll(tree, Notice)[0])).toContain(dict.en.bEmptyHelp);
-    expect(has(tree, Pill)).toBe(false);
+    const panel = propsOf(tree, BatchLabelPanel);
+    expect(panel.labelModal.studio).toMatchObject({ productName: 'Prod', version: null, bottles: null, concentrationLabel: 'Concentrate, not for skin' });
+    expect(panel.labelModal.studio.bottleMl).toBeGreaterThan(0);
+    expect(panel.preflight.summary).toContain(dict.en.bPurposeGift);
+    expect(panel.preflight.items.join(' ')).toContain(dict.en.bEmptyHelp);
+    expect(panel.reconstructed).toBe(false);
+    /* Maturing without an end date: Evaluate, no day count. */
+    expect(nowOf(tree).now).toMatchObject({ kind: 'maturing', headline: 'hMatured', primary: { kind: 'evaluate', move: true } });
+    expect(nowOf(tree).dayOf).toBeNull();
+    expect(tabsOf(tree[0]).initial).toBe('smell');
     /* Macerating: the evaluations show even though the module is off; no formula means no next version. */
     const ev = propsOf(tree, BatchEvaluations);
     expect(ev.schedule).toMatchObject({ defaultDays: null, items: [], nextVersion: 8 });
@@ -262,9 +284,9 @@ describe('batch page', () => {
     h.reconstructed = null;
     setup({ batch: { status: 'bottled', snapshot: { preflight: { purpose: 'none', open: ['empty'] }, formula_name: 'Old', version: 2, notes: 'n' } }, feedback: null });
     tree = await open();
-    const s2 = propsOf(tree, BatchActions).labelModal.studio;
-    expect(s2).toMatchObject({ productName: 'Old', version: 2, bottleMl: expect.any(Number) });
-    expect(textOf(findAll(tree, Notice)[0])).not.toContain(' · ' + dict.en.bMadeFor.split('{p}')[0]);
+    const p2 = propsOf(tree, BatchLabelPanel);
+    expect(p2.labelModal.studio).toMatchObject({ productName: 'Old', version: 2, bottleMl: expect.any(Number) });
+    expect(p2.preflight.summary).not.toContain(' · ');
     expect(propsOf(tree, BatchCardPanel)).toMatchObject({ fallbackStory: 'n', feedback: [] });
     expect(propsOf(tree, BatchEvaluations).schedule.nextVersion).toBeNull();
   });
@@ -273,14 +295,14 @@ describe('batch page', () => {
     page.headers.set('host', 'lab.example.com');
     setup({ batch: { status: 'bottled', snapshot: { formula_name: 'F' } } });
     let tree = await open();
-    expect(propsOf(tree, BatchActions).labelModal).toBeDefined();
+    expect(propsOf(tree, BatchLabelPanel).labelModal).toBeDefined();
     expect(propsOf(tree, BatchMoreMenu).label).not.toBeNull();
 
     setup({ batch: { status: 'bottled', public_token: '' } });
     tree = await open();
-    expect(propsOf(tree, BatchActions).labelModal).toBeUndefined();
+    expect(propsOf(tree, BatchLabelPanel).labelModal).toBeUndefined();
     expect(has(tree, BatchCardPanel)).toBe(false);
-    expect(propsOf(tree, BatchActions).suggestion).not.toBeNull();
+    expect(propsOf(tree, BatchLabelPanel).suggestion).not.toBeNull();
   });
 
   test('released batches in review, finished batches and rejected ones', async () => {
@@ -296,25 +318,32 @@ describe('batch page', () => {
     expect(has(tree, BatchWeigh)).toBe(false);
     expect(propsOf(tree, BatchEvaluations).schedule).toMatchObject({ nextVersion: null });
     expect(propsOf(tree, BatchCardPanel).canReact).toBe(true);
-    expect(findAll(propsOf(tree, PageHeader).sub, 'span')).toHaveLength(1);
+    expect(textOf(propsOf(tree, PageHeader).sub)).toContain('5 g · ');
+    expect(nowOf(tree).now).toMatchObject({ kind: 'evaluate', headline: 'hEvalFirst', primary: { kind: 'evaluate', move: false } });
 
     setup({ batch: { status: 'finished' } });
     tree = await open();
     expect(propsOf(tree, BatchMoreMenu).workflow.activeStage).toBe('finished');
     expect(propsOf(tree, BatchCardPanel).canReact).toBe(false);
+    expect(tabsOf(tree[0]).initial).toBe('lines');
+    expect(nowOf(tree).now).toMatchObject({ kind: 'finished', primary: { kind: 'collection' } });
 
-    /* Rejected: no stage, the review modules apply; the QR comes only with label ingredients. */
+    /* Rejected: no stage, the review modules apply; the QR (and the Label & card tab) only with label ingredients. */
     setup({ batch: { status: 'rejected', label: { ingredients: ['PARFUM'] } }, profile: { drops_per_ml: '18', weigh_mode: 'g3' } });
     tree = await open();
     expect(propsOf(tree, BatchMoreMenu).workflow.activeStage).toBeNull();
     expect(propsOf(tree, BatchEvaluations).schedule).toBeUndefined();
     expect(has(tree, BatchCardPanel)).toBe(true);
-    expect(propsOf(tree, BatchActions).suggestion).not.toBeNull();
+    expect(propsOf(tree, BatchLabelPanel)).toMatchObject({ showPack: false, suggestion: expect.any(Object) });
+    expect(nowOf(tree).now).toMatchObject({ kind: 'rejected', primary: null });
+    expect(nowOf(tree).steps.every((st: Any) => st.tone === 'bad')).toBe(true);
+    expect(tabsOf(tree[0]).tabs.find((tab) => tab.key === 'lines')?.label).toBe(dict.en.hTabComposition);
 
     setup({ batch: { status: 'rejected' } });
     tree = await open();
     expect(has(tree, BatchCardPanel)).toBe(false);
-    expect(propsOf(tree, BatchActions).suggestion).toBeNull();
+    expect(has(tree, BatchLabelPanel)).toBe(false);
+    expect(nowOf(tree).missing).toBeNull();
   });
 
   test('the weigh list honours a positive drops-per-ml and the scent profile falls back to an empty pyramid', async () => {
@@ -327,11 +356,14 @@ describe('batch page', () => {
     expect(propsOf(tree, BatchWeigh).dropsPerMl).toBe(18);
     /* Weighed and open: weigh mode stays mounted (Edit weights); the stored tare counts as chosen. */
     expect(propsOf(tree, WeighMode)).toMatchObject({ dropsPerMl: 18, tareSet: true, showLots: true, weigh: { ...emptyWeigh(), tare: 'cumulative' } });
+    expect(nowOf(tree).now).toMatchObject({ kind: 'concentrate', primary: { kind: 'bottle' }, secondaries: ['editWeights'] });
     /* A locked batch never mounts it. */
     setup({ batch: { status: 'planned', locked: true } });
     tree = await open();
     expect(has(tree, BatchWeigh)).toBe(true);
     expect(has(tree, WeighMode)).toBe(false);
+    /* No lines: the empty Now body. */
+    expect(nowOf(tree).now).toMatchObject({ kind: 'empty', primary: null, locked: true });
     setup({ batch: { status: 'weighed', label: { workflow: { modules: { weighed: ['weighTable', 'scentProfile'] } } } }, profile: { drops_per_ml: '18' } });
     tree = await open();
     expect(propsOf(tree, BatchScentProfile)).toMatchObject({ pyramid: { top: [], heart: [], base: [] }, projection: null, longevityHours: null });
@@ -346,7 +378,7 @@ describe('batch page', () => {
     });
     let tree = await open();
     expect(link(tree)).toBe('P');
-    expect(propsOf(tree, ButtonLink).children).toBe('Trial round, blotter B');
+    expect(textOf(findAll(propsOf(tree, PageHeader).sub, Link)[0])).toBe('Trial round, blotter B');
     expect(propsOf(tree, BatchEvaluations)).toMatchObject({ rows: [], schedule: { nextVersion: 6 } });
     expect(propsOf(tree, BatchReviewCard)).toMatchObject({ formulaVersion: 5, evalCount: 0 });
 
@@ -359,5 +391,61 @@ describe('batch page', () => {
   test('missing item rows count as an empty list', async () => {
     setup({ items: null });
     expect(propsOf(await open(), BatchWeigh).items).toEqual([]);
+  });
+
+  test('?tab= is read on the server: old keys alias to lines, a tab that is not there falls back to the stage tab', async () => {
+    setup({ batch: { status: 'planned' } });
+    expect(tabsOf((await open(ID, 'weigh'))[0]).initial).toBe('lines');
+    expect(tabsOf((await open(ID, 'notes'))[0]).initial).toBe('notes');
+    /* The card tab only exists from bottling on. */
+    expect(tabsOf((await open(ID, 'card'))[0]).initial).toBe('lines');
+    setup({ batch: { status: 'bottled' } });
+    expect(tabsOf((await open(ID, 'recipe'))[0]).initial).toBe('lines');
+    expect(tabsOf((await open(ID, 'nope'))[0]).initial).toBe('card');
+    /* Bottled without the card tab: lines. */
+    setup({ batch: { status: 'bottled', public_token: '', label: { workflow: { modules: { bottled: ['composition'] } } } } });
+    expect(tabsOf((await open())[0]).initial).toBe('lines');
+  });
+
+  test('the Now panel gets the deviations, the checks and the maturing schedule', async () => {
+    const until = addDays(todayIso(), 10);
+    h.smell = { drydowns: {}, maturationDays: 28 };
+    setup({
+      batch: {
+        status: 'weighed',
+        bottles: 2,
+        bottle_ml: '15',
+        label: { unmeasured: ['i4'], weigh: { skips: { i3: 'stock' }, tol: { i2: 10 }, events: [{ type: 'confirm', id: 'i1', at: '2026-12-17T14:32:00Z' }] } },
+        snapshot: { preflight: { checks: [{ code: 'stock', level: 'warn', name: 'Iso E', materialId: 'm1', have: 1, need: 2 }], purpose: 'gift' } },
+      },
+      items: [
+        { id: 'i1', material_id: 'm1', planned_g: 2, actual_g: 2.3, materials: mat() },
+        { id: 'i2', material_id: 'm2', planned_g: 2, actual_g: 2.1, materials: mat({ name: 'Hedione' }) },
+        { id: 'i3', material_id: 'm3', planned_g: 1, actual_g: 0, materials: mat({ name: 'Oakmoss' }) },
+        { id: 'i4', material_id: 'm4', planned_g: 1, actual_g: 1, materials: mat({ name: 'Musk' }) },
+      ],
+    });
+    let tree = await open();
+    let now = nowOf(tree);
+    expect(now.concentrate).toMatchObject({ unmeasured: 1, skipped: 1, out: [{ id: 'i1', name: 'Iso E' }] });
+    expect(now.concentrate.out[0].dg).toBeCloseTo(0.3);
+    expect(now.weigh).toMatchObject({ done: 4, total: 4, lastAt: '2026-12-17T14:32:00Z' });
+    expect(now.checks).toEqual([{ text: expect.stringContaining('Iso E'), materialId: 'm1' }]);
+    expect(now.purpose).toBe(dict.en.bPurposeGift);
+    expect(now.pack).toEqual({ bottles: 2, ml: 15 });
+
+    setup({ batch: { status: 'maturing', maturation_until: until } });
+    tree = await open();
+    now = nowOf(tree);
+    expect(now.dayOf).toEqual({ n: 18, total: 28, until });
+    expect(now.smell.points.map((pt: Any) => pt.key)).toEqual(['d1', 'd7', 'end']);
+    expect(now.smell.next).toMatchObject({ key: 'end' });
+    expect(now.now).toMatchObject({ kind: 'maturing', headline: 'hDayOf', primary: null, vars: { n: 18, total: 28 } });
+
+    /* Day 7 is today: log smell is the primary. */
+    setup({ batch: { status: 'maturing', maturation_until: addDays(todayIso(), 21) } });
+    now = nowOf(await open());
+    expect(now.now).toMatchObject({ headline: 'hSmellDue', primary: { kind: 'logSmell', day: 7 } });
+    expect(now.smell.next).toBeNull();
   });
 });

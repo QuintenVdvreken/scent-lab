@@ -320,7 +320,7 @@ export default function BatchEvaluations({
           <Button variant="quiet" size="sm" onClick={() => setFormOpen(false)}>
             {L.cancel}
           </Button>
-          {/* Secundair: de enige hoofdactie van de batchpagina hoort bij de fase (BatchActions). */}
+          {/* Secundair: de enige hoofdactie van de batchpagina hoort bij de fase (het Nu-paneel, BatchNow). */}
           <Button variant="secondary" size="sm" onClick={add} aria-busy={busy}>
             {L.save}
           </Button>

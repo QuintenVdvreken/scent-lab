@@ -9,6 +9,8 @@ describe('training picks', () => {
   test('three-character codes once many are taken', () => {
     const taken = Array.from({ length: 151 }, (_, i) => `T${i}`);
     expect(nextCodes(taken, 1, () => 0.5)[0]).toHaveLength(3);
+    /* A taken code is skipped; when nothing new comes up, the guard stops the loop. */
+    expect(nextCodes([], 2, () => 0)).toEqual(['A2']);
   });
   test('rest factor by hours since the last answer', () => {
     const now = Date.parse('2026-12-16T12:00:00Z');

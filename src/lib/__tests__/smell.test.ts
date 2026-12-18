@@ -1,6 +1,7 @@
 import { test } from 'vitest';
 import assert from 'node:assert/strict';
 import {
+  nextSmell,
   addDays,
   brusselsDay,
   currentSmellPoint,
@@ -181,4 +182,13 @@ test('drydown: teruglezen, markeringen voor de volgende versie', () => {
   assert.equal(drydownWantsVersion(dd(7, { verdict: 'keep', items: { m3: { balance: 'balanced' } } })), false);
   assert.equal(parseDrydown(null), null);
   assert.equal(parseDrydown({ medium: 'skin' }), null);
+});
+
+test('nextSmell: het moment dat nu aan de beurt is, anders het eerstvolgende, anders niets', () => {
+  const p = (key: 'd1' | 'd7' | 'end', date: string, state: 'upcoming' | 'due' | 'done' | 'late', remind = false) => ({ key, day: key === 'd1' ? 1 : key === 'd7' ? 7 : 28, date, state, remind });
+  const today = '2026-12-10';
+  assert.deepEqual(nextSmell([p('d1', '2026-12-04', 'done'), p('d7', '2026-12-10', 'due', true), p('end', '2027-01-01', 'upcoming')], today), { point: p('d7', '2026-12-10', 'due', true), due: true });
+  assert.deepEqual(nextSmell([p('d1', '2026-12-04', 'late'), p('d7', '2026-12-11', 'upcoming')], today), { point: p('d7', '2026-12-11', 'upcoming'), due: false });
+  assert.equal(nextSmell([p('d1', '2026-12-04', 'done')], today), null);
+  assert.equal(nextSmell([], today), null);
 });

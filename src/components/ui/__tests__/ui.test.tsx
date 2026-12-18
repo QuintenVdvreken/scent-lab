@@ -176,6 +176,13 @@ describe('basic building blocks', () => {
     render(<Stepper label="Plain" steps={[{ key: 'a', label: 'A', state: 'done' }, { key: 'b', label: 'B', state: 'skipped' }]} />);
   });
 
+  test('stepper with a body and a step in the bad tone', () => {
+    render(<Stepper label="Batch" body={<p>Now body</p>} steps={[{ key: 'a', label: 'A', state: 'skipped', tone: 'bad' }, { key: 'b', label: 'B', state: 'todo' }]} />);
+    expect(screen.getByText('Now body').parentElement).toHaveClass('border-t');
+    expect(screen.getByTitle('A').firstElementChild).toHaveClass('text-danger');
+    expect(screen.getByTitle('B').firstElementChild).toHaveClass('text-muted');
+  });
+
   test('bottle icons', () => {
     for (const seed of ['a', 'b', 'c']) {
       const { container, unmount } = render(<BottleSvg color="#f00" seed={seed} />);

@@ -125,6 +125,17 @@ export function currentSmellPoint(points: SmellPoint[]): SmellPoint | null {
   return points.find((p) => p.remind) ?? points.find((p) => p.state !== 'done') ?? null;
 }
 
+/**
+ * Voor het Nu-paneel: het ruikmoment dat nu aan de beurt is (`due`: vandaag of kort gemist), anders het
+ * eerstvolgende open moment na vandaag. Null als alles gedaan is of er geen schema is.
+ */
+export function nextSmell(points: SmellPoint[], today: string): { point: SmellPoint; due: boolean } | null {
+  const due = points.find((p) => p.remind && p.date <= today);
+  if (due) return { point: due, due: true };
+  const next = points.find((p) => p.state === 'upcoming');
+  return next ? { point: next, due: false } : null;
+}
+
 /** Leest een opgeslagen drydown terug; onbruikbare waarden vallen weg. */
 export function parseDrydown(raw: unknown): Drydown | null {
   if (!raw || typeof raw !== 'object') return null;
@@ -208,3 +219,6 @@ export const LOG_SMELL_EVENT = 'scentlab:log-smell';
 export function openLogSmell(key?: SmellKey) {
   if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(LOG_SMELL_EVENT, { detail: key ?? null }));
 }
+
+/** "Evaluate" in het Nu-paneel: opent hetzelfde paneel als "Log smell" (WP3 maakt er één beoordelingspaneel van). */
+export const EVALUATE_EVENT = 'scentlab:evaluate';

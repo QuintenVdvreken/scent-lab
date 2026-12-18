@@ -108,7 +108,7 @@ describe('WeighMode: opening', () => {
     vi.useRealTimers();
   });
 
-  test('the old scentlab:weigh event, #weigh (removed after), at and view: lines', async () => {
+  test('#weigh (removed after), the weigh-mode event, at and view: lines', async () => {
     window.location.hash = '#weigh';
     const replace = vi.spyOn(window.history, 'replaceState');
     const first = ui();
@@ -117,7 +117,7 @@ describe('WeighMode: opening', () => {
     first.unmount();
     window.location.hash = '';
     ui();
-    act(() => void window.dispatchEvent(new CustomEvent('scentlab:weigh')));
+    act(() => void window.dispatchEvent(new CustomEvent('scentlab:weigh-mode')));
     await screen.findByRole('dialog');
     expect(line()).toBe('Iso E Super');
     await open({ at: 'c' });

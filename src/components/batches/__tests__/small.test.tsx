@@ -27,18 +27,30 @@ vi.mock('@/components/batches/BatchWorkflowDialog', () => ({
 }));
 const toast = vi.hoisted(() => ({ flash: vi.fn() }));
 vi.mock('@/components/common/useToast', () => ({ useToast: () => ({ flash: toast.flash, node: null }) }));
+vi.mock('next/navigation', async () => (await import('@/test/nav')).navigation);
+const batchActs = vi.hoisted(() => ({
+  moveBatch: vi.fn(async (..._a: unknown[]) => ({ ok: true })),
+  rejectBatch: vi.fn(async (..._a: unknown[]) => ({ ok: true })),
+}));
+vi.mock('@/app/actions/batches', () => batchActs);
+const confirm = vi.hoisted(() => ({ fn: vi.fn(async (..._a: unknown[]) => true) }));
+vi.mock('@/components/ui/Confirm', () => ({ confirmAction: confirm.fn }));
 const perf = vi.hoisted(() => ({ deleteMix: vi.fn(async () => ({ ok: true })), restoreMix: vi.fn(async () => ({ ok: true })) }));
 vi.mock('@/app/actions/perfumes', () => perf);
 
 import BatchLabelButton from '@/components/batches/BatchLabelButton';
 import BottleLabelDialog from '@/components/batches/BottleLabelDialog';
-import BatchStepper from '@/components/batches/BatchStepper';
 import BatchScentProfile from '@/components/batches/BatchScentProfile';
 import BatchMoreMenu from '@/components/batches/BatchMoreMenu';
+import { packStore } from '@/components/batches/packStore';
+import { dict } from '@/lib/i18n/dict';
+import { nav } from '@/test/nav';
 import LogList, { type MixRow } from '@/components/batches/LogList';
 import NewBatchButton from '@/components/batches/NewBatchButton';
 
 beforeEach(() => {
+  nav.reset();
+  toast.flash.mockClear();
   kids.studio = null;
   kids.wf = null;
 });
@@ -60,50 +72,6 @@ describe('BatchLabelButton and BottleLabelDialog', () => {
   test('without a title the drawer is called Etiket', () => {
     render(<BottleLabelDialog open onClose={() => {}} studio={studio} />);
     expect(screen.getByRole('dialog', { name: 'Etiket' })).toBeInTheDocument();
-  });
-});
-
-describe('BatchStepper', () => {
-  const L = { bsRejected: 'Rejected', rejectHelp: 'Start again', nextStep: 'Progress', bsPlanned: 'Planned', bsWeighed: 'Weighed', bsBottled: 'Bottled', bsMacerating: 'Macerating', bsReview: 'Review', bsFinished: 'Finished' };
-  const states = () =>
-    within(screen.getByRole('region', { name: 'Progress' }))
-      .getAllByRole('listitem')
-      .map((li) => `${li.getAttribute('title')}:${li.getAttribute('aria-current') ?? (li.querySelector('svg') ? 'done' : 'todo')}`);
-
-  test('a rejected batch shows a notice', () => {
-    render(<BatchStepper status="rejected" L={L} />);
-    expect(screen.getByRole('status')).toHaveTextContent('Rejected — Start again');
-  });
-
-  test('default board: done, now and todo; a finished batch is done', () => {
-    const { unmount } = render(<BatchStepper status="bottled" L={L} />);
-    expect(states()).toEqual(['Planned:done', 'Weighed:done', 'Bottled:step', 'Macerating:todo', 'Review:todo', 'Finished:todo']);
-    unmount();
-    render(<BatchStepper status="released" label={{ finished_at: '2026-01-01' }} L={L} />);
-    expect(states().at(-1)).toBe('Finished:done');
-  });
-
-  test('a custom board: own labels, a hidden current stage falls back, unknown status starts at planned', () => {
-    const board = [
-      { key: 'planned' as const, label: '  Plan  ' },
-      { key: 'weighed' as const, hidden: true },
-      { key: 'bottled' as const, label: ' ' },
-      { key: 'macerating' as const, hidden: true },
-    ];
-    const { unmount } = render(<BatchStepper status="maturing" board={board} L={L} />);
-    expect(states()).toEqual(['Plan:done', 'Bottled:step']);
-    unmount();
-    render(<BatchStepper status="odd" board={board} L={{ ...L, bsBottled: '' }} />);
-    expect(states()).toEqual(['Plan:step', 'bottled:todo']);
-  });
-
-  test('every stage hidden: the first one shows; a hidden stage with nothing visible before it', () => {
-    const board = [
-      { key: 'weighed' as const, hidden: true },
-      { key: 'planned' as const, hidden: true },
-    ];
-    render(<BatchStepper status="weighed" board={board} L={L} />);
-    expect(states()).toEqual(['Weighed:step']);
   });
 });
 
@@ -136,8 +104,9 @@ describe('BatchScentProfile', () => {
 });
 
 describe('BatchMoreMenu', () => {
-  const L = { bMore: 'More', wfCustomize: 'Customize process' };
-  const workflow = { stages: [], modules: {} as Any, activeStage: null, batchId: 'b1', hasOverride: false };
+  const L = { ...dict.en, bMore: 'More', wfCustomize: 'Customize process' };
+  const workflow = (activeStage: Any = 'planned') => ({ stages: [], modules: {} as Any, activeStage, batchId: 'b1', hasOverride: false });
+  const names = () => screen.getAllByRole('menuitem').map((item) => item.textContent);
 
   test('print, customize and label; outside click and Escape close it', async () => {
     const user = userEvent.setup();
@@ -145,25 +114,21 @@ describe('BatchMoreMenu', () => {
     render(
       <div>
         <p>outside</p>
-        <BatchMoreMenu printLabel="Print sheet" workflow={workflow} label={{ title: 'Label', text: 'Bottle label', studio }} L={L} />
+        <BatchMoreMenu printLabel="Print sheet" workflow={workflow()} label={{ title: 'Label', text: 'Bottle label', studio: { ...studio, bottleMl: 30 } }} L={L} />
       </div>,
     );
     const more = screen.getByRole('button', { name: 'More' });
     await user.click(more);
     expect(screen.getByRole('menuitem', { name: 'Print sheet' })).toHaveFocus();
+    expect(names()).toEqual(['Print sheet', 'Bottle label', 'Customize process', L.bRejectAsk]);
+    expect(screen.getByRole('menuitem', { name: L.bRejectAsk })).toHaveClass('text-danger');
     await user.click(screen.getByRole('menuitem', { name: 'Print sheet' }));
     expect(print).toHaveBeenCalled();
     expect(screen.queryByRole('menu')).not.toBeInTheDocument();
-    // click inside keeps it open, outside closes it
     await user.click(more);
-    await user.click(screen.getByRole('menu'));
-    expect(screen.getByRole('menu')).toBeInTheDocument();
     await user.click(screen.getByText('outside'));
     expect(screen.queryByRole('menu')).not.toBeInTheDocument();
-    // Escape returns focus; other keys do nothing
     await user.click(more);
-    await user.keyboard('a');
-    expect(screen.getByRole('menu')).toBeInTheDocument();
     await user.keyboard('{Escape}');
     expect(screen.queryByRole('menu')).not.toBeInTheDocument();
     expect(more).toHaveFocus();
@@ -174,23 +139,69 @@ describe('BatchMoreMenu', () => {
     expect(kids.wf).toMatchObject({ scope: 'batch', batchId: 'b1', hasOverride: false });
     act(() => kids.wf.onClose());
     expect(screen.queryByTestId('wf')).not.toBeInTheDocument();
-    // label
+    // label, with the live bottle size from the pack store
+    const off = packStore('b1').register({ bottles: vi.fn(), ml: vi.fn(), flush: vi.fn(async () => {}) });
+    packStore('b1').publish({ bottles: '2', ml: '12.5', save: 'idle' });
     await user.click(more);
     await user.click(screen.getByRole('menuitem', { name: 'Bottle label' }));
     expect(screen.getByTestId('studio')).toBeInTheDocument();
+    expect(kids.studio.bottleMl).toBe(12.5);
     await user.click(screen.getByRole('button', { name: 'close studio' }));
     await waitFor(() => expect(screen.queryByTestId('studio')).not.toBeInTheDocument());
-    // toggling the trigger closes it again
-    await user.click(more);
-    await user.click(more);
-    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    off();
   });
 
-  test('without a label there is no label item', async () => {
+  test('without a label there is no label item; finished, rejected or locked batches cannot be rejected', async () => {
     const user = userEvent.setup();
-    render(<BatchMoreMenu printLabel="Print" workflow={workflow} L={L} />);
+    const { unmount } = render(<BatchMoreMenu printLabel="Print" workflow={workflow('finished')} L={L} />);
     await user.click(screen.getByRole('button', { name: 'More' }));
-    expect(screen.getAllByRole('menuitem')).toHaveLength(2);
+    expect(names()).toEqual(['Print', 'Customize process']);
+    unmount();
+    const second = render(<BatchMoreMenu printLabel="Print" workflow={workflow(null)} status="rejected" L={L} />);
+    await user.click(screen.getByRole('button', { name: 'More' }));
+    expect(names()).toEqual(['Print', 'Customize process']);
+    second.unmount();
+    render(<BatchMoreMenu printLabel="Print" workflow={workflow('macerating')} locked L={L} />);
+    await user.click(screen.getByRole('button', { name: 'More' }));
+    expect(names()).toEqual(['Print', 'Customize process']);
+  });
+
+  test('step back to Weighed only while bottled or maturing; a failure says so', async () => {
+    const user = userEvent.setup();
+    const { unmount } = render(<BatchMoreMenu printLabel="Print" workflow={workflow('weighed')} L={L} />);
+    await user.click(screen.getByRole('button', { name: 'More' }));
+    expect(screen.queryByRole('menuitem', { name: /Step back/ })).not.toBeInTheDocument();
+    unmount();
+    render(<BatchMoreMenu printLabel="Print" workflow={{ ...workflow('macerating'), stages: [{ key: 'weighed', label: 'Mixed' }] }} L={L} />);
+    await user.click(screen.getByRole('button', { name: 'More' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Step back to Mixed' }));
+    await waitFor(() => expect(batchActs.moveBatch).toHaveBeenCalledWith('b1', 'weighed'));
+    expect(toast.flash).toHaveBeenLastCalledWith('Moved to Mixed');
+    expect(nav.router.refresh).toHaveBeenCalled();
+    batchActs.moveBatch.mockResolvedValueOnce({ ok: false });
+    await user.click(screen.getByRole('button', { name: 'More' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Step back to Mixed' }));
+    await waitFor(() => expect(toast.flash).toHaveBeenLastCalledWith(L.stepFail));
+  });
+
+  test('reject asks first (it cannot be undone here); cancel, failure and success', async () => {
+    const user = userEvent.setup();
+    render(<BatchMoreMenu printLabel="Print" workflow={workflow('bottled')} L={L} />);
+    const reject = async () => {
+      await user.click(screen.getByRole('button', { name: 'More' }));
+      await user.click(screen.getByRole('menuitem', { name: L.bRejectAsk }));
+    };
+    confirm.fn.mockResolvedValueOnce(false);
+    await reject();
+    expect(confirm.fn).toHaveBeenCalledWith(expect.objectContaining({ title: L.hRejectTitle, body: L.hRejectBody, confirmLabel: L.toRejected, danger: true }));
+    expect(batchActs.rejectBatch).not.toHaveBeenCalled();
+    batchActs.rejectBatch.mockResolvedValueOnce({ ok: false });
+    await reject();
+    await waitFor(() => expect(toast.flash).toHaveBeenLastCalledWith(L.stepFail));
+    await reject();
+    await waitFor(() => expect(toast.flash).toHaveBeenLastCalledWith(L.stepDone.replace('{s}', L.bsRejected)));
+    expect(batchActs.rejectBatch).toHaveBeenCalledTimes(2);
+    expect(nav.router.refresh).toHaveBeenCalled();
   });
 });
 

@@ -1,0 +1,198 @@
+// @vitest-environment jsdom
+import { beforeEach, describe, expect, test, vi } from 'vitest';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { nav } from '@/test/nav';
+
+type Any = any; // eslint-disable-line @typescript-eslint/no-explicit-any
+
+vi.mock('next/navigation', async () => (await import('@/test/nav')).navigation);
+const acts = vi.hoisted(() => ({ saveLabel: vi.fn(async (..._a: unknown[]) => ({ ok: true })), moveBatch: vi.fn(), rejectBatch: vi.fn(), reopenBatch: vi.fn() }));
+vi.mock('@/app/actions/batches', () => acts);
+vi.mock('@/app/actions/evaluations', () => ({ addDrydown: vi.fn() }));
+vi.mock('@/components/common/useToast', () => ({ useToast: () => ({ flash: vi.fn(), node: null }) }));
+const kids = vi.hoisted(() => ({ studio: null as Any }));
+vi.mock('@/components/batches/BottleLabelStudio', () => ({
+  default: (props: Any) => {
+    kids.studio = props;
+    return <div data-testid="studio" />;
+  },
+}));
+
+import { NowWeigh } from '@/components/batches/now/NowWeigh';
+import { NowConcentrate } from '@/components/batches/now/NowConcentrate';
+import { NowBottle } from '@/components/batches/now/NowBottle';
+import { NowMaturing } from '@/components/batches/now/NowMaturing';
+import { NowEvaluate } from '@/components/batches/now/NowEvaluate';
+import { NowFinished } from '@/components/batches/now/NowFinished';
+import BatchLabelPanel from '@/components/batches/BatchLabelPanel';
+import BatchRecord from '@/components/batches/BatchRecord';
+import { ProgressBar } from '@/components/batches/now/NowLayout';
+import { makeFormat } from '@/lib/utils/format';
+import { dict } from '@/lib/i18n/dict';
+
+const L = dict.en;
+const f = makeFormat('en');
+const info = (over: Any = {}) => ({ done: 0, total: 4, grams: 0, target: 10, lastAt: null, tare: 'line' as const, weighedMaterials: [], ...over });
+const checks = [
+  { text: 'Bergamot: only 3 g in stock', materialId: 'm1' },
+  { text: 'IFRA limit for the batch', materialId: null },
+];
+
+beforeEach(() => {
+  nav.reset();
+  acts.saveLabel.mockClear();
+  kids.studio = null;
+});
+
+describe('NowWeigh (planned)', () => {
+  test('before the first line: the checks, tare, scale, tolerance and the pack plan', () => {
+    render(<NowWeigh headline="Ready" actions={null} info={info()} checks={checks} purpose="sale" decimals={3} tolerance={1} pack={{ bottles: 2, ml: 30 }} L={L} f={f} />);
+    expect(screen.getByRole('heading', { name: L.hBeforeWeigh })).toBeInTheDocument();
+    expect(screen.queryByText(L.hChecksAtCreate)).not.toBeInTheDocument();
+    expect(screen.getByText('Bergamot: only 3 g in stock')).toBeInTheDocument();
+    expect(screen.getByText(L.bMadeFor.replace('{p}', 'sale'))).toBeInTheDocument();
+    expect(screen.getByText(L.hTareLine)).toBeInTheDocument();
+    expect(screen.getByText('0.001 g')).toBeInTheDocument();
+    expect(screen.getByText(L.hTolValue.replace('{pct}', '1'))).toBeInTheDocument();
+    expect(screen.getByText('2 × 30 ml')).toBeInTheDocument();
+    expect(screen.getByText('0 / 4')).toBeInTheDocument();
+    expect(screen.getByText(L.hWeighSentence)).toBeInTheDocument();
+  });
+
+  test('after the first line: "Checks when created" and the checks of weighed lines are hidden (F14)', () => {
+    const { rerender } = render(
+      <NowWeigh headline="Resume" actions={null} info={info({ done: 1, grams: 3.1, tare: 'cumulative', weighedMaterials: ['m1'], lastAt: '2026-12-17T14:32:00Z' })} checks={checks} purpose={null} decimals={2} tolerance={2} pack={null} L={L} f={f} />,
+    );
+    expect(screen.getByText(L.hChecksAtCreate)).toBeInTheDocument();
+    expect(screen.queryByText('Bergamot: only 3 g in stock')).not.toBeInTheDocument();
+    expect(screen.getByText('IFRA limit for the batch')).toBeInTheDocument();
+    expect(screen.getByText(L.hTareCum)).toBeInTheDocument();
+    expect(screen.getByText('0.01 g')).toBeInTheDocument();
+    expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '25');
+    /* Every remaining check belongs to a weighed line: all fine. Without any checks there is no "when created" title. */
+    rerender(<NowWeigh headline="Resume" actions={null} info={info({ done: 1, weighedMaterials: ['m1'] })} checks={checks.slice(0, 1)} purpose={null} decimals={3} tolerance={1} pack={null} L={L} f={f} />);
+    expect(screen.getByText(L.hChecksOk)).toBeInTheDocument();
+    rerender(<NowWeigh headline="Resume" actions={null} info={info({ done: 1 })} checks={[]} purpose={null} decimals={3} tolerance={1} pack={null} L={L} f={f} />);
+    expect(screen.queryByText(L.hChecksAtCreate)).not.toBeInTheDocument();
+  });
+
+  test('the progress bar clamps and only scales', () => {
+    const { container } = render(<ProgressBar value={1.4} label="p" />);
+    expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '100');
+    expect((container.querySelector('[role="progressbar"] > div') as HTMLElement).style.transform).toBe('scaleX(1)');
+  });
+});
+
+describe('NowConcentrate (weighed)', () => {
+  test('total vs target, deviation pills and the out-of-tolerance list', () => {
+    const out = [
+      { id: 'a', name: 'Hedione', dg: 0.3, dpct: 9.4 },
+      { id: 'b', name: 'Iso E', dg: -0.2, dpct: -3.3 },
+    ];
+    const { rerender } = render(<NowConcentrate headline="Done" actions={null} info={{ grams: 50.21, target: 50, deltaPct: 0.42, out, unmeasured: 2, skipped: 1 }} decimals={2} L={L} f={f} />);
+    expect(screen.getByText('50.21 g')).toBeInTheDocument();
+    expect(screen.getByText(/of 50.00 g · \+0.4%/)).toBeInTheDocument();
+    for (const text of ['1 over', '1 under', '2 not measured', '1 skipped']) expect(screen.getByText(text)).toBeInTheDocument();
+    expect(screen.getByText('Hedione')).toBeInTheDocument();
+    expect(screen.getByLabelText(L.hOver)).toBeInTheDocument();
+    expect(screen.getByLabelText(L.hUnder)).toBeInTheDocument();
+    rerender(<NowConcentrate headline="Done" actions={null} info={{ grams: 50, target: 50, deltaPct: 0, out: [], unmeasured: 0, skipped: 0 }} decimals={3} L={L} f={f} />);
+    expect(screen.getByText(L.hAllWithin)).toBeInTheDocument();
+    expect(screen.queryByText(/not measured/)).not.toBeInTheDocument();
+  });
+});
+
+describe('NowBottle (bottled)', () => {
+  const batch = { id: 'nb1', locked: false, bottles: 1, bottle_ml: 30, label: { ingredients: ['PARFUM'] } };
+
+  test('the pack fields write through the pack store: saveLabel gets the new values and the studio the live size', async () => {
+    const user = userEvent.setup();
+    render(
+      <>
+        <NowBottle headline="Bottled" actions={null} batchId="nb1" offersMaturing={false} days="28" onDays={() => {}} locked={false} missing={[]} locale="en" L={L} />
+        <BatchLabelPanel batch={batch} suggestion={{ ingredients: ['ALCOHOL', 'PARFUM'], allergens: [], missing: [] }} labelModal={{ title: 'Label', studio: { bottleMl: 30 } as Any }} L={L} />
+      </>,
+    );
+    expect(screen.getByText(L.hIngrReady)).toBeInTheDocument();
+    const count = screen.getByRole('textbox', { name: L.bBottles });
+    const ml = screen.getByRole('textbox', { name: L.bBottleMl });
+    expect(count).toHaveValue('1');
+    await user.clear(count);
+    await user.type(count, '2');
+    await user.clear(ml);
+    await user.type(ml, '15');
+    await waitFor(() => expect(acts.saveLabel).toHaveBeenCalledWith('nb1', { bottles: 2, bottle_ml: 15, ingredients: ['ALCOHOL', 'PARFUM'], allergens: [] }), { timeout: 2000 });
+    await waitFor(() => expect(screen.getAllByText('Saved').length).toBeGreaterThan(0));
+    await user.click(screen.getByRole('button', { name: L.hOpenStudio }));
+    expect(await screen.findByTestId('studio')).toBeInTheDocument();
+    expect(kids.studio.bottleMl).toBe(15);
+  });
+
+  test('maturing days, locked fields, no pack without the label panel; missing INCI opens the Label & card tab', async () => {
+    const user = userEvent.setup();
+    const onDays = vi.fn();
+    render(
+      <BatchRecord
+        label="Record"
+        initial="lines"
+        tabs={[
+          { key: 'lines', label: 'Lines', content: <NowBottle headline="Bottled" actions={null} batchId="nb2" offersMaturing days="28" onDays={onDays} locked missing={['Rose', 'Fig']} locale="nl" L={L} /> },
+          { key: 'card', label: 'Card', content: <button id="label-studio">studio</button> },
+        ]}
+      />,
+    );
+    expect(screen.getByRole('button', { name: '28d' })).toBeDisabled();
+    expect(screen.getByRole('textbox', { name: L.matDays })).toBeDisabled();
+    expect(screen.queryByRole('textbox', { name: L.bBottles })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: L.hIngrMissing.replace('{n}', '2') }));
+    expect(screen.getByRole('tab', { name: 'Card' })).toHaveAttribute('aria-selected', 'true');
+    await waitFor(() => expect(screen.getByRole('button', { name: 'studio' })).toHaveFocus());
+  });
+
+  test('without an ingredient list there is no INCI row; days typed go up', async () => {
+    const user = userEvent.setup();
+    const onDays = vi.fn();
+    render(<NowBottle headline="Bottled" actions={null} batchId="nb3" offersMaturing days="" onDays={onDays} locked={false} missing={null} locale="en" L={L} />);
+    expect(screen.queryByText(L.ingredients)).not.toBeInTheDocument();
+    await user.type(screen.getByRole('textbox', { name: L.matDays }), '9');
+    expect(onDays).toHaveBeenCalledWith('9');
+    await user.click(screen.getByRole('button', { name: '60d' }));
+    expect(onDays).toHaveBeenCalledWith('60');
+  });
+});
+
+describe('NowMaturing, NowEvaluate, NowFinished', () => {
+  const points = [
+    { key: 'd1' as const, day: 1, date: '2026-12-09', state: 'done' as const, remind: false },
+    { key: 'd7' as const, day: 7, date: '2026-12-15', state: 'due' as const, remind: true },
+    { key: 'end' as const, day: 28, date: '2027-01-05', state: 'upcoming' as const, remind: false },
+  ];
+
+  test('the schedule with the due row highlighted; waiting names the next smell; ready today', () => {
+    const { rerender } = render(<NowMaturing headline="Time to smell" actions={null} dayOf={{ n: 7, total: 28, until: '2027-01-05' }} points={points} next={null} waiting={false} L={L} f={f} />);
+    const due = screen.getByText(L.fRowD7.replace('{date}', '15 Dec 2026')).closest('li')!;
+    expect(due).toHaveClass('bg-tint');
+    expect(within(due).getByText(L.fStDue)).toBeInTheDocument();
+    expect(screen.getByText(L.hReadyOn.replace('{date}', '5 Jan 2027').replace('{n}', '21'))).toBeInTheDocument();
+    expect(screen.getByText(L.hMatureSentence)).toBeInTheDocument();
+    rerender(<NowMaturing headline="Day" actions={null} dayOf={{ n: 28, total: 28, until: '2027-01-05' }} points={[]} next={points[2]} waiting L={L} f={f} />);
+    expect(screen.getByText(`${L.hMatureSentence} ${L.hSmellLater}`)).toBeInTheDocument();
+    expect(screen.getByText(L.hNextSmell.replace('{n}', '28').replace('{date}', '5 Jan 2027'))).toBeInTheDocument();
+    expect(screen.getByText(`5 Jan 2027 · ${L.matReadyToday}`)).toBeInTheDocument();
+    expect(screen.queryByText(L.fSchedTitle)).not.toBeInTheDocument();
+    rerender(<NowMaturing headline="Day" actions={null} dayOf={null} points={[]} next={null} waiting L={L} f={f} />);
+    expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
+  });
+
+  test('evaluate: the sentence only before the first evaluation; finished: the date when known', () => {
+    const { rerender } = render(<NowEvaluate headline="Evaluate" actions={null} evalCount={0} L={L} />);
+    expect(screen.getByText(L.hEvalSentence)).toBeInTheDocument();
+    rerender(<NowEvaluate headline="Smelled" actions={null} evalCount={2} L={L} />);
+    expect(screen.queryByText(L.hEvalSentence)).not.toBeInTheDocument();
+    rerender(<NowFinished headline="Finished" actions={null} finishedAt={null} L={L} f={f} />);
+    expect(screen.queryByText(/Finished on/)).not.toBeInTheDocument();
+    act(() => rerender(<NowFinished headline="Finished" actions={null} finishedAt="2027-02-12" L={L} f={f} />));
+    expect(screen.getByText(L.hFinishedOn.replace('{date}', '12 Feb 2027'))).toBeInTheDocument();
+  });
+});

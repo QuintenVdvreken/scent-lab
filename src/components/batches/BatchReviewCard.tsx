@@ -689,7 +689,7 @@ export default function BatchReviewCard({
         </div>
       )}
 
-      {/* Secundair: de enige hoofdactie van de batchpagina hoort bij de fase (BatchActions). */}
+      {/* Secundair: de enige hoofdactie van de batchpagina hoort bij de fase (het Nu-paneel, BatchNow). */}
       {/* Direct vervolg: nieuwe formuleversie in The Lab met de gemarkeerde geuren */}
       {showApplyCta && (
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-control border border-line bg-fill/35 px-3.5 py-3">
