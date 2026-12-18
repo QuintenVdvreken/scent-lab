@@ -8,6 +8,8 @@ type Any = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 vi.mock('next/headers', async () => (await import('@/test/pages')).headersMock);
 vi.mock('next/navigation', async () => (await import('@/test/pages')).navigationMock);
 vi.mock('@/lib/db/server', async () => (await import('@/test/pages')).dbMock);
+const schema = vi.hoisted(() => ({ position: true }));
+vi.mock('@/lib/batches/schema', () => ({ batchSchema: async () => ({ notes: true, position: schema.position, lotCode: true, maturationDays: true }) }));
 const h = vi.hoisted(() => ({ overview: null as Any, args: [] as unknown[] }));
 vi.mock('@/lib/formulas/stock', async (orig) => {
   const real = await orig<typeof import('@/lib/formulas/stock')>();
@@ -27,6 +29,7 @@ import NewBatchButton from '@/components/batches/NewBatchButton';
 import { BatchWorkflowButton } from '@/components/batches/BatchWorkflowDialog';
 
 beforeEach(() => {
+  schema.position = true;
   resetPage();
   h.overview = null;
 });
@@ -65,8 +68,10 @@ describe('batches board', () => {
         { id: 'b3', number: 'B-3', product_name: 'Old', status: 'rejected', snapshot: null },
         { id: 'b4', number: 'B-4', product_name: null, status: 'rejected', snapshot: { formula_name: 'Oud' } },
         { id: 'b5', number: 'B-5', product_name: null, status: 'rejected', snapshot: null },
+        { id: 'b6', number: 'B-6', product_name: 'Mat', status: 'maturing', target_g: null, snapshot: null, label: null, maturation_until: '2099-01-29', maturation_days: 28 },
       ],
     });
+    page.db.on('evaluations', 'select', { data: [{ batch_id: 'b6', created_at: '2026-12-01T10:00:00Z', drydown: null }, { batch_id: null, created_at: '2026-12-01T10:00:00Z' }] });
     page.db.on('profiles', 'select', { data: { layout: null } });
     page.db.on('formulas', 'select', {
       data: [
@@ -77,14 +82,16 @@ describe('batches board', () => {
       ],
     });
     page.db.on('formula_items', 'select', { data: [{ version_id: 'v2', grams: 1 }, { version_id: 'v2', grams: '2' }, { version_id: 'v2', grams: 0 }, { version_id: 'v3', grams: null }] });
-    page.db.on('batch_items', 'select', { data: [{ batch_id: 'b1', actual_g: 1 }, { batch_id: 'b1', actual_g: null }] });
+    page.db.on('batch_items', 'select', { data: [{ batch_id: 'b1', planned_g: 1, actual_g: 1 }, { batch_id: 'b1', planned_g: 2, actual_g: null }, { batch_id: 'b1', planned_g: 0, actual_g: null }] });
     page.locale = 'nl';
     const tree = await (await Page())();
     const board = propsOf(tree, BatchBoard);
     expect(board.loc).toBe('nl-BE');
     expect(board.items).toEqual([
-      { id: 'b1', number: 'B-1', name: 'Rose', version: 2, status: 'weighed', label: null, target: 20, done: 1, total: 2, maturationUntil: null },
-      { id: 'b2', number: 'B-2', name: 'B-2', version: undefined, status: 'planned', label: null, target: null, done: 0, total: 0, maturationUntil: '2027-01-01' },
+      { id: 'b1', number: 'B-1', name: 'Rose', version: 2, status: 'weighed', label: null, target: 20, done: 1, total: 2, maturationUntil: null, next: 2, dayOf: null, smellDue: null },
+      { id: 'b2', number: 'B-2', name: 'B-2', version: undefined, status: 'planned', label: null, target: null, done: 0, total: 0, maturationUntil: '2027-01-01', next: null, dayOf: null, smellDue: null },
+      /* Maturing: Day n of N counted from the start of maturation, like the Now panel (B6). */
+      { id: 'b6', number: 'B-6', name: 'Mat', version: undefined, status: 'maturing', label: null, target: null, done: 0, total: 0, maturationUntil: '2099-01-29', next: null, dayOf: { n: 0, total: 28, until: '2099-01-29' }, smellDue: null },
     ]);
     expect(propsOf(tree, NewBatchButton).ideas).toEqual([
       { id: 'f1', code: 'R', name: 'Rose', status: 'active', version: 2, lines: 2 },
@@ -93,6 +100,9 @@ describe('batches board', () => {
     const rejected = findAll(tree, Link);
     expect(rejected.map((l) => textOf(l))).toEqual([`B-3Old${dict.nl.bsRejected}`, `B-4Oud${dict.nl.bsRejected}`, `B-5${dict.nl.bsRejected}`]);
     expect(propsOf(tree, Pill).children).toBe(3);
+    /* Without the position column the lines come in table order; the counts stay the same. */
+    schema.position = false;
+    expect(propsOf(await (await Page())(), BatchBoard).items[0]).toMatchObject({ done: 1, total: 2, next: 2 });
   });
 
   test('in English with only rejected batches the board is empty', async () => {

@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Ban, MoreHorizontal, Printer, QrCode, SlidersHorizontal, Undo2 } from 'lucide-react';
+import { ArrowUpRight, Ban, MoreHorizontal, Printer, QrCode, SlidersHorizontal, Undo2 } from 'lucide-react';
 import { moveBatch, rejectBatch } from '@/app/actions/batches';
 import type { BoardStage, Stage, StageModules } from '@/lib/batches/calc';
 import { stageLabel } from '@/lib/batches/now';
@@ -14,6 +14,9 @@ import { BatchWorkflowDialog } from '@/components/batches/BatchWorkflowDialog';
 import BottleLabelDialog from '@/components/batches/BottleLabelDialog';
 import type { BottleLabelStudioProps } from '@/components/batches/BottleLabelStudio';
 import { usePack } from '@/components/batches/packStore';
+import { noteStage, pushMoveToast } from '@/components/batches/now/moveToast';
+import { createFromActuals, type FromActualsInfo } from '@/components/batches/now/fromActuals';
+import { makeFormat } from '@/lib/utils/format';
 
 /**
  * Het "Meer"-menu in de kop van een batch: werkblad afdrukken, etiket, proces aanpassen, een stap terug en afkeuren.
@@ -25,6 +28,8 @@ export default function BatchMoreMenu({
   label,
   status = 'planned',
   locked = false,
+  fromActuals = null,
+  locale = 'en',
   L,
 }: {
   printLabel: string;
@@ -33,6 +38,9 @@ export default function BatchMoreMenu({
   /** De status in de database (voor afgekeurd). */
   status?: string;
   locked?: boolean;
+  /** Met een keuze "uit alle gewogen gewichten" (B15): het plan met `all`. */
+  fromActuals?: FromActualsInfo | null;
+  locale?: string;
   L: Record<string, string>;
 }) {
   const router = useRouter();
@@ -44,13 +52,36 @@ export default function BatchMoreMenu({
   const stage = workflow.activeStage;
   const batchId = workflow.batchId;
 
-  const stepBack = async () => {
-    const res = await moveBatch(batchId, 'weighed');
+  /* Eén stap terug (B12): van rijpen naar afgevuld, van afgevuld naar gewogen. Met Ongedaan maken, zoals vooruit (B3). */
+  const back: Stage | null = stage === 'macerating' ? 'bottled' : stage === 'bottled' ? 'weighed' : null;
+  const stepBack = async (from: Stage, to: Stage) => {
+    const res = await moveBatch(batchId, to);
     if (!res.ok) {
       flash(L.stepFail);
       return;
     }
-    flash(L.hMoved.replace('{stage}', stageLabel('weighed', workflow.stages, L)));
+    noteStage(batchId, to);
+    pushMoveToast({
+      batchId,
+      message: L.hMoved.replace('{stage}', stageLabel(to, workflow.stages, L)),
+      undo: {
+        label: L.hUndo,
+        expect: to,
+        changed: L.hAlreadyChanged,
+        run: () =>
+          void (async () => {
+            /* Terug naar rijpen houdt de oude einddatum (restore). */
+            const undone = await moveBatch(batchId, from, undefined, from === 'macerating' ? { restore: true } : undefined);
+            if (!undone.ok) {
+              flash(L.stepFail);
+              return;
+            }
+            noteStage(batchId, from);
+            pushMoveToast({ batchId, message: L.hMoved.replace('{stage}', stageLabel(from, workflow.stages, L)) });
+            router.refresh();
+          })(),
+      },
+    });
     router.refresh();
   };
 
@@ -62,7 +93,8 @@ export default function BatchMoreMenu({
       flash(L.stepFail);
       return;
     }
-    flash(L.stepDone.replace('{s}', L.bsRejected));
+    noteStage(batchId, 'rejected');
+    pushMoveToast({ batchId, message: L.stepDone.replace('{s}', L.bsRejected) });
     router.refresh();
   };
 
@@ -70,8 +102,15 @@ export default function BatchMoreMenu({
   const items: MenuEntry[] = [{ key: 'print', label: printLabel, icon: icon(Printer), onSelect: () => window.print() }];
   if (label) items.push({ key: 'label', label: label.text, icon: icon(QrCode), onSelect: () => setLabelOpen(true) });
   items.push({ key: 'process', label: L.wfCustomize, icon: icon(SlidersHorizontal), onSelect: () => setWfOpen(true) });
-  if (!locked && (stage === 'bottled' || stage === 'macerating'))
-    items.push({ key: 'back', label: L.hStepBack.replace('{stage}', stageLabel('weighed', workflow.stages, L)), icon: icon(Undo2), onSelect: () => void stepBack() });
+  const all = fromActuals?.all;
+  if (all)
+    items.push({
+      key: 'fromAll',
+      label: L.hFromActualAll.replace('{n}', String(fromActuals!.next)),
+      icon: icon(ArrowUpRight),
+      onSelect: () => void createFromActuals({ batchId, plan: all, info: fromActuals!, L, f: makeFormat(locale === 'nl' ? 'nl' : 'en'), router, onError: () => flash(L.errSave) }),
+    });
+  if (!locked && back) items.push({ key: 'back', label: L.hStepBack.replace('{stage}', stageLabel(back, workflow.stages, L)), icon: icon(Undo2), onSelect: () => void stepBack(stage!, back) });
   if (!locked && status !== 'rejected' && stage !== 'finished')
     items.push({ key: 'reject', label: L.bRejectAsk, icon: <Ban className="size-4" aria-hidden="true" />, onSelect: () => void reject(), separator: true, danger: true });
 

@@ -13,6 +13,8 @@ const h = vi.hoisted(() => ({
 vi.mock('next/headers', async () => (await import('@/test/pages')).headersMock);
 vi.mock('next/navigation', async () => (await import('@/test/pages')).navigationMock);
 vi.mock('@/lib/db/server', async () => (await import('@/test/pages')).dbMock);
+const schema = vi.hoisted(() => ({ position: true }));
+vi.mock('@/lib/batches/schema', () => ({ batchSchema: async () => ({ notes: true, position: schema.position, lotCode: true, maturationDays: true }) }));
 vi.mock('@/lib/modules-server', () => ({ loadModules: async () => h.modules }));
 vi.mock('@/lib/ifra/effective', async (orig) => {
   const real = await orig<typeof import('@/lib/ifra/effective')>();
@@ -69,6 +71,7 @@ const B = (id: string, o: Any = {}) => ({ id, number: id.toUpperCase(), product_
 const M = (id: string, o: Any = {}) => ({ id, name: id, cas: null, is_solvent: false, parent_id: null, family: null, dilution_pct: 100, ifra: null, ifra_amendment: null, low_stock_g: null, created_at: day(-30), ...o });
 
 beforeEach(() => {
+  schema.position = true;
   resetPage();
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(NOW);
@@ -143,7 +146,7 @@ describe('dashboard', () => {
     expect(queue.slice(0, 2)).toEqual(['B9Evaluate', 'B5maturation completeEvaluate']);
     expect(queue[2]).toContain('Six');
     expect(queue[2]).toContain('B6');
-    expect(queue[3]).toBe('RoseB1, 1/2 weighed, 10 gWeigh');
+    expect(queue[3]).toBe('RoseB1, 1 of 2 weighed, 10 gResume · line 2 of 2');
     expect(queue[4]).toBe(`B2${dict.en.bsPlanned.toLowerCase()}Weigh`);
     expect(queue).toHaveLength(6);
 
@@ -212,7 +215,7 @@ describe('dashboard', () => {
     h.coverage = { total: 2, verified: 2, notVerified: 0, estimated: 0, pct: 100 };
     setup({
       profile: { layout: { prefs: { playful: true } } },
-      batches: [B('b8', { status: 'maturing', maturation_until: day(5), product_name: 'Eight' }), B('b10', { status: 'released', label: { finished_at: day(-1) } })],
+      batches: [B('b8', { status: 'maturing', maturation_until: day(5), maturation_days: 10, product_name: 'Eight' }), B('b10', { status: 'released', label: { finished_at: day(-1) } })],
       materials: [M('m1')],
       lots: [{ material_id: 'm1', qty_g: 0 }],
       evals: [{ id: 'e1', batch_id: 'b8', timepoint_min: 0, intensity: null, notes: null, created_at: day(-1), batches: { id: 'b8', number: 'B8', product_name: null } }],
@@ -247,14 +250,22 @@ describe('dashboard', () => {
         B('b1', { product_name: 'Een' }),
         B('b2', { status: 'maturing', maturation_until: day(0) }),
         B('b3', { status: 'maturing', maturation_until: day(2) }),
+        B('b4', { status: 'maturing', maturation_until: day(7), maturation_days: 14, product_name: 'Vier' }),
       ],
       items: [{ batch_id: 'b1', material_id: 'm1', planned_g: 1, actual_g: 1 }],
     });
+    schema.position = false;
     const b = blocks(await open());
+    /* A smell that is due today: Log smell with Day n of N, like the Now panel (B6). */
+    const smell = findAll(b.today, 'li').find((li) => textOf(li).includes('Vier'))!;
+    expect(textOf(smell)).toBe('VierB4, dag 7 van 14Ruiken noteren');
+    expect(textOf(smell)).toContain(dict.nl.fLogSmell);
+    expect(findAll(smell, ButtonLink)[0].props.href).toBe('/app/batches/b4#log-smell');
     expect(findAll(b.today, 'li').map((li) => textOf(li))).toEqual([
       'B2rijping voltooidBeoordelen',
       expect.stringContaining('B3' + dict.nl.dDaysLeft.replace('{n}', '2').charAt(0).toLowerCase()),
-      'EenB1, 1/1 gewogenWegen',
+      'VierB4, dag 7 van 14Ruiken noteren',
+      'EenB1, 1 van 1 gewogenWegen · 1 van 1',
     ]);
     expect(textOf(findAll(b.maturation, 'li')[0])).toContain('Klaar om te beoordelen');
     expect(textOf(b.milestones)).toContain('Je hebt ze allemaal.');

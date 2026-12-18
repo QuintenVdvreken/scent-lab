@@ -6,6 +6,8 @@ import { plural } from '@/lib/utils/i18n/plural';
 import { Button, Field, Input, SaveIndicator, chipClass } from '@/components/ui';
 import { packStore, usePack } from '@/components/batches/packStore';
 import { openBatchTab } from '@/lib/batches/tabs';
+import { makeFormat } from '@/lib/utils/format';
+import { PackWarning } from '@/components/batches/PackWarning';
 import { ContextRow, ContextTitle, NowLayout } from './NowLayout';
 
 const MATURATION_PRESETS = ['14', '28', '42', '60'] as const;
@@ -24,6 +26,7 @@ export function NowBottle({
   locked,
   missing,
   onCalendar,
+  estimatedMl = 0,
   locale,
   L,
 }: {
@@ -39,6 +42,8 @@ export function NowBottle({
   missing: string[] | null;
   /** Zet de ruikmomenten van de gekozen rijptijd in je agenda; ontbreekt bij een ongeldige rijptijd. */
   onCalendar?: () => void;
+  /** Het geschatte volume van de batch in ml: meer flessen dan dat geeft een waarschuwing (B13). */
+  estimatedMl?: number;
   locale: string;
   L: Record<string, string>;
 }) {
@@ -89,6 +94,7 @@ export function NowBottle({
                   <Input id="nm" type="text" inputMode="decimal" value={pack.ml} disabled={locked} className="font-mono tabular-nums" onChange={(event) => packStore(batchId).edit('ml', event.target.value)} />
                 </Field>
               </div>
+              <PackWarning bottles={pack.bottles} ml={pack.ml} estimatedMl={estimatedMl} f={makeFormat(locale === 'nl' ? 'nl' : 'en')} L={L} />
             </div>
           )}
           {missing && (

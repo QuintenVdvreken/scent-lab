@@ -6,6 +6,11 @@ import BatchBoard, { type BoardItem } from '@/components/batches/BatchBoard';
 import NewBatchButton, { type BatchIdea } from '@/components/batches/NewBatchButton';
 import { BatchWorkflowButton } from '@/components/batches/BatchWorkflowDialog';
 import { parseBoard, parseStageModules, type BatchStageLabelHint } from '@/lib/batches/calc';
+import { batchNext, weighCounts } from '@/lib/batches/overview';
+import { todayIso } from '@/lib/batches/primary';
+import { batchSchema } from '@/lib/batches/schema';
+import { parseAccountPrefs } from '@/lib/prefs';
+import { loadSmellMany } from '@/lib/smell';
 import { ButtonLink, Empty, PageHeader, Pill, listCard } from '@/components/ui';
 
 interface Batch {
@@ -55,22 +60,38 @@ export default async function BatchesPage() {
 
   const rows = (data ?? []) as unknown as Batch[];
   const ids = rows.map((batch) => batch.id);
+  /* Dezelfde telling als de batchpagina: regels met een geplande hoeveelheid, in de volgorde van de batch (B6). */
+  const lineQuery = () => supabase.from('batch_items').select('batch_id,planned_g,actual_g').in('batch_id', ids);
   const { data: lineData } = ids.length
-    ? await supabase.from('batch_items').select('batch_id,actual_g').in('batch_id', ids)
-    : { data: [] as { batch_id: string; actual_g: number | null }[] };
+    ? (await batchSchema(supabase)).position
+      ? await lineQuery().order('position')
+      : await lineQuery()
+    : { data: [] as { batch_id: string; planned_g: number | null; actual_g: number | null }[] };
 
-  const progress = new Map<string, { done: number; total: number }>();
-  for (const line of (lineData ?? []) as unknown as { batch_id: string; actual_g: number | null }[]) {
-    const entry = progress.get(line.batch_id) ?? { done: 0, total: 0 };
-    entry.total += 1;
-    if (line.actual_g != null) entry.done += 1;
-    progress.set(line.batch_id, entry);
+  const linesPerBatch = new Map<string, { planned_g: number | null; actual_g: number | null }[]>();
+  for (const line of (lineData ?? []) as unknown as { batch_id: string; planned_g: number | null; actual_g: number | null }[]) {
+    linesPerBatch.set(line.batch_id, [...(linesPerBatch.get(line.batch_id) ?? []), line]);
   }
+  const progress = new Map([...linesPerBatch].map(([id, list]) => [id, weighCounts(list)]));
+  /* Rijpende batches: dezelfde dagtelling en hetzelfde ruikmoment als het Nu-paneel. */
+  const smell = await loadSmellMany(
+    supabase,
+    rows.filter((batch) => batch.status === 'maturing').map((batch) => batch.id),
+  );
+  const today = todayIso();
+  const defaultDays = parseAccountPrefs(profile?.layout).defaultMaturationDays ?? undefined;
 
   const items: BoardItem[] = rows
     .filter((batch) => batch.status !== 'rejected')
     .map((batch) => {
       const entry = progress.get(batch.id);
+      const next = batchNext(batch, {
+        today,
+        maturationDays: smell.maturationDays[batch.id] ?? null,
+        evals: smell.evals[batch.id] ?? [],
+        weigh: entry ?? { done: 0, total: 0, next: null },
+        defaultDays,
+      });
       return {
         id: batch.id,
         number: batch.number,
@@ -82,6 +103,9 @@ export default async function BatchesPage() {
         done: entry?.done ?? 0,
         total: entry?.total ?? 0,
         maturationUntil: batch.maturation_until,
+        next: entry?.next ?? null,
+        dayOf: next.dayOf,
+        smellDue: next.smellDue,
       };
     });
 

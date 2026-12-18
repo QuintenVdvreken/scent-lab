@@ -150,7 +150,7 @@ export function Drawer({
                   </div>
                   <D.Close
                     aria-label={typeof document !== 'undefined' && document.documentElement.lang === 'nl' ? 'Sluiten' : 'Close'}
-                    className="-mr-1.5 grid size-8 shrink-0 place-items-center rounded-full text-muted transition-colors hover:bg-fill hover:text-ink"
+                    className="-mr-1.5 grid size-8 shrink-0 place-items-center rounded-full text-muted transition-colors hover:bg-fill hover:text-ink pointer-coarse:size-11"
                   >
                     <X className="size-4" aria-hidden="true" />
                   </D.Close>

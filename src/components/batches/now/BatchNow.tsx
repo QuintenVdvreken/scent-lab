@@ -4,11 +4,12 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import { AnimatePresence, motion, useIsPresent } from 'motion/react';
 import { ArrowUpRight, BookOpen, CalendarPlus, CheckCircle2, Lock, Printer, RotateCcw, Scale, StickyNote } from 'lucide-react';
-import { createVersionFromBatchReview, moveBatch, reopenBatch } from '@/app/actions/batches';
+import { moveBatch, reopenBatch } from '@/app/actions/batches';
 import { setFormulaStatus } from '@/app/actions/formulas';
 import { DEFAULT_BOARD, STAGES, nextActiveStage, stageIndex, stageOf, type BoardStage, type Stage } from '@/lib/batches/calc';
 import type { NowView } from '@/lib/batches/now';
 import { stageLabel } from '@/lib/batches/now';
+import { primaryText } from '@/lib/batches/overview';
 import type { PrimaryAction } from '@/lib/batches/primary';
 import type { BatchReviewPayload, BatchVerdict } from '@/lib/batches/label';
 import { buildIcs, downloadIcs, smellEvents } from '@/lib/batches/ics';
@@ -19,7 +20,6 @@ import { plural } from '@/lib/utils/i18n/plural';
 import { num } from '@/lib/materials';
 import { useToast } from '@/components/common/useToast';
 import { confirmAction } from '@/components/ui/Confirm';
-import { pushToast } from '@/components/ui/ToastProvider';
 import { Button, ButtonLink, Pill, cx } from '@/components/ui';
 import { Stepper, type StepperStep } from '@/components/ui/Stepper';
 import { SPRING_SMOOTH } from '@/components/ui/motion';
@@ -29,6 +29,9 @@ import { packStore, usePack } from '@/components/batches/packStore';
 import { reviewStore, useReview } from '@/components/batches/reviewStore';
 import QuickNote from '@/components/batches/QuickNote';
 import { NowLayout } from './NowLayout';
+import { focusNow } from './focus';
+import { noteStage, pushMoveToast } from './moveToast';
+import { createFromActuals, type FromActualsInfo } from './fromActuals';
 import { NowWeigh, type NowCheck, type NowWeighInfo } from './NowWeigh';
 import { NowConcentrate, type NowConcentrateInfo } from './NowConcentrate';
 import { NowBottle } from './NowBottle';
@@ -49,8 +52,6 @@ const ACTION_LABEL: Record<Stage, string> = {
 
 /** Hoelang de hoofdactie na een fasewissel kliks negeert (een dubbelklik schuift anders twee fasen op). */
 export const STAGE_GUARD_MS = 600;
-/** Hoelang de melding met "Ongedaan maken" blijft staan. */
-const UNDO_MS = 10_000;
 const touch = 'pointer-coarse:h-12';
 
 export interface NowBatch {
@@ -91,6 +92,7 @@ export default function BatchNow({
   notes = null,
   testerNotes = 0,
   fromActuals = null,
+  estimatedMl = 0,
   locale = 'en',
   L,
 }: {
@@ -119,8 +121,10 @@ export default function BatchNow({
   notes?: string | null;
   /** Aantal reacties van testers op de geurkaart. */
   testerNotes?: number;
-  /** De volgende versie uit de gewogen gewichten: de regels, de notitie en het versienummer. */
-  fromActuals?: { items: { material_id: string; grams: number }[]; note: string; next: number } | null;
+  /** De volgende versie uit de gewogen gewichten: het plan (met voorvertoning), de notitie en het versienummer. */
+  fromActuals?: FromActualsInfo | null;
+  /** Het geschatte volume van de batch (ml), voor de waarschuwing bij te veel flessen. */
+  estimatedMl?: number;
   locale?: string;
   L: Record<string, string>;
 }) {
@@ -150,15 +154,23 @@ export default function BatchNow({
   const stageKey = `${batch.status}:${stage}`;
   const changedAt = useRef(0);
   const lastStage = useRef(stageKey);
+  const rootRef = useRef<HTMLDivElement>(null);
   const [reached, setReached] = useState<{ index: number; text: string } | null>(null);
+  /* De stap die de pagina nu toont: een oude melding met "Ongedaan maken" kijkt hiernaar (B3). */
+  useEffect(() => {
+    noteStage(batch.id, batch.status === 'rejected' ? 'rejected' : String(stage));
+  }, [stageKey]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (lastStage.current === stageKey) return;
     lastStage.current = stageKey;
     changedAt.current = Date.now();
+    /* B4: na de wissel staat de focus op de nieuwe hoofdactie (of de kop), niet op <body>. */
+    const timer = setTimeout(() => focusNow(rootRef.current), 0);
     /* De stap die nu loopt; een afgeronde batch heeft er geen (dan de laatste stap), een afgekeurde batch ook niet. */
     const now = steps.findIndex((step) => step.state === 'now');
     const at = now >= 0 ? now : steps.findIndex((step) => step.key === stage);
     setReached({ index: at, text: L.hStepReached.replace('{stage}', at >= 0 ? steps[at].label : L.bsRejected) });
+    return () => clearTimeout(timer);
   }, [stageKey]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!reached) return;
@@ -192,6 +204,8 @@ export default function BatchNow({
       flash(L.stepFail);
       return;
     }
+    noteStage(batch.id, from);
+    pushMoveToast({ batchId: batch.id, message: L.hMoved.replace('{stage}', stageLabel(from, activeBoard, L)) });
     router.refresh();
   }
 
@@ -209,11 +223,11 @@ export default function BatchNow({
       return;
     }
     const moved = L.hMoved.replace('{stage}', stageLabel(to, activeBoard, L));
-    pushToast({
+    noteStage(batch.id, to);
+    pushMoveToast({
+      batchId: batch.id,
       message: result.filled ? `${moved}. ${L.moveFilled.replace('{n}', String(result.filled))} ${L.hUndoKeeps}` : moved,
-      tone: 'ok',
-      action: { label: L.hUndo, run: () => void undoMove(to, from) },
-      durationMs: UNDO_MS,
+      undo: { label: L.hUndo, expect: to, changed: L.hAlreadyChanged, run: () => void undoMove(to, from) },
     });
     router.refresh();
     /* Evaluate verplaatst naar beoordelen en opent meteen het beoordelingspaneel. */
@@ -228,7 +242,8 @@ export default function BatchNow({
       flash(L.stepFail);
       return;
     }
-    flash(L.stepDone.replace('{s}', L.bsReview));
+    noteStage(batch.id, 'review');
+    pushMoveToast({ batchId: batch.id, message: L.stepDone.replace('{s}', L.bsReview) });
     router.refresh();
   }
 
@@ -259,18 +274,9 @@ export default function BatchNow({
     reviewStore(batch.id).update({ verdict: v }, 120);
   }
 
-  /** "Maak v{n} van de gewogen gewichten": eerst de review bewaren (de markeringen gaan mee), dan de nieuwe versie. */
-  async function createFromActuals() {
-    setBusy(true);
-    await reviewStore(batch.id).flush();
-    const res = await createVersionFromBatchReview(batch.id, { items: fromActuals!.items, note: fromActuals!.note });
-    setBusy(false);
-    if (!res.ok || !res.formulaId) {
-      flash(L.errSave);
-      return;
-    }
-    router.push(`/app/atelier/${res.formulaId}?tab=lab&v=${res.version ?? ''}`);
-  }
+  /** "Maak v{n} van de gewogen gewichten": eerst een voorvertoning (B15), dan de review bewaren en de nieuwe versie. */
+  const fromActualsRun = () =>
+    createFromActuals({ batchId: batch.id, plan: fromActuals!, info: fromActuals!, L, f, router, onError: () => flash(L.errSave), setBusy });
 
   /** De ruikmomenten als .ics: tijdens het rijpen uit het schema, bij het afvullen uit de gekozen rijptijd. */
   function addToCalendar(points: { key: string; day: number; date: string }[]) {
@@ -305,19 +311,13 @@ export default function BatchNow({
   type ButtonAction = Exclude<PrimaryAction, null | { kind: 'openEditor' } | { kind: 'collection' }>;
   function primaryLabel(p: ButtonAction): string {
     switch (p.kind) {
-      case 'weigh':
-        if (p.done === 0) return L.hWeighLines.replace('{n}', String(p.total));
-        return p.next != null ? L.hResumeLine.replace('{n}', String(p.next)).replace('{total}', String(p.total)) : L.bWeighN.replace('{done}', String(p.done)).replace('{total}', String(p.total));
       case 'bottle':
         return flowLabel(L.actBottle);
       case 'mature':
         return maturingNext ? nextCustomLabel || L.actMature : flowLabel(L.actMature);
-      case 'logSmell':
-        return L.fLogSmell;
-      case 'evaluate':
-        return L.actEvaluate;
-      case 'finish':
-        return L.actFinish;
+      default:
+        /* Dezelfde woorden als het dashboard en het bord (B6). */
+        return primaryText(p, L);
     }
   }
   async function runPrimary(p: ButtonAction) {
@@ -426,7 +426,7 @@ export default function BatchNow({
         );
       case 'fromActuals':
         return (
-          <Button key={key} variant="secondary" onClick={() => void createFromActuals()} aria-busy={busy} className={touch}>
+          <Button key={key} variant="secondary" onClick={() => void fromActualsRun()} aria-busy={busy} className={touch}>
             {L.hCreateFromActual.replace('{n}', String(fromActuals!.next))}
             <ArrowUpRight className="size-4" aria-hidden="true" />
           </Button>
@@ -490,6 +490,7 @@ export default function BatchNow({
           locked={batch.locked}
           missing={missing}
           onCalendar={calDays >= 1 && calDays <= 365 ? () => addToCalendar(plannedPoints()) : undefined}
+          estimatedMl={estimatedMl}
           locale={locale}
           L={L}
         />
@@ -535,7 +536,7 @@ export default function BatchNow({
   }
 
   return (
-    <div className="print:hidden">
+    <div ref={rootRef} className="print:hidden">
       <Stepper
         label={L.hNowLabel}
         steps={steps}

@@ -70,6 +70,17 @@ beforeEach(() => {
 });
 
 describe('BatchReviewCard: review', () => {
+  test('with the verdict in the Now panel the card only shows it, read-only (B11)', () => {
+    const { rerender } = ui({ verdictInPanel: true, initialReview: { verdict: null, summary: '', items: {} } });
+    expect(screen.getByTestId('review-verdict-ro')).toHaveTextContent('No verdict yet · choose it in the panel above');
+    expect(screen.queryByRole('group', { name: 'Verdict' })).not.toBeInTheDocument();
+    for (const [verdict, word] of [['keep', 'Keep'], ['adjust', 'Adjust'], ['reject', 'Reject']] as const) {
+      resetReviewStores();
+      rerender(<BatchReviewCard key={verdict} batchId={`b-${verdict}`} items={ITEMS} locked={false} verdictInPanel L={{ ...dict.en, ...L }} initialReview={{ verdict, summary: '', items: {} }} />);
+      expect(screen.getByTestId('review-verdict-ro')).toHaveTextContent(`Verdict: ${word} · change it in the panel above`);
+    }
+  });
+
   test('rows sorted by weight with tier, share and dilution; solvents on request', async () => {
     const user = userEvent.setup();
     ui();

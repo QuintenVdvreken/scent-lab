@@ -441,6 +441,20 @@ describe('batch page', () => {
     expect(now.checks).toEqual([{ text: expect.stringContaining('Iso E'), materialId: 'm1' }]);
     expect(now.purpose).toBe(dict.en.bPurposeGift);
     expect(now.pack).toEqual({ bottles: 2, ml: 15 });
+    expect(now.concentrate.carrier).toBeNull();
+    /* With a carrier: its grams apart (B8); one carrier is named, two are "carrier". */
+    const withCarrier = (n: number) =>
+      setup({
+        batch: { status: 'weighed' },
+        items: [
+          { id: 'i1', material_id: 'm1', planned_g: 2, actual_g: 2, materials: mat() },
+          ...Array.from({ length: n }, (_, k) => ({ id: `s${k}`, material_id: `e${k}`, planned_g: 8, actual_g: k ? null : 8.1, materials: mat({ name: `Ethanol ${k}`, is_solvent: true }) })),
+        ],
+      });
+    withCarrier(1);
+    expect(nowOf(await open()).concentrate.carrier).toEqual({ grams: 8.1, name: 'Ethanol 0' });
+    withCarrier(2);
+    expect(nowOf(await open()).concentrate.carrier).toEqual({ grams: 8.1, name: null });
 
     setup({ batch: { status: 'maturing', maturation_until: until } });
     tree = await open();
@@ -506,7 +520,15 @@ describe('batch page', () => {
     });
     let tree = await open();
     const now = nowOf(tree);
-    expect(now.fromActuals).toEqual({ items: [{ material_id: 'm1', grams: 1.5 }], note: 'Made from the actual weights of batch B-001. Skipped and left unchanged: Oakmoss.', next: 4 });
+    expect(now.fromActuals).toEqual({
+      items: [{ material_id: 'm1', grams: 1.5 }],
+      changes: [{ name: 'Iso E', from: 1, to: 1.5 }],
+      kept: 0,
+      allWithin: false,
+      all: null,
+      note: 'Made from the actual weights of batch B-001. Skipped and left unchanged: Oakmoss.',
+      next: 4,
+    });
     expect(now.now.secondaries).toContain('fromActuals');
     expect(now.testerNotes).toBe(1);
     /* No skipped lines: the note is one sentence. Without a formula row: no button. */
@@ -520,5 +542,25 @@ describe('batch page', () => {
     tree = await open();
     expect(nowOf(tree).fromActuals).toBeNull();
     expect(nowOf(tree).now.secondaries).not.toContain('fromActuals');
+    /* B15: only the line out of tolerance changes by default; "from all weights" in More changes the pipette noise too. */
+    const two = (a1: number, a3: number) =>
+      setup({
+        batch: { status: 'released', formula_version_id: 'v2', snapshot },
+        version: { formula_id: 'f2', version: 3 },
+        formula: { id: 'f2', status: 'testing', board_stages: null },
+        items: [
+          { id: 'i1', material_id: 'm1', planned_g: 2, actual_g: a1, materials: mat() },
+          { id: 'i3', material_id: 'm3', planned_g: 2, actual_g: a3, materials: mat({ name: 'Musk' }) },
+        ],
+      });
+    two(3, 2.01);
+    tree = await open();
+    expect(nowOf(tree).fromActuals).toMatchObject({ items: [{ material_id: 'm1', grams: 1.5 }], kept: 1, allWithin: false, all: { items: [{ material_id: 'm1', grams: 1.5 }, { material_id: 'm3', grams: 1.005 }], kept: 0 } });
+    expect(propsOf(tree, BatchMoreMenu).fromActuals).toMatchObject({ all: { kept: 0 } });
+    /* Everything within tolerance: the button still offers the weighed weights, and says so. */
+    two(2.01, 2.01);
+    tree = await open();
+    expect(nowOf(tree).fromActuals).toMatchObject({ items: [{ material_id: 'm1', grams: 1.005 }, { material_id: 'm3', grams: 1.005 }], allWithin: true, all: null });
+    expect(propsOf(tree, BatchMoreMenu).fromActuals).toBeNull();
   });
 });

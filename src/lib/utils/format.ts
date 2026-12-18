@@ -13,8 +13,10 @@ export interface Fmt {
   g(v: number, opts?: { dp?: number; fixed?: boolean }): string;
   /** Percentage met eenheid, standaard tot 2 decimalen. */
   pct(v: number, dp?: number): string;
-  /** Met teken (+/−), voor afwijkingen. */
-  signed(v: number, unit: 'g' | '%', dp?: number): string;
+  /** Met teken (+/−), voor afwijkingen. `fixed` toont altijd `dp` decimalen (gram op de resolutie van de weegschaal). */
+  signed(v: number, unit: 'g' | '%', dp?: number, fixed?: boolean): string;
+  /** Afwijking in procent: één decimaal onder 10 %, daarboven geen; wat op nul afrondt is 0,0% (nooit −0%). */
+  dev(v: number): string;
   /** Geld, standaard in euro (of de valuta uit je instellingen); null wordt een liggend streepje. */
   money(v: number | null | undefined, currency?: string): string;
   /** 27 Dec 2026 */
@@ -92,12 +94,19 @@ export function makeFormat(locale: Locale): Fmt {
       return `${number(opts?.fixed ? dp : 0, dp).format(safe(v))} g`;
     },
     pct: (v, dp = 2) => `${number(0, dp).format(safe(v))}%`,
-    signed: (v, unit, dp) => {
+    signed: (v, unit, dp, fixed = false) => {
       const n = safe(v);
       const d = dp ?? (unit === 'g' ? autoDp(n) : 2);
-      const body = number(0, d).format(Math.abs(n));
+      const body = number(fixed ? d : 0, d).format(Math.abs(n));
       const sign = n > 0 ? '+' : n < 0 ? '−' : '±';
       return unit === 'g' ? `${sign}${body} g` : `${sign}${body}%`;
+    },
+    dev: (v) => {
+      const n = safe(v);
+      const d = Math.abs(n) < 9.95 ? 1 : 0;
+      const r = Number(Math.abs(n).toFixed(d));
+      const body = number(d, d).format(r);
+      return r === 0 ? `${body}%` : `${n > 0 ? '+' : '−'}${body}%`;
     },
     money: (v, currency = 'EUR') => (v == null || !Number.isFinite(v) ? '–' : money(currency).format(v)),
     date: (d) => clean(date.format(toDate(d))),

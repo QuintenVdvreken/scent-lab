@@ -215,6 +215,32 @@ export async function loadSmellData(s: SupabaseClient, batchId: string): Promise
   return { drydowns, maturationDays: raw == null ? null : Number(raw) };
 }
 
+/**
+ * Voor het dashboard en het bord: per batch de rijpingsduur en de beoordelingen (met drydown-dag als die kolom
+ * bestaat). Oudere databases zonder maturation_days of drydown vallen terug op de standaardduur en de datum.
+ */
+export async function loadSmellMany(
+  s: SupabaseClient,
+  ids: string[],
+): Promise<{ maturationDays: Record<string, number | null>; evals: Record<string, { created_at: string; drydown: Drydown | null }[]> }> {
+  const maturationDays: Record<string, number | null> = {};
+  const evals: Record<string, { created_at: string; drydown: Drydown | null }[]> = {};
+  if (!ids.length) return { maturationDays, evals };
+  const evalSelect = (cols: string) => s.from('evaluations').select(cols).in('batch_id', ids);
+  const [days, first] = await Promise.all([s.from('batches').select('id,maturation_days').in('id', ids), evalSelect('batch_id,created_at,drydown')]);
+  const ev = first.error ? await evalSelect('batch_id,created_at') : first;
+  if (!days.error) {
+    for (const row of (days.data ?? []) as unknown as { id: string; maturation_days?: unknown }[]) {
+      maturationDays[String(row.id)] = row.maturation_days == null ? null : Number(row.maturation_days);
+    }
+  }
+  for (const row of (ev.data ?? []) as unknown as { batch_id: string | null; created_at: string; drydown?: unknown }[]) {
+    if (!row.batch_id) continue;
+    (evals[row.batch_id] ??= []).push({ created_at: row.created_at, drydown: parseDrydown(row.drydown) });
+  }
+  return { maturationDays, evals };
+}
+
 /** Opent het drydown-paneel op de batchpagina (bv. vanuit "Evaluate"). */
 export const LOG_SMELL_EVENT = 'scentlab:log-smell';
 export function openLogSmell(key?: SmellKey) {

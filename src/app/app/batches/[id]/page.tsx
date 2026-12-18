@@ -37,6 +37,7 @@ import { nextVersionFromActuals } from '@/lib/batches/nextVersion';
 import { loadModules } from '@/lib/modules-server';
 import BatchMoreMenu from '@/components/batches/BatchMoreMenu';
 import { batchSchema } from '@/lib/batches/schema';
+import { maturationDay } from '@/lib/batches/overview';
 
 interface Item {
   id: string;
@@ -271,6 +272,13 @@ export default async function BatchPage({ params, searchParams }: { params: Prom
     }),
     unmeasured: unmeasured.length,
     skipped: Object.keys(weighLabel.skips).length,
+    /* Concentraat + draagstof apart (B8): "Concentraat 9,241 g + ethanol 41,020 g = 50,261 g · 18,4 %". */
+    carrier: weigh.some((item) => item.isSolvent)
+      ? {
+          grams: weigh.filter((item) => item.isSolvent).reduce((sum, item) => sum + (item.actual ?? 0), 0),
+          name: weigh.filter((item) => item.isSolvent).length === 1 ? weigh.find((item) => item.isSolvent)!.name : null,
+        }
+      : null,
   };
   const today = todayIso();
   const defaultDays = ideaConfig.prefs.defaultMaturationDays ?? undefined;
@@ -281,30 +289,29 @@ export default async function BatchPage({ params, searchParams }: { params: Prom
     defaultDays,
   );
   const nextSmellPoint = nextSmell(smellPoints, today);
-  const dayOf =
-    stage === 'macerating' && batch.maturation_until
-      ? (() => {
-          const start = maturationStart(batch.maturation_until, smell.maturationDays, defaultDays);
-          const total = daysBetween(start, batch.maturation_until.slice(0, 10));
-          return { n: Math.max(0, Math.min(total, daysBetween(start, today))), total, until: batch.maturation_until };
-        })()
-      : null;
+  /* Dezelfde dagtelling als het dashboard en het bord (lib/batches/overview). */
+  const dayOf = stage === 'macerating' && batch.maturation_until ? maturationDay(batch.maturation_until, smell.maturationDays, today, defaultDays) : null;
   /* "Maak v{n} van de gewogen gewichten": alleen met een formule en een volledige snapshot van bij het aanmaken. */
   const original = asSnapshot(batch.snapshot);
   const materialOf = new Map(allItems.map((item) => [item.id, item.material_id]));
   const toMaterials = (ids: string[]) => ids.flatMap((itemId) => (materialOf.has(itemId) ? [materialOf.get(itemId)!] : []));
-  const actualsPlan =
-    formulaRow && batch.formula_version_id && hasFullSnapshot(original)
-      ? nextVersionFromActuals(original, actualByMaterial(allItems), toMaterials(Object.keys(weighLabel.skips)), toMaterials(unmeasured))
-      : null;
+  const canFromActuals = Boolean(formulaRow && batch.formula_version_id && hasFullSnapshot(original));
+  const planArgs = [actualByMaterial(allItems), toMaterials(Object.keys(weighLabel.skips)), toMaterials(unmeasured)] as const;
+  /* B15: standaard veranderen alleen de grondstoffen buiten de marge (de rest is pipetruis); ligt niets erbuiten, dan alles. */
+  const allPlan = canFromActuals ? nextVersionFromActuals(original, ...planArgs) : null;
+  const outPlan = canFromActuals ? nextVersionFromActuals(original, ...planArgs, toMaterials(concentrate.out.map((d) => d.id))) : null;
+  const toPlan = (plan: NonNullable<typeof allPlan>, allWithin: boolean) => ({ items: plan.items, changes: plan.changes, kept: plan.kept, allWithin });
+  const actualsPlan = allPlan && outPlan ? (outPlan.items.length ? toPlan(outPlan, false) : toPlan(allPlan, true)) : null;
   const fromActuals = actualsPlan
     ? {
-        items: actualsPlan.items,
-        note: [t('hFromActualNote').replace('{number}', batch.number), actualsPlan.skipped.length ? t('hFromActualSkipped').replace('{names}', actualsPlan.skipped.join(', ')) : '']
+        ...actualsPlan,
+        note: [t('hFromActualNote').replace('{number}', batch.number), allPlan!.skipped.length ? t('hFromActualSkipped').replace('{names}', allPlan!.skipped.join(', ')) : '']
           .filter(Boolean)
           .join(' ')
           .slice(0, 1200),
         next: (formulaVersion?.version ?? snapshot.version ?? 0) + 1,
+        /* "Uit alle gewogen gewichten" in Meer, als dat meer verandert dan het standaardplan. */
+        all: !actualsPlan.allWithin && allPlan!.items.length > actualsPlan.items.length ? toPlan(allPlan!, false) : null,
       }
     : null;
   /* Snelle notities kunnen alleen met de kolom notes (en een open batch). */
@@ -407,6 +414,7 @@ export default async function BatchPage({ params, searchParams }: { params: Prom
               hasFormula={Boolean(batch.formula_version_id)}
               aiEnabled={profile?.ai_enabled ?? true}
               evalCount={evalCount}
+              verdictInPanel={now.kind === 'evaluate' && !now.locked}
               locale={l}
               L={dict[l]}
             />
@@ -543,6 +551,8 @@ export default async function BatchPage({ params, searchParams }: { params: Prom
             label={labelModal ? { title: labelModal.title, text: t('labelOpen'), studio: labelModal.studio } : null}
             status={batch.status}
             locked={Boolean(batch.locked)}
+            fromActuals={fromActuals?.all ? fromActuals : null}
+            locale={l}
             L={dict[l]}
           />
         }
@@ -568,6 +578,7 @@ export default async function BatchPage({ params, searchParams }: { params: Prom
         labelModal={labelModal}
         smell={{ points: smellPoints, next: nextSmellPoint && !nextSmellPoint.due ? nextSmellPoint.point : null }}
         dayOf={dayOf}
+        estimatedMl={estimatedMl}
         notes={notesOn ? (batch.notes ?? '') : null}
         testerNotes={feedbackCount}
         fromActuals={fromActuals}

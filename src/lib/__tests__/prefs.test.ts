@@ -65,6 +65,20 @@ test('makeFormat nl: komma als decimaalteken, punt als groepering, kleine maand'
   assert.equal(f.g(Number.NaN), '0 g');
 });
 
+test('makeFormat: gram met vaste decimalen en afwijking in procent (nooit −0%)', () => {
+  const en = makeFormat('en');
+  assert.equal(en.signed(0.21, 'g', 3, true), '+0.210 g');
+  assert.equal(en.signed(0.21, 'g', 3), '+0.21 g');
+  assert.equal(en.dev(0.04), '0.0%');
+  assert.equal(en.dev(-0.04), '0.0%');
+  assert.equal(en.dev(0.06), '+0.1%');
+  assert.equal(en.dev(-6.04), '−6.0%');
+  assert.equal(en.dev(9.96), '+10%');
+  assert.equal(en.dev(-12.4), '−12%');
+  assert.equal(en.dev(Number.NaN), '0.0%');
+  assert.equal(makeFormat('nl').dev(1.25), '+1,3%');
+});
+
 test('dashboard op telefoon: standaardindeling volgt PHONE_ORDER, verbergen telt niet als verplaatsen', () => {
   assert.deepEqual(phoneOrder(DEFAULT_DASHBOARD), PHONE_ORDER);
   const hidden = DEFAULT_DASHBOARD.map((slot) => (slot.key === 'stock' ? { ...slot, hidden: true } : slot));

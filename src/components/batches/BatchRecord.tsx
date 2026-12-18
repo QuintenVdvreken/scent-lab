@@ -137,8 +137,8 @@ export default function BatchRecord({ tabs, initial, label, notSaved }: { tabs: 
           id={`bp-${item.key}`}
           aria-labelledby={`bt-${item.key}`}
           hidden={tab !== item.key}
-          tabIndex={0}
-          className={cx('space-y-4 focus-visible:outline-none', tab === item.key && 'animate-fade-in')}
+          /* Geen eigen tabstop (B16): elk paneel heeft zelf knoppen of velden, en een onzichtbare stop verwart. */
+          className={cx('space-y-4', tab === item.key && 'animate-fade-in')}
         >
           <SaveErrorContext.Provider value={reporters[item.key]}>{item.content}</SaveErrorContext.Provider>
         </div>

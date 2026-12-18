@@ -531,7 +531,11 @@ export type MoveResult = { ok: true; filled?: number; short?: number } | { ok: f
  * heeft de metingen gevolgd: lege regels vullen we met het plan en boeken we
  * van de voorraad af. Zo blijven etiket en voorraad kloppen zonder extra werk.
  */
-export async function moveBatch(batchId: string, to: string, maturationDays?: number): Promise<MoveResult> {
+/**
+ * `opts.restore` (optioneel, R1-D3): terug naar rijpen na "een stap terug" houdt de bestaande einddatum en duur,
+ * zodat ongedaan maken het ruikschema niet verschuift. Zonder opts verandert er niets aan het gedrag.
+ */
+export async function moveBatch(batchId: string, to: string, maturationDays?: number, opts?: { restore?: boolean }): Promise<MoveResult> {
   const s = await auth();
   if (!uuid.safeParse(batchId).success || !isStage(to)) return { ok: false, reason: 'db' };
   const { data: b } = await s
@@ -598,13 +602,16 @@ export async function moveBatch(batchId: string, to: string, maturationDays?: nu
     patch.label = nextLabel;
   }
 
+  /* Ongedaan maken van een stap terug (restore): einddatum en duur blijven zoals ze waren. */
   if (to === 'macerating') {
-    const asked = Math.round(Number(maturationDays));
-    const days = asked >= 1 && asked <= 365 ? asked : 28;
-    const d = new Date(); d.setDate(d.getDate() + days);
-    patch.maturation_until = d.toISOString().slice(0, 10);
-    /* Het ruikschema rekent vanaf de start van het rijpen: maturation_until min maturation_days. */
-    if ((await batchSchema(s)).maturationDays) patch.maturation_days = days;
+    if (!(opts?.restore && b.maturation_until)) {
+      const asked = Math.round(Number(maturationDays));
+      const days = asked >= 1 && asked <= 365 ? asked : 28;
+      const d = new Date(); d.setDate(d.getDate() + days);
+      patch.maturation_until = d.toISOString().slice(0, 10);
+      /* Het ruikschema rekent vanaf de start van het rijpen: maturation_until min maturation_days. */
+      if ((await batchSchema(s)).maturationDays) patch.maturation_days = days;
+    }
   } else if (stageIndex(to) < 2) patch.maturation_until = null;
   if ((to === 'review' || to === 'finished') && !b.released_at) patch.released_at = new Date().toISOString();
   const { error } = await s.from('batches').update(patch).eq('id', batchId); refresh();

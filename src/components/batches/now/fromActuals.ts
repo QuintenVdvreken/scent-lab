@@ -1,0 +1,66 @@
+import type { useRouter } from 'next/navigation';
+import { createVersionFromBatchReview } from '@/app/actions/batches';
+import { plural } from '@/lib/utils/i18n/plural';
+import type { Fmt } from '@/lib/utils/format';
+import { confirmAction } from '@/components/ui/Confirm';
+import { reviewStore } from '@/components/batches/reviewStore';
+
+/** Een plan voor de volgende versie (zie nextVersionFromActuals) zoals de pagina het meegeeft. */
+export interface ActualsPlan {
+  items: { material_id: string; grams: number }[];
+  changes: { name: string; from: number; to: number }[];
+  /** Grondstoffen binnen de marge die blijven zoals ze waren. */
+  kept: number;
+  /** Niets lag buiten de marge: dan gaan alle gewogen gewichten mee. */
+  allWithin: boolean;
+}
+
+export interface FromActualsInfo extends ActualsPlan {
+  note: string;
+  next: number;
+  /** "Uit alle gewogen gewichten" als keuze in Meer, als dat iets anders oplevert dan het standaardplan. */
+  all?: ActualsPlan | null;
+}
+
+/** De voorvertoning (B15): "Wijzigt: Iso E Super 2,400 → 2,544 g. 6 regels binnen de marge blijven zoals in de formule." */
+export function previewText(plan: ActualsPlan, L: Record<string, string>, f: Fmt): string {
+  const shown = plan.changes.slice(0, 4).map((c) => `${c.name} ${f.g(c.from, { dp: 3, fixed: true }).replace(/\s?g$/, '')} → ${f.g(c.to, { dp: 3, fixed: true })}`);
+  const more = plan.changes.length > 4 ? ` (+${plan.changes.length - 4})` : '';
+  const head = plan.changes.length ? L.hFromActualChanges.replace('{list}', shown.join('; ') + more) : L.hFromActualNoChange;
+  const tail = plan.allWithin ? L.hFromActualAllWithin : plan.kept > 0 ? plural(L, 'hFromActualKept', plan.kept) : '';
+  return [head, tail].filter(Boolean).join(' ');
+}
+
+/** Eerst de voorvertoning bevestigen, dan de review bewaren (de markeringen gaan mee) en de nieuwe versie maken. */
+export async function createFromActuals({
+  batchId,
+  plan,
+  info,
+  L,
+  f,
+  router,
+  onError,
+  setBusy,
+}: {
+  batchId: string;
+  plan: ActualsPlan;
+  info: FromActualsInfo;
+  L: Record<string, string>;
+  f: Fmt;
+  router: ReturnType<typeof useRouter>;
+  onError: () => void;
+  setBusy?: (busy: boolean) => void;
+}) {
+  const n = String(info.next);
+  const ok = await confirmAction({ title: L.hFromActualTitle.replace('{n}', n), body: previewText(plan, L, f), confirmLabel: L.hFromActualCreate.replace('{n}', n), cancelLabel: L.cancel });
+  if (!ok) return;
+  setBusy?.(true);
+  await reviewStore(batchId).flush();
+  const res = await createVersionFromBatchReview(batchId, { items: plan.items, note: info.note });
+  setBusy?.(false);
+  if (!res.ok || !res.formulaId) {
+    onError();
+    return;
+  }
+  router.push(`/app/atelier/${res.formulaId}?tab=lab&v=${res.version ?? ''}`);
+}

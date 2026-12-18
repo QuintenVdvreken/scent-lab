@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import { useRouter } from 'next/navigation';
 import { ChevronDown } from 'lucide-react';
 import { addDrydown, addEvaluation } from '@/app/actions/evaluations';
@@ -40,6 +40,10 @@ export default function EvaluationDrawer({ batchId, items, points, start, L, loc
   const router = useRouter();
   const { flash, node } = useToast();
   const dayRef = useRef<HTMLInputElement>(null);
+  /* Wat focus krijgt bij openen (B5): op een aanraakscherm het paneel zelf (geen toetsenbord), anders de eerste score. */
+  const focusRef = useRef<HTMLElement>(null);
+  const [coarse, setCoarse] = useState(false);
+  const [dayEdit, setDayEdit] = useState(false);
 
   const [open, setOpen] = useState(false);
   const [more, setMore] = useState(false);
@@ -73,6 +77,8 @@ export default function EvaluationDrawer({ batchId, items, points, start, L, loc
       const point = key ? pointsRef.current.find((p) => p.key === key) : undefined;
       const age = startRef.current ? Math.max(0, Math.min(365, daysBetween(startRef.current, brusselsDay(new Date())))) : 0;
       setDay(String(point ? point.day : age));
+      setDayEdit(false);
+      setCoarse(window.matchMedia('(pointer: coarse)').matches);
       setMore(false);
       setMedium('blotter');
       setTier('opening');
@@ -91,6 +97,11 @@ export default function EvaluationDrawer({ batchId, items, points, start, L, loc
     };
     window.addEventListener(LOG_SMELL_EVENT, startForm);
     window.addEventListener(EVALUATE_EVENT, startForm);
+    /* Van het dashboard of het bord (Log smell): #log-smell opent het paneel op het moment dat nu aan de beurt is. */
+    if (window.location.hash === '#log-smell') {
+      window.history.replaceState(null, '', window.location.pathname + window.location.search);
+      startForm(new CustomEvent(LOG_SMELL_EVENT, { detail: pointsRef.current.find((p) => p.remind)?.key ?? null }));
+    }
     return () => {
       window.removeEventListener(LOG_SMELL_EVENT, startForm);
       window.removeEventListener(EVALUATE_EVENT, startForm);
@@ -163,18 +174,32 @@ export default function EvaluationDrawer({ batchId, items, points, start, L, loc
     done(L.evalSaved);
   };
 
-  const scaleGroup = (label: string, value: Scale | null, set: (v: Scale | null) => void) => (
+  useEffect(() => {
+    if (dayEdit) dayRef.current?.focus();
+  }, [dayEdit]);
+
+  /* Een score als segment van vijf (B5): elk vak 40 px hoog, op een aanraakscherm 48 px. Nog eens tikken wist hem. */
+  const scaleGroup = (label: string, value: Scale | null, set: (v: Scale | null) => void, first = false) => (
     <div className="mb-4">
       <span className="mb-1 block text-sm font-medium">{label}</span>
-      <div role="group" aria-label={label} className="flex flex-wrap gap-1.5">
+      <div role="group" aria-label={label} className="grid max-w-sm grid-cols-5 gap-1 rounded-control bg-fill p-1">
         {([1, 2, 3, 4, 5] as Scale[]).map((v) => (
-          <button key={v} type="button" aria-pressed={value === v} onClick={() => set(value === v ? null : v)} className={cx(chipClass(value === v), 'min-w-10 font-mono tabular-nums')}>
+          <button
+            key={v}
+            ref={first && v === 1 && !coarse ? (focusRef as RefObject<HTMLButtonElement>) : undefined}
+            type="button"
+            aria-pressed={value === v}
+            onClick={() => set(value === v ? null : v)}
+            className={cx('press h-10 rounded-inner font-mono text-base font-semibold tabular-nums pointer-coarse:h-12', value === v ? 'bg-accent text-on-accent' : 'text-ink hover:bg-solid')}
+          >
             {v}
           </button>
         ))}
       </div>
     </div>
   );
+  const chip = (active: boolean) => cx(chipClass(active), 'pointer-coarse:h-11 pointer-coarse:px-4');
+  const dayOk = /^\d+$/.test(day.trim());
 
   /* Elke grondstof één keer, ook als ze twee keer in de batch staat. */
   const materials = [...new Map(items.map((i) => [i.id, i])).values()];
@@ -183,8 +208,11 @@ export default function EvaluationDrawer({ batchId, items, points, start, L, loc
 
   return (
     <>
-      <Drawer open={open} onClose={() => setOpen(false)} title={L.fDrawerTitle} description={L.fDrawerDesc} size="md" initialFocus={dayRef}>
+      <Drawer open={open} onClose={() => setOpen(false)} title={dayOk ? L.hSmellDay.replace('{n}', day.trim()) : L.hSmellTitle} description={L.fDrawerDesc} size="md" initialFocus={focusRef}>
         <form
+          ref={coarse ? (focusRef as RefObject<HTMLFormElement>) : undefined}
+          tabIndex={-1}
+          className="outline-none"
           noValidate
           onSubmit={(e) => {
             e.preventDefault();
@@ -192,6 +220,23 @@ export default function EvaluationDrawer({ batchId, items, points, start, L, loc
           }}
         >
           <div className="grid gap-x-4 sm:grid-cols-2">
+            {/* De dag als tekst (B5): geen getallenveld dat meteen het toetsenbord opent. Wijzigen toont het veld. */}
+            {!dayEdit ? (
+              <div className="mb-4">
+                <span className="mb-1 block text-sm font-medium">{L.fDay}</span>
+                <p className="m-0 flex items-center gap-2 text-base text-ink">
+                  <span className="font-mono tabular-nums" data-testid="dd-day-text">
+                    {L.hDayText.replace('{n}', day)}
+                  </span>
+                  <span aria-hidden="true" className="text-muted">
+                    ·
+                  </span>
+                  <Button variant="quiet" size="sm" className="pointer-coarse:h-11" onClick={() => setDayEdit(true)} aria-label={`${L.hChangeDay}: ${L.fDay}`}>
+                    {L.hChangeDay}
+                  </Button>
+                </p>
+              </div>
+            ) : (
             <Field label={L.fDay} htmlFor="dd-day" help={L.fDayHelp} error={errors.day}>
               <Input
                 ref={dayRef}
@@ -207,9 +252,11 @@ export default function EvaluationDrawer({ batchId, items, points, start, L, loc
                 className="font-mono tabular-nums"
               />
             </Field>
+            )}
             <div className="mb-4">
               <span className="mb-1 block text-sm font-medium">{L.fMedium}</span>
               <Segmented
+                touch
                 label={L.fMedium}
                 value={medium}
                 onChange={setMedium}
@@ -221,19 +268,20 @@ export default function EvaluationDrawer({ batchId, items, points, start, L, loc
             </div>
           </div>
 
-          {scaleGroup(L.fRating, rating, setRating)}
+          {scaleGroup(L.fRating, rating, setRating, true)}
 
           <div className="mb-4">
             <span className="mb-1 block text-sm font-medium">{L.fDescriptors}</span>
             <Segmented
+              touch
               label={L.fDescriptors}
               value={tier}
               onChange={setTier}
               options={(['opening', 'heart', 'drydown'] as Tier[]).map((t) => ({ value: t, label: words[t].length ? `${tierName(t)} · ${words[t].length}` : tierName(t) }))}
             />
-            <div role="group" aria-label={tierName(tier)} className="mt-2 flex flex-wrap gap-1.5">
+            <div role="group" aria-label={tierName(tier)} className="mt-2 flex flex-wrap gap-2">
               {scentChoices(locale).map((c) => (
-                <button key={c.key} type="button" aria-pressed={words[tier].includes(c.key)} onClick={() => toggleWord(c.key)} className={chipClass(words[tier].includes(c.key))}>
+                <button key={c.key} type="button" aria-pressed={words[tier].includes(c.key)} onClick={() => toggleWord(c.key)} className={chip(words[tier].includes(c.key))}>
                   {c.label}
                 </button>
               ))}
@@ -244,7 +292,7 @@ export default function EvaluationDrawer({ batchId, items, points, start, L, loc
             <Textarea id="dd-note" value={note} maxLength={500} rows={2} placeholder={L.fOffNotesPh} onChange={(e) => setNote(e.target.value)} />
           </Field>
 
-          <Button variant="quiet" size="sm" onClick={() => setMore((m) => !m)} aria-expanded={more} aria-controls="dd-more" className="mb-3">
+          <Button variant="quiet" size="sm" onClick={() => setMore((m) => !m)} aria-expanded={more} aria-controls="dd-more" className="mb-3 pointer-coarse:h-11">
             <ChevronDown className={cx('size-4 transition-transform', more && 'rotate-180')} aria-hidden="true" />
             {more ? L.hLessDetail : L.hMoreDetail}
           </Button>

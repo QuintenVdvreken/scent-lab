@@ -584,6 +584,19 @@ describe('moveBatch', () => {
     } finally { vi.useRealTimers(); }
   });
 
+  test('undoing a step back to macerating (restore) keeps the end date and days', async () => {
+    db.on('batches', 'select', { data: { status: 'bottled', snapshot: null, bottles: 1, bottle_ml: 5, maturation_until: '2026-02-01' } });
+    await moveBatch(B, 'macerating', undefined, { restore: true });
+    const p = db.find('batches', 'update')[0].payload as any;
+    expect(p).toMatchObject({ status: 'maturing' });
+    expect('maturation_until' in p).toBe(false);
+    expect('maturation_days' in p).toBe(false);
+    /* Without an end date to restore, it starts maturing as usual. */
+    db.on('batches', 'select', { data: { status: 'bottled', snapshot: null, bottles: 1, bottle_ml: 5, maturation_until: null } });
+    await moveBatch(B, 'macerating', 14, { restore: true });
+    expect((db.find('batches', 'update')[1].payload as any).maturation_until).toEqual(expect.any(String));
+  });
+
   test('review releases; finished stamps; going back clears the stamp', async () => {
     db.on('batches', 'select', { data: { status: 'maturing', snapshot: null, bottles: 1, bottle_ml: 5, label: null } });
     await moveBatch(B, 'review');

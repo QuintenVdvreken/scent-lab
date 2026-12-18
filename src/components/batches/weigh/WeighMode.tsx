@@ -19,7 +19,7 @@ import ToleranceMeter from './ToleranceMeter';
 import WeighEntry from './WeighEntry';
 import WeighKeypad from './WeighKeypad';
 import WeighLines, { type SheetLine } from './WeighLines';
-import WeighProgress, { type Segment } from './WeighProgress';
+import WeighProgress, { FlashChip, type Segment } from './WeighProgress';
 import WeighPrompt from './WeighPrompt';
 import WeighReadout from './WeighReadout';
 import WeighShortcuts from './WeighShortcuts';
@@ -66,6 +66,19 @@ function useCoarse() {
   return coarse;
 }
 
+/** Een telefoon (aanraken en smaller dan 640 px): de weegmodus past dan zonder scrollen in het scherm (R1-D2). */
+function usePhoneLayout(coarse: boolean) {
+  const [narrow, setNarrow] = useState(false);
+  useEffect(() => {
+    const query = window.matchMedia('(max-width: 639.98px)');
+    const update = () => setNarrow(query.matches);
+    update();
+    query.addEventListener('change', update);
+    return () => query.removeEventListener('change', update);
+  }, []);
+  return coarse && narrow;
+}
+
 /**
  * De weegmodus op elk apparaat: één regel tegelijk, het doel in grote cijfers, toetsenbord, weegschaal en
  * voetpedaal, een vraag bij een grote afwijking en een wachtrij op dit apparaat zodat geen meting verloren gaat.
@@ -93,6 +106,8 @@ function WeighModeInner({ batchId, number, status, items, unmeasured, weigh, tar
   const f = makeFormat(nl ? 'nl' : 'en');
   const dp = weighMode === 'g2' ? 2 : 3;
   const g = (v: number) => f.g(v, { dp, fixed: true });
+  /* Afwijkingen in gram altijd op de resolutie van de weegschaal (R1-D9). */
+  const sg = (v: number) => f.signed(v, 'g', dp, true);
   const server = useMemo(
     () => ({ items: items.map((item) => ({ id: item.id, actual: item.actual, lot: item.lot })), unmeasured, weigh, status }),
     [items, unmeasured, weigh, status],
@@ -114,6 +129,7 @@ function WeighModeInner({ batchId, number, status, items, unmeasured, weigh, tar
   const [announce, setAnnounce] = useState('');
   const [lineAnnounce, setLineAnnounce] = useState('');
   const coarse = useCoarse();
+  const phone = usePhoneLayout(coarse);
   const rootRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   /* De hoofdknop van het tussenscherm (drager) of het eindscherm: krijgt de focus, zodat Enter verder gaat. */
@@ -127,7 +143,7 @@ function WeighModeInner({ batchId, number, status, items, unmeasured, weigh, tar
   useWakeLock(open);
 
   const onFlash = (st: DevStatus, kept: boolean) => {
-    const text = kept ? `${st.dir === 'under' ? '↓' : '↑'} ${L.hKept.replace('{pct}', f.signed(st.dpct, '%', 1))}` : `✓ ${f.signed(st.dg, 'g', dp)}`;
+    const text = kept ? `${st.dir === 'under' ? '↓' : '↑'} ${L.hKept.replace('{pct}', f.dev(st.dpct))}` : `✓ ${sg(st.dg)}`;
     /* De strook heeft role="status": dat is meteen de melding bij bevestigen. */
     setFlash((cur) => ({ text, tone: kept ? 'warn' : 'ok', n: (cur?.n ?? 0) + 1 }));
   };
@@ -232,8 +248,10 @@ function WeighModeInner({ batchId, number, status, items, unmeasured, weigh, tar
   /* De status in woorden, en na 500 ms zonder typen voor de schermlezer (niet bij elke toets). */
   const st = s.current.status;
   const statusText = st
-    ? `${st.dir === 'ok' ? `✓ ${L.hWithin}` : st.dir === 'under' ? `↓ ${L.hUnder}` : `↑ ${L.hOver}`} ${f.signed(st.dg, 'g', dp)} · ${f.signed(st.dpct, '%', 1)}`
+    ? `${st.dir === 'ok' ? `✓ ${L.hWithin}` : st.dir === 'under' ? `↓ ${L.hUnder}` : `↑ ${L.hOver}`} ${sg(st.dg)} · ${f.dev(st.dpct)}`
     : null;
+  /* Iets dat geen getal is (1.200.99): zeg het, en Bevestigen blijft uit (B1). Een los scheidingsteken is nog bezig. */
+  const invalid = s.current.parsed == null && s.draft.trim() !== '' && !/^[.,]$/.test(s.draft.trim());
   useEffect(() => {
     const timer = setTimeout(() => setAnnounce(statusText ?? ''), 500);
     return () => clearTimeout(timer);
@@ -253,7 +271,7 @@ function WeighModeInner({ batchId, number, status, items, unmeasured, weigh, tar
   const endBurst = () => {
     const b = burst.current;
     burst.current = null;
-    if (b?.active && (!b.native || /[^\d.,]/.test(b.buf))) s.setDraft(stripScaleInput(b.buf));
+    if (b?.active && (!b.native || /[^\d.,]/.test(b.buf))) s.edit(stripScaleInput(b.buf));
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -283,9 +301,11 @@ function WeighModeInner({ batchId, number, status, items, unmeasured, weigh, tar
       }
       burst.current = { buf: key, last: now, active: false, native: true };
       if (digit) {
-        if (!inInput && s.view === 'line') {
+        /* Buiten het veld, of met een open vraag (B1): het teken vervangt dan wat er stond en de vraag gaat dicht. */
+        const asking = s.prompt != null && s.prompt.kind !== 'skip';
+        if ((!inInput || asking) && s.view === 'line') {
           event.preventDefault();
-          s.setDraft(s.draft + key);
+          s.type(key);
           inputRef.current?.focus();
         }
         return;
@@ -358,7 +378,7 @@ function WeighModeInner({ batchId, number, status, items, unmeasured, weigh, tar
   /* Afgeleide teksten en waarden. */
   const totals = weighTotals(lines, values, targets, state.weigh.skips);
   const tolGrams = lineTol(s.target, line, state.weigh, tolerance);
-  const progressText = `${L.hProgress.replace('{done}', String(totals.done)).replace('{total}', String(totals.total)).replace('{g}', g(totals.grams)).replace('{target}', g(totals.target))} · ${L.hTotalDelta.replace('{pct}', f.signed(totals.deltaPct, '%', 1))}`;
+  const progressText = `${L.hProgress.replace('{done}', String(totals.done)).replace('{total}', String(totals.total)).replace('{g}', g(totals.grams)).replace('{target}', g(totals.target))} · ${L.hTotalDelta.replace('{pct}', f.dev(totals.deltaPct))}`;
   const nextIndex = nextOpen(lines, values, s.index);
   const nextText = nextIndex >= 0 ? L.hNext.replace('{name}', lines[nextIndex].name).replace('{g}', g(targets[lines[nextIndex].id])) : null;
   /* Alleen voor gewogen regels. */
@@ -382,11 +402,11 @@ function WeighModeInner({ batchId, number, status, items, unmeasured, weigh, tar
       statusText: v == null ? L.hStatusOpen : skipped ? skipText(l.id) : L.hStatusDone,
       target: g(targets[l.id]),
       actual: v == null ? '—' : g(v),
-      delta: st2 && !skipped ? `${f.signed(st2.dg, 'g', dp)} · ${f.signed(st2.dpct, '%', 1)}` : '',
+      delta: st2 && !skipped ? `${sg(st2.dg)} · ${f.dev(st2.dpct)}` : '',
       deltaTone: st2 && !skipped ? st2.band : null,
       lot: state.lines.find((x) => x.id === l.id)!.lot,
       tol: state.weigh.tol[l.id] ?? null,
-      topUp: pending[l.id] ? L.hTopUp.replace('{g}', f.signed(pending[l.id], 'g', dp)) : null,
+      topUp: pending[l.id] ? L.hTopUp.replace('{g}', sg(pending[l.id])) : null,
     };
   });
 
@@ -408,7 +428,7 @@ function WeighModeInner({ batchId, number, status, items, unmeasured, weigh, tar
         <p id="weigh-skip-why" className="m-0 font-medium text-ink">
           {L.hSkipWhy}
         </p>
-        <div className="mt-2 grid gap-2 sm:grid-cols-2">
+        <div className="mt-2 grid grid-cols-2 gap-2">
           <Button variant="secondary" className={coarse ? '!h-16' : '!h-12'} onClick={() => s.skip('stock')}>
             {L.hSkipStock}
           </Button>
@@ -420,7 +440,7 @@ function WeighModeInner({ batchId, number, status, items, unmeasured, weigh, tar
     );
   } else if (prompt) {
     const pst = devStatus(s.target, prompt.value, s.tolPct, line.res);
-    const by = { g: f.g(Math.abs(pst.dg), { dp }), pct: f.pct(Math.abs(pst.dpct), 1) };
+    const by = { g: f.g(Math.abs(pst.dg), { dp, fixed: true }), pct: f.dev(pst.dpct) };
     const factor = prompt.value / s.target;
     const ups = topUps(lines, values, s.index, factor, state.weigh.skips);
     const rescaled = effectiveTargets(lines, { rescales: [...state.weigh.rescales, { after: line.id, factor, at: '' }] });
@@ -431,14 +451,15 @@ function WeighModeInner({ batchId, number, status, items, unmeasured, weigh, tar
         <WeighPrompt
           kind="over"
           title={L.hOverBy.replace('{g}', by.g).replace('{pct}', by.pct)}
-          help={L.hOverHelp.replace('{n}', String(remaining)).replace('{m}', String(ups.length)).replace('{pct}', f.pct((1 - 1 / factor) * 100, 1)).replace('{g}', g(becomes))}
-          topUps={ups.map((u) => ({ id: u.id, text: `${lines.find((l) => l.id === u.id)!.name}: ${L.hTopUp.replace('{g}', f.signed(u.g, 'g', dp))}` }))}
+          help={(remaining === 0 ? L.hOverHelpLast : plural(L, 'hOverHelp', remaining)).replace('{g}', g(becomes))}
+          topUps={ups.map((u) => ({ id: u.id, text: `${lines.find((l) => l.id === u.id)!.name}: ${L.hTopUp.replace('{g}', sg(u.g))}` }))}
           topUpsTitle={L.hTopUps}
           rescaleLabel={L.hRescale}
           reenterLabel={L.hReenter}
           onRescale={s.rescale}
           onReenter={() => s.reenter()}
           coarse={coarse}
+          compact={phone}
         />
       ) : (
         <WeighPrompt
@@ -452,6 +473,7 @@ function WeighModeInner({ batchId, number, status, items, unmeasured, weigh, tar
           onRescale={s.rescale}
           onReenter={() => s.reenter(true)}
           coarse={coarse}
+          compact={phone}
         />
       );
   }
@@ -462,6 +484,24 @@ function WeighModeInner({ batchId, number, status, items, unmeasured, weigh, tar
   const storeLine = state.lines.find((x) => x.id === line.id)!;
   const hint = mgHint(s.target);
   const tareLocked = s.done > 0;
+
+  /* Ongedaan maken zegt wat het terugdraait (B10): "Ongedaan maken" en daaronder de regel met haar waarde. */
+  const undoLast = s.undoLast;
+  const undoGrams = undoLast ? values[undoLast.id] : null;
+  /* v8 ignore next -- an undo entry that is not a skip always has a confirmed value; '—' only guards stale data */
+  const undoValue = undoGrams == null ? '—' : g(undoGrams);
+  const undoDetail = undoLast
+    ? undoLast.skip
+      ? L.hUndoSkipped.replace('{name}', s.undoName)
+      : L.hUndoDetail.replace('{name}', s.undoName).replace('{g}', undoValue)
+    : null;
+  const undoAria = s.canUndo ? L.hUndoLine.replace('{name}', s.undoName) : L.hUndo;
+  /* Regels buiten de marge, met naam en verschil (B14). */
+  const outLines = lines.flatMap((l) => {
+    if (segments.find((x) => x.id === l.id)!.state !== 'off') return [];
+    const d = devStatus(targets[l.id], values[l.id]!, state.weigh.tol[l.id] ?? tolerance, l.res);
+    return [{ id: l.id, name: l.name, text: `${sg(d.dg)} · ${f.dev(d.dpct)}` }];
+  });
 
   const saveNode =
     queue.view === 'queued' ? (
@@ -477,20 +517,44 @@ function WeighModeInner({ batchId, number, status, items, unmeasured, weigh, tar
   const doneView = (
     <section className="card flex flex-col items-start gap-3 rounded-shell p-8 max-sm:p-5">
       <h2 className="m-0 text-2xl font-semibold text-ink">{L.hAllDone.replace('{n}', String(lines.length))}</h2>
-      <p className="m-0 font-mono text-sm text-muted tabular-nums">{progressText}</p>
-      <p className="m-0 text-sm text-muted">{L.hConcSummary.replace('{g}', g(totals.grams)).replace('{target}', g(totals.target)).replace('{n}', String(outCount(() => true)))}</p>
+      {/* De strook onderaan toont de stand al; hier alleen wat buiten de marge viel, met naam (B14). */}
+      {outLines.length === 0 ? (
+        <p className="m-0 text-sm text-muted">{L.hAllWithin}</p>
+      ) : (
+        <div className="w-full max-w-md">
+          <p className="m-0 text-sm font-medium text-ink">{L.hOutOfTol}</p>
+          <ul className="m-0 mt-1 list-none p-0" data-testid="weigh-out-lines">
+            {outLines.map((o) => (
+              <li key={o.id} className="flex items-center justify-between gap-3 border-b border-line py-1.5 text-sm last:border-0">
+                <span className="min-w-0 truncate text-ink">{o.name}</span>
+                <span className="font-mono text-xs text-warn-ink tabular-nums">{o.text}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       <div className="mt-2 flex flex-wrap gap-3">
         <Button ref={viewActionRef} variant="primary" className="!h-12 px-6" onClick={() => void close()}>
           {L.hDone}
         </Button>
-        <Button variant="secondary" className="!h-12" onClick={s.undo} disabled={!s.canUndo}>
-          {s.canUndo ? L.hUndoLine.replace('{name}', s.undoName) : L.hUndo}
+        <Button variant="secondary" className="!h-12" onClick={s.undo} disabled={!s.canUndo} aria-label={undoAria}>
+          <span className="flex flex-col items-start leading-tight">
+            <span>{L.hUndo}</span>
+            {undoDetail && <span className="text-xs font-normal text-muted">{undoDetail}</span>}
+          </span>
         </Button>
       </div>
     </section>
   );
 
   const concentrate = lines.filter((l) => !l.isSolvent);
+  /* Hoeveel draagstof de geplande sterkte geeft bij het concentraat dat je echt woog (alleen ter info, B8). */
+  const concActual = concentrate.reduce((sum, l) => sum + (values[l.id] ?? 0), 0);
+  const concTarget = concentrate.reduce((sum, l) => sum + targets[l.id], 0);
+  const carrierTarget = lines.filter((l) => l.isSolvent).reduce((sum, l) => sum + targets[l.id], 0);
+  const plannedShare = concTarget / (concTarget + carrierTarget);
+  const otherCarrier = lines.filter((l) => l.isSolvent && l.id !== line.id).reduce((sum, l) => sum + (values[l.id] ?? 0), 0);
+  const carrierFor = Math.max(0, concActual / plannedShare - concActual - otherCarrier);
   const carrierView = (
     <section className="card flex flex-col items-start gap-3 rounded-shell p-8 max-sm:p-5">
       <h2 className="m-0 text-2xl font-semibold text-ink">{L.hConcDone}</h2>
@@ -501,6 +565,9 @@ function WeighModeInner({ batchId, number, status, items, unmeasured, weigh, tar
           .replace('{n}', String(outCount((l) => !l.isSolvent)))}
       </p>
       <p className="m-0 text-md text-ink">{L.hCarrierNext.replace('{g}', g(s.target)).replace('{name}', line.name)}</p>
+      <p className="m-0 text-sm text-muted tabular-nums" data-testid="weigh-carrier-for">
+        {L.hCarrierFor.replace('{pct}', f.pct(plannedShare * 100, 1)).replace('{g}', g(carrierFor)).replace('{name}', line.name)}
+      </p>
       <Button ref={viewActionRef} variant="primary" className="!h-12 px-6" onClick={s.continueOn}>
         {L.hContinue}
         <kbd className="rounded-sm bg-white/20 px-1.5 py-px font-sans text-2xs" aria-hidden="true">
@@ -508,6 +575,44 @@ function WeighModeInner({ batchId, number, status, items, unmeasured, weigh, tar
         </kbd>
       </Button>
     </section>
+  );
+
+  const readout = (
+    <WeighReadout
+      lineKey={line.id}
+      dir={lineDir.dir}
+      name={line.name}
+      compact={phone}
+      dilution={line.dilution < 100 ? f.pct(line.dilution, 1) : L.hNeat}
+      lot={
+        showLots
+          ? {
+              label: L.bLot,
+              value: storeLine.lot,
+              ref: lotRef,
+              onChange: (lot) => {
+                weighStore(batchId).setLine(line.id, { lot });
+                weighStore(batchId).schedule(600);
+              },
+              onBlur: () => void weighStore(batchId).flush(),
+              onDone: () => s.focus(),
+            }
+          : null
+      }
+      targetLabel={s.readingMode ? L.hPourUntil.replace('{g}', '').trim() : L.hTarget}
+      digits={targetDigits.replace(/\s?g$/, '')}
+      unit="g"
+      meta={
+        <>
+          {s.readingMode && <span>{L.hThisLine.replace('{g}', g(s.target))}</span>}
+          <span>{L.hTol.replace('{g}', f.g(tolGrams, { dp, fixed: true })).replace('{pct}', f.pct(s.tolPct, 1))}</span>
+          {hint && <span>{hint}</span>}
+          {line.dropG && <span>{L.hDrops.replace('{n}', f.num(s.target / line.dropG, 0))}</span>}
+          {state.weigh.skips[line.id] && s.stored != null && <span className="text-warn-ink">{skipText(line.id)}</span>}
+        </>
+      }
+      meter={<ToleranceMeter target={s.target} actual={s.topupFor ? null : s.current.lineValue} tol={tolGrams} labels={[L.hUnder, L.devOk, L.hOver]} compact={phone} />}
+    />
   );
 
   return (
@@ -522,10 +627,11 @@ function WeighModeInner({ batchId, number, status, items, unmeasured, weigh, tar
       escapeCloses={false}
       initialFocus={inputRef}
       finalFocus={nowPrimary}
-      bodyClassName="p-3 sm:p-4"
+      /* Telefoon: geen scrollvlak, alles staat in het scherm (R1-D2). */
+      bodyClassName={phone ? 'p-2 !overflow-hidden' : 'p-3 sm:p-4'}
     >
-      <div ref={rootRef} onKeyDown={onKeyDown} className="flex min-h-full flex-col gap-3">
-        <header className="card relative flex min-h-14 flex-wrap items-center gap-x-3 gap-y-2 rounded-card px-3 py-2">
+      <div ref={rootRef} onKeyDown={onKeyDown} data-layout={phone ? 'phone' : 'wide'} className={cx('relative flex flex-col', phone ? 'h-full gap-2' : 'min-h-full gap-3')}>
+        <header className="card relative flex min-h-14 flex-wrap items-center gap-x-3 gap-y-2 rounded-card px-3 py-2 max-sm:min-h-12 max-sm:py-0.5">
           {/* Op een telefoon zijn de knoppen in de bovenbalk iconen (44 px) met hun naam voor schermlezers. */}
           <Button variant="quiet" onClick={() => void close()} className="max-sm:size-11 max-sm:px-0">
             <X aria-hidden="true" />
@@ -534,11 +640,13 @@ function WeighModeInner({ batchId, number, status, items, unmeasured, weigh, tar
               esc
             </kbd>
           </Button>
+          {/* Telefoon: eerst de teller (4/8), het batchnummer wordt afgekapt (B14). */}
           <p className="m-0 min-w-0 flex-1 truncate font-medium text-ink">
-            <span className="font-mono">{number}</span> · <span className="max-sm:hidden">{lineIndexText}</span>
             <span className="font-mono tabular-nums sm:hidden">
-              {s.index + 1}/{lines.length}
+              {s.index + 1}/{lines.length} ·{' '}
             </span>
+            <span className="font-mono">{number}</span>
+            <span className="max-sm:hidden"> · {lineIndexText}</span>
           </p>
           {saveNode}
           <div
@@ -610,8 +718,19 @@ function WeighModeInner({ batchId, number, status, items, unmeasured, weigh, tar
           )}
         </header>
 
+        {/* Telefoon: een dunne voortgangsbalk onder de bovenbalk; de tekststrook staat onderaan (alleen op een hoog scherm). */}
+        {phone && <WeighProgress segments={segments} bar />}
+
         {banner && (
-          <p className={cx('m-0 rounded-card bg-tint px-4 py-2 text-sm text-ink', bannerOut ? 'animate-leave' : 'animate-pop-in')} role="status">
+          <p
+            className={cx(
+              'm-0 rounded-card px-4 py-2 text-sm text-ink',
+              /* Telefoon: de melding ligt over de bovenbalk (dekkend) en duwt niets naar beneden; tikken gaat erdoor. */
+              phone ? 'pointer-events-none absolute inset-x-0 top-0 z-20 flex min-h-12 items-center bg-solid shadow-lift' : 'bg-tint',
+              bannerOut ? 'animate-leave' : 'animate-pop-in',
+            )}
+            role="status"
+          >
             {banner}
           </p>
         )}
@@ -623,59 +742,53 @@ function WeighModeInner({ batchId, number, status, items, unmeasured, weigh, tar
         ) : s.view === 'carrier' ? (
           carrierView
         ) : (
-          <div className="grid flex-1 gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(320px,420px)]">
-            <WeighReadout
-              lineKey={line.id}
-              dir={lineDir.dir}
-              name={line.name}
-              dilution={line.dilution < 100 ? f.pct(line.dilution, 1) : L.hNeat}
-              lot={
-                showLots
-                  ? {
-                      label: L.bLot,
-                      value: storeLine.lot,
-                      ref: lotRef,
-                      onChange: (lot) => {
-                        weighStore(batchId).setLine(line.id, { lot });
-                        weighStore(batchId).schedule(600);
-                      },
-                      onBlur: () => void weighStore(batchId).flush(),
-                      onDone: () => s.focus(),
-                    }
-                  : null
-              }
-              targetLabel={s.readingMode ? L.hPourUntil.replace('{g}', '').trim() : L.hTarget}
-              digits={targetDigits.replace(/\s?g$/, '')}
-              unit="g"
-              meta={
-                <>
-                  {s.readingMode && <span>{L.hThisLine.replace('{g}', g(s.target))}</span>}
-                  <span>{L.hTol.replace('{g}', f.g(tolGrams, { dp })).replace('{pct}', f.pct(s.tolPct, 1))}</span>
-                  {hint && <span>{hint}</span>}
-                  {line.dropG && <span>{L.hDrops.replace('{n}', f.num(s.target / line.dropG, 0))}</span>}
-                  {state.weigh.skips[line.id] && s.stored != null && <span className="text-warn-ink">{skipText(line.id)}</span>}
-                </>
-              }
-              meter={<ToleranceMeter target={s.target} actual={s.topupFor ? null : s.current.lineValue} tol={tolGrams} labels={[L.hUnder, L.devOk, L.hOver]} />}
-            />
+          <div className={phone ? 'flex min-h-0 flex-1 flex-col gap-2' : 'grid flex-1 gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(320px,420px)]'}>
+            {phone ? (
+              /* Telefoon: het doel, of de open vraag op dezelfde plek, zodat veld, toetsen en Bevestigen nooit verschuiven. */
+              <div className="relative min-h-0 flex-1 [container-type:size]" data-testid="weigh-readout-area">
+                {promptNode ? <div className="h-full overflow-y-auto overscroll-contain">{promptNode}</div> : readout}
+                {flash && (
+                  <div className="pointer-events-none absolute top-2 right-2">
+                    <FlashChip flash={flash} out={flashOut} />
+                  </div>
+                )}
+              </div>
+            ) : (
+              readout
+            )}
             <WeighEntry
               label={s.topupFor ? L.hAddedNow : s.readingMode ? L.hScaleReads : L.hActual}
               inputId="weigh-actual"
               inputRef={inputRef}
               value={s.draft}
-              onChange={(v) => s.setDraft(v)}
+              onChange={(v) => s.edit(v)}
               coarse={coarse}
+              compact={phone}
               unit="g"
-              below={s.current.below ? L.hBelowTotal : null}
+              below={s.current.below ? L.hBelowTotal : invalid ? L.hNotNumber : null}
               derived={s.readingMode && s.current.lineValue != null ? L.hThisLine.replace('{g}', g(s.current.lineValue)) : null}
-              status={statusText && st ? { text: statusText, tone: st.band } : null}
+              /* Met een open vraag zegt de vraag het al (B7). */
+              status={statusText && st && !prompt ? { text: statusText, tone: st.band } : null}
               hint={s.reopened === line.id ? L.hReopened : null}
-              prompt={promptNode}
-              keypad={coarse ? <WeighKeypad decimal={decimal} label={L.hKeypad} deleteLabel={L.hKeyDelete} onKey={(k) => s.setDraft(s.draft + k)} onDelete={() => s.setDraft(s.draft.slice(0, -1))} /> : null}
-              confirmLabel={prompt && prompt.kind !== 'skip' ? L.hKeep.replace('{g}', f.signed(prompt.value - s.target, 'g', dp)) : L.hConfirm}
+              prompt={phone ? null : promptNode}
+              keypad={
+                coarse ? (
+                  <WeighKeypad
+                    decimal={decimal}
+                    label={L.hKeypad}
+                    deleteLabel={L.hKeyDelete}
+                    onKey={(k) => s.type(k)}
+                    onDelete={() => s.edit(s.draft.slice(0, -1))}
+                    compact={phone}
+                  />
+                ) : null
+              }
+              confirmLabel={prompt && prompt.kind !== 'skip' ? L.hKeep.replace('{g}', sg(prompt.value - s.target)) : L.hConfirm}
               canConfirm={prompt ? prompt.kind !== 'skip' : s.current.isNew}
               onConfirm={() => s.confirm()}
-              undoLabel={s.canUndo ? L.hUndoLine.replace('{name}', s.undoName) : L.hUndo}
+              undoLabel={L.hUndo}
+              undoDetail={undoDetail}
+              undoAria={undoAria}
               canUndo={s.canUndo}
               onUndo={s.undo}
               skipLabel={L.hSkip}
@@ -686,7 +799,11 @@ function WeighModeInner({ batchId, number, status, items, unmeasured, weigh, tar
           </div>
         )}
 
-        <WeighProgress segments={segments} text={progressText} next={nextText} flash={flash} flashOut={flashOut} />
+        {phone ? (
+          <WeighProgress segments={segments} text={progressText} next={nextText} flash={null} tallOnly />
+        ) : (
+          <WeighProgress segments={segments} text={progressText} next={nextText} flash={flash} flashOut={flashOut} />
+        )}
         <p className="sr-only" role="status" data-testid="weigh-announce">
           {announce}
         </p>

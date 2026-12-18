@@ -198,6 +198,12 @@ html[data-density="compact"] { --spacing: 3.4px; }
  * Een kaart in een kaart wordt een grijze vulling (geen wit op wit, geen glas op glas).
  * Klikbare kaarten (a, button of .card-press) tillen bij hover op en krimpen bij indrukken.
  */
+/* Het doel in de weegmodus op een telefoon: zo groot als de hoogte die overblijft toelaat (de ouder is een size-container). */
+@utility text-display-fit {
+  font-size: max(2rem, min(20vw, calc(100cqh - 6rem)));
+  line-height: 1;
+}
+
 @utility card {
   position: relative;
   background-color: var(--card-bg, var(--solid));

@@ -9,6 +9,7 @@ import { moveBatch } from '@/app/actions/batches';
 import { useToast } from '@/components/common/useToast';
 import { MoreHorizontal, Scale } from 'lucide-react';
 import { Pill, cx } from '@/components/ui';
+import { primaryText } from '@/lib/batches/overview';
 
 export interface BoardItem {
   id: string;
@@ -22,6 +23,12 @@ export interface BoardItem {
   total: number;
   /** Tot wanneer de batch rijpt (YYYY-MM-DD). */
   maturationUntil?: string | null;
+  /** Nummer (vanaf 1) van de eerste open regel, zoals op de batchpagina. */
+  next?: number | null;
+  /** Dag n van N tijdens het rijpen (lib/batches/overview), zoals het Nu-paneel. */
+  dayOf?: { n: number; total: number } | null;
+  /** De dag van een ruikmoment dat nu aan de beurt is, anders null. */
+  smellDue?: number | null;
 }
 
 const KEY: Record<string, string> = {
@@ -212,6 +219,7 @@ export default function BatchBoard({
                         next={nextActiveStage(actual, config)}
                         busy={busy === item.id}
                         nl={nl}
+                        L={L}
                         stepLabel={(to) => {
                           const custom = config.find((entry) => entry.key === to)?.label;
                           return custom ? `${nl ? 'Naar' : 'To'} ${custom}` : VERB[to][nl ? 'nl' : 'en'];
@@ -279,6 +287,7 @@ function NextStep({
   next,
   busy,
   nl,
+  L,
   stepLabel,
   onMove,
 }: {
@@ -287,23 +296,41 @@ function NextStep({
   next: Stage | null;
   busy: boolean;
   nl: boolean;
+  L: Record<string, string>;
   stepLabel: (stage: Stage) => string;
   onMove: (to: Stage) => void;
 }) {
   if (actual === 'planned' && item.total > 0 && item.done < item.total) {
+    /* Dezelfde woorden als de hoofdactie op de batchpagina: Weigh · 8 lines, Resume · line 4 of 8 (B6). */
     return (
       <Link href={`/app/batches/${item.id}`} className={nextBtn}>
         <Scale className="size-3.5" aria-hidden="true" />
-        {item.done ? (nl ? 'Verder wegen' : 'Continue weighing') : nl ? 'Afwegen' : 'Weigh'}
+        {primaryText({ kind: 'weigh', done: item.done, total: item.total, next: item.next ?? null }, L)}
       </Link>
     );
   }
   const rest = actual === 'macerating' && item.maturationUntil ? daysUntil(item.maturationUntil) : null;
+  if (rest != null && rest > 0) {
+    /* Nog aan het rijpen: geen vroege Evaluate (dat verplaatst de batch), wel Log smell als er nu geroken moet worden (B6). */
+    return (
+      <>
+        <span className="text-xs text-muted">
+          {item.dayOf
+            ? L.hDayOf.replace('{n}', String(item.dayOf.n)).replace('{total}', String(item.dayOf.total))
+            : nl
+              ? `Rijpt nog ${rest} ${rest === 1 ? 'dag' : 'dagen'}`
+              : `Matures ${rest} more ${rest === 1 ? 'day' : 'days'}`}
+        </span>
+        {item.smellDue != null && (
+          <Link href={`/app/batches/${item.id}#log-smell`} className={nextBtn}>
+            {L.fLogSmell}
+          </Link>
+        )}
+      </>
+    );
+  }
   return (
     <>
-      {rest != null && rest > 0 && (
-        <span className="text-xs text-muted">{nl ? `Rijpt nog ${rest} ${rest === 1 ? 'dag' : 'dagen'}` : `Matures ${rest} more ${rest === 1 ? 'day' : 'days'}`}</span>
-      )}
       {next ? (
         <button type="button" className={nextBtn} disabled={busy} onClick={() => onMove(next)}>
           {stepLabel(next)}

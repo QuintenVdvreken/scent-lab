@@ -25,6 +25,11 @@ const L = {
   version: 'Version',
   moveTo: 'Move',
   boardDropHere: 'Drop here',
+  hWeighLines: 'Weigh · {n} lines',
+  hResumeLine: 'Resume · line {n} of {total}',
+  bWeighN: '{done}/{total} weighed',
+  hDayOf: 'Day {n} of {total}',
+  fLogSmell: 'Log smell',
 };
 const day = (offset: number) => {
   const d = new Date();
@@ -33,7 +38,7 @@ const day = (offset: number) => {
 };
 const ITEMS: BoardItem[] = [
   { id: 'p0', number: 'B-1', name: 'Rain', version: 2, status: 'planned', target: 50, done: 0, total: 3 },
-  { id: 'p1', number: 'B-2', name: 'Sun', status: 'planned', target: null, done: 1, total: 3 },
+  { id: 'p1', number: 'B-2', name: 'Sun', status: 'planned', target: null, done: 1, total: 3, next: 2 },
   { id: 'w', number: 'B-3', name: 'Snow', status: 'weighed', target: 20, done: 3, total: 3 },
   { id: 'm1', number: 'B-4', name: 'Moss', status: 'maturing', target: null, done: 0, total: 0, maturationUntil: day(1) },
   { id: 'm2', number: 'B-5', name: 'Oak', status: 'maturing', target: null, done: 0, total: 0, maturationUntil: day(5) },
@@ -55,10 +60,10 @@ describe('BatchBoard', () => {
   test('columns with counts, progress, weights, next steps and maturing days', () => {
     render(<BatchBoard items={ITEMS} L={L} loc="en" />);
     expect(within(col('Planned')).getByText('3')).toBeInTheDocument(); // p0, p1 and the rejected one
-    expect(within(card('Rain')).getByRole('link', { name: 'Weigh' })).toHaveAttribute('href', '/app/batches/p0');
+    expect(within(card('Rain')).getByRole('link', { name: 'Weigh · 3 lines' })).toHaveAttribute('href', '/app/batches/p0');
     expect(within(card('Rain')).getByText('v2')).toBeInTheDocument();
     expect(within(card('Rain')).getByText('50 g')).toBeInTheDocument();
-    expect(within(card('Sun')).getByRole('link', { name: 'Continue weighing' })).toBeInTheDocument();
+    expect(within(card('Sun')).getByRole('link', { name: 'Resume · line 2 of 3' })).toBeInTheDocument();
     expect(within(card('Snow')).getByText('3/3')).toBeInTheDocument();
     expect(within(card('Snow')).getByRole('button', { name: 'Bottle' })).toBeInTheDocument();
     expect(within(card('Moss')).getByText('Matures 1 more day')).toBeInTheDocument();
@@ -67,6 +72,21 @@ describe('BatchBoard', () => {
     expect(within(card('Fern')).getByRole('button', { name: 'Evaluate' })).toBeInTheDocument();
     expect(within(card('Done')).queryByRole('button', { name: /Back|Finish/ })).not.toBeInTheDocument();
     expect(within(col('Bottled')).getByText('Drop here')).toBeInTheDocument();
+  });
+
+  test('maturing cards say Day n of N like the batch page, offer Log smell only when due and no early move (B6)', () => {
+    const items: BoardItem[] = [
+      { id: 'd1', number: 'B-9', name: 'Due', status: 'maturing', target: null, done: 0, total: 0, maturationUntil: day(9), dayOf: { n: 5, total: 14 }, smellDue: 5 },
+      { id: 'd2', number: 'B-10', name: 'Quiet', status: 'maturing', target: null, done: 0, total: 0, maturationUntil: day(9), dayOf: { n: 4, total: 14 }, smellDue: null },
+      { id: 'd3', number: 'B-11', name: 'Some', status: 'planned', target: null, done: 3, total: 4, next: null },
+    ];
+    render(<BatchBoard items={items} L={L} loc="en" />);
+    expect(within(card('Due')).getByText('Day 5 of 14')).toBeInTheDocument();
+    expect(within(card('Due')).getByRole('link', { name: 'Log smell' })).toHaveAttribute('href', '/app/batches/d1#log-smell');
+    expect(within(card('Due')).queryByRole('button', { name: 'Evaluate' })).not.toBeInTheDocument();
+    expect(within(card('Quiet')).getByText('Day 4 of 14')).toBeInTheDocument();
+    expect(within(card('Quiet')).queryByRole('link', { name: 'Log smell' })).not.toBeInTheDocument();
+    expect(within(card('Some')).getByRole('link', { name: '3/4 weighed' })).toBeInTheDocument();
   });
 
   test('the next-step button moves a card; locked, failed and filled answers', async () => {
@@ -176,14 +196,14 @@ describe('BatchBoard', () => {
     const moss = within(plan).getAllByRole('article').find((a) => a.textContent?.includes('B-4'))!;
     expect(within(moss).getByText('Macerating')).toBeInTheDocument();
     expect(within(moss).getByText('Rijpt nog 1 dag')).toBeInTheDocument();
-    expect(within(moss).getByRole('button', { name: 'Naar Taste' })).toBeInTheDocument();
+    expect(within(moss).queryByRole('button', { name: 'Naar Taste' })).not.toBeInTheDocument(); // no early move while maturing
     const oak = within(plan).getAllByRole('article').find((a) => a.textContent?.includes('B-5'))!;
     expect(within(oak).getByText('Rijpt nog 5 dagen')).toBeInTheDocument();
     const rain = within(plan).getAllByRole('article').find((a) => a.textContent?.includes('B-1'))!;
-    expect(within(rain).getByRole('link', { name: 'Afwegen' })).toBeInTheDocument();
+    expect(within(rain).getByRole('link', { name: 'Weigh · 3 lines' })).toBeInTheDocument();
     expect(within(rain).getByRole('link', { name: 'Version 2' })).toBeInTheDocument();
     const sun = within(plan).getAllByRole('article').find((a) => a.textContent?.includes('B-2'))!;
-    expect(within(sun).getByRole('link', { name: 'Verder wegen' })).toBeInTheDocument();
+    expect(within(sun).getByRole('link', { name: 'Resume · line 2 of 3' })).toBeInTheDocument();
     // the finished card folds into Taste; its menu offers its hidden stage too
     const done = within(col('Taste')).getAllByRole('article')[0];
     await user.click(within(done).getByRole('button', { name: 'Move B-7' }));

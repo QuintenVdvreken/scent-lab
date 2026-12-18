@@ -4,7 +4,7 @@ import { cx } from '@/components/ui';
  * Meter onder het doel: groen binnen de marge, oranje tot drie keer, rood daarbuiten. De stip schuift alleen
  * met transform. De status staat ook in woorden in het invoervak, dus dit is extra (aria-hidden).
  */
-export default function ToleranceMeter({ target, actual, tol, labels }: { target: number; actual: number | null; tol: number; labels: [string, string, string] }) {
+export default function ToleranceMeter({ target, actual, tol, labels, compact = false }: { target: number; actual: number | null; tol: number; labels: [string, string, string]; compact?: boolean }) {
   const range = 4 * tol;
   const pos = actual == null ? null : Math.max(-1, Math.min(1, (actual - target) / range));
   const off = pos != null && Math.abs(pos) >= 1;
@@ -24,7 +24,8 @@ export default function ToleranceMeter({ target, actual, tol, labels }: { target
           </div>
         )}
       </div>
-      <div className="mt-1 flex justify-between text-2xs text-muted">
+      {/* Telefoon: onder 700 px hoogte geen labels (de status in woorden zegt het al). */}
+      <div className={cx('mt-1 flex justify-between text-2xs text-muted', compact && '[@media(max-height:699.98px)]:hidden')}>
         <span>{labels[0]}</span>
         <span>{labels[1]}</span>
         <span>{labels[2]}</span>

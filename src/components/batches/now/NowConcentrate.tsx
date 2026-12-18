@@ -19,6 +19,8 @@ export interface NowConcentrateInfo {
   out: NowDeviation[];
   unmeasured: number;
   skipped: number;
+  /** De draagstof (gewogen gram, naam als er één draagstofregel is), of null zonder draagstof. */
+  carrier?: { grams: number; name: string | null } | null;
 }
 
 /** Gewogen: het concentraat is klaar. Het totaal, de afwijkingen en wat buiten de marge viel. */
@@ -26,6 +28,8 @@ export function NowConcentrate({ headline, actions, info, decimals, L, f }: { he
   const over = info.out.filter((d) => d.dg > 0).length;
   const under = info.out.length - over;
   const g = (v: number) => f.g(v, { dp: decimals, fixed: true });
+  const carrier = info.carrier;
+  const conc = carrier ? info.grams - carrier.grams : 0;
   return (
     <NowLayout
       headline={headline}
@@ -34,9 +38,20 @@ export function NowConcentrate({ headline, actions, info, decimals, L, f }: { he
           <p className="m-0 flex flex-wrap items-baseline gap-x-2">
             <span className="font-mono text-2xl font-semibold text-ink tabular-nums">{g(info.grams)}</span>
             <span className="text-sm text-muted tabular-nums">
-              {L.hOfTarget.replace('{target}', g(info.target))} · {f.signed(info.deltaPct, '%', 1)}
+              {L.hOfTarget.replace('{target}', g(info.target))} · {f.dev(info.deltaPct)}
             </span>
           </p>
+          {/* Met draagstof: wat concentraat is en wat draagstof, en de sterkte die je echt maakte (B8). */}
+          {carrier && (
+            <p className="m-0 mt-1 text-sm text-muted tabular-nums" data-testid="now-conc-split">
+              {L.hConcSplit
+                .replace('{c}', g(conc))
+                .replace('{name}', carrier.name ?? L.hCarrier)
+                .replace('{k}', g(carrier.grams))
+                .replace('{g}', g(info.grams))
+                .replace('{pct}', f.pct(info.grams > 0 ? (conc / info.grams) * 100 : 0, 1))}
+            </p>
+          )}
           <div className="mt-3 flex flex-wrap gap-1.5">
             <Pill tone={over ? 'warn' : 'neutral'}>
               <ArrowUp className="size-3" aria-hidden="true" />
@@ -70,7 +85,7 @@ export function NowConcentrate({ headline, actions, info, decimals, L, f }: { he
                     <span className="truncate">{d.name}</span>
                   </span>
                   <span className="font-mono text-xs text-muted tabular-nums">
-                    {f.signed(d.dg, 'g', decimals)} · {f.signed(d.dpct, '%', 1)}
+                    {f.signed(d.dg, 'g', decimals, true)} · {f.dev(d.dpct)}
                   </span>
                 </li>
               ))}

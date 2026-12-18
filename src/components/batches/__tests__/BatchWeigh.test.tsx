@@ -45,11 +45,11 @@ describe('BatchWeigh', () => {
     ui({ showLotNumbers: true, tolerance: 1, items: [...ITEMS.slice(0, 2), { ...ITEMS[2], actual: 9 }, { id: 'z', name: 'Zero', dilution: 100, isSolvent: false, planned: 0, actual: 1, lot: null }] });
     expect(screen.getByText('3/4', { selector: 'span' })).toBeInTheDocument();
     expect(screen.getByText('10%')).toBeInTheDocument();
-    expect(actual('Rose').closest('tr')).toHaveTextContent(`✓±0%${L.devOk}`);
-    expect(actual('Alcohol').closest('tr')).toHaveTextContent(`✕+28.6%${L.devOver}`);
+    expect(actual('Rose').closest('tr')).toHaveTextContent(`✓0.0%${L.devOk}`);
+    expect(actual('Alcohol').closest('tr')).toHaveTextContent(`✕+29%${L.devOver}`);
     expect(actual('Zero').closest('tr')).toHaveTextContent('—');
     expect(screen.getByLabelText('Lot number: Rose')).toHaveValue('L1');
-    expect(screen.getByRole('row', { name: /Total/ })).toHaveTextContent('Total10 g11 g+10%3/4');
+    expect(screen.getByRole('row', { name: /Total/ })).toHaveTextContent('Total10.000 g11.000 g+10%3/4');
     /* Print lives in More and the Now panel, not in the table toolbar. */
     expect(screen.queryByRole('button', { name: /Print/ })).not.toBeInTheDocument();
     expect(screen.queryByText(L.hLockedWeights)).not.toBeInTheDocument();
@@ -148,9 +148,10 @@ describe('BatchWeigh', () => {
     expect(confirm.fn).toHaveBeenCalledWith({ title: L.bFillTitle.replace('{n}', '2'), body: L.bFillBody, confirmLabel: L.bFillConfirm, cancelLabel: L.cancel });
     expect(actual('Iso E Super')).toHaveValue('');
     await user.click(screen.getByRole('button', { name: L.bFillPlanned }));
-    expect(actual('Iso E Super')).toHaveValue('2');
-    expect(actual('Alcohol')).toHaveValue('7');
-    expect(actual('Rose')).toHaveValue('1');
+    /* Op de resolutie van de weegschaal (R1-D9). */
+    expect(actual('Iso E Super')).toHaveValue('2.000');
+    expect(actual('Alcohol')).toHaveValue('7.000');
+    expect(actual('Rose')).toHaveValue('1.000');
     expect(screen.getAllByText(L.bNotMeasured)).toHaveLength(3);
     expect(screen.queryByRole('button', { name: L.bFillPlanned })).not.toBeInTheDocument();
     await wait(200);
@@ -172,7 +173,7 @@ describe('BatchWeigh', () => {
     const user = userEvent.setup();
     ui({ items: ITEMS.slice(0, 2) });
     await user.click(added('Iso E Super'));
-    expect(actual('Iso E Super')).toHaveValue('2');
+    expect(actual('Iso E Super')).toHaveValue('2.000');
     await user.click(added('Iso E Super'));
     expect(actual('Iso E Super')).toHaveValue('');
     await user.type(actual('Iso E Super'), 'x');
@@ -224,7 +225,7 @@ describe('BatchWeigh', () => {
     const weigh = { ...emptyWeigh(), rescales: [{ after: 'a', factor: 1.1, at: 't' }], skips: { c: 'stock' as const } };
     ui({ items: [{ ...ITEMS[0], actual: 2.2 }, ITEMS[1], { ...ITEMS[2], actual: 0 }], weigh });
     const rose = actual('Rose').closest('tr')!;
-    expect(rose).toHaveTextContent(`1.1${L.bPlanned}: 1`);
+    expect(rose).toHaveTextContent(`1.100${L.bPlanned}: 1.000`);
     const alcohol = actual('Alcohol').closest('tr')!;
     expect(alcohol).toHaveTextContent(L.hSkipped.replace('{why}', L.hSkipStock));
     expect(alcohol).toHaveTextContent('—');
@@ -278,12 +279,12 @@ describe('BatchWeigh and weigh mode share one store (F1)', () => {
     expect(sent().items).toEqual([{ id: 'a', actual_g: 2 }]);
     await user.keyboard('{Escape}');
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-    expect(actual('Iso E Super')).toHaveValue('2');
+    expect(actual('Iso E Super')).toHaveValue('2.000');
     await user.type(screen.getByLabelText('Lot number: Rose'), 'Q');
     fireEvent.blur(screen.getByLabelText('Lot number: Rose'));
     await waitFor(() => expect(acts.saveWeights).toHaveBeenCalledTimes(2));
     expect(sent().items).toEqual([{ id: 'b', actual_g: null, lot_code: 'L1Q' }]);
-    expect(actual('Iso E Super')).toHaveValue('2');
+    expect(actual('Iso E Super')).toHaveValue('2.000');
   });
 
   test('11 lines confirmed in weigh mode, then a lot edit in the table never blanks them (D1 AC2)', async () => {
@@ -305,5 +306,26 @@ describe('BatchWeigh and weigh mode share one store (F1)', () => {
     expect(sent().items).toEqual([{ id: 'l3', actual_g: 1, lot_code: 'X' }]);
     const blanks = acts.saveWeights.mock.calls.flatMap((c) => (c[1] as Any).items).filter((it: Any) => it.actual_g === null);
     expect(blanks).toEqual([]);
+  });
+
+  test('a stored value shows at the scale resolution; while you type you see your own text (R1-D9)', async () => {
+    const user = userEvent.setup();
+    ui({ items: [{ ...ITEMS[0], actual: 2.4 }, ITEMS[1]] });
+    expect(actual('Iso E Super')).toHaveValue('2.400');
+    await user.click(actual('Iso E Super'));
+    expect(actual('Iso E Super')).toHaveValue('2.4');
+    await user.type(actual('Iso E Super'), '5');
+    expect(actual('Iso E Super')).toHaveValue('2.45');
+    await user.tab();
+    expect(actual('Iso E Super')).toHaveValue('2.450');
+    /* A trailing separator, a negative or non-number stays as typed. */
+    await user.clear(actual('Rose'));
+    await user.type(actual('Rose'), '1.');
+    await user.tab();
+    expect(actual('Rose')).toHaveValue('1.');
+    await user.clear(actual('Rose'));
+    await user.type(actual('Rose'), '-1');
+    await user.tab();
+    expect(actual('Rose')).toHaveValue('-1');
   });
 });

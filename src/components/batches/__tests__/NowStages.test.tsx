@@ -100,11 +100,31 @@ describe('NowConcentrate (weighed)', () => {
     rerender(<NowConcentrate headline="Done" actions={null} info={{ grams: 50, target: 50, deltaPct: 0, out: [], unmeasured: 0, skipped: 0 }} decimals={3} L={L} f={f} />);
     expect(screen.getByText(L.hAllWithin)).toBeInTheDocument();
     expect(screen.queryByText(/not measured/)).not.toBeInTheDocument();
+    expect(screen.queryByTestId('now-conc-split')).not.toBeInTheDocument();
+  });
+
+  test('with a carrier: concentrate + carrier = total and the strength you really made (B8)', () => {
+    const base = { target: 50, deltaPct: 0, out: [], unmeasured: 0, skipped: 0 };
+    const { rerender } = render(<NowConcentrate headline="Done" actions={null} info={{ ...base, grams: 50, carrier: { grams: 40, name: 'Ethanol' } }} decimals={3} L={L} f={f} />);
+    expect(screen.getByTestId('now-conc-split')).toHaveTextContent('Concentrate 10.000 g + Ethanol 40.000 g = 50.000 g · 20%');
+    rerender(<NowConcentrate headline="Done" actions={null} info={{ ...base, grams: 0, carrier: { grams: 0, name: null } }} decimals={3} L={L} f={f} />);
+    expect(screen.getByTestId('now-conc-split')).toHaveTextContent('Concentrate 0.000 g + carrier 0.000 g = 0.000 g · 0%');
   });
 });
 
 describe('NowBottle (bottled)', () => {
   const batch = { id: 'nb1', locked: false, bottles: 1, bottle_ml: 30, label: { ingredients: ['PARFUM'] } };
+
+  test('more bottles than the batch fills: a warning with what fits, in the batch locale (B13)', () => {
+    render(
+      <>
+        <NowBottle headline="Bottled" actions={null} batchId="nb7" offersMaturing={false} days="28" onDays={() => {}} locked={false} missing={[]} locale="nl" estimatedMl={20.5} L={L} />
+        <BatchLabelPanel batch={{ ...batch, id: 'nb7' }} suggestion={{ ingredients: ['PARFUM'], allergens: [], missing: [] }} L={L} />
+      </>,
+    );
+    expect(screen.getAllByTestId('pack-warning')[0]).toHaveTextContent('30 ml');
+    expect(screen.getAllByTestId('pack-warning')[0]).toHaveTextContent('20,5 ml');
+  });
 
   test('the pack fields write through the pack store: saveLabel gets the new values and the studio the live size', async () => {
     const user = userEvent.setup();

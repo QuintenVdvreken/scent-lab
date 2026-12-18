@@ -32,7 +32,10 @@ vi.mock('next/navigation', async () => (await import('@/test/nav')).navigation);
 const batchActs = vi.hoisted(() => ({
   moveBatch: vi.fn(async (..._a: unknown[]) => ({ ok: true })),
   rejectBatch: vi.fn(async (..._a: unknown[]) => ({ ok: true })),
+  createVersionFromBatchReview: vi.fn(async (..._a: unknown[]) => ({ ok: true, formulaId: 'f9', version: 4 }) as Any),
 }));
+const pushed = vi.hoisted(() => ({ fn: vi.fn((..._a: unknown[]) => {}) }));
+vi.mock('@/components/ui/ToastProvider', async (orig) => ({ ...(await orig<object>()), pushToast: pushed.fn }));
 vi.mock('@/app/actions/batches', () => batchActs);
 const confirm = vi.hoisted(() => ({ fn: vi.fn(async (..._a: unknown[]) => true) }));
 vi.mock('@/components/ui/Confirm', () => ({ confirmAction: confirm.fn }));
@@ -43,6 +46,7 @@ import BottleLabelDialog from '@/components/batches/BottleLabelDialog';
 import BatchScentProfile from '@/components/batches/BatchScentProfile';
 import BatchMoreMenu from '@/components/batches/BatchMoreMenu';
 import { packStore } from '@/components/batches/packStore';
+import { noteStage } from '@/components/batches/now/moveToast';
 import { dict } from '@/lib/i18n/dict';
 import { nav } from '@/test/nav';
 import LogList, { type MixRow } from '@/components/batches/LogList';
@@ -51,6 +55,7 @@ import NewBatchButton from '@/components/batches/NewBatchButton';
 beforeEach(() => {
   nav.reset();
   toast.flash.mockClear();
+  pushed.fn.mockClear();
   kids.studio = null;
   kids.wf = null;
 });
@@ -177,18 +182,48 @@ describe('BatchMoreMenu', () => {
     expect(names()).toEqual(['Print', 'Customize process']);
   });
 
-  test('step back to Weighed only while bottled or maturing; a failure says so', async () => {
+  /** De laatste melding na een verplaatsing (één plek per batch). */
+  const lastMove = () => pushed.fn.mock.calls.at(-1)![0] as Any;
+
+  test('step back goes back one stage (B12): maturing → bottled, bottled → weighed; Undo is guarded (B3); a failure says so', async () => {
     const user = userEvent.setup();
     const { unmount } = render(<BatchMoreMenu printLabel="Print" workflow={workflow('weighed')} L={L} />);
     await user.click(screen.getByRole('button', { name: 'More' }));
     expect(screen.queryByRole('menuitem', { name: /Step back/ })).not.toBeInTheDocument();
     unmount();
-    render(<BatchMoreMenu printLabel="Print" workflow={{ ...workflow('macerating'), stages: [{ key: 'weighed', label: 'Mixed' }] }} L={L} />);
+    const maturing = render(<BatchMoreMenu printLabel="Print" workflow={{ ...workflow('macerating'), stages: [{ key: 'bottled', label: 'Filled' }] }} L={L} />);
+    await user.click(screen.getByRole('button', { name: 'More' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Step back to Filled' }));
+    await waitFor(() => expect(batchActs.moveBatch).toHaveBeenCalledWith('b1', 'bottled'));
+    expect(lastMove()).toMatchObject({ id: 'batch-move:b1', message: 'Moved to Filled', durationMs: 10_000, action: { label: L.hUndo } });
+    expect(nav.router.refresh).toHaveBeenCalled();
+    // Undo: back to maturing with the old dates (restore)
+    await act(async () => lastMove().action.run());
+    await waitFor(() => expect(batchActs.moveBatch).toHaveBeenLastCalledWith('b1', 'macerating', undefined, { restore: true }));
+    await waitFor(() => expect(lastMove()).toMatchObject({ id: 'batch-move:b1', message: expect.stringContaining('Moved to') }));
+    expect(lastMove().action).toBeUndefined();
+    // a stale Undo (the batch moved on since) does nothing
+    await user.click(screen.getByRole('button', { name: 'More' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Step back to Filled' }));
+    await waitFor(() => expect(lastMove().action).toBeDefined());
+    const stale = lastMove();
+    noteStage('b1', 'review');
+    const calls = batchActs.moveBatch.mock.calls.length;
+    act(() => stale.action.run());
+    expect(batchActs.moveBatch).toHaveBeenCalledTimes(calls);
+    expect(lastMove()).toMatchObject({ id: 'batch-move:b1:changed', message: L.hAlreadyChanged, tone: 'warn' });
+    // a failed undo says so
+    noteStage('b1', 'bottled');
+    batchActs.moveBatch.mockResolvedValueOnce({ ok: false });
+    await act(async () => stale.action.run());
+    await waitFor(() => expect(toast.flash).toHaveBeenLastCalledWith(L.stepFail));
+    maturing.unmount();
+    render(<BatchMoreMenu printLabel="Print" workflow={{ ...workflow('bottled'), stages: [{ key: 'weighed', label: 'Mixed' }] }} L={L} />);
     await user.click(screen.getByRole('button', { name: 'More' }));
     await user.click(screen.getByRole('menuitem', { name: 'Step back to Mixed' }));
-    await waitFor(() => expect(batchActs.moveBatch).toHaveBeenCalledWith('b1', 'weighed'));
-    expect(toast.flash).toHaveBeenLastCalledWith('Moved to Mixed');
-    expect(nav.router.refresh).toHaveBeenCalled();
+    await waitFor(() => expect(batchActs.moveBatch).toHaveBeenLastCalledWith('b1', 'weighed'));
+    await act(async () => lastMove().action.run());
+    await waitFor(() => expect(batchActs.moveBatch).toHaveBeenLastCalledWith('b1', 'bottled', undefined, undefined));
     batchActs.moveBatch.mockResolvedValueOnce({ ok: false });
     await user.click(screen.getByRole('button', { name: 'More' }));
     await user.click(screen.getByRole('menuitem', { name: 'Step back to Mixed' }));
@@ -210,9 +245,37 @@ describe('BatchMoreMenu', () => {
     await reject();
     await waitFor(() => expect(toast.flash).toHaveBeenLastCalledWith(L.stepFail));
     await reject();
-    await waitFor(() => expect(toast.flash).toHaveBeenLastCalledWith(L.stepDone.replace('{s}', L.bsRejected)));
+    /* Het vervangt een oudere melding met Ongedaan maken (B3). */
+    await waitFor(() => expect(lastMove()).toEqual(expect.objectContaining({ id: 'batch-move:b1', message: L.stepDone.replace('{s}', L.bsRejected) })));
     expect(batchActs.rejectBatch).toHaveBeenCalledTimes(2);
     expect(nav.router.refresh).toHaveBeenCalled();
+  });
+
+  test('Create v{n} from all actual weights (B15): preview, confirm, then the atelier; a failure says so', async () => {
+    const user = userEvent.setup();
+    const all = { items: [{ material_id: 'a', grams: 1.1 }, { material_id: 'b', grams: 2.4 }], changes: [{ name: 'A', from: 1, to: 1.1 }, { name: 'B', from: 2, to: 2.4 }], kept: 0, allWithin: false };
+    const info = { items: [all.items[1]], changes: [all.changes[1]], kept: 1, allWithin: false, note: 'From B-1', next: 4, all };
+    render(<BatchMoreMenu printLabel="Print" workflow={workflow('finished')} fromActuals={info} locale="nl" L={dict.nl} />);
+    await user.click(screen.getByRole('button', { name: dict.nl.bMore }));
+    await user.click(screen.getByRole('menuitem', { name: 'v4 maken uit alle gewogen gewichten' }));
+    await waitFor(() =>
+      expect(confirm.fn).toHaveBeenLastCalledWith(expect.objectContaining({ title: 'v4 maken uit de gewogen gewichten?', body: 'Wijzigt: A 1,000 → 1,100 g; B 2,000 → 2,400 g.', confirmLabel: 'v4 maken' })),
+    );
+    await waitFor(() => expect(batchActs.createVersionFromBatchReview).toHaveBeenCalledWith('b1', { items: all.items, note: 'From B-1' }));
+    await waitFor(() => expect(nav.router.push).toHaveBeenCalledWith('/app/atelier/f9?tab=lab&v=4'));
+    batchActs.createVersionFromBatchReview.mockResolvedValueOnce({ ok: false });
+    await user.click(screen.getByRole('button', { name: dict.nl.bMore }));
+    await user.click(screen.getByRole('menuitem', { name: 'v4 maken uit alle gewogen gewichten' }));
+    await waitFor(() => expect(toast.flash).toHaveBeenLastCalledWith(dict.nl.errSave));
+  });
+
+  test('Create v{n} from all actual weights in English formats the preview in English', async () => {
+    const user = userEvent.setup();
+    const all = { items: [{ material_id: 'a', grams: 1.1 }], changes: [{ name: 'A', from: 1, to: 1.1 }], kept: 0, allWithin: false };
+    render(<BatchMoreMenu printLabel="Print" workflow={workflow('finished')} fromActuals={{ items: [], changes: [], kept: 1, allWithin: false, note: 'n', next: 2, all }} locale="en" L={dict.en} />);
+    await user.click(screen.getByRole('button', { name: dict.en.bMore }));
+    await user.click(screen.getByRole('menuitem', { name: dict.en.hFromActualAll.replace('{n}', '2') }));
+    await waitFor(() => expect(confirm.fn).toHaveBeenLastCalledWith(expect.objectContaining({ body: 'Changes: A 1.000 → 1.100 g.' })));
   });
 });
 

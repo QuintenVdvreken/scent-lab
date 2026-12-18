@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { Pencil, QrCode } from 'lucide-react';
 import { saveLabel } from '@/app/actions/batches';
 import { makeFormat } from '@/lib/utils/format';
+import { PackWarning } from '@/components/batches/PackWarning';
 import { num } from '@/lib/materials';
 import { useToast } from '@/components/common/useToast';
 import { Button, Field, Input, Notice, Panel, Pill, SaveIndicator, Textarea, type SaveState } from '@/components/ui';
@@ -263,6 +264,7 @@ export default function BatchLabelPanel({
                   {L.bVolumeEstHint.replace('{g}', f.num(totalGrams, 1)).replace('{ml}', f.num(estimatedMl, 1))}
                 </p>
               )}
+              <PackWarning bottles={bottles} ml={ml} estimatedMl={estimatedMl} f={f} L={L} />
             </div>
           ) : (
             <div className="mb-3 space-y-2 rounded-control bg-fill/50 p-3">
@@ -305,6 +307,7 @@ export default function BatchLabelPanel({
                   {L.bVolumeEstHint.replace('{g}', f.num(totalGrams, 1)).replace('{ml}', f.num(estimatedMl, 1))}
                 </p>
               )}
+              <PackWarning bottles={bottles} ml={ml} estimatedMl={estimatedMl} f={f} L={L} />
             </div>
           )}
 

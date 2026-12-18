@@ -12,12 +12,17 @@ export interface FromActuals {
   items: { material_id: string; grams: number }[];
   /** Namen van overgeslagen regels die ongewijzigd blijven (voor de notitie). */
   skipped: string[];
+  /** Wat verandert, voor de voorvertoning: naam, formulegram en nieuwe gram. */
+  changes: { name: string; from: number; to: number }[];
+  /** Grondstoffen die wel verschillen maar binnen de marge bleven en dus blijven zoals ze waren (met `only`). */
+  kept: number;
 }
 
 /**
  * @param actual   gewogen gram per material_id (`actualByMaterial`), of null als niets gewogen is
  * @param skips    material_ids van overgeslagen regels
  * @param unmeasured material_ids van regels die niet gemeten zijn
+ * @param only     alleen deze material_ids veranderen (buiten de marge, B15); zonder: elke gewogen grondstof
  * @returns null als de snapshot te oud is (geen regels met formulegram): dan verschijnt de knop niet.
  */
 export function nextVersionFromActuals(
@@ -25,6 +30,7 @@ export function nextVersionFromActuals(
   actual: Map<string, number> | null,
   skips: string[],
   unmeasured: string[],
+  only?: string[],
 ): FromActuals | null {
   const snapItems = snapshot.items ?? [];
   if (!snapItems.length || snapItems.some((i) => !Number.isFinite(i.grams) || !Number.isFinite(i.planned_g))) return null;
@@ -44,6 +50,9 @@ export function nextVersionFromActuals(
 
   const items: FromActuals['items'] = [];
   const skipped: string[] = [];
+  const changes: FromActuals['changes'] = [];
+  const allowed = only ? new Set(only) : null;
+  let kept = 0;
   for (const [id, line] of byMaterial) {
     if (skip.has(id)) {
       skipped.push(line.name);
@@ -52,7 +61,14 @@ export function nextVersionFromActuals(
     const weighed = actual?.get(id);
     if (leaveOut.has(id) || weighed == null || line.planned <= 0) continue;
     const grams = Math.round(((line.grams * weighed) / line.planned) * 1000) / 1000;
-    if (Math.abs(grams - line.grams) >= MIN_CHANGE_G) items.push({ material_id: id, grams });
+    if (Math.abs(grams - line.grams) < MIN_CHANGE_G) continue;
+    /* Binnen de marge is pipetruis: die regel blijft zoals in de formule. */
+    if (allowed && !allowed.has(id)) {
+      kept += 1;
+      continue;
+    }
+    items.push({ material_id: id, grams });
+    changes.push({ name: line.name, from: Math.round(line.grams * 1000) / 1000, to: grams });
   }
-  return { items, skipped };
+  return { items, skipped, changes, kept };
 }

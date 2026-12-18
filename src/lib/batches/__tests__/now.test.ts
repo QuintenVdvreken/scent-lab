@@ -67,7 +67,7 @@ describe('nowFor', () => {
   });
 
   test('weighed, bottled', () => {
-    expect(nowFor('weighed', ctx())).toMatchObject({ kind: 'concentrate', headline: 'hConcDone', primary: { kind: 'bottle' }, secondaries: ['editWeights'] });
+    expect(nowFor('weighed', ctx())).toMatchObject({ kind: 'concentrate', headline: 'hWeighDone', primary: { kind: 'bottle' }, secondaries: ['editWeights'] });
     expect(nowFor('weighed', ctx({ locked: true })).secondaries).toEqual([]);
     expect(nowFor('bottled', ctx())).toMatchObject({ kind: 'bottle', headline: 'hBottledTitle', primary: { kind: 'mature' }, secondaries: ['makeLabel'] });
   });

@@ -88,7 +88,14 @@ export default function BatchWeigh({
 
   const weightsLocked = locked || stageNum >= 2;
   const F = makeFormat(locale === 'nl' ? 'nl' : 'en');
-  const fmt = (value: number, digits = decimals) => F.num(value, digits);
+  /* Grammen altijd op de resolutie van de weegschaal: 2.400, niet 2.4 (R1-D9). */
+  const fmt = (value: number) => F.g(value, { dp: decimals, fixed: true }).replace(/\s?g$/, '');
+  /* Het veld toont een bewaarde waarde ook zo; tijdens het typen staat er precies wat je typte. */
+  const [focused, setFocused] = useState<string | null>(null);
+  const shown = (id: string, text: string) => {
+    const v = num(text);
+    return focused === id || v == null || v < 0 || /[.,]$/.test(text.trim()) ? text : fmt(v);
+  };
   const resOf = (item: WeighItem) => weighRes(weighMode, item.density, dropsPerMl);
   const targets = effectiveTargets(
     items.map((item) => ({ id: item.id, planned: item.planned, res: resOf(item) })),
@@ -265,7 +272,7 @@ export default function BatchWeigh({
                           id={`a-${item.id}`}
                           type="text"
                           inputMode="decimal"
-                          value={row.actual}
+                          value={shown(item.id, row.actual)}
                           disabled={weightsLocked}
                           placeholder={fmt(target)}
                           aria-invalid={Boolean(errors[item.id])}
@@ -275,8 +282,10 @@ export default function BatchWeigh({
                             set(item.id, { actual: event.target.value });
                             if (errors[item.id]) check(item.id, event.target.value);
                           }}
+                          onFocus={() => setFocused(item.id)}
                           onBlur={(event) => {
-                            check(item.id, event.target.value);
+                            setFocused(null);
+                            check(item.id, row.actual);
                             flushOnBlur();
                           }}
                           onKeyDown={nextRow(index)}
@@ -292,7 +301,7 @@ export default function BatchWeigh({
                       {deviation != null && level ? (
                         <span className={cx('inline-flex items-center gap-1 font-medium whitespace-nowrap', DEV[level].tone)}>
                           <span aria-hidden="true">{DEV[level].symbol}</span>
-                          {F.signed(deviation, '%', 1)}
+                          {F.dev(deviation)}
                           <span className="sr-only">
                             {level === 'ok' ? L.devOk : level === 'warn' ? L.devWarn : L.devOver}
                           </span>
@@ -344,7 +353,7 @@ export default function BatchWeigh({
                 <td className={cx(td, 'border-b-0 text-right font-mono text-xs tabular-nums')}>
                   {totalDeviation != null && actualTotal > 0 && totalLevel ? (
                     <span className={DEV[totalLevel].tone}>
-                      {F.signed(totalDeviation, '%', 1)}
+                      {F.dev(totalDeviation)}
                     </span>
                   ) : (
                     <span className="text-muted">—</span>

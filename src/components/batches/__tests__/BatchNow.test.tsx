@@ -63,7 +63,8 @@ interface Opts {
   missing?: string[] | null;
   notes?: string | null;
   testerNotes?: number;
-  fromActuals?: { items: { material_id: string; grams: number }[]; note: string; next: number } | null;
+  fromActuals?: Any;
+  estimatedMl?: number;
   L?: Record<string, string>;
 }
 const props = (o: Opts = {}) => {
@@ -107,6 +108,7 @@ const props = (o: Opts = {}) => {
     notes: o.notes,
     testerNotes: o.testerNotes,
     fromActuals: o.fromActuals,
+    estimatedMl: o.estimatedMl,
     locale: o.locale,
     L: o.L ?? L,
   };
@@ -323,7 +325,8 @@ describe('BatchNow: the stages', () => {
     expect(screen.getByText(L.hFinishedOn.replace('{date}', '1 Jan 2026'))).toBeInTheDocument();
     expect(screen.getByRole('link', { name: L.bSaveToCollection })).toHaveClass('bg-accent');
     await user.click(screen.getByRole('button', { name: L.reopenBatch }));
-    await waitFor(() => expect(toast.flash).toHaveBeenCalledWith(L.stepDone.replace('{s}', L.bsReview)));
+    /* Heropenen is ook een verplaatsing: dezelfde meldingsplek, die een oude Ongedaan maken vervangt (B3). */
+    await waitFor(() => expect(lastToast()).toMatchObject({ id: 'batch-move:b1', message: L.stepDone.replace('{s}', L.bsReview) }));
     acts.reopenBatch.mockResolvedValueOnce({ ok: false });
     await user.click(screen.getByRole('button', { name: L.reopenBatch }));
     await waitFor(() => expect(toast.flash).toHaveBeenLastCalledWith(L.stepFail));
@@ -415,25 +418,76 @@ describe('BatchNow: one primary, undo and the double-click guard', () => {
     const user = userEvent.setup();
     const { unmount } = ui({ batch: { status: 'bottled' } });
     await user.click(screen.getByRole('button', { name: L.actMature }));
-    await waitFor(() => expect(toast.push).toHaveBeenCalled());
+    await waitFor(() => expect(lastToast()).toMatchObject({ id: 'batch-move:b1', message: 'Moved to Maturing', durationMs: 10_000 }));
     await act(async () => lastToast().action.run());
     expect(acts.moveBatch).toHaveBeenLastCalledWith('b1', 'bottled');
     expect(nav.router.refresh).toHaveBeenCalledTimes(2);
+    /* Ongedaan maken meldt zich op dezelfde plek, zonder nieuwe Ongedaan maken. */
+    expect(lastToast()).toMatchObject({ id: 'batch-move:b1', message: 'Moved to Bottled' });
+    expect(lastToast().action).toBeUndefined();
     unmount();
     const second = ui({ batch: { status: 'released', label: keep }, evalCount: 1 });
     await user.click(screen.getByRole('button', { name: L.actFinish }));
-    await waitFor(() => expect(toast.push).toHaveBeenCalledTimes(2));
-    expect(lastToast().message).toBe('Moved to Finished');
+    await waitFor(() => expect(lastToast().message).toBe('Moved to Finished'));
     await act(async () => lastToast().action.run());
     expect(acts.reopenBatch).toHaveBeenCalledWith('b1');
     second.unmount();
     ui({ batch: { status: 'weighed' } });
     await user.click(screen.getByRole('button', { name: L.actBottle }));
-    await waitFor(() => expect(toast.push).toHaveBeenCalledTimes(3));
+    await waitFor(() => expect(lastToast().message).toBe('Moved to Bottled'));
     acts.moveBatch.mockResolvedValueOnce({ ok: false });
     await act(async () => lastToast().action.run());
     expect(acts.moveBatch).toHaveBeenLastCalledWith('b1', 'weighed');
     expect(toast.flash).toHaveBeenLastCalledWith(L.stepFail);
+  });
+
+  test('a stale Undo (the batch moved on since) does nothing and says so (B3)', async () => {
+    const user = userEvent.setup();
+    const { rerender } = ui({ batch: { status: 'weighed' } });
+    await user.click(screen.getByRole('button', { name: L.actBottle }));
+    await waitFor(() => expect(lastToast().message).toBe('Moved to Bottled'));
+    const stale = lastToast();
+    /* Intussen ging de batch verder (de pagina toont nu rijpen). */
+    rerender(<BatchNow {...props({ batch: { status: 'maturing', maturation_until: day(10) } })} />);
+    const calls = acts.moveBatch.mock.calls.length;
+    act(() => stale.action.run());
+    expect(acts.moveBatch).toHaveBeenCalledTimes(calls);
+    expect(lastToast()).toMatchObject({ id: 'batch-move:b1:changed', message: L.hAlreadyChanged, tone: 'warn' });
+  });
+
+  test('after a stage change the focus lands on the new primary, or the headline without one (B4)', async () => {
+    const { rerender } = ui({ batch: { status: 'weighed' } });
+    expect(document.body).toHaveFocus();
+    rerender(<BatchNow {...props({ batch: { status: 'bottled' } })} />);
+    await waitFor(() => expect(screen.getByRole('button', { name: L.actMature })).toHaveFocus());
+    /* Rijpen zonder ruikmoment: geen hoofdactie, dan de kop. */
+    rerender(<BatchNow {...props({ batch: { status: 'maturing', maturation_until: day(10) } })} />);
+    await waitFor(() => expect(document.activeElement).toHaveAttribute('data-now-headline'));
+    /* Niet weg uit een venster of een veld buiten het Nu-paneel. */
+    const outside = document.createElement('input');
+    document.body.appendChild(outside);
+    outside.focus();
+    rerender(<BatchNow {...props({ batch: { status: 'released' } })} />);
+    await new Promise((r) => setTimeout(r, 10));
+    expect(outside).toHaveFocus();
+    const dialog = document.createElement('div');
+    dialog.setAttribute('role', 'dialog');
+    const button = document.createElement('button');
+    dialog.appendChild(button);
+    document.body.appendChild(dialog);
+    button.focus();
+    rerender(<BatchNow {...props({ batch: { status: 'released' }, evalCount: 1 })} />);
+    rerender(<BatchNow {...props({ batch: { status: 'released', label: { finished_at: '2026-12-01' } } })} />);
+    await new Promise((r) => setTimeout(r, 10));
+    expect(button).toHaveFocus();
+    /* Een veld in het Nu-paneel zelf: de focus gaat wel mee. */
+    dialog.remove();
+    outside.remove();
+    rerender(<BatchNow {...props({ batch: { status: 'bottled' } })} />);
+    await waitFor(() => expect(screen.getByRole('button', { name: L.actMature })).toHaveFocus());
+    screen.getByRole('textbox', { name: L.matDays }).focus();
+    rerender(<BatchNow {...props({ batch: { status: 'weighed' } })} />);
+    await waitFor(() => expect(screen.getByRole('button', { name: L.actBottle })).toHaveFocus());
   });
 
   test('a click within 600 ms of a stage change does nothing; after that it acts', async () => {
@@ -515,6 +569,16 @@ describe('BatchNow: one primary, undo and the double-click guard', () => {
     off2();
     window.removeEventListener('scentlab:weigh-mode', onMode);
   });
+
+  test('more bottles than the batch holds warns under the bottle fields, with what fits (B13)', () => {
+    const off = packStore('b1').register({ bottles: vi.fn(), ml: vi.fn(), flush: vi.fn(async () => {}) });
+    ui({ batch: { status: 'bottled' }, estimatedMl: 55.7 });
+    act(() => packStore('b1').publish({ bottles: '2', ml: '30', save: 'idle' }));
+    expect(screen.getByTestId('pack-warning')).toHaveTextContent('60 ml planned, about 55.7 ml available. Fits: 1 × 30 + 1 × 25 ml');
+    act(() => packStore('b1').publish({ bottles: '1', ml: '56', save: 'idle' }));
+    expect(screen.queryByTestId('pack-warning')).not.toBeInTheDocument();
+    off();
+  });
 });
 
 describe('BatchNow: verdict, quick note, calendar, next version (WP3)', () => {
@@ -548,10 +612,17 @@ describe('BatchNow: verdict, quick note, calendar, next version (WP3)', () => {
 
   test('finished shows the verdict; Create v{n} from actual weights saves the review, calls the SA with the items and opens the atelier', async () => {
     const user = userEvent.setup();
-    const fromActuals = { items: [{ material_id: 'm1', grams: 1.25 }], note: 'From B-1.', next: 4 };
+    const fromActuals = { items: [{ material_id: 'm1', grams: 1.25 }], changes: [{ name: 'Iso E', from: 2.4, to: 2.544 }], kept: 6, allWithin: false, note: 'From B-1.', next: 4 };
     ui({ batch: { status: 'released', label: { finished_at: '2026-12-01', review: { verdict: 'keep', summary: '', items: {} } } }, formula: { id: 'f1', status: 'testing' }, fromActuals });
     expect(screen.getByText(L.fKeep)).toBeInTheDocument();
     const button = screen.getByRole('button', { name: 'Create v4 from actual weights' });
+    /* Eerst een voorvertoning (B15); annuleren maakt niets. */
+    confirm.fn.mockResolvedValueOnce(false);
+    await user.click(button);
+    expect(confirm.fn).toHaveBeenLastCalledWith(
+      expect.objectContaining({ title: 'Create v4 from actual weights?', body: 'Changes: Iso E 2.400 → 2.544 g. 6 lines within tolerance stay as in the formula.', confirmLabel: 'Create v4' }),
+    );
+    expect(acts.createVersionFromBatchReview).not.toHaveBeenCalled();
     acts.createVersionFromBatchReview.mockResolvedValueOnce({ ok: false });
     await user.click(button);
     await waitFor(() => expect(toast.flash).toHaveBeenCalledWith(L.errSave));

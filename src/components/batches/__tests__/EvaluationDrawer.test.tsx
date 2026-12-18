@@ -51,8 +51,11 @@ describe('EvaluationDrawer', () => {
     const user = userEvent.setup();
     render(view());
     act(() => openLogSmell('d7'));
-    const dialog = screen.getByRole('dialog', { name: L.fDrawerTitle });
-    expect(within(dialog).getByRole('textbox', { name: L.fDay })).toHaveValue('7');
+    /* B5: de kop noemt het moment, de dag staat als tekst (geen veld dat het toetsenbord opent). */
+    const dialog = screen.getByRole('dialog', { name: 'Smell · day 7' });
+    expect(within(dialog).getByTestId('dd-day-text')).toHaveTextContent('Day 7');
+    expect(within(dialog).queryByRole('textbox', { name: L.fDay })).toBeNull();
+    expect(within(dialog).getByRole('button', { name: L.fSave })).toHaveTextContent('Save');
     await user.click(within(dialog).getByRole('button', { name: L.fSkin }));
     const words = () => within(dialog).getByRole('group', { name: /^(Opening|Heart|Drydown)$/ });
     await user.click(within(words()).getByRole('button', { name: C[0].label }));
@@ -112,9 +115,9 @@ describe('EvaluationDrawer', () => {
     render(view());
     act(() => openLogSmell());
     const dialog = screen.getByRole('dialog');
-    /* De eerste veld heeft de focus; zonder punt: dagen sinds het begin. */
-    await waitFor(() => expect(within(dialog).getByRole('textbox', { name: L.fDay })).toHaveFocus());
-    expect(within(dialog).getByRole('textbox', { name: L.fDay })).toHaveValue('9');
+    /* Met een muis krijgt de eerste score de focus (geen tekstveld); zonder punt: dagen sinds het begin. */
+    await waitFor(() => expect(within(within(dialog).getByRole('group', { name: L.fRating })).getByRole('button', { name: '1' })).toHaveFocus());
+    expect(within(dialog).getByTestId('dd-day-text')).toHaveTextContent('Day 9');
     await user.click(within(dialog).getByRole('button', { name: L.hMoreDetail }));
     await user.type(within(dialog).getByRole('textbox', { name: L.fLongevity }), '99');
     await user.click(within(within(dialog).getByRole('group', { name: L.fVerdict })).getByRole('button', { name: L.fKeep }));
@@ -132,7 +135,10 @@ describe('EvaluationDrawer', () => {
     const dialog = screen.getByRole('dialog');
     await user.click(within(dialog).getByRole('button', { name: L.hMoreDetail }));
     expect(within(dialog).queryByText(L.fPerMaterial)).not.toBeInTheDocument();
+    /* Wijzigen toont het veld en zet de focus erin. */
+    await user.click(within(dialog).getByRole('button', { name: `${L.hChangeDay}: ${L.fDay}` }));
     const day = within(dialog).getByRole('textbox', { name: L.fDay });
+    expect(day).toHaveFocus();
     const long = within(dialog).getByRole('textbox', { name: L.fLongevity });
     await user.clear(day);
     await user.type(day, '400');
@@ -165,25 +171,25 @@ describe('EvaluationDrawer', () => {
     const user = userEvent.setup();
     const { unmount } = render(view({ start: iso(10), locale: 'nl' }));
     act(() => openEvaluate());
-    expect(screen.getByRole('textbox', { name: L.fDay })).toHaveValue('0');
+    expect(screen.getByTestId('dd-day-text')).toHaveTextContent('Day 0');
     await user.click(screen.getByRole('button', { name: L.fCancel }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     unmount();
     const second = render(view({ start: iso(-500) }));
     act(() => openLogSmell('end'));
-    expect(screen.getByRole('textbox', { name: L.fDay })).toHaveValue('365');
+    expect(screen.getByTestId('dd-day-text')).toHaveTextContent('Day 365');
     await user.keyboard('{Escape}');
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     second.unmount();
     render(view({ start: null }));
     fireEvent(window, new Event(LOG_SMELL_EVENT));
-    expect(await screen.findByRole('textbox', { name: L.fDay })).toHaveValue('0');
+    expect(await screen.findByTestId('dd-day-text')).toHaveTextContent('Day 0');
   });
 
   test('the Evaluate event from the Now panel opens the same drawer', async () => {
     render(view({ start: null }));
     fireEvent(window, new Event(EVALUATE_EVENT));
-    expect(await screen.findByRole('textbox', { name: L.fDay })).toHaveValue('0');
+    expect(await screen.findByTestId('dd-day-text')).toHaveTextContent('Day 0');
   });
 
   test('a timed check (hours after dipping) saves through addEvaluation with the note', async () => {
@@ -192,7 +198,7 @@ describe('EvaluationDrawer', () => {
     render(view());
     act(() => openLogSmell('d14'));
     const dialog = screen.getByRole('dialog');
-    expect(within(dialog).getByRole('textbox', { name: L.fDay })).toHaveValue('14');
+    expect(within(dialog).getByTestId('dd-day-text')).toHaveTextContent('Day 14');
     await user.type(within(dialog).getByRole('textbox', { name: L.hNote }), ' soft ');
     await user.click(within(dialog).getByRole('button', { name: L.hMoreDetail }));
     const hours = within(dialog).getByRole('textbox', { name: L.evalWhen });
@@ -215,5 +221,35 @@ describe('EvaluationDrawer', () => {
     expect(acts.addEvaluation).toHaveBeenCalledTimes(2);
     expect(acts.addDrydown).not.toHaveBeenCalled();
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+
+  test('on a touch screen no text field gets focus, the targets are 48 px and an invalid day shows the plain title (B5)', async () => {
+    const user = userEvent.setup();
+    const spy = vi.spyOn(window, 'matchMedia').mockImplementation((q: string) => ({ matches: q === '(pointer: coarse)', media: q, addEventListener: () => {}, removeEventListener: () => {} }) as unknown as MediaQueryList);
+    render(view());
+    act(() => openLogSmell('d7'));
+    const dialog = screen.getByRole('dialog', { name: 'Smell · day 7' });
+    await waitFor(() => expect(dialog.querySelector('form')).toHaveFocus());
+    const rating = within(within(dialog).getByRole('group', { name: L.fRating })).getByRole('button', { name: '3' });
+    expect(rating).toHaveClass('pointer-coarse:h-12');
+    expect(within(dialog).getByRole('button', { name: C[0].label })).toHaveClass('pointer-coarse:h-11');
+    expect(within(dialog).getByRole('button', { name: L.fBlotter })).toHaveClass('pointer-coarse:h-11');
+    await user.click(within(dialog).getByRole('button', { name: `${L.hChangeDay}: ${L.fDay}` }));
+    await user.clear(within(dialog).getByRole('textbox', { name: L.fDay }));
+    expect(screen.getByRole('dialog', { name: L.hSmellTitle })).toBeInTheDocument();
+    spy.mockRestore();
+  });
+
+  test('#log-smell (from the dashboard or the board) opens the drawer on the point that is due, then clears the hash', () => {
+    window.history.replaceState(null, '', '/app/batches/b1#log-smell');
+    render(view());
+    expect(screen.getByRole('dialog', { name: 'Smell · day 7' })).toBeInTheDocument();
+    expect(window.location.hash).toBe('');
+  });
+
+  test('#log-smell without a due point counts the day from the start', () => {
+    window.history.replaceState(null, '', '/app/batches/b1#log-smell');
+    render(view({ points: [] }));
+    expect(screen.getByTestId('dd-day-text')).toHaveTextContent('Day 9');
   });
 });

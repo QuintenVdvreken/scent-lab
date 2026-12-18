@@ -4,9 +4,13 @@ import { parseDashboard } from '@/lib/dashboard';
 import DashboardGrid from '@/components/dashboard/DashboardGrid';
 import { Award, Beaker, CheckCircle2, Clock, FlaskConical, Lock, PackageCheck, ShieldAlert } from 'lucide-react';
 import { getT } from '@/lib/i18n';
-import { type Key } from '@/lib/i18n/dict';
+import { dict as dicts, type Key } from '@/lib/i18n/dict';
 import { createClient } from '@/lib/db/server';
 import { stageOf } from '@/lib/batches/calc';
+import { batchNext, primaryText, weighCounts } from '@/lib/batches/overview';
+import { todayIso } from '@/lib/batches/primary';
+import { batchSchema } from '@/lib/batches/schema';
+import { loadSmellMany } from '@/lib/smell';
 import { milestones, nextMilestone } from '@/lib/milestones';
 import { loadModules } from '@/lib/modules-server';
 import { lowStock } from '@/lib/formulas/stock';
@@ -125,17 +129,32 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
 
   /* Voorraad & geplande batch-regels */
   const plannedOrActiveIds = rows.filter((b) => b.status === 'planned').map((b) => b.id);
+  /* In de volgorde van de batch, zodat "Verder · regel 4 van 8" dezelfde regel noemt als de batchpagina (B6). */
+  const itemQuery = () => supabase.from('batch_items').select('batch_id,material_id,planned_g,actual_g').in('batch_id', plannedOrActiveIds);
   const { data: plannedItems } = plannedOrActiveIds.length
-    ? await supabase.from('batch_items').select('batch_id,material_id,planned_g,actual_g').in('batch_id', plannedOrActiveIds)
+    ? (await batchSchema(supabase)).position
+      ? await itemQuery().order('position')
+      : await itemQuery()
     : { data: [] as { batch_id: string; material_id: string; planned_g: number; actual_g: number | null }[] };
 
-  const weighProgress = new Map<string, { done: number; total: number }>();
-  for (const item of (plannedItems ?? []) as { batch_id: string; actual_g: number | null }[]) {
-    const cur = weighProgress.get(item.batch_id) ?? { done: 0, total: 0 };
-    cur.total += 1;
-    if (item.actual_g != null) cur.done += 1;
-    weighProgress.set(item.batch_id, cur);
+  const itemsPer = new Map<string, { planned_g: number | null; actual_g: number | null }[]>();
+  for (const item of (plannedItems ?? []) as { batch_id: string; planned_g: number | null; actual_g: number | null }[]) {
+    itemsPer.set(item.batch_id, [...(itemsPer.get(item.batch_id) ?? []), item]);
   }
+  const weighProgress = new Map([...itemsPer].map(([id, list]) => [id, weighCounts(list)]));
+  /* Ruikschema en beoordelingen van rijpende batches en batches in beoordeling: dezelfde hoofdactie als de batchpagina. */
+  const smellIds = rows.filter((b) => b.status === 'maturing' || b.status === 'released').map((b) => b.id);
+  const smellData = await loadSmellMany(supabase, smellIds);
+  const isoToday = todayIso();
+  const accountPrefs = parseAccountPrefs(profile?.layout);
+  const nextOf = (batch: Batch) =>
+    batchNext(batch, {
+      today: isoToday,
+      maturationDays: smellData.maturationDays[batch.id] ?? null,
+      evals: smellData.evals[batch.id] ?? [],
+      weigh: weighProgress.get(batch.id) ?? { done: 0, total: 0, next: null },
+      defaultDays: accountPrefs.defaultMaturationDays ?? undefined,
+    });
 
   const stockByMaterial: Record<string, number> = {};
   for (const lot of lotRows ?? []) {
@@ -174,20 +193,22 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const staged = rows.map((batch) => ({
     batch,
     stage: stageOf(batch.status, batch.label) ?? 'planned',
+    next: nextOf(batch),
   }));
 
   const activeBatches = staged.filter((b) => ACTIVE_STAGES.has(b.stage));
   const plannedCount = staged.filter((b) => b.stage === 'planned').length;
   const maturingBatches = staged.filter((b) => b.stage === 'macerating');
+  /* Te beoordelen: in beoordeling, uitgerijpt, of een ruikmoment dat vandaag aan de beurt is (B6). */
   const reviewOrReady = staged.filter(
-    (b) => b.stage === 'review' || (b.stage === 'macerating' && b.batch.maturation_until && daysLeft(b.batch.maturation_until) <= 0),
+    (b) => b.stage === 'review' || (b.stage === 'macerating' && ((b.batch.maturation_until && daysLeft(b.batch.maturation_until) <= 0) || b.next.smellDue != null)),
   );
 
   /* Prioriteitenlijst "Vandaag in het lab" */
   const actionQueue = staged
-    .filter(({ batch, stage }) => {
+    .filter(({ batch, stage, next }) => {
       if (stage === 'planned' || stage === 'weighed' || stage === 'bottled' || stage === 'review') return true;
-      if (stage === 'macerating' && batch.maturation_until && daysLeft(batch.maturation_until) <= 2) return true;
+      if (stage === 'macerating' && batch.maturation_until && (daysLeft(batch.maturation_until) <= 2 || next.smellDue != null)) return true;
       return false;
     })
     .sort((a, b) => {
@@ -292,12 +313,13 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
     },
   ];
 
-  const actionMeta = (stage: string, batch: Batch) => {
+  const actionMeta = (stage: string, batch: Batch, next: ReturnType<typeof nextOf>) => {
     if (stage === 'planned') {
       const prog = weighProgress.get(batch.id);
       return {
-        cta: nl ? 'Wegen' : 'Weigh',
-        sub: prog?.total ? `${prog.done}/${prog.total} ${nl ? 'gewogen' : 'weighed'}` : t('bsPlanned'),
+        /* Dezelfde woorden als de hoofdactie op de batchpagina (B6). */
+        cta: next.primary ? primaryText(next.primary, dicts[l]) : t('actWeigh'),
+        sub: prog?.total ? t('hWeighCount').replace('{done}', String(prog.done)).replace('{total}', String(prog.total)) : t('bsPlanned'),
       };
     }
     if (stage === 'weighed') return { cta: nl ? 'Afvullen' : 'Bottle', sub: t('bsWeighed') };
@@ -307,12 +329,14 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
       const until = batch.maturation_until!;
       const left = daysLeft(until);
       const ready = left <= 0;
+      if (!ready && next.smellDue != null) return { cta: t('fLogSmell'), hash: '#log-smell', sub: t('hDayOf').replace('{n}', String(next.dayOf!.n)).replace('{total}', String(next.dayOf!.total)) };
       return {
         cta: ready ? (nl ? 'Beoordelen' : 'Evaluate') : t('dEvaluateOn').replace('{date}', f.date(until)),
         sub: ready ? (nl ? 'Rijping voltooid' : 'Maturation complete') : t('dDaysLeft').replace('{n}', String(left)),
       };
     }
-    return { cta: nl ? 'Beoordelen' : 'Evaluate', sub: null };
+    /* Beoordelen: met een beoordeling is de volgende stap Afronden, zoals op de batchpagina. */
+    return { cta: primaryText(next.primary!, dicts[l]), sub: null };
   };
 
   return (
@@ -370,8 +394,8 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
               >
                 {actionQueue.length ? (
                   <ul className={flatList}>
-                    {actionQueue.map(({ batch, stage }) => {
-                      const info = actionMeta(stage, batch);
+                    {actionQueue.map(({ batch, stage, next }) => {
+                      const info = actionMeta(stage, batch, next);
                       return (
                         <li key={batch.id} className={cx(flatRow, 'flex-wrap py-2.5')}>
                           <div className="min-w-0 flex-1">
@@ -384,7 +408,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
                                 .join(', ')}
                             </p>
                           </div>
-                          <ButtonLink href={`/app/batches/${batch.id}`} size="sm" variant="secondary">
+                          <ButtonLink href={`/app/batches/${batch.id}${info.hash ?? ''}`} size="sm" variant="secondary">
                             {info.cta}
                           </ButtonLink>
                         </li>
@@ -403,10 +427,11 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
               <Card title={nl ? 'Rijping' : 'Maturing'}>
                 {maturingBatches.length ? (
                   <ul className={flatList}>
-                    {maturingBatches.slice(0, 5).map(({ batch }) => {
-                      const elapsed = daysSince(batch.created_at);
+                    {maturingBatches.slice(0, 5).map(({ batch, next }) => {
+                      /* Dag n van N vanaf het begin van het rijpen, zoals op de batchpagina (B6); zonder einddatum sinds het aanmaken. */
+                      const elapsed = next.dayOf ? next.dayOf.n : daysSince(batch.created_at);
                       const left = batch.maturation_until ? daysLeft(batch.maturation_until) : null;
-                      const totalDays = left != null ? Math.max(1, elapsed + left) : 28;
+                      const totalDays = next.dayOf ? Math.max(1, next.dayOf.total) : 28;
                       const pct = Math.max(6, Math.min(100, Math.round((elapsed / totalDays) * 100)));
                       const ready = left != null && left <= 0;
 
@@ -439,7 +464,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
                             <div className="mt-1.5 flex items-center justify-between text-2xs text-muted">
                               <span>
                                 <Clock className="mr-1 inline size-3" aria-hidden="true" />
-                                {nl ? `Dag ${elapsed} van ${totalDays}` : `Day ${elapsed} of ${totalDays}`}
+                                {t('hDayOf').replace('{n}', String(elapsed)).replace('{total}', String(totalDays))}
                               </span>
                               <span>{f.date(batch.maturation_until)}</span>
                             </div>

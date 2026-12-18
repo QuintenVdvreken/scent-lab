@@ -37,7 +37,10 @@ export function NowLayout({
   return (
     <div className={cx('grid gap-6 p-5 sm:p-6', Boolean(context) && 'lg:grid-cols-[minmax(0,1fr)_300px] xl:grid-cols-[minmax(0,1fr)_340px]')}>
       <div className="min-w-0">
-        <h2 className={cx('m-0 text-xl font-semibold tracking-tight text-balance', tone === 'bad' ? 'text-danger' : 'text-ink')}>{headline}</h2>
+        {/* tabIndex -1: hier landt de focus na een fasewissel als er geen hoofdactie is (B4). */}
+        <h2 tabIndex={-1} data-now-headline="" className={cx('m-0 text-xl font-semibold tracking-tight text-balance outline-none', tone === 'bad' ? 'text-danger' : 'text-ink')}>
+          {headline}
+        </h2>
         {metric && <div className="mt-4">{metric}</div>}
         {sentence && <p className="mt-3 mb-0 max-w-[60ch] text-base text-muted">{sentence}</p>}
         {extra}

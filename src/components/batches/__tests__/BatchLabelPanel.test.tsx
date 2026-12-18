@@ -104,7 +104,9 @@ describe('BatchLabelPanel: packaging and label', () => {
     acts.saveLabel.mockResolvedValueOnce({ ok: false });
     await wait(750);
     expect(toast.flash).toHaveBeenCalledWith('Label not saved');
-    expect(screen.getByRole('status')).toHaveTextContent('Not saved');
+    expect(screen.getAllByRole('status')[0]).toHaveTextContent('Not saved');
+    /* 4 × 10 ml is more than the 31 ml estimate: warned, not blocked (B13). */
+    expect(screen.getByTestId('pack-warning')).toHaveTextContent('Fits: 3 × 10 + 1 × 1 ml');
     /* Retry saves again. */
     await user.click(screen.getByRole('button', { name: 'Retry' }));
     await waitFor(() => expect(acts.saveLabel).toHaveBeenLastCalledWith('b1', expect.objectContaining({ bottles: 4, bottle_ml: 10 })));
@@ -208,7 +210,9 @@ describe('BatchLabelPanel: packaging and label', () => {
   test('the preflight list from bottling on and the reconstructed pill', () => {
     ui({ preflight: { summary: 'Made with 2 open checks', items: ['Oakmoss is prohibited', 'Low stock'] }, reconstructed: true, locale: 'nl', estimatedMl: 12.5, totalGrams: 11.25 });
     expect(screen.getByText(L.bVolumeEstHint.replace('{g}', '11,3').replace('{ml}', '12,5'))).toBeInTheDocument();
-    expect(screen.getByRole('status')).toHaveTextContent('Made with 2 open checks');
+    expect(screen.getAllByRole('status').some((el) => el.textContent?.includes('Made with 2 open checks'))).toBe(true);
+    /* 1 × 50 ml from the fixture is more than the 12.5 ml estimate: the pack warning says what fits (B13). */
+    expect(screen.getByTestId('pack-warning')).toHaveTextContent('1 × 12 ml');
     expect(screen.getByText('Oakmoss is prohibited')).toBeInTheDocument();
     expect(screen.getByText(dict.en.bReconstructed)).toBeInTheDocument();
   });

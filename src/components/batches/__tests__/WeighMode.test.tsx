@@ -36,16 +36,18 @@ const ABC = ITEMS.slice(0, 3);
 let now = 0;
 const later = (ms = 1000) => void (now += ms);
 let coarse = false;
+let narrow = false;
 beforeEach(() => {
   nav.reset();
   localStorage.clear();
   window.location.hash = '';
   now = 1_000_000;
   coarse = false;
+  narrow = false;
   vi.spyOn(Date, 'now').mockImplementation(() => now);
   vi.spyOn(window, 'matchMedia').mockImplementation(
     (query: string) =>
-      ({ matches: query === '(pointer: coarse)' ? coarse : false, media: query, addEventListener: () => {}, removeEventListener: () => {} }) as unknown as MediaQueryList,
+      ({ matches: query === '(pointer: coarse)' ? coarse : query === '(max-width: 639.98px)' ? narrow : false, media: query, addEventListener: () => {}, removeEventListener: () => {} }) as unknown as MediaQueryList,
   );
   acts.saveWeights.mockResolvedValue({ ok: true, status: 'planned' });
   confirm.fn.mockResolvedValue(true);
@@ -93,7 +95,7 @@ describe('WeighMode: opening', () => {
     await open();
     expect(line()).toBe('Hedione');
     /* Desktop: "B-1 · Line 2 of 3"; a phone shows the short "2/3" instead (CSS picks one). */
-    expect(screen.getByText((_, el) => el?.tagName === 'P' && el.textContent === 'B-1 · Line 2 of 32/3')).toBeInTheDocument();
+    expect(screen.getByText((_, el) => el?.tagName === 'P' && el.textContent === '2/3 · B-1 · Line 2 of 3')).toBeInTheDocument();
     expect(screen.getByText('Next: Musk · 0.500 g')).toBeInTheDocument();
     expect(screen.getByText('10%')).toBeInTheDocument();
     expect(screen.getByText('Resumed: 1 of 3 done')).toBeInTheDocument();
@@ -180,7 +182,7 @@ describe('WeighMode: the line flow', () => {
     expect(screen.getByText('↑ +2.5%, kept')).toBeInTheDocument();
     expect(sent().weigh.events[0]).toMatchObject({ type: 'kept', id: 'a', dpct: 2.5 });
     await weighLine(user, '0.98');
-    await waitFor(() => expect(screen.getByText('↓ −2%, kept')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText('↓ −2.0%, kept')).toBeInTheDocument());
   });
 
   test('Enter twice within 400 ms confirms once', async () => {
@@ -203,10 +205,10 @@ describe('WeighMode: the line flow', () => {
     await weighLine(user, '2');
     await waitFor(() => expect(line()).toBe('Hedione'));
     await weighLine(user, '1.2');
-    expect(screen.getByText('↑ Over by 0.2 g (20%)')).toBeInTheDocument();
-    expect(screen.getByText('Rescale the remaining 1 lines to match. The 1 lines already weighed will be 16.7% low unless you top them up. The batch becomes 3.800 g.')).toBeInTheDocument();
-    expect(screen.getByText('Iso E Super: Top up +0.4 g')).toBeInTheDocument();
-    expect(btn('Keep +0.2 g')).toBeEnabled();
+    expect(screen.getByText('↑ Over by 0.200 g (+20%)')).toBeInTheDocument();
+    expect(screen.getByText('Keep it, or rescale the next line to hold the ratios (batch becomes 3.800 g).')).toBeInTheDocument();
+    expect(screen.getByText('Iso E Super: Top up +0.400 g')).toBeInTheDocument();
+    expect(btn('Keep +0.200 g')).toBeEnabled();
     expect(btn('Undo Iso E Super')).toBeDisabled();
     expect(btn('Skip')).toBeDisabled();
     expect(acts.saveWeights).toHaveBeenCalledTimes(1);
@@ -248,7 +250,7 @@ describe('WeighMode: the line flow', () => {
     expect(sent().weigh.events.at(-1)).toMatchObject({ type: 'undo', id: 'a' });
     await weighLine(user, '2.3');
     later();
-    await user.click(btn('Keep +0.3 g'));
+    await user.click(btn('Keep +0.300 g'));
     await waitFor(() => expect(sent().items).toEqual([{ id: 'a', actual_g: 2.3 }]));
     expect(sent().weigh.events.at(-1)).toMatchObject({ type: 'kept', dpct: 15 });
     expect(screen.getByText('↑ +15%, kept')).toBeInTheDocument();
@@ -259,7 +261,7 @@ describe('WeighMode: the line flow', () => {
     ui();
     await open();
     await weighLine(user, '1.5');
-    expect(screen.getByText('↓ Under by 0.5 g (25%)')).toBeInTheDocument();
+    expect(screen.getByText('↓ Under by 0.500 g (−25%)')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Rescale/ })).not.toBeInTheDocument();
     await user.click(btn('Top up and re-enter'));
     expect(input()).toHaveValue('1.5');
@@ -538,7 +540,7 @@ describe('WeighMode: keyboard, scale and pedal', () => {
     const status = screen.getByTestId('weigh-announce');
     await user.keyboard('2');
     expect(status).toHaveTextContent('');
-    await waitFor(() => expect(status).toHaveTextContent('✓ Within tolerance ±0 g · ±0%'));
+    await waitFor(() => expect(status).toHaveTextContent('✓ Within tolerance ±0.000 g · 0.0%'));
     await weighLine(user, '');
     await waitFor(() => expect(screen.getByTestId('weigh-line-announce')).toHaveTextContent('Line 2 of 3, Hedione, target 1.000 g'));
   });
@@ -718,14 +720,14 @@ describe('WeighMode: all lines', () => {
     await waitFor(() => expect(line()).toBe('Musk'));
     await user.keyboard('{ArrowUp}{ArrowUp}');
     expect(line()).toBe('Iso E Super');
-    expect(screen.getByText('±0.1 g · 5%')).toBeInTheDocument();
+    expect(screen.getByText('±0.100 g · 5%')).toBeInTheDocument();
     await weighLine(user, '2.09');
-    await waitFor(() => expect(screen.getByText('✓ +0.09 g')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText('✓ +0.090 g')).toBeInTheDocument());
     /* Clearing the override. */
     await user.click(btn('All lines'));
     const again = await screen.findByRole('dialog', { name: 'All lines' });
     expect(within(again).getByText('Weighed')).toBeInTheDocument();
-    expect(within(again).getByText('+0.09 g · +4.5%')).toBeInTheDocument();
+    expect(within(again).getByText('+0.090 g · +4.5%')).toBeInTheDocument();
     const tol2 = within(again).getByLabelText('Iso E Super: Tolerance ±%');
     expect(tol2).toHaveValue('5');
     await user.type(tol2, '9');
@@ -772,7 +774,7 @@ describe('WeighMode: all lines', () => {
     await waitFor(() => expect(line()).toBe('Musk'));
     await user.click(btn('All lines'));
     const sheet = await screen.findByRole('dialog', { name: 'All lines' });
-    await user.click(within(sheet).getByRole('button', { name: 'Top up +0.4 g' }));
+    await user.click(within(sheet).getByRole('button', { name: 'Top up +0.400 g' }));
     await waitFor(() => expect(line()).toBe('Iso E Super'));
     expect(screen.getByLabelText('Added now')).toBeInTheDocument();
     expect(btn('Skip')).toBeDisabled();
@@ -792,8 +794,8 @@ describe('WeighMode: all lines', () => {
     ui({ items: [{ ...ITEMS[0], actual: 2 }, { ...ITEMS[1], actual: 1.2 }, ITEMS[2]], weigh, tareSet: true });
     await open({ view: 'lines' });
     const sheet = await screen.findByRole('dialog', { name: 'All lines' });
-    expect(within(sheet).getByText('Top up +0.4 g')).toBeInTheDocument();
-    expect(within(sheet).queryByRole('button', { name: 'Top up +0.4 g' })).not.toBeInTheDocument();
+    expect(within(sheet).getByText('Top up +0.400 g')).toBeInTheDocument();
+    expect(within(sheet).queryByRole('button', { name: 'Top up +0.400 g' })).not.toBeInTheDocument();
   });
 });
 
@@ -825,8 +827,10 @@ describe('WeighMode: carrier, hints and big numbers', () => {
     await weighLine(user, '2.05');
     await user.click(await screen.findByRole('button', { name: 'Continue' }));
     await weighLine(user, '6.5');
-    expect(await screen.findByText('8.550 g of 8.500 g · 1 out of tolerance')).toBeInTheDocument();
-    expect(screen.getAllByText(/1 out of tolerance|8.550/).length).toBeGreaterThan(0);
+    const out = await screen.findByTestId('weigh-out-lines');
+    expect(screen.getByText('Out of tolerance')).toBeInTheDocument();
+    expect(within(out).getByText('Iso E Super')).toBeInTheDocument();
+    expect(out.textContent).toMatch(/\+0\.050 g · \+2\.5%/);
     await user.click(btn('Done'));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   });
@@ -977,5 +981,132 @@ describe('WeighMode: polish (WP4)', () => {
     act(() => void vi.advanceTimersByTime(180));
     expect(screen.queryByText(/^✓ \+/)).not.toBeInTheDocument();
     vi.useRealTimers();
+  });
+});
+
+describe('WeighMode: round 1 (review fixes)', () => {
+  const overHedione = async (user: ReturnType<typeof setup>) => {
+    await weighLine(user, '2');
+    await waitFor(() => expect(line()).toBe('Hedione'));
+    await weighLine(user, '1.2');
+    expect(screen.getByText('↑ Over by 0.200 g (+20%)')).toBeInTheDocument();
+  };
+
+  test('B1: a digit while the over prompt is open closes it and starts a new reading; Enter saves that reading', async () => {
+    const user = setup();
+    ui();
+    await open();
+    await overHedione(user);
+    later();
+    await user.keyboard('1');
+    expect(screen.queryByText(/Over by/)).not.toBeInTheDocument();
+    expect(input()).toHaveValue('1');
+    expect(input()).toHaveFocus();
+    await weighLine(user, '');
+    await waitFor(() => expect(sent().items.at(-1)).toMatchObject({ id: 'b', actual_g: 1 }));
+    await waitFor(() => expect(line()).toBe('Musk'));
+  });
+
+  test('B1: editing the field closes the prompt only when the value changes; a scale reading while asking is a new reading', async () => {
+    const user = setup();
+    ui();
+    await open();
+    await overHedione(user);
+    /* The same value pasted again keeps the question. */
+    fireEvent.change(input(), { target: { value: '1.2' } });
+    expect(screen.getByText(/Over by/)).toBeInTheDocument();
+    fireEvent.change(input(), { target: { value: '1.05' } });
+    expect(screen.queryByText(/Over by/)).not.toBeInTheDocument();
+    /* Ask again, then a scale burst with Enter confirms what the scale reads (not Keep). */
+    await weighLine(user, '{Backspace}{Backspace}{Backspace}{Backspace}1.2');
+    expect(screen.getByText(/Over by/)).toBeInTheDocument();
+    /* The scale types while a button has focus: the keys do not reach the field, Enter confirms the reading. */
+    btn('Keyboard shortcuts').focus();
+    later();
+    await user.keyboard('ST,+00001.010 g{Enter}');
+    await waitFor(() => expect(sent().items.at(-1)).toMatchObject({ id: 'b', actual_g: 1.01 }));
+    expect(sent().weigh.events.at(-1).type).not.toBe('kept');
+  });
+
+  test('B1: on the last line the over help says to top up the weighed lines', async () => {
+    const user = setup();
+    ui({ items: ABC.map((i, n) => (n < 2 ? { ...i, actual: i.planned } : i)) });
+    await open();
+    expect(line()).toBe('Musk');
+    await weighLine(user, '0.6');
+    expect(screen.getByText(L.hOverHelpLast.replace('{g}', '3.600 g'))).toBeInTheDocument();
+  });
+
+  test('R1-D7: something that is not a number says so and cannot be confirmed; a lone decimal point is fine', async () => {
+    const user = setup();
+    ui();
+    await open();
+    fireEvent.change(input(), { target: { value: '1.2.3' } });
+    expect(screen.getByText(L.hNotNumber)).toBeInTheDocument();
+    expect(btn(L.hConfirm)).toBeDisabled();
+    fireEvent.change(input(), { target: { value: '.' } });
+    expect(screen.queryByText(L.hNotNumber)).not.toBeInTheDocument();
+    await user.clear(input());
+  });
+
+  test('B10: Undo names the line it takes back, with its value or "skipped"', async () => {
+    const user = setup();
+    ui();
+    await open();
+    await weighLine(user, '2');
+    await waitFor(() => expect(line()).toBe('Hedione'));
+    expect(btn('Undo Iso E Super')).toHaveTextContent('Iso E Super · 2.000 g');
+    later();
+    await user.keyboard('s');
+    await user.click(await screen.findByRole('button', { name: L.hSkipStock }));
+    await waitFor(() => expect(line()).toBe('Musk'));
+    expect(btn('Undo Hedione')).toHaveTextContent('Hedione · skipped');
+  });
+
+  test('R1-D2: on a phone the resumed banner lies over the top bar (opaque) and pushes nothing down', async () => {
+    coarse = true;
+    narrow = true;
+    ui({ items: [{ ...ITEMS[0], actual: 2 }, ITEMS[1], ITEMS[2]] });
+    act(() => void window.dispatchEvent(new CustomEvent('scentlab:weigh-mode')));
+    await screen.findByRole('dialog');
+    const banner = await screen.findByText(/Resumed/);
+    expect(banner.closest('p')).toHaveClass('absolute', 'bg-solid', 'pointer-events-none');
+  });
+
+  test('R1-D2: a phone gets the compact layout: progress bar, readout area, keypad with Confirm, no strip on short screens', async () => {
+    coarse = true;
+    narrow = true;
+    const user = setup();
+    ui({ showLots: true, items: [ITEMS[0], ITEMS[1], { ...ITEMS[2], planned: 0.5 }] });
+    act(() => void window.dispatchEvent(new CustomEvent('scentlab:weigh-mode')));
+    const dialog = await screen.findByRole('dialog');
+    const root = dialog.querySelector('[data-layout]')!;
+    expect(root).toHaveAttribute('data-layout', 'phone');
+    const area = screen.getByTestId('weigh-readout-area');
+    expect(within(area).getByRole('heading', { name: 'Iso E Super' })).toBeInTheDocument();
+    const pad = screen.getByTestId('weigh-keypad');
+    expect(pad).toHaveClass('grid-cols-4');
+    expect(within(pad).getByRole('button', { name: new RegExp(L.hConfirm) })).toBeInTheDocument();
+    expect(screen.getByTestId('weigh-strip')).toHaveClass('[@media(max-height:759.98px)]:hidden');
+    /* The field label is visually hidden and shown as the placeholder. */
+    expect(input()).toHaveAttribute('placeholder', 'Actual');
+    for (const k of ['2']) await user.click(within(pad).getByRole('button', { name: k }));
+    later();
+    await user.click(within(pad).getByRole('button', { name: new RegExp(L.hConfirm) }));
+    await waitFor(() => expect(within(screen.getByTestId('weigh-readout-area')).getByRole('heading', { name: 'Hedione' })).toBeInTheDocument());
+    /* The confirmation chip floats over the readout. */
+    expect(within(screen.getByTestId('weigh-readout-area')).getByText(/✓/)).toBeInTheDocument();
+    /* An over reading: the question takes the place of the target, the keypad stays; a digit starts again. */
+    await user.click(within(pad).getByRole('button', { name: '1' }));
+    await user.click(within(pad).getByRole('button', { name: '.' }));
+    await user.click(within(pad).getByRole('button', { name: '5' }));
+    later();
+    await user.click(within(pad).getByRole('button', { name: new RegExp(L.hConfirm) }));
+    expect(within(screen.getByTestId('weigh-readout-area')).getByText(/Over by/)).toBeInTheDocument();
+    await user.click(within(pad).getByRole('button', { name: '1' }));
+    expect(screen.queryByText(/Over by/)).not.toBeInTheDocument();
+    expect(input()).toHaveValue('1');
+    await user.click(within(pad).getByRole('button', { name: L.hKeyDelete }));
+    expect(input()).toHaveValue('');
   });
 });

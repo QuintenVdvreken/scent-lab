@@ -12,7 +12,8 @@ export interface WeighModeLine extends WeighLine {
   /** In druppelmodus: gram per druppel. */
   dropG: number | null;
 }
-export type Prompt = { kind: 'over' | 'under'; value: number } | { kind: 'skip' } | null;
+/** `text`: precies wat in het veld stond toen de vraag openging. Alleen dan geldt Houden (B1). */
+export type Prompt = { kind: 'over' | 'under'; value: number; text: string } | { kind: 'skip' } | null;
 export type View = 'line' | 'carrier' | 'done';
 interface UndoEntry {
   id: string;
@@ -108,6 +109,21 @@ export function useWeighSession({
   const setDraft = (text: string, id = line.id) => {
     setDrafts((d) => ({ ...d, [id]: text }));
   };
+  const asking = prompt != null && prompt.kind !== 'skip';
+  /** Het veld aanpassen (typen, plakken, wissen): een open vraag over een andere waarde gaat dicht (B1). */
+  const edit = (text: string) => {
+    if (asking && text !== prompt.text) setPrompt(null);
+    setDraft(text);
+  };
+  /** Eén teken (toetsenbord buiten het veld of de cijfertoetsen). Met een open vraag: opnieuw invoeren met dit teken. */
+  const type = (key: string) => {
+    if (asking) {
+      setPrompt(null);
+      setDraft(key);
+      return;
+    }
+    setDraft(draft + key);
+  };
 
   const advance = (vals: Values, from: number) => {
     setPrompt(null);
@@ -181,12 +197,14 @@ export function useWeighSession({
   const confirm = (text?: string) => {
     if (prompt?.kind === 'skip' || view !== 'line') return;
     if (Date.now() - lastConfirm.current < CONFIRM_DEBOUNCE_MS) return;
-    if (prompt) {
+    /* Houden alleen als het veld nog precies de waarde van de vraag toont; anders is het een nieuwe meting. */
+    if (asking && text === undefined && draft === prompt.text) {
       const status = devStatus(target, prompt.value, tolPct, line.res);
       onFlash(status, true);
       commit(prompt.value, { type: 'kept', dpct: status.dpct });
       return;
     }
+    if (asking) setPrompt(null);
     const result = text === undefined ? current : evaluate(text);
     if (text !== undefined) setDraft(text);
     if (!result.isNew || result.lineValue == null) return;
@@ -198,7 +216,7 @@ export function useWeighSession({
     const ask = promptFor(status);
     lastConfirm.current = Date.now();
     if (ask !== 'none') {
-      setPrompt({ kind: ask, value: result.lineValue });
+      setPrompt({ kind: ask, value: result.lineValue, text: text ?? draft });
       return;
     }
     onFlash(status, status.band === 'warn');
@@ -326,7 +344,11 @@ export function useWeighSession({
     select,
     canUndo: undoStack.length > 0,
     undoName: undoStack.length ? lines.find((l) => l.id === undoStack.at(-1)!.id)!.name : '',
+    /** Wat Ongedaan maken terugdraait: de regel, en de waarde of "overgeslagen". */
+    undoLast: undoStack.length ? { id: undoStack.at(-1)!.id, skip: Boolean(undoStack.at(-1)!.skip) } : null,
     setDraft,
+    edit,
+    type,
     setPrompt,
     setView,
     confirm,

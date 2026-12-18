@@ -74,6 +74,7 @@ export default function BatchReviewCard({
   hasFormula = false,
   aiEnabled = true,
   evalCount = 0,
+  verdictInPanel = false,
   locale = 'en',
   L,
 }: {
@@ -85,6 +86,8 @@ export default function BatchReviewCard({
   hasFormula?: boolean;
   aiEnabled?: boolean;
   evalCount?: number;
+  /** Het Nu-paneel toont de oordeelkeuze (beoordelen, niet vergrendeld): hier dan alleen lezen (B11). */
+  verdictInPanel?: boolean;
   locale?: string;
   L: Record<string, string>;
 }) {
@@ -281,58 +284,65 @@ export default function BatchReviewCard({
       {/* 1. Algeheel oordeel (1 klik) */}
       <div className="mb-4">
         <span className="mb-1.5 block text-xs font-medium text-muted">{L.revVerdictLabel}</span>
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-3" role="group" aria-label={L.revVerdictLabel}>
-          <button
-            type="button"
-            disabled={locked}
-            aria-pressed={verdict === 'keep'}
-            onClick={() => pickVerdict('keep')}
-            className={cx(
-              'flex items-center justify-center gap-2 rounded-control border px-3 py-2 text-sm font-medium transition-colors',
-              verdict === 'keep'
-                ? 'border-success/50 bg-success/12 text-success'
-                : 'border-line bg-fill/25 text-ink hover:bg-fill/60',
-              locked && 'cursor-not-allowed opacity-70',
-            )}
-          >
-            <CheckCircle2 className="size-4 shrink-0" aria-hidden="true" />
-            <span className="whitespace-nowrap">{L.revVerdictKeep}</span>
-          </button>
+        {verdictInPanel ? (
+          /* Eén plek om te kiezen: het Nu-paneel. Hier staat wat gekozen is (B11). */
+          <p className="m-0 rounded-control bg-fill/50 px-3 py-2 text-sm text-ink" data-testid="review-verdict-ro">
+            {verdict ? L.hVerdictRo.replace('{v}', verdict === 'keep' ? L.revVerdictKeep : verdict === 'adjust' ? L.revVerdictAdjust : L.revVerdictReject) : L.hVerdictRoNone}
+          </p>
+        ) : (
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-3" role="group" aria-label={L.revVerdictLabel}>
+            <button
+              type="button"
+              disabled={locked}
+              aria-pressed={verdict === 'keep'}
+              onClick={() => pickVerdict('keep')}
+              className={cx(
+                'flex items-center justify-center gap-2 rounded-control border px-3 py-2 text-sm font-medium transition-colors',
+                verdict === 'keep'
+                  ? 'border-success/50 bg-success/12 text-success'
+                  : 'border-line bg-fill/25 text-ink hover:bg-fill/60',
+                locked && 'cursor-not-allowed opacity-70',
+              )}
+            >
+              <CheckCircle2 className="size-4 shrink-0" aria-hidden="true" />
+              <span className="whitespace-nowrap">{L.revVerdictKeep}</span>
+            </button>
 
-          <button
-            type="button"
-            disabled={locked}
-            aria-pressed={verdict === 'adjust'}
-            onClick={() => pickVerdict('adjust')}
-            className={cx(
-              'flex items-center justify-center gap-2 rounded-control border px-3 py-2 text-sm font-medium transition-colors',
-              verdict === 'adjust'
-                ? 'border-accent/60 bg-tint text-accent-ink'
-                : 'border-line bg-fill/25 text-ink hover:bg-fill/60',
-              locked && 'cursor-not-allowed opacity-70',
-            )}
-          >
-            <SlidersHorizontal className="size-4 shrink-0" aria-hidden="true" />
-            <span className="whitespace-nowrap">{L.revVerdictAdjust}</span>
-          </button>
+            <button
+              type="button"
+              disabled={locked}
+              aria-pressed={verdict === 'adjust'}
+              onClick={() => pickVerdict('adjust')}
+              className={cx(
+                'flex items-center justify-center gap-2 rounded-control border px-3 py-2 text-sm font-medium transition-colors',
+                verdict === 'adjust'
+                  ? 'border-accent/60 bg-tint text-accent-ink'
+                  : 'border-line bg-fill/25 text-ink hover:bg-fill/60',
+                locked && 'cursor-not-allowed opacity-70',
+              )}
+            >
+              <SlidersHorizontal className="size-4 shrink-0" aria-hidden="true" />
+              <span className="whitespace-nowrap">{L.revVerdictAdjust}</span>
+            </button>
 
-          <button
-            type="button"
-            disabled={locked}
-            aria-pressed={verdict === 'reject'}
-            onClick={() => pickVerdict('reject')}
-            className={cx(
-              'flex items-center justify-center gap-2 rounded-control border px-3 py-2 text-sm font-medium transition-colors',
-              verdict === 'reject'
-                ? 'border-danger/50 bg-danger/10 text-danger'
-                : 'border-line bg-fill/25 text-ink hover:bg-fill/60',
-              locked && 'cursor-not-allowed opacity-70',
-            )}
-          >
-            <XCircle className="size-4 shrink-0" aria-hidden="true" />
-            <span className="whitespace-nowrap">{L.revVerdictReject}</span>
-          </button>
-        </div>
+            <button
+              type="button"
+              disabled={locked}
+              aria-pressed={verdict === 'reject'}
+              onClick={() => pickVerdict('reject')}
+              className={cx(
+                'flex items-center justify-center gap-2 rounded-control border px-3 py-2 text-sm font-medium transition-colors',
+                verdict === 'reject'
+                  ? 'border-danger/50 bg-danger/10 text-danger'
+                  : 'border-line bg-fill/25 text-ink hover:bg-fill/60',
+                locked && 'cursor-not-allowed opacity-70',
+              )}
+            >
+              <XCircle className="size-4 shrink-0" aria-hidden="true" />
+              <span className="whitespace-nowrap">{L.revVerdictReject}</span>
+            </button>
+          </div>
+        )}
       </div>
 
       {/* 2. Algemene indruk */}

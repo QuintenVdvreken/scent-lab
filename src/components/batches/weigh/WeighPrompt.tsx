@@ -15,6 +15,7 @@ export default function WeighPrompt({
   onRescale,
   onReenter,
   coarse,
+  compact = false,
 }: {
   kind: 'over' | 'under';
   title: string;
@@ -26,37 +27,56 @@ export default function WeighPrompt({
   onRescale: () => void;
   onReenter: () => void;
   coarse: boolean;
+  /** Telefoon: de vraag staat op de plek van het doel; de twee knoppen naast elkaar. */
+  compact?: boolean;
 }) {
-  const tall = coarse ? '!h-16' : '!h-12';
+  /* Telefoon: 48 px (genoeg om te tikken) zodat de vraag in de ruimte van het doel past. */
+  const tall = coarse && !compact ? '!h-16' : '!h-12';
+  const list = topUps.length > 0 && (
+    <div className="mt-3">
+      <p className="m-0 text-xs font-medium text-muted">{topUpsTitle}</p>
+      <ul className="m-0 mt-1 list-none space-y-0.5 p-0 font-mono text-sm tabular-nums">
+        {topUps.map((t) => (
+          <li key={t.id}>{t.text}</li>
+        ))}
+      </ul>
+    </div>
+  );
+  const buttons = (
+    <div className={cx('mt-3 gap-2', compact ? 'grid grid-cols-2' : 'flex flex-wrap')}>
+      {kind === 'over' && (
+        <Button variant="secondary" className={tall} onClick={onRescale}>
+          {rescaleLabel}
+          {!compact && (
+            <kbd className="rounded-sm bg-solid px-1.5 py-px font-sans text-2xs text-muted" aria-hidden="true">
+              R
+            </kbd>
+          )}
+        </Button>
+      )}
+      <Button variant="quiet" className={tall} onClick={onReenter}>
+        {reenterLabel}
+      </Button>
+    </div>
+  );
   return (
-    <div className="animate-pop-in rounded-card bg-fill p-4" role="group" aria-labelledby="weigh-prompt-title">
+    <div className={cx('animate-pop-in rounded-card bg-fill', compact ? 'min-h-full p-3' : 'p-4')} role="group" aria-labelledby="weigh-prompt-title">
       <p id="weigh-prompt-title" className={cx('m-0 text-lg font-semibold', kind === 'over' ? 'text-danger' : 'text-warn-ink')}>
         {kind === 'over' ? '↑' : '↓'} {title}
       </p>
       <p className="m-0 mt-1 text-sm text-muted">{help}</p>
-      {topUps.length > 0 && (
-        <div className="mt-3">
-          <p className="m-0 text-xs font-medium text-muted">{topUpsTitle}</p>
-          <ul className="m-0 mt-1 list-none space-y-0.5 p-0 font-mono text-sm tabular-nums">
-            {topUps.map((t) => (
-              <li key={t.id}>{t.text}</li>
-            ))}
-          </ul>
-        </div>
+      {/* Telefoon: de knoppen meteen onder de uitleg, zodat ze zonder scrollen in beeld staan; de lijst bijvullen volgt. */}
+      {compact ? (
+        <>
+          {buttons}
+          {list}
+        </>
+      ) : (
+        <>
+          {list}
+          {buttons}
+        </>
       )}
-      <div className="mt-3 flex flex-wrap gap-2">
-        {kind === 'over' && (
-          <Button variant="secondary" className={tall} onClick={onRescale}>
-            {rescaleLabel}
-            <kbd className="rounded-sm bg-solid px-1.5 py-px font-sans text-2xs text-muted" aria-hidden="true">
-              R
-            </kbd>
-          </Button>
-        )}
-        <Button variant="quiet" className={tall} onClick={onReenter}>
-          {reenterLabel}
-        </Button>
-      </div>
     </div>
   );
 }

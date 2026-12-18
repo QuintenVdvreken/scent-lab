@@ -120,7 +120,7 @@ export function nowFor(stage: Stage | null, ctx: NowCtx): NowView {
         ? view('weigh', 'hChecksOpen', [...when(open && ctx.nextFlow != null, ['markWeighed']), 'print'], {}, ctx.checksOpen)
         : view('weigh', 'hReady', [...when(open && ctx.nextFlow != null, ['markWeighed']), 'print']);
     case 'weighed':
-      return view('concentrate', 'hConcDone', when(open, ['editWeights']));
+      return view('concentrate', 'hWeighDone', when(open, ['editWeights']));
     case 'bottled':
       return view('bottle', 'hBottledTitle', ['makeLabel', ...note]);
     case 'macerating':

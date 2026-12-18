@@ -292,9 +292,11 @@ interface SegmentedProps<T extends string> {
   options: { value: T; label: ReactNode }[];
   onChange: (value: T) => void;
   label?: string;
+  /** Op een aanraakscherm 44 px hoge vakken (DESIGN.md: aanraakdoelen), bv. in een paneel dat je met één hand gebruikt. */
+  touch?: boolean;
 }
 
-export function Segmented<T extends string>({ value, options, onChange, label }: SegmentedProps<T>) {
+export function Segmented<T extends string>({ value, options, onChange, label, touch = false }: SegmentedProps<T>) {
   return (
     <div role="group" aria-label={label} className={segBar}>
       <Glide value={value} kind="segment">
@@ -304,7 +306,7 @@ export function Segmented<T extends string>({ value, options, onChange, label }:
               type="button"
               aria-pressed={value === option.value}
               onClick={() => onChange(option.value)}
-              className={segItem(value === option.value, true)}
+              className={cx(segItem(value === option.value, true), touch && 'pointer-coarse:h-11')}
             >
               {option.label}
             </button>
