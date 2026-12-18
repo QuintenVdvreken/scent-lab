@@ -52,6 +52,7 @@ export function NowConcentrate({ headline, actions, info, decimals, L, f }: { he
         </>
       }
       actions={actions}
+      details={{ summary: L.hOutOfTol }}
       context={
         <>
           <ContextTitle>{L.hOutOfTol}</ContextTitle>

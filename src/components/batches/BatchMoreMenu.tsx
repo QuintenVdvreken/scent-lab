@@ -77,7 +77,7 @@ export default function BatchMoreMenu({
 
   return (
     <div className="print:hidden">
-      <MenuButton label={L.bMore} icon={<MoreHorizontal className="size-4" aria-hidden="true" />} items={items} align="end" size="md" />
+      <MenuButton label={<span className="max-sm:sr-only">{L.bMore}</span>} icon={<MoreHorizontal className="size-4" aria-hidden="true" />} items={items} align="end" size="md" />
       <BatchWorkflowDialog
         open={wfOpen}
         onClose={() => setWfOpen(false)}

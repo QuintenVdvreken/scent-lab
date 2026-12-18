@@ -1,6 +1,4 @@
-import { Spinner } from '@/components/ui/Spinner';
 import type { ReactNode } from 'react';
-import { Check } from 'lucide-react';
 import { cx } from './cx';
 
 /**
@@ -51,28 +49,4 @@ export function Panel({
   );
 }
 
-export type SaveState = 'idle' | 'pending' | 'saving' | 'saved' | 'error';
-
-/** Klein, rustig bewaarsignaal naast een titel. */
-export function SaveIndicator({ state, nl, onRetry }: { state: SaveState; nl: boolean; onRetry?: () => void }) {
-  if (state === 'idle') return null;
-  const busy = state === 'pending' || state === 'saving';
-  return (
-    <span
-      role="status"
-      className={cx(
-        'inline-flex animate-fade-in items-center gap-1 text-xs font-normal',
-        state === 'error' ? 'text-danger' : state === 'saved' ? 'text-muted' : 'text-muted',
-      )}
-    >
-      {busy && <Spinner size={14} />}
-      {state === 'saved' && <Check className="size-3 text-success" aria-hidden="true" />}
-      {busy ? (nl ? 'Bewaren…' : 'Saving…') : state === 'saved' ? (nl ? 'Bewaard' : 'Saved') : nl ? 'Niet bewaard' : 'Not saved'}
-      {state === 'error' && onRetry && (
-        <button type="button" onClick={onRetry} className="font-medium underline">
-          {nl ? 'Opnieuw' : 'Retry'}
-        </button>
-      )}
-    </span>
-  );
-}
+export { SaveErrorContext, SaveIndicator, type SaveState } from './SaveIndicator';

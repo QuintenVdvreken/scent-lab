@@ -161,6 +161,10 @@ describe('BatchEvaluations', () => {
     const schedule = { nextVersion: 3 } as Any;
     let release: (v: Any) => void = () => {};
     acts.createVersionFromDrydown.mockReturnValueOnce(new Promise((r) => (release = r)));
+    /* While bottled or maturing the Now panel shows the schedule: the tab leaves it out. */
+    const hidden = render(<BatchEvaluations rows={ROWS.slice(0, 5)} L={L} locale="en" drydowns={drydowns} schedule={schedule} showSchedule={false} />);
+    expect(screen.queryByTestId('schedule')).not.toBeInTheDocument();
+    hidden.unmount();
     render(<BatchEvaluations rows={ROWS.slice(0, 5)} L={L} locale="en" drydowns={drydowns} schedule={schedule} />);
     expect(kids.schedule.evals[4].drydown).toBeNull();
     expect(screen.getByTestId('schedule')).toBeInTheDocument();

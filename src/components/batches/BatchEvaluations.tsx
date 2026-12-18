@@ -31,6 +31,7 @@ export default function BatchEvaluations({
   locale,
   drydowns = {},
   schedule,
+  showSchedule = true,
 }: {
   rows: EvalRow[];
   L: Record<string, string>;
@@ -39,6 +40,8 @@ export default function BatchEvaluations({
   drydowns?: Record<string, Drydown>;
   /** Met dit veld toont de kaart het ruikschema (WP-F). */
   schedule?: SmellScheduleInput;
+  /** Uit tijdens afvullen en rijpen: dan staat het schema al in het Nu-paneel (nooit twee keer op één scherm). */
+  showSchedule?: boolean;
 }) {
   const router = useRouter();
   const { flash, node } = useToast();
@@ -106,7 +109,7 @@ export default function BatchEvaluations({
 
   return (
     <>
-    {schedule && (
+    {schedule && showSchedule && (
       <SmellSchedule
         schedule={schedule}
         evals={rows.map((r) => ({ created_at: r.created_at, drydown: drydowns[r.id] ?? null }))}

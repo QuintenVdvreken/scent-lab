@@ -170,7 +170,8 @@ describe('BatchNow: the stages', () => {
     ui({ board: [{ key: 'planned', label: ' Prep ' }], weigh: { done: 4, total: 4 } });
     expect(screen.getByText('Prep')).toBeInTheDocument();
     /* Alles gewogen maar nog gepland: de teller. Alleen wegen en afdrukken. */
-    expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['Weigh · 4 of 4', L.bPrintSheet]);
+    /* (Zonder de knop die de context op een telefoon in- en uitklapt.) */
+    expect(screen.getAllByRole('button').filter((b) => !b.hasAttribute('aria-expanded')).map((b) => b.textContent)).toEqual(['Weigh · 4 of 4', L.bPrintSheet]);
   });
 
   test('weighed: bottle; a custom flow label; skipping bottled goes straight to maturing', async () => {
@@ -449,6 +450,33 @@ describe('BatchNow: one primary, undo and the double-click guard', () => {
     rerender(<BatchNow {...props({ batch: { status: 'bottled' }, defaultMaturationDays: 14 })} />);
     await act(async () => screen.getByRole('button', { name: L.actMature }).click());
     expect(acts.moveBatch).toHaveBeenCalledTimes(2);
+  });
+
+  test('a stage change announces "Step reached", lights up the new step for a moment, and not on first paint', () => {
+    vi.useFakeTimers();
+    const announce = () => screen.getByTestId('now-announce').textContent;
+    const ringed = () => document.querySelectorAll('.animate-pop.ring-4').length;
+    const { rerender } = ui({ batch: { status: 'weighed' } });
+    expect(announce()).toBe('');
+    expect(ringed()).toBe(0);
+    rerender(<BatchNow {...props({ batch: { status: 'bottled' } })} />);
+    expect(announce()).toBe(L.hStepReached.replace('{stage}', L.bsBottled));
+    expect(ringed()).toBe(1);
+    act(() => vi.advanceTimersByTime(1200));
+    expect(ringed()).toBe(0);
+    expect(announce()).toBe(L.hStepReached.replace('{stage}', L.bsBottled));
+    /* Finished: no step is running, the last step is the one reached. Rejected: no step at all. */
+    rerender(<BatchNow {...props({ batch: { status: 'released', label: { finished_at: '2026-12-01T10:00:00Z' } } })} />);
+    expect(announce()).toBe(L.hStepReached.replace('{stage}', L.bsFinished));
+    rerender(<BatchNow {...props({ batch: { status: 'rejected' } })} />);
+    expect(announce()).toBe(L.hStepReached.replace('{stage}', L.bsRejected));
+    expect(ringed()).toBe(0);
+    vi.useRealTimers();
+  });
+
+  test('the primary carries the marker weigh mode returns focus to', () => {
+    ui();
+    expect(document.querySelector('[data-now-primary]')).toBe(primaries()[0]);
   });
 
   test('quiet actions: print, edit weights, make the label as a dialog or through the label page', async () => {

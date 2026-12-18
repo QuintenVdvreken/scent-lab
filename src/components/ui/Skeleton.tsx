@@ -174,7 +174,52 @@ export function SkeletonForm({ sections = 2, fields = 3 }: { sections?: number; 
   );
 }
 
-export type PageSkeletonKind = 'dashboard' | 'list' | 'table' | 'grid' | 'board' | 'detail' | 'form' | 'settings' | 'workspace';
+export type PageSkeletonKind = 'dashboard' | 'list' | 'table' | 'grid' | 'board' | 'detail' | 'form' | 'settings' | 'workspace' | 'batch';
+
+/** Een batch: kop met meta en Meer, het Nu-paneel (stappenbalk, kern en context), vier tabbladen en de weegtabel. */
+export function SkeletonBatch() {
+  return (
+    <>
+      <SkeletonHeader crumb actions={1} />
+      <div data-skeleton="now" className="card mb-6 overflow-hidden rounded-card">
+        <div className="flex items-center gap-2 px-4 py-3.5">
+          {Array.from({ length: 6 }, (_, index) => (
+            <span key={index} className={cx('flex items-center gap-2', index < 5 && 'flex-1')}>
+              <Bone className="size-5 shrink-0" />
+              <Bone className={cx('h-2.5 w-14', index > 0 && 'hidden lg:block')} />
+              {index < 5 && <span className="h-0.5 min-w-3 flex-1 rounded-full bg-line" aria-hidden="true" />}
+            </span>
+          ))}
+        </div>
+        <div className="grid gap-6 border-t border-line p-5 sm:p-6 lg:grid-cols-[minmax(0,1fr)_300px] xl:grid-cols-[minmax(0,1fr)_340px]">
+          <div>
+            <Bone className="h-5 w-[min(220px,80%)]" />
+            <Bone className="mt-5 h-1.5 w-[min(28rem,100%)]" />
+            <Bone className="mt-3 h-3 w-48" />
+            <Bone className="mt-4 h-3.5 w-[min(22rem,90%)]" />
+            <div className="mt-5 flex gap-2">
+              <Bone className="h-9 w-40 rounded-control" />
+              <Bone className="h-9 w-28 rounded-control" />
+            </div>
+          </div>
+          <div className="card rounded-card p-4 max-md:hidden">
+            <Bone className="mb-4 h-3 w-28" />
+            <div className="space-y-3.5">
+              {Array.from({ length: 3 }, (_, index) => (
+                <div key={index} className="flex justify-between gap-3">
+                  <Bone className="h-2.5 w-16" />
+                  <Bone className="h-2.5 w-12" />
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      </div>
+      <SkeletonTabs count={4} />
+      <SkeletonTable rows={6} cols={4} />
+    </>
+  );
+}
 
 /**
  * De acht vormen die een scherm kan hebben. Elke loading.tsx kiest er één,
@@ -234,6 +279,7 @@ export function PageSkeleton({ kind, tabs = 0, label }: { kind: PageSkeletonKind
           </div>
         </>
       )}
+      {kind === 'batch' && <SkeletonBatch />}
       {kind === 'form' && (
         <>
           <SkeletonHeader crumb actions={0} />

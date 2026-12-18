@@ -2,6 +2,7 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { useState } from 'react';
 
 type Any = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -38,7 +39,6 @@ vi.mock('@/components/ui/Confirm', () => ({ confirmAction: confirm.fn }));
 const perf = vi.hoisted(() => ({ deleteMix: vi.fn(async () => ({ ok: true })), restoreMix: vi.fn(async () => ({ ok: true })) }));
 vi.mock('@/app/actions/perfumes', () => perf);
 
-import BatchLabelButton from '@/components/batches/BatchLabelButton';
 import BottleLabelDialog from '@/components/batches/BottleLabelDialog';
 import BatchScentProfile from '@/components/batches/BatchScentProfile';
 import BatchMoreMenu from '@/components/batches/BatchMoreMenu';
@@ -57,10 +57,21 @@ beforeEach(() => {
 
 const studio = { title: 'Label studio' } as Any;
 
-describe('BatchLabelButton and BottleLabelDialog', () => {
-  test('the button opens the studio in a drawer; the studio closes it', async () => {
+describe('BottleLabelDialog', () => {
+  test('the dialog shows the studio embedded; the studio closes it', async () => {
     const user = userEvent.setup();
-    render(<BatchLabelButton title="Label" label="Make label" studio={studio} />);
+    const Host = () => {
+      const [open, setOpen] = useState(false);
+      return (
+        <>
+          <button type="button" onClick={() => setOpen(true)}>
+            Make label
+          </button>
+          <BottleLabelDialog open={open} onClose={() => setOpen(false)} title="Label" studio={studio} />
+        </>
+      );
+    };
+    render(<Host />);
     expect(screen.queryByTestId('studio')).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Make label' }));
     expect(screen.getByTestId('studio')).toBeInTheDocument();

@@ -135,6 +135,7 @@ describe('NowBottle (bottled)', () => {
     render(
       <BatchRecord
         label="Record"
+        notSaved="Not saved"
         initial="lines"
         tabs={[
           { key: 'lines', label: 'Lines', content: <NowBottle headline="Bottled" actions={null} batchId="nb2" offersMaturing days="28" onDays={onDays} locked missing={['Rose', 'Fig']} locale="nl" L={L} /> },
@@ -183,6 +184,28 @@ describe('NowMaturing, NowEvaluate, NowFinished', () => {
     expect(screen.queryByText(L.fSchedTitle)).not.toBeInTheDocument();
     rerender(<NowMaturing headline="Day" actions={null} dayOf={null} points={[]} next={null} waiting L={L} f={f} />);
     expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
+  });
+
+  test('on a phone the context folds into one row: the summary names the next smell; open checks start open', async () => {
+    const user = userEvent.setup();
+    const { unmount } = render(<NowMaturing headline="Day" actions={null} dayOf={null} points={points} next={points[2]} waiting L={L} f={f} />);
+    const toggle = screen.getByRole('button', { name: L.hSchedNext.replace('{n}', '28') });
+    const box = document.getElementById(toggle.getAttribute('aria-controls')!)!;
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(box).toHaveClass('max-md:hidden');
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(box).not.toHaveClass('max-md:hidden');
+    expect(box).toHaveClass('max-md:animate-pop-in');
+    unmount();
+    const second = render(<NowMaturing headline="Day" actions={null} dayOf={null} points={points} next={null} waiting={false} L={L} f={f} />);
+    expect(screen.getByRole('button', { name: L.fSchedTitle })).toHaveAttribute('aria-expanded', 'false');
+    second.unmount();
+    const weigh = render(<NowWeigh headline="Ready" actions={null} info={info()} checks={checks} purpose={null} decimals={3} tolerance={1} pack={null} L={L} f={f} />);
+    expect(screen.getByRole('button', { name: L.hBeforeWeigh })).toHaveAttribute('aria-expanded', 'true');
+    weigh.unmount();
+    render(<NowWeigh headline="Ready" actions={null} info={info()} checks={[]} purpose={null} decimals={3} tolerance={1} pack={null} L={L} f={f} />);
+    expect(screen.getByRole('button', { name: L.hBeforeWeigh })).toHaveAttribute('aria-expanded', 'false');
   });
 
   test('evaluate: the sentence only before the first evaluation; finished: the date when known', () => {

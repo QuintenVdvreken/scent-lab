@@ -1,4 +1,7 @@
-import type { ReactNode } from 'react';
+'use client';
+
+import { useId, useState, type ReactNode } from 'react';
+import { ChevronDown } from 'lucide-react';
 import { cx } from '@/components/ui';
 
 /**
@@ -13,6 +16,7 @@ export function NowLayout({
   extra,
   actions,
   context,
+  details,
 }: {
   headline: ReactNode;
   tone?: 'bad';
@@ -21,7 +25,15 @@ export function NowLayout({
   extra?: ReactNode;
   actions: ReactNode;
   context?: ReactNode;
+  /**
+   * Op een telefoon (< 768 px) klapt de context in tot één rij met deze samenvatting (ontwerp §3), zodat de
+   * hoofdactie bovenaan blijft. `open`: begint open (bv. openstaande controles). Zonder: de context staat altijd open.
+   */
+  details?: { summary: ReactNode; open?: boolean };
 }) {
+  const [open, setOpen] = useState(Boolean(details?.open));
+  const id = useId();
+  const collapsed = Boolean(details) && !open;
   return (
     <div className={cx('grid gap-6 p-5 sm:p-6', Boolean(context) && 'lg:grid-cols-[minmax(0,1fr)_300px] xl:grid-cols-[minmax(0,1fr)_340px]')}>
       <div className="min-w-0">
@@ -31,7 +43,25 @@ export function NowLayout({
         {extra}
         <div className="mt-5 flex flex-wrap items-center gap-2 empty:hidden">{actions}</div>
       </div>
-      {context && <div className="card min-w-0 self-start rounded-card p-4 text-sm">{context}</div>}
+      {context && (
+        <div className="min-w-0 self-start">
+          {details && (
+            <button
+              type="button"
+              aria-expanded={open}
+              aria-controls={id}
+              onClick={() => setOpen((v) => !v)}
+              className={cx('press flex w-full items-center justify-between gap-3 rounded-card bg-fill px-4 py-3 text-left text-sm font-semibold text-ink md:hidden', open && 'mb-2')}
+            >
+              <span className="min-w-0 truncate">{details.summary}</span>
+              <ChevronDown className={cx('size-4 shrink-0 text-muted transition-transform duration-300 ease-snappy', open && 'rotate-180')} aria-hidden="true" />
+            </button>
+          )}
+          <div id={id} className={cx('card rounded-card p-4 text-sm', collapsed && 'max-md:hidden', details && open && 'max-md:animate-pop-in')}>
+            {context}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

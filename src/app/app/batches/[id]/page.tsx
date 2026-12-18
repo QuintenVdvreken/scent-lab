@@ -1,5 +1,6 @@
 import { plural } from '@/lib/utils/i18n/plural';
-import BatchRecord, { resolveTab, type RecordTab } from '@/components/batches/BatchRecord';
+import BatchRecord, { type RecordTab } from '@/components/batches/BatchRecord';
+import { resolveTab } from '@/lib/batches/tabs';
 import BatchNow from '@/components/batches/now/BatchNow';
 import BatchLabelPanel from '@/components/batches/BatchLabelPanel';
 import { PageHeader } from '@/components/ui';
@@ -431,6 +432,7 @@ export default async function BatchPage({ params, searchParams }: { params: Prom
                 L={dict[l]}
                 locale={l}
                 drydowns={smell.drydowns} // WP-F
+                showSchedule={stage !== 'bottled' && stage !== 'macerating'}
                 schedule={stageNum >= 2 ? { maturationUntil: batch.maturation_until, maturationDays: smell.maturationDays, defaultDays: ideaConfig.prefs.defaultMaturationDays ?? null, items: items.filter((i) => !i.materials.is_solvent).map((i) => ({ id: i.material_id, name: i.materials.name })), nextVersion: batch.formula_version_id ? (formulaVersion?.version ?? snapshot.version ?? 0) + 1 : null } : undefined} // WP-F
               />
             </div>
@@ -509,6 +511,7 @@ export default async function BatchPage({ params, searchParams }: { params: Prom
   return (
     <>
       <PageHeader
+        inline
         title={<span className="font-mono text-2xl font-bold tabular-nums">{batch.number}</span>}
         children={
           <p className="text-sm text-muted">
@@ -572,7 +575,7 @@ export default async function BatchPage({ params, searchParams }: { params: Prom
         L={dict[l]}
       />
 
-      <BatchRecord label={t('hRecordLabel')} initial={initialTab} tabs={tabs} />
+      <BatchRecord label={t('hRecordLabel')} notSaved={t('hNotSavedTab')} initial={initialTab} tabs={tabs} />
 
       {/* De weegmodus: één keer gemonteerd zolang er gewogen kan worden, ook als hij dicht is (wachtrij). */}
       {showWeighTable && stageNum < 2 && !batch.locked && (

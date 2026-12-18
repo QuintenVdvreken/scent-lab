@@ -48,6 +48,7 @@ export function NowMaturing({
         ) : null
       }
       actions={actions}
+      details={{ summary: next ? L.hSchedNext.replace('{n}', String(next.day)) : L.fSchedTitle }}
       context={
         points.length > 0 && (
           <>

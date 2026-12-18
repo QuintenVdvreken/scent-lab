@@ -251,6 +251,8 @@ describe('batch page', () => {
     ]);
     expect(ev.drydowns).toEqual({ a: {} });
     expect(ev.schedule).toEqual({ maturationUntil: '2026-04-01', maturationDays: 21, defaultDays: 30, items: [{ id: 'm1', name: 'Iso E' }], nextVersion: 4 });
+    /* Bottled: the schedule is in the Now panel, not twice in the tab. */
+    expect(ev.showSchedule).toBe(false);
 
     const header = propsOf(tree, PageHeader);
     expect(textOf(header.children)).toContain('Rain');
@@ -278,6 +280,8 @@ describe('batch page', () => {
     /* Macerating: the evaluations show even though the module is off; no formula means no next version. */
     const ev = propsOf(tree, BatchEvaluations);
     expect(ev.schedule).toMatchObject({ defaultDays: null, items: [], nextVersion: 8 });
+    /* While maturing the schedule is the Now panel's context: the tab leaves it out (never twice on one screen). */
+    expect(ev.showSchedule).toBe(false);
     expect(propsOf(tree, BatchCardPanel)).toMatchObject({ story: '', maker: '', feedbackOpen: true, fallbackStory: 'Rain on stone', evalCount: 0, feedback: [] });
     /* F17: before your own first evaluation the card tab shows no count. */
     expect(tabsOf(tree[0]).tabs.find((tab) => tab.key === 'card')?.count).toBeUndefined();
@@ -383,7 +387,7 @@ describe('batch page', () => {
     let tree = await open();
     expect(link(tree)).toBe('P');
     expect(textOf(findAll(propsOf(tree, PageHeader).sub, Link)[0])).toBe('Trial round, blotter B');
-    expect(propsOf(tree, BatchEvaluations)).toMatchObject({ rows: [], schedule: { nextVersion: 6 } });
+    expect(propsOf(tree, BatchEvaluations)).toMatchObject({ rows: [], schedule: { nextVersion: 6 }, showSchedule: true });
     expect(propsOf(tree, BatchReviewCard)).toMatchObject({ formulaVersion: 5, evalCount: 0 });
 
     setup({ batch: { status: 'released', formula_version_id: 'v2' }, version: { formula_id: 'f2', version: null } });

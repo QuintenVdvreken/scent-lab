@@ -3,7 +3,7 @@ import { MessageSquare } from 'lucide-react';
 import type { BatchVerdict } from '@/lib/batches/label';
 import { plural } from '@/lib/utils/i18n/plural';
 import { Button, Segmented } from '@/components/ui';
-import { openBatchTab } from '@/components/batches/BatchRecord';
+import { openBatchTab } from '@/lib/batches/tabs';
 import { NowLayout } from './NowLayout';
 
 export const VERDICT_KEY: Record<BatchVerdict, string> = { keep: 'fKeep', adjust: 'fAdjust', reject: 'fReject' };

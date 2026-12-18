@@ -1,9 +1,10 @@
 'use client';
 
 import type { KeyboardEvent, ReactNode } from 'react';
-import { useEffect, useRef, useState } from 'react';
-import { cx, tabBar, tabItem } from '@/components/ui';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { SaveErrorContext, cx, tabBar, tabItem } from '@/components/ui';
 import { Glide, GlideItem } from '@/components/ui/Glide';
+import { BATCH_TAB_EVENT, resolveTab } from '@/lib/batches/tabs';
 
 export interface RecordTab {
   key: string;
@@ -13,23 +14,26 @@ export interface RecordTab {
   content: ReactNode;
 }
 
-/** Oude sleutels uit gedeelde links: Wegen en Recept zijn samen het tabblad "lines". */
-const ALIAS: Record<string, string> = { weigh: 'lines', recipe: 'lines' };
-export const resolveTab = (key: string | null | undefined) => (key ? (ALIAS[key] ?? key) : '');
-
-export const BATCH_TAB_EVENT = 'scentlab:batch-tab';
-/** Open een tabblad van het dossier, en zet eventueel de focus op een element erin (id). */
-export function openBatchTab(tab: string, focus?: string) {
-  window.dispatchEvent(new CustomEvent(BATCH_TAB_EVENT, { detail: { tab, focus } }));
-}
-
 /**
  * Het dossier van een batch in tabbladen (vervangt de oude tabbladen). De server kiest het eerste tabblad uit ?tab=
  * (met de oude sleutels als alias) of de fase, zodat er niets verspringt. WAI-ARIA-tabs: één tabstop, pijltjes,
  * Home en End. Alle panelen blijven gemount, zodat half ingevulde velden niet verdwijnen.
  */
-export default function BatchRecord({ tabs, initial, label }: { tabs: RecordTab[]; initial: string; label: string }) {
+export default function BatchRecord({ tabs, initial, label, notSaved }: { tabs: RecordTab[]; initial: string; label: string; /** Schermlezertekst bij het bolletje van een tabblad met een bewaarfout. */ notSaved: string }) {
   const keys = tabs.map((t) => t.key);
+  /* Bewaarfouten per tabblad: elke SaveIndicator in een paneel meldt zich met zijn eigen id (D16/D26). */
+  const failing = useRef(new Map<string, Set<string>>());
+  const [warn, setWarn] = useState<string[]>([]);
+  const reportFor = useCallback((key: string) => (id: string, error: boolean) => {
+    const ids = failing.current.get(key) ?? new Set<string>();
+    if (error) ids.add(id);
+    else ids.delete(id);
+    failing.current.set(key, ids);
+    const next = [...failing.current].filter(([, set]) => set.size > 0).map(([k]) => k);
+    setWarn((cur) => (cur.join() === next.join() ? cur : next));
+  }, []);
+  const keyList = keys.join();
+  const reporters = useMemo(() => Object.fromEntries(keyList.split(',').map((k) => [k, reportFor(k)])), [keyList, reportFor]);
   const pick = () => (keys.includes(initial) ? initial : keys[0]);
   const [chosen, setTab] = useState(() => pick());
   /* Een tabblad dat in deze fase niet meer bestaat (bv. Etiket na een stap terug) valt terug. */
@@ -114,6 +118,12 @@ export default function BatchRecord({ tabs, initial, label }: { tabs: RecordTab[
                 >
                   {item.label}
                   {item.count ? <span className="text-xs text-muted tabular-nums">{item.count}</span> : null}
+                  {warn.includes(item.key) && (
+                    <>
+                      <span aria-hidden="true" className="size-1.5 shrink-0 animate-pop rounded-full bg-danger" />
+                      <span className="sr-only">{notSaved}</span>
+                    </>
+                  )}
                 </button>
               </GlideItem>
             );
@@ -121,8 +131,16 @@ export default function BatchRecord({ tabs, initial, label }: { tabs: RecordTab[
         </Glide>
       </div>
       {tabs.map((item) => (
-        <div key={item.key} role="tabpanel" id={`bp-${item.key}`} aria-labelledby={`bt-${item.key}`} hidden={tab !== item.key} tabIndex={0} className="space-y-4 focus-visible:outline-none">
-          {item.content}
+        <div
+          key={item.key}
+          role="tabpanel"
+          id={`bp-${item.key}`}
+          aria-labelledby={`bt-${item.key}`}
+          hidden={tab !== item.key}
+          tabIndex={0}
+          className={cx('space-y-4 focus-visible:outline-none', tab === item.key && 'animate-fade-in')}
+        >
+          <SaveErrorContext.Provider value={reporters[item.key]}>{item.content}</SaveErrorContext.Provider>
         </div>
       ))}
     </div>

@@ -68,6 +68,7 @@ export function NowWeigh({
       }
       sentence={L.hWeighSentence}
       actions={actions}
+      details={{ summary: L.hBeforeWeigh, open: openChecks.length > 0 }}
       context={
         <>
           <ContextTitle>{L.hBeforeWeigh}</ContextTitle>

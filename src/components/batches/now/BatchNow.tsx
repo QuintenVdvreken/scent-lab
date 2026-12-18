@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
+import { AnimatePresence, motion, useIsPresent } from 'motion/react';
 import { ArrowUpRight, BookOpen, CalendarPlus, CheckCircle2, Lock, Printer, RotateCcw, Scale, StickyNote } from 'lucide-react';
 import { createVersionFromBatchReview, moveBatch, reopenBatch } from '@/app/actions/batches';
 import { setFormulaStatus } from '@/app/actions/formulas';
@@ -21,6 +22,7 @@ import { confirmAction } from '@/components/ui/Confirm';
 import { pushToast } from '@/components/ui/ToastProvider';
 import { Button, ButtonLink, Pill, cx } from '@/components/ui';
 import { Stepper, type StepperStep } from '@/components/ui/Stepper';
+import { SPRING_SMOOTH } from '@/components/ui/motion';
 import BottleLabelDialog from '@/components/batches/BottleLabelDialog';
 import type { BottleLabelStudioProps } from '@/components/batches/BottleLabelStudio';
 import { packStore, usePack } from '@/components/batches/packStore';
@@ -143,15 +145,26 @@ export default function BatchNow({
   const verdict: BatchVerdict | null = review.verdict;
   const ideaClosed = formula?.status === 'approved' || formula?.status === 'archived';
 
-  /* Na een fasewissel negeert de hoofdactie even elke klik (F7). */
+  /* Na een fasewissel negeert de hoofdactie even elke klik (F7), licht de nieuwe stap op en hoort een schermlezer
+     "Stap bereikt: Afgevuld" (D26, M4). */
   const stageKey = `${batch.status}:${stage}`;
   const changedAt = useRef(0);
   const lastStage = useRef(stageKey);
+  const [reached, setReached] = useState<{ index: number; text: string } | null>(null);
   useEffect(() => {
     if (lastStage.current === stageKey) return;
     lastStage.current = stageKey;
     changedAt.current = Date.now();
-  }, [stageKey]);
+    /* De stap die nu loopt; een afgeronde batch heeft er geen (dan de laatste stap), een afgekeurde batch ook niet. */
+    const now = steps.findIndex((step) => step.state === 'now');
+    const at = now >= 0 ? now : steps.findIndex((step) => step.key === stage);
+    setReached({ index: at, text: L.hStepReached.replace('{stage}', at >= 0 ? steps[at].label : L.bsRejected) });
+  }, [stageKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!reached) return;
+    const timer = setTimeout(() => setReached((cur) => ({ ...cur!, index: -1 })), 1200);
+    return () => clearTimeout(timer);
+  }, [reached?.text]); // eslint-disable-line react-hooks/exhaustive-deps
   const guarded = (run: () => void) => () => {
     if (Date.now() - changedAt.current < STAGE_GUARD_MS) return;
     run();
@@ -339,15 +352,20 @@ export default function BatchNow({
         : null;
   /* De ene hoofdactie */
   const primary: ReactNode = !p ? null : link ? (
-    <ButtonLink href={link.href} variant="primary" className={cx('max-sm:w-full', touch)}>
+    <ButtonLink href={link.href} variant="primary" data-now-primary="" className={cx('max-sm:w-full', touch)}>
       {link.icon}
-      {link.label}
+      <span key={link.label} className="animate-fade-in">
+        {link.label}
+      </span>
     </ButtonLink>
   ) : (
-    <Button variant="primary" onClick={guarded(() => void runPrimary(p as ButtonAction))} aria-busy={busy} className={cx('max-sm:w-full', touch)}>
+    <Button variant="primary" data-now-primary="" onClick={guarded(() => void runPrimary(p as ButtonAction))} aria-busy={busy} className={cx('max-sm:w-full', touch)}>
       {p.kind === 'weigh' && <Scale className="size-4" aria-hidden="true" />}
       {p.kind === 'finish' && <CheckCircle2 className="size-4" aria-hidden="true" />}
-      {primaryLabel(p as ButtonAction)}
+      {/* M5: een nieuw label (Weigh · 11 of 23 → Bottle) vervaagt in. */}
+      <span key={primaryLabel(p as ButtonAction)} className="animate-fade-in">
+        {primaryLabel(p as ButtonAction)}
+      </span>
     </Button>
   );
 
@@ -521,8 +539,9 @@ export default function BatchNow({
       <Stepper
         label={L.hNowLabel}
         steps={steps}
+        highlight={reached && reached.index >= 0 ? reached.index : null}
         body={
-          <div className={cx('transition-opacity duration-300', busy && 'opacity-60')}>
+          <div className={cx('overflow-hidden transition-opacity duration-300', busy && 'opacity-60')}>
             {now.locked && (
               <p className="m-0 flex flex-wrap items-center gap-2 px-5 pt-5 text-sm text-muted sm:px-6">
                 <Pill>
@@ -532,10 +551,16 @@ export default function BatchNow({
                 {L.hLockedHelp}
               </p>
             )}
-            {body}
+            {/* M3: bij een fasewissel schuift het oude deel weg en het nieuwe in (alleen opacity en transform). */}
+            <AnimatePresence mode="popLayout" initial={false}>
+              <StageBody key={stageKey}>{body}</StageBody>
+            </AnimatePresence>
           </div>
         }
       />
+      <p className="sr-only" role="status" data-testid="now-announce">
+        {reached?.text ?? ''}
+      </p>
       {notes != null && <QuickNote batchId={batch.id} notes={notes} open={noteOpen} onClose={() => setNoteOpen(false)} locale={locale} L={L} />}
       {labelModal && (
         <BottleLabelDialog
@@ -548,3 +573,22 @@ export default function BatchNow({
     </div>
   );
 }
+
+/**
+ * Eén fase in het Nu-paneel (M3): komt binnen met opacity en een kleine verschuiving; de vorige fase vervaagt in
+ * 160 ms en is intussen inert (geen focus, geen klik, niet voor schermlezers), zodat er nooit twee hoofdacties zijn.
+ */
+function StageBody({ children }: { children: ReactNode }) {
+  const present = useIsPresent();
+  return (
+    <motion.div
+      inert={!present}
+      initial={{ opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0, transition: SPRING_SMOOTH }}
+      exit={{ opacity: 0, y: -6, transition: { duration: 0.16, ease: 'easeIn' } }}
+    >
+      {children}
+    </motion.div>
+  );
+}
+

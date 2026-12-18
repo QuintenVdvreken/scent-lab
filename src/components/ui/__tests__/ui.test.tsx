@@ -84,6 +84,7 @@ describe('basic building blocks', () => {
         <Card>b3</Card>
         <PageHeader title="Page" sub="Sub" actions={<button>Act</button>}>Crumb</PageHeader>
         <PageHeader title="Bare" />
+        <PageHeader title="Inline" inline actions={<button>More</button>} />
         <Pill>n</Pill><Pill tone="bad" className="x">b</Pill>
         <Status>s</Status><Status tone="ok">o</Status>
         <Notice>ok</Notice><Notice tone="bad" role="alert">bad</Notice>
@@ -237,6 +238,14 @@ describe('basic building blocks', () => {
       unmount();
     }
     render(<PageSkeleton kind="detail" />).unmount();
+    /* The batch page: the Now panel (6 steps, hero, context), 4 tab bones and the weigh table. */
+    const batch = render(<PageSkeleton kind="batch" />);
+    const nowCard = batch.container.querySelector('[data-skeleton="now"]')!;
+    expect(nowCard).toHaveClass('card', 'rounded-card');
+    expect(nowCard.querySelectorAll('.size-5')).toHaveLength(6);
+    expect(nowCard.querySelector('.card.rounded-card')).not.toBeNull();
+    expect(batch.container.querySelectorAll('.border-b.border-line > span.h-10')).toHaveLength(4);
+    batch.unmount();
     const all = render(<><PageSkeleton kind="list" /><Skeleton /><Skeleton rows={2} /><SkeletonCard title={false} className="x" /><SkeletonCard /><SkeletonForm /><SkeletonGrid media /><SkeletonGrid /><SkeletonHeader crumb actions={2} sub={false} /><SkeletonHeader actions={0} /><SkeletonList className="x" /><SkeletonStats /><SkeletonTable /><SkeletonTabs kind="segment" /><SkeletonTabs /><Bone className="w-4" /></>);
     all.unmount();
     for (const locale of ['nl', 'en']) {

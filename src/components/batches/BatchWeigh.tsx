@@ -226,7 +226,22 @@ export default function BatchWeigh({
                 return (
                   <tr key={item.id} className={cx('transition-colors hover:bg-fill/30', actual != null && 'bg-success/[0.03]')}>
                     <td className={td}>
-                      <span className="font-medium text-ink">{item.name}</span>
+                      {/* De naam met "Weigh from here" ernaast op één lijn (wikkelt op een smal scherm). */}
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                        <span className="font-medium text-ink">{item.name}</span>
+                        {!weightsLocked && actual == null && (
+                          <Button
+                            size="sm"
+                            variant="quiet"
+                            className="print:hidden"
+                            aria-label={`${L.hWeighFromHere}: ${item.name}`}
+                            onClick={() => window.dispatchEvent(new CustomEvent('scentlab:weigh-mode', { detail: { at: item.id } }))}
+                          >
+                            <Scale className="size-3.5" aria-hidden="true" />
+                            {L.hWeighFromHere}
+                          </Button>
+                        )}
+                      </div>
                       {item.dilution < 100 && (
                         <small className="block font-mono text-2xs text-muted tabular-nums">{F.pct(item.dilution, 1)}</small>
                       )}
@@ -235,18 +250,6 @@ export default function BatchWeigh({
                         <small className="block text-2xs font-medium text-warn-ink">
                           {L.hSkipped.replace('{why}', state.weigh.skips[item.id] === 'stock' ? L.hSkipStock : L.hSkipOmit)}
                         </small>
-                      )}
-                      {!weightsLocked && actual == null && (
-                        <Button
-                          size="sm"
-                          variant="quiet"
-                          className="-ml-2.5 print:hidden"
-                          aria-label={`${L.hWeighFromHere}: ${item.name}`}
-                          onClick={() => window.dispatchEvent(new CustomEvent('scentlab:weigh-mode', { detail: { at: item.id } }))}
-                        >
-                          <Scale className="size-3.5" aria-hidden="true" />
-                          {L.hWeighFromHere}
-                        </Button>
                       )}
                     </td>
                     <td className={cx(td, 'text-right font-mono text-sm text-muted tabular-nums')}>

@@ -170,17 +170,19 @@ interface PageHeaderProps {
   sub?: ReactNode;
   actions?: ReactNode;
   children?: ReactNode;
+  /** De acties blijven ook op een smal scherm naast de titel staan (bv. één icoonknop "Meer"). */
+  inline?: boolean;
 }
 
-export function PageHeader({ title, sub, actions, children }: PageHeaderProps) {
+export function PageHeader({ title, sub, actions, children, inline = false }: PageHeaderProps) {
   return (
-    <header className="mb-6 flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
-      <div className="min-w-0">
+    <header className={cx('mb-6 flex justify-between gap-x-6 gap-y-3', inline ? 'items-start sm:items-end' : 'flex-wrap items-end')}>
+      <div className={cx('min-w-0', inline && 'flex-1')}>
         {children && <div className="mb-1 text-sm text-muted">{children}</div>}
         <h1 className="flex flex-wrap items-center gap-x-2.5 gap-y-1">{title}</h1>
         {sub && <p className="mt-1.5 max-w-[70ch] text-base text-muted">{sub}</p>}
       </div>
-      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+      {actions && <div className={cx('flex flex-wrap items-center gap-2', inline && 'shrink-0')}>{actions}</div>}
     </header>
   );
 }
@@ -371,5 +373,5 @@ export const muted = 'text-muted';
 
 export { Dialog, type DialogProps } from './Dialog';
 export { Actions, Drawer, DrawerActions, useIsPhone, type DrawerProps, type DrawerSize } from './Drawer';
-export { Panel, SaveIndicator, type SaveState } from './Panel';
+export { Panel, SaveErrorContext, SaveIndicator, type SaveState } from './Panel';
 export { AutoTextarea } from './AutoTextarea';

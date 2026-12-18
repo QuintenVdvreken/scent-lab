@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { useRouter } from 'next/navigation';
-import { StickyNote, X } from 'lucide-react';
+import { Keyboard, ListChecks, StickyNote, X } from 'lucide-react';
 import { weighRes } from '@/lib/batches/calc';
 import {
   devStatus, effectiveTargets, lineTol, mgHint, nextOpen, projectedTotal, stripScaleInput, topUps, weighTotals, pendingTopUps,
@@ -22,6 +22,8 @@ import WeighLines, { type SheetLine } from './WeighLines';
 import WeighProgress, { type Segment } from './WeighProgress';
 import WeighPrompt from './WeighPrompt';
 import WeighReadout from './WeighReadout';
+import WeighShortcuts from './WeighShortcuts';
+import { nowPrimary } from '@/components/batches/now/focus';
 import { useWakeLock } from './useWakeLock';
 import { useWeighQueue } from './useWeighQueue';
 import { useWeighSession, type Flash, type WeighModeLine } from './useWeighSession';
@@ -104,7 +106,11 @@ function WeighModeInner({ batchId, number, status, items, unmeasured, weigh, tar
   const [sheet, setSheet] = useState(false);
   const [noteOpen, setNoteOpen] = useState(false);
   const [banner, setBanner] = useState<string | null>(null);
+  /* M23/M19: de melding en het signaal vervagen even (animate-leave) voor ze verdwijnen. */
+  const [bannerOut, setBannerOut] = useState(false);
   const [flash, setFlash] = useState<Flash | null>(null);
+  const [flashOut, setFlashOut] = useState(false);
+  const [keysOpen, setKeysOpen] = useState(false);
   const [announce, setAnnounce] = useState('');
   const [lineAnnounce, setLineAnnounce] = useState('');
   const coarse = useCoarse();
@@ -138,6 +144,9 @@ function WeighModeInner({ batchId, number, status, items, unmeasured, weigh, tar
     onFlash,
   });
   const { line, values, targets } = s;
+  /* De richting van een regelwissel (M13/M14/M20): terug (ongedaan maken, ↑) komt van boven binnen. */
+  const [lineDir, setLineDir] = useState<{ index: number; dir: 1 | -1 }>({ index: s.index, dir: 1 });
+  if (lineDir.index !== s.index) setLineDir({ index: s.index, dir: s.index < lineDir.index ? -1 : 1 });
 
   /* Openen: via een gebeurtenis of #weigh. */
   const openMode = (detail?: { at?: string; view?: 'lines' }) => {
@@ -169,13 +178,23 @@ function WeighModeInner({ batchId, number, status, items, unmeasured, weigh, tar
 
   useEffect(() => {
     if (!banner) return;
+    setBannerOut(false);
+    const fade = setTimeout(() => setBannerOut(true), 3820);
     const timer = setTimeout(() => setBanner(null), 4000);
-    return () => clearTimeout(timer);
+    return () => {
+      clearTimeout(fade);
+      clearTimeout(timer);
+    };
   }, [banner]);
   useEffect(() => {
     if (!flash) return;
+    setFlashOut(false);
+    const fade = setTimeout(() => setFlashOut(true), 720);
     const timer = setTimeout(() => setFlash(null), 900);
-    return () => clearTimeout(timer);
+    return () => {
+      clearTimeout(fade);
+      clearTimeout(timer);
+    };
   }, [flash]);
   useEffect(() => {
     if (!open) return;
@@ -207,6 +226,7 @@ function WeighModeInner({ batchId, number, status, items, unmeasured, weigh, tar
     }
     setOpen(false);
     setSheet(false);
+    setKeysOpen(false);
   };
 
   /* De status in woorden, en na 500 ms zonder typen voor de schermlezer (niet bij elke toets). */
@@ -227,6 +247,7 @@ function WeighModeInner({ batchId, number, status, items, unmeasured, weigh, tar
     else if (key === 'l') lotRef.current?.focus();
     else if (key === 'a') setSheet(true);
     else if (key === 'n' && notes != null) setNoteOpen(true);
+    else if (key === '?') setKeysOpen((v) => !v);
   };
 
   const endBurst = () => {
@@ -277,6 +298,12 @@ function WeighModeInner({ batchId, number, status, items, unmeasured, weigh, tar
         shortcutTimer.current = setTimeout(() => runShortcut(key.toLowerCase()), BURST_MS);
         return;
       }
+      /* `?` (met Shift) toont de sneltoetsen, ook alleen met een leeg veld. */
+      if (key === '?') {
+        event.preventDefault();
+        if (s.draft === '') shortcutTimer.current = setTimeout(() => runShortcut('?'), BURST_MS);
+        return;
+      }
       if (inInput) event.preventDefault();
       return;
     }
@@ -319,7 +346,8 @@ function WeighModeInner({ batchId, number, status, items, unmeasured, weigh, tar
     }
     if (key === 'Escape') {
       event.preventDefault();
-      if (s.prompt) {
+      if (keysOpen) setKeysOpen(false);
+      else if (s.prompt) {
         s.setPrompt(null);
         s.focus();
       } else if (s.draft !== '') s.setDraft('');
@@ -493,22 +521,33 @@ function WeighModeInner({ batchId, number, status, items, unmeasured, weigh, tar
       swipeInContent={false}
       escapeCloses={false}
       initialFocus={inputRef}
+      finalFocus={nowPrimary}
       bodyClassName="p-3 sm:p-4"
     >
       <div ref={rootRef} onKeyDown={onKeyDown} className="flex min-h-full flex-col gap-3">
-        <header className="card flex min-h-14 flex-wrap items-center gap-x-3 gap-y-2 rounded-card px-3 py-2">
-          <Button variant="quiet" onClick={() => void close()}>
+        <header className="card relative flex min-h-14 flex-wrap items-center gap-x-3 gap-y-2 rounded-card px-3 py-2">
+          {/* Op een telefoon zijn de knoppen in de bovenbalk iconen (44 px) met hun naam voor schermlezers. */}
+          <Button variant="quiet" onClick={() => void close()} className="max-sm:size-11 max-sm:px-0">
             <X aria-hidden="true" />
-            {L.hClose}
+            <span className="max-sm:sr-only">{L.hClose}</span>
             <kbd className={cx(kbd, 'max-sm:hidden')} aria-hidden="true">
               esc
             </kbd>
           </Button>
           <p className="m-0 min-w-0 flex-1 truncate font-medium text-ink">
-            <span className="font-mono">{number}</span> · {lineIndexText}
+            <span className="font-mono">{number}</span> · <span className="max-sm:hidden">{lineIndexText}</span>
+            <span className="font-mono tabular-nums sm:hidden">
+              {s.index + 1}/{lines.length}
+            </span>
           </p>
           {saveNode}
-          <div role="group" aria-label={L.hTare} className="inline-flex gap-1" title={tareLocked ? L.hTareLocked : undefined}>
+          <div
+            role="group"
+            aria-label={L.hTare}
+            /* Telefoon: de keuze op een eigen rij zolang ze kan; vastgelegd verdwijnt ze daar (de readout zegt het al). */
+            className={cx('inline-flex gap-1', tareLocked ? 'max-sm:hidden' : 'max-sm:order-last max-sm:w-full')}
+            title={tareLocked ? L.hTareLocked : undefined}
+          >
             {(['line', 'cumulative'] as const).map((t) => (
               <button key={t} type="button" aria-pressed={s.tare === t} disabled={tareLocked} aria-describedby={tareLocked ? 'weigh-tare-locked' : undefined} className={cx(chipClass(s.tare === t), 'disabled:opacity-60')} onClick={() => s.setTare(t)}>
                 {t === 'line' ? L.hTareLine : L.hTareCum}
@@ -521,24 +560,58 @@ function WeighModeInner({ batchId, number, status, items, unmeasured, weigh, tar
             )}
           </div>
           {notes != null && (
-            <Button variant="quiet" size="sm" onClick={() => setNoteOpen(true)}>
+            <Button variant="quiet" size="sm" onClick={() => setNoteOpen(true)} className="max-sm:size-11 max-sm:px-0">
               <StickyNote aria-hidden="true" />
-              {L.hNote}
+              <span className="max-sm:sr-only">{L.hNote}</span>
               <kbd className={cx(kbd, 'max-sm:hidden')} aria-hidden="true">
                 N
               </kbd>
             </Button>
           )}
-          <Button variant="secondary" size="sm" onClick={() => setSheet(true)}>
-            {L.hAllLines}
+          <Button variant="secondary" size="sm" onClick={() => setSheet(true)} className="max-sm:size-11 max-sm:px-0">
+            <ListChecks className="sm:hidden" aria-hidden="true" />
+            <span className="max-sm:sr-only">{L.hAllLines}</span>
             <kbd className={cx(kbd, 'bg-solid max-sm:hidden')} aria-hidden="true">
               A
             </kbd>
           </Button>
+          {!coarse && (
+            <Button variant="quiet" size="sm" aria-label={L.hShortcuts} aria-expanded={keysOpen} aria-controls="weigh-keys" title={L.hShortcuts} onClick={() => setKeysOpen((v) => !v)}>
+              <Keyboard aria-hidden="true" />
+              <kbd className={kbd} aria-hidden="true">
+                ?
+              </kbd>
+            </Button>
+          )}
+          {keysOpen && (
+            <WeighShortcuts
+              id="weigh-keys"
+              title={L.hShortcuts}
+              closeLabel={L.hClose}
+              note={L.hKeysOnlyEmpty}
+              onClose={() => {
+                setKeysOpen(false);
+                s.focus();
+              }}
+              rows={[
+                { keys: ['0–9', ',', '.'], text: L.hKeyType },
+                { keys: ['⏎'], text: L.hKeyConfirm },
+                { keys: ['↑', '↓'], text: L.hKeyMove },
+                { keys: ['S'], text: L.hKeySkip },
+                { keys: ['U'], text: L.hKeyUndo },
+                { keys: ['R'], text: L.hKeyRescale },
+                ...(showLots ? [{ keys: ['L'], text: L.hKeyLot }] : []),
+                ...(notes != null ? [{ keys: ['N'], text: L.hKeyNote }] : []),
+                { keys: ['A'], text: L.hKeyAll },
+                { keys: ['Esc'], text: L.hKeyEsc },
+                { keys: ['?'], text: L.hKeyHelp },
+              ]}
+            />
+          )}
         </header>
 
         {banner && (
-          <p className="m-0 animate-pop-in rounded-card bg-tint px-4 py-2 text-sm text-ink" role="status">
+          <p className={cx('m-0 rounded-card bg-tint px-4 py-2 text-sm text-ink', bannerOut ? 'animate-leave' : 'animate-pop-in')} role="status">
             {banner}
           </p>
         )}
@@ -552,6 +625,8 @@ function WeighModeInner({ batchId, number, status, items, unmeasured, weigh, tar
         ) : (
           <div className="grid flex-1 gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(320px,420px)]">
             <WeighReadout
+              lineKey={line.id}
+              dir={lineDir.dir}
               name={line.name}
               dilution={line.dilution < 100 ? f.pct(line.dilution, 1) : L.hNeat}
               lot={
@@ -611,7 +686,7 @@ function WeighModeInner({ batchId, number, status, items, unmeasured, weigh, tar
           </div>
         )}
 
-        <WeighProgress segments={segments} text={progressText} next={nextText} flash={flash} />
+        <WeighProgress segments={segments} text={progressText} next={nextText} flash={flash} flashOut={flashOut} />
         <p className="sr-only" role="status" data-testid="weigh-announce">
           {announce}
         </p>

@@ -30,7 +30,7 @@ Elke kleur staat één keer als `light-dark(licht, donker)`. `data-theme` op `<h
 
 ## Laden
 
-- Elke route onder `/app` heeft een `loading.tsx` met `LoadingPage kind=…`: `dashboard`, `list`, `table`, `grid`, `board`, `detail`, `form`, `settings`, `workspace`. Bouwstenen in `src/components/ui/Skeleton.tsx` (`Bone`, `SkeletonHeader`, `SkeletonList`, …) gebruiken dezelfde kaart en maten als het echte scherm.
+- Elke route onder `/app` heeft een `loading.tsx` met `LoadingPage kind=…`: `dashboard`, `list`, `table`, `grid`, `board`, `detail`, `form`, `settings`, `workspace`, `batch` (kop, Nu-paneel met stappenbalk, kern en context, vier tabbladen en de weegtabel). Bouwstenen in `src/components/ui/Skeleton.tsx` (`Bone`, `SkeletonHeader`, `SkeletonList`, …) gebruiken dezelfde kaart en maten als het echte scherm.
 - Lichtveeg (`skel`) begint pas na 150 ms; het skelet vervaagt in.
 - `NavProgress`: dunne accentbalk bovenaan bij elke interne navigatie; zijbalk, dock en tabs worden meteen actief (`usePendingPath`). Voor `router.push` roep je `startNavigation(href)` aan.
 - Bezig: altijd `Spinner` (Apple-indicator). `Button` met `aria-busy` zet hem zelf op de plek van het icoon.
@@ -60,6 +60,24 @@ In Instellingen > Weergave kiest elke gebruiker een stijl (`prefs.look`, cookie 
 - **Panelen**: alles wat iets maakt of bewerkt schuift in als `Drawer`; formulierknoppen staan in `DrawerActions` (annuleren links, bevestigen rechts). Bevestigen gaat via `confirmAction()`, nooit via `window.confirm`.
 - **Status**: bolletje met tekst (`Status`), dezelfde kleuren overal: concept grijs, in test oranje, goedgekeurd groen.
 - **Batchstappen** gebruiken overal dezelfde werkwoorden: Weigh, Bottle, Start maturing, Evaluate, Finish.
+
+## Batchpagina (`/app/batches/[id]`)
+
+Eén scherm per batch: een korte kop, het **Nu-paneel** met de ene hoofdactie en daaronder het **dossier** in tabbladen. De weegmodus schuift erover.
+
+- **Kop**: batchnummer `font-mono text-2xl`, één metaregel (idee en versie · doelgewicht · IFRA-cat. · datum · proefronde) en rechts alleen **Meer** (`MenuButton`: werkblad afdrukken, etiket, proces aanpassen, een stap terug, afkeuren). Op een telefoon is Meer een icoonknop naast de titel (`PageHeader inline`). Geen fasepil in de kop: de fase staat in het Nu-paneel.
+- **Nu-paneel** (`now/BatchNow.tsx` op `Stepper` met `body`): de stappenbalk, dan links de kop, het kerngetal (voortgangsbalk, die alleen `scaleX` beweegt), één zin en de knoppen; rechts een contextblok (`card` in de kaart wordt vanzelf grijs). Het is de **enige plek met `primary`** op de pagina; de fase-onderdelen (`now/Now*.tsx`) krijgen hun knoppen van BatchNow en hebben er zelf geen. Geen bovenschrift boven de kop (de balk toont de fase), behalve rood bij Afgekeurd. Knoppen zijn op een aanraakscherm 48 px (`pointer-coarse:h-12`). Na een fasewissel: de oude fase vervaagt (160 ms, inert), de nieuwe komt binnen, de stap licht op en een schermlezer hoort „Stap bereikt: …”; een melding met **Ongedaan maken** blijft 10 s staan. Vergrendeld: neutrale pil *Vergrendeld*, geen hoofdactie.
+- **Telefoon** (< 768 px): het contextblok klapt in tot één rij met een samenvatting („Schema · volgende: dag 14”); open bij openstaande controles, altijd open bij het afvullen (de rijptijd hoort bij de beslissing).
+- **Dossier** (`BatchRecord`): vaste volgorde *Wegen/Samenstelling · Ruiken · Etiket & kaart · Notities*, WAI-ARIA-tabs (één tabstop, pijltjes, Home/End), `?tab=` leest de server zodat er niets verspringt, panelen blijven gemount. Een paneel met „Niet bewaard” zet een rood bolletje op zijn tabblad, met dezelfde tekst voor schermlezers (elke `SaveIndicator` meldt zich via `SaveErrorContext`). Bewaren gaat overal automatisch met `SaveIndicator` en Opnieuw; geen losse Bewaar-knoppen.
+- **Eén beoordelingspaneel** (`EvaluationDrawer`): elke ingang (Log smell, Evaluate, een rij in het schema, Beoordeling toevoegen) opent hetzelfde paneel, eerst kort (dag, drager, score, beschrijvers, één notitie), met *Meer details* voor de rest en een tijdmeting. Het oordeel (*Houden / Aanpassen / Afkeuren*) is één waarde voor de hele batch: het Nu-paneel en de reviewkaart schrijven via dezelfde winkel (`reviewStore`). Ook notities (`notesStore`, met snelle notitie vanuit het Nu-paneel en de weegmodus) en de verpakking (`packStore`) hebben één winkel, zodat twee plekken elkaar nooit overschrijven.
+
+### Weegmodus (`weigh/WeighMode.tsx`)
+
+- Een paneel over het hele scherm (`Drawer size="full"`), het scherm blijft aan. Eén regel tegelijk: de naam, het doel in `text-display` (meer dan zes cijfers: `text-3xl`, vanaf een brede container weer groot), de marge en een tolerantiemeter. **Bevestigen is de ene `primary`** (64 px), Ongedaan maken en Overslaan staan er vast onder (48 px, 16 px ertussen) en zijn uitgeschakeld zolang er een vraag openstaat; alleen Bevestigen verandert van naam (*Houden +0,300 g*).
+- Binnen de marge en tot drie keer de marge: meteen door; daarbuiten een vraag in het invoervak (geen venster). Status nooit alleen met kleur: icoon en tekst.
+- Op een aanraakscherm eigen cijfertoetsen (64 px, geen schermtoetsenbord); met een toetsenbord: cijfers, Enter, ↑/↓, letters (`S U R L N A`) alleen met een leeg veld, `?` toont de sneltoetsen, Esc maakt eerst het veld leeg en sluit dan. Een weegschaal die snel typt wordt herkend; letters doen dan niets.
+- Tarra (per regel of cumulatief) kies je alleen in de bovenbalk, en ligt vast na de eerste regel. Bewaren staat altijd in woorden in de bovenbalk; wat nog niet bewaard is, wacht op dit apparaat.
+- Beweging blokkeert nooit: een nieuwe regel komt in 120 ms binnen, het invoerveld is meteen leeg. Bij sluiten gaat de focus terug naar de hoofdactie van het Nu-paneel.
 
 ## Primitieven (`src/components/ui.tsx`)
 

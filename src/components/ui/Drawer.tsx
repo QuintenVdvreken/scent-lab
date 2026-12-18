@@ -34,6 +34,8 @@ export interface DrawerProps {
   phone?: 'sheet' | 'side';
   /** Wat focus krijgt bij openen, bv. een zoekveld. Standaard het eerste veld of de eerste knop. */
   initialFocus?: RefObject<HTMLElement | null>;
+  /** Waar de focus heen gaat bij sluiten (standaard terug naar wat hem opende). Geef null terug voor de standaard. */
+  finalFocus?: () => HTMLElement | null;
   /** Uit voor een werkvlak waar je zelf sleept: dan sluit vegen in de inhoud het paneel niet. */
   swipeInContent?: boolean;
   /** Uit als de inhoud Escape zelf afhandelt (bv. eerst een selectie wissen). */
@@ -81,6 +83,7 @@ export function Drawer({
   hideHeader = false,
   phone: phoneMode = 'sheet',
   initialFocus,
+  finalFocus,
   swipeInContent = true,
   escapeCloses = true,
 }: DrawerProps) {
@@ -109,6 +112,7 @@ export function Drawer({
         <D.Viewport className="pointer-events-auto fixed inset-0 z-[70] select-none">
           <D.Popup
             initialFocus={initialFocus}
+            finalFocus={finalFocus ? () => finalFocus() ?? true : undefined}
             transition={SPRING_SMOOTH}
             exitTransition={SPRING_SNAPPY}
             className={cx(

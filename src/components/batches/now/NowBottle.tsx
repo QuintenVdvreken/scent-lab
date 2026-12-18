@@ -5,7 +5,7 @@ import { CalendarPlus, CheckCircle2, TriangleAlert } from 'lucide-react';
 import { plural } from '@/lib/utils/i18n/plural';
 import { Button, Field, Input, SaveIndicator, chipClass } from '@/components/ui';
 import { packStore, usePack } from '@/components/batches/packStore';
-import { openBatchTab } from '@/components/batches/BatchRecord';
+import { openBatchTab } from '@/lib/batches/tabs';
 import { ContextRow, ContextTitle, NowLayout } from './NowLayout';
 
 const MATURATION_PRESETS = ['14', '28', '42', '60'] as const;

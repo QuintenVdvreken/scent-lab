@@ -92,7 +92,8 @@ describe('WeighMode: opening', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     await open();
     expect(line()).toBe('Hedione');
-    expect(screen.getByText((_, el) => el?.tagName === 'P' && el.textContent === 'B-1 · Line 2 of 3')).toBeInTheDocument();
+    /* Desktop: "B-1 · Line 2 of 3"; a phone shows the short "2/3" instead (CSS picks one). */
+    expect(screen.getByText((_, el) => el?.tagName === 'P' && el.textContent === 'B-1 · Line 2 of 32/3')).toBeInTheDocument();
     expect(screen.getByText('Next: Musk · 0.500 g')).toBeInTheDocument();
     expect(screen.getByText('10%')).toBeInTheDocument();
     expect(screen.getByText('Resumed: 1 of 3 done')).toBeInTheDocument();
@@ -456,7 +457,7 @@ describe('WeighMode: keyboard, scale and pedal', () => {
     ui();
     await open();
     await user.tab({ shift: true });
-    expect(btn('All lines')).toHaveFocus();
+    expect(btn('Keyboard shortcuts')).toHaveFocus();
     later();
     await user.keyboard('ST,+00002.000 g{Enter}');
     await waitFor(() => expect(sent()).toMatchObject({ items: [{ id: 'a', actual_g: 2 }] }));
@@ -483,9 +484,9 @@ describe('WeighMode: keyboard, scale and pedal', () => {
     ui();
     await open();
     await user.tab({ shift: true });
-    expect(btn('All lines')).toHaveFocus();
+    expect(btn('Keyboard shortcuts')).toHaveFocus();
     await act(() => new Promise((r) => setTimeout(r, 30)));
-    expect(btn('All lines')).toHaveFocus();
+    expect(btn('Keyboard shortcuts')).toHaveFocus();
     later();
     await user.keyboard('7');
     expect(input()).toHaveValue('7');
@@ -497,10 +498,10 @@ describe('WeighMode: keyboard, scale and pedal', () => {
     /* With focus on a top-bar button: other characters do nothing, a letter shortcut still works. */
     await user.keyboard('{Escape}');
     await user.tab({ shift: true });
-    expect(btn('All lines')).toHaveFocus();
+    expect(btn('Keyboard shortcuts')).toHaveFocus();
     later();
     await user.keyboard('+');
-    expect(btn('All lines')).toHaveFocus();
+    expect(btn('Keyboard shortcuts')).toHaveFocus();
     later();
     await user.keyboard('a');
     expect(await screen.findByRole('dialog', { name: 'All lines' })).toBeInTheDocument();
@@ -861,5 +862,120 @@ describe('WeighMode: carrier, hints and big numbers', () => {
     later();
     await user.keyboard('0');
     expect(meter).toHaveTextContent('◀');
+  });
+});
+
+describe('WeighMode: polish (WP4)', () => {
+  test('? (with Shift) shows the shortcuts, ? or Esc hides them first; with text in the field it does nothing', async () => {
+    const user = setup();
+    ui({ showLots: true, notes: '' });
+    await open();
+    expect(screen.queryByRole('region', { name: L.hShortcuts })).not.toBeInTheDocument();
+    later();
+    await user.keyboard('?');
+    const sheet = await screen.findByRole('region', { name: L.hShortcuts });
+    expect(within(sheet).getByText(L.hKeyLot)).toBeInTheDocument();
+    expect(within(sheet).getByText(L.hKeyNote)).toBeInTheDocument();
+    expect(within(sheet).getByText(L.hKeysOnlyEmpty)).toBeInTheDocument();
+    expect(btn(L.hShortcuts)).toHaveAttribute('aria-expanded', 'true');
+    later();
+    await user.keyboard('?');
+    await waitFor(() => expect(screen.queryByRole('region', { name: L.hShortcuts })).not.toBeInTheDocument());
+    /* The button toggles it too; Esc closes the sheet before it clears or closes anything else. */
+    await user.click(btn(L.hShortcuts));
+    expect(screen.getByRole('region', { name: L.hShortcuts })).toBeInTheDocument();
+    input().focus();
+    later();
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('region', { name: L.hShortcuts })).not.toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'Weigh mode · B-1' })).toBeInTheDocument();
+    /* Its close button puts the focus back in the field. */
+    await user.click(btn(L.hShortcuts));
+    await user.click(within(screen.getByRole('region', { name: L.hShortcuts })).getByRole('button', { name: L.hClose }));
+    expect(screen.queryByRole('region', { name: L.hShortcuts })).not.toBeInTheDocument();
+    await waitFor(() => expect(input()).toHaveFocus());
+    /* With a number in the field, ? types nothing and opens nothing. */
+    later();
+    await user.keyboard('1');
+    later();
+    await user.keyboard('?');
+    await act(() => new Promise((r) => setTimeout(r, 60)));
+    expect(input()).toHaveValue('1');
+    expect(screen.queryByRole('region', { name: L.hShortcuts })).not.toBeInTheDocument();
+  });
+
+  test('without lots or notes the sheet leaves those keys out; on a touch screen there is no shortcuts button', async () => {
+    const user = setup();
+    const first = ui();
+    await open();
+    await user.click(btn(L.hShortcuts));
+    const sheet = screen.getByRole('region', { name: L.hShortcuts });
+    expect(within(sheet).queryByText(L.hKeyLot)).not.toBeInTheDocument();
+    expect(within(sheet).queryByText(L.hKeyNote)).not.toBeInTheDocument();
+    /* Closing weigh mode also closes the sheet. */
+    await user.click(screen.getAllByRole('button', { name: /^Close/ })[0]);
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Weigh mode · B-1' })).not.toBeInTheDocument());
+    await open();
+    expect(screen.queryByRole('region', { name: L.hShortcuts })).not.toBeInTheDocument();
+    first.unmount();
+    coarse = true;
+    ui();
+    await open();
+    expect(screen.queryByRole('button', { name: L.hShortcuts })).not.toBeInTheDocument();
+  });
+
+  test('closing returns the focus to the Now primary (not one that is leaving); without one, to what opened it', async () => {
+    const user = setup();
+    const Page = ({ leaving = false, primary = true }: { leaving?: boolean; primary?: boolean }) => (
+      <>
+        <div inert={leaving}>
+          <button type="button" data-now-primary="">
+            Old primary
+          </button>
+        </div>
+        {primary && (
+          <button type="button" data-now-primary="" onClick={() => window.dispatchEvent(new CustomEvent('scentlab:weigh-mode'))}>
+            Weigh
+          </button>
+        )}
+        <button type="button" onClick={() => window.dispatchEvent(new CustomEvent('scentlab:weigh-mode'))}>
+          Opener
+        </button>
+        <WeighMode {...props()} />
+      </>
+    );
+    const { rerender } = render(<Page leaving />);
+    await user.click(screen.getByRole('button', { name: 'Opener' }));
+    await waitFor(() => expect(input()).toHaveFocus());
+    await user.click(screen.getAllByRole('button', { name: /^Close/ })[0]);
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Weigh' })).toHaveFocus());
+    rerender(<Page leaving primary={false} />);
+    await user.click(screen.getByRole('button', { name: 'Opener' }));
+    await waitFor(() => expect(input()).toHaveFocus());
+    await user.click(screen.getAllByRole('button', { name: /^Close/ })[0]);
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Opener' })).toHaveFocus());
+  });
+
+  test('the resumed banner and the saved chip fade out (animate-leave) just before they go', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    ui({ items: [{ ...ITEMS[0], actual: 2 }, ITEMS[1]], tareSet: true });
+    act(() => void window.dispatchEvent(new CustomEvent('scentlab:weigh-mode')));
+    const banner = screen.getByText(/Resumed: 1 of 2 done/);
+    expect(banner).toHaveClass('animate-pop-in');
+    act(() => void vi.advanceTimersByTime(3820));
+    expect(banner).toHaveClass('animate-leave');
+    act(() => void vi.advanceTimersByTime(180));
+    expect(screen.queryByText(/Resumed/)).not.toBeInTheDocument();
+    fireEvent.change(input(), { target: { value: '1' } });
+    later();
+    fireEvent.keyDown(input(), { key: 'Enter' });
+    await act(async () => {});
+    const chip = screen.getByText(/^✓/);
+    expect(chip).toHaveClass('animate-pop-in');
+    act(() => void vi.advanceTimersByTime(720));
+    expect(chip).toHaveClass('animate-leave');
+    act(() => void vi.advanceTimersByTime(180));
+    expect(screen.queryByText(/^✓ \+/)).not.toBeInTheDocument();
+    vi.useRealTimers();
   });
 });

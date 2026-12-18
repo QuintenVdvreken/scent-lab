@@ -62,7 +62,6 @@ export const nl = {
 
   /* Batchpagina */
   bWeighN: 'Wegen · {done} van {total}',
-  bEvaluateOn: 'Beoordelen op {date}',
   bMore: 'Meer',
   bFillTitle: '{n} regels aanvullen volgens plan?',
   bFillBody: 'Ze krijgen de geplande hoeveelheid en worden gemarkeerd als "niet gemeten".',
@@ -70,28 +69,9 @@ export const nl = {
   bNotMeasured: 'niet gemeten',
   bReconstructed: 'Gereconstrueerd uit huidige grondstoffen',
   bIngrNotPublished: 'Ingrediënten niet gepubliceerd',
-  bConcentrate: 'Concentraat, niet voor de huid',
   bLogoUpload: 'Logo uploaden',
-  bLabelPage: 'Etiket',
 
   /* Weegmodus op de telefoon */
-  bBench: 'Weegmodus',
-  bBenchTarget: 'Doel',
-  bBenchReading: 'Weegschaal',
-  bBenchCumulative: 'Weegschaal toont totaal',
-  bBenchShouldRead: 'Weegschaal moet {g} tonen',
-  bBenchOk: 'Binnen tolerantie',
-  bBenchWarn: 'Iets ernaast ({d})',
-  bBenchOver: '{d} ernaast',
-  bBenchTol: 'Tolerantie ±{g}',
-  bBenchBelow: 'De weegschaal toont minder dan het vorige totaal. Heb je getarreerd?',
-  bBenchPrev: 'Vorige',
-  bBenchNext: 'Volgende',
-  bBenchDone: 'Klaar',
-  bBenchSaveFail: 'Deze regel bewaren lukte niet.',
-  bBenchRetry: 'Opnieuw',
-  bBenchDrops: '≈ {n} druppels',
-  bBenchOpen: 'Weegmodus openen',
 } as const;
 
 export const en: Record<keyof typeof nl, string> = {
@@ -153,7 +133,6 @@ export const en: Record<keyof typeof nl, string> = {
   bNewVersion: 'New version',
 
   bWeighN: 'Weigh · {done} of {total}',
-  bEvaluateOn: 'Evaluate on {date}',
   bMore: 'More',
   bFillTitle: 'Fill {n} lines as planned?',
   bFillBody: 'They get the planned amount and are marked "not measured".',
@@ -161,25 +140,6 @@ export const en: Record<keyof typeof nl, string> = {
   bNotMeasured: 'not measured',
   bReconstructed: 'Reconstructed from current materials',
   bIngrNotPublished: 'Ingredients not published',
-  bConcentrate: 'Concentrate, not for skin',
   bLogoUpload: 'Upload logo',
-  bLabelPage: 'Label',
 
-  bBench: 'Bench mode',
-  bBenchTarget: 'Target',
-  bBenchReading: 'Scale reading',
-  bBenchCumulative: 'Scale shows total',
-  bBenchShouldRead: 'Scale should read {g}',
-  bBenchOk: 'Within tolerance',
-  bBenchWarn: 'Slightly off ({d})',
-  bBenchOver: 'Off by {d}',
-  bBenchTol: 'Tolerance ±{g}',
-  bBenchBelow: 'Reading is below the previous total. Did you tare?',
-  bBenchPrev: 'Previous',
-  bBenchNext: 'Next',
-  bBenchDone: 'Done',
-  bBenchSaveFail: "Couldn't save this line.",
-  bBenchRetry: 'Try again',
-  bBenchDrops: '≈ {n} drops',
-  bBenchOpen: 'Open bench mode',
 };

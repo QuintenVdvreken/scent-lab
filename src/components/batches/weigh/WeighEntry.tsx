@@ -85,34 +85,44 @@ export default function WeighEntry({
         </div>
         {derived && <p className="m-0 mt-1 text-right font-mono text-sm text-muted tabular-nums">{derived}</p>}
         <p id={`${inputId}-status`} className={cx('m-0 mt-2 min-h-6 text-md font-medium', below ? 'text-danger' : status ? TONE[status.tone] : 'text-muted')}>
-          {below ?? status?.text ?? ''}
+          {/* M16: een nieuwe band (binnen → te veel) vervaagt in; het getal zelf springt niet. */}
+          <span key={below ? 'below' : (status?.tone ?? 'none')} className="animate-fade-in">
+            {below ?? status?.text ?? ''}
+          </span>
         </p>
         {hint && <p className="m-0 mt-1 text-sm text-accent-ink">{hint}</p>}
       </div>
       {prompt}
       {keypad}
-      <Button variant="primary" className="!h-16 w-full text-lg" onClick={onConfirm} disabled={!canConfirm}>
-        <CornerDownLeft className="size-5" aria-hidden="true" />
-        {confirmLabel}
-        <kbd className="rounded-sm bg-white/20 px-1.5 py-px font-sans text-2xs" aria-hidden="true">
-          ⏎
-        </kbd>
-      </Button>
-      <div className="mt-2 grid grid-cols-2 gap-4">
-        <Button variant="secondary" className="!h-12 min-w-0" onClick={onUndo} disabled={locked || !canUndo}>
-          <Undo2 aria-hidden="true" />
-          <span className="truncate">{undoLabel}</span>
-          <kbd className={kbd} aria-hidden="true">
-            U
+      {/* Op een telefoon blijven de knoppen onderaan staan terwijl de rest scrolt (ontwerp §5.3): Bevestigen is altijd
+          zichtbaar, ook met de cijfertoetsen erboven. Daar staan Ongedaan maken en Overslaan boven Bevestigen. */}
+      <div className="flex flex-col gap-4 max-sm:sticky max-sm:bottom-0 max-sm:z-10 max-sm:-mx-4 max-sm:-mb-4 max-sm:rounded-b-shell max-sm:bg-solid max-sm:px-4 max-sm:pt-3 max-sm:pb-[max(1rem,env(safe-area-inset-bottom))]">
+        <Button variant="primary" className="!h-16 w-full text-lg" onClick={onConfirm} disabled={!canConfirm}>
+          <CornerDownLeft className="size-5" aria-hidden="true" />
+          {/* M17: alleen Bevestigen verandert van naam (Houden +0,300 g) en vervaagt daarbij in. */}
+          <span key={confirmLabel} className="animate-fade-in">
+            {confirmLabel}
+          </span>
+          <kbd className="rounded-sm bg-white/20 px-1.5 py-px font-sans text-2xs" aria-hidden="true">
+            ⏎
           </kbd>
         </Button>
-        <Button variant="secondary" className="!h-12" onClick={onSkip} disabled={locked || !canSkip}>
-          <SkipForward aria-hidden="true" />
-          {skipLabel}
-          <kbd className={kbd} aria-hidden="true">
-            S
-          </kbd>
-        </Button>
+        <div className="mt-2 grid grid-cols-2 gap-4 max-sm:order-first max-sm:mt-0">
+          <Button variant="secondary" className="!h-12 min-w-0" onClick={onUndo} disabled={locked || !canUndo}>
+            <Undo2 aria-hidden="true" />
+            <span className="truncate">{undoLabel}</span>
+            <kbd className={kbd} aria-hidden="true">
+              U
+            </kbd>
+          </Button>
+          <Button variant="secondary" className="!h-12" onClick={onSkip} disabled={locked || !canSkip}>
+            <SkipForward aria-hidden="true" />
+            {skipLabel}
+            <kbd className={kbd} aria-hidden="true">
+              S
+            </kbd>
+          </Button>
+        </div>
       </div>
     </section>
   );
