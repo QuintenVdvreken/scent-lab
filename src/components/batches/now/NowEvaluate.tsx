@@ -48,6 +48,7 @@ export function NowEvaluate({
               <Segmented<string>
                 label={L.hVerdict}
                 value={verdict ?? ''}
+                touch
                 onChange={(v) => onVerdict(v as BatchVerdict)}
                 options={(['keep', 'adjust', 'reject'] as BatchVerdict[]).map((v) => ({ value: v, label: L[VERDICT_KEY[v]] }))}
               />

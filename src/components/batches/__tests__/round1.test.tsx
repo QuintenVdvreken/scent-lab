@@ -29,6 +29,13 @@ describe('previewText (B15)', () => {
   });
 });
 
+describe('previewText in batch terms (C7)', () => {
+  test('the change in % with the batch target and the weighed grams', () => {
+    const text = previewText({ items: [], changes: [{ name: 'Iso E Super', from: 2.4, to: 2.544, batchFrom: 2.16, batchTo: 2.29 }], kept: 5, allWithin: false }, L, f);
+    expect(text).toContain('Iso E Super +6.0% (batch 2.160 → 2.290 g)');
+  });
+});
+
 describe('PackWarning (B13)', () => {
   const show = (bottles: string, ml: string, estimatedMl: number) => render(<PackWarning bottles={bottles} ml={ml} estimatedMl={estimatedMl} f={f} L={L} />);
 

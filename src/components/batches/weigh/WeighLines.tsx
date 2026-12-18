@@ -26,7 +26,6 @@ export default function WeighLines({
   lines,
   current,
   showLots,
-  canTopUp,
   L,
   onJump,
   onTopUp,
@@ -40,8 +39,6 @@ export default function WeighLines({
   lines: SheetLine[];
   current: string;
   showLots: boolean;
-  /** Per regel tarra: bijvullen kan; cumulatief alleen een lijst. */
-  canTopUp: boolean;
   L: Record<string, string>;
   onJump: (id: string) => void;
   onTopUp: (id: string) => void;
@@ -106,14 +103,12 @@ export default function WeighLines({
                   className="!h-7 !w-16 font-mono text-xs"
                 />
               </label>
-              {line.topUp &&
-                (canTopUp ? (
-                  <Button size="sm" variant="secondary" onClick={() => onTopUp(line.id)}>
-                    {line.topUp}
-                  </Button>
-                ) : (
-                  <span className="font-mono text-xs text-warn-ink tabular-nums">{line.topUp}</span>
-                ))}
+              {/* Bijvullen kan bij elke tarra: cumulatief als aflezing (giet tot het totaal plus de bijvulling, C1). */}
+              {line.topUp && (
+                <Button size="sm" variant="secondary" onClick={() => onTopUp(line.id)}>
+                  {line.topUp}
+                </Button>
+              )}
             </div>
           </li>
         ))}

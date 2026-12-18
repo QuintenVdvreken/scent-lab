@@ -14,6 +14,11 @@ export function noteStage(batchId: string, stage: string) {
   live.set(batchId, stage);
 }
 
+/** De server weigerde: de batch staat al ergens anders (ander tabblad of toestel, R2-D9). Zelfde meldingsplek. */
+export function pushChanged(batchId: string, message: string) {
+  pushToast({ id: moveToastId(batchId), message, tone: 'warn' });
+}
+
 /**
  * De melding na een verplaatsing (vooruit, terug, afkeuren, heropenen, afronden). Met `undo` krijgt ze
  * "Ongedaan maken", die alleen iets doet als de batch nog in `undo.expect` staat; anders zegt ze "Al gewijzigd".

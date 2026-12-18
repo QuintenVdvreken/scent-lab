@@ -551,7 +551,8 @@ describe('LabEditor: ribbon, scaling and versions', () => {
     expect(screen.getByText(/Dec 2026|1 Dec|12\/1/)).toBeInTheDocument();
     await user.selectOptions(screen.getByRole('combobox', { name: L.version }), '1');
     await waitFor(() => expect(nav.router.push).toHaveBeenCalledWith('/app/atelier/f1?tab=lab&v=1'));
-    const toggle = screen.getByRole('button', { name: L.labDiffRows.replace('{n}', '5') });
+    /* C7: rows with other grams apart from rows whose share only shifts. */
+    const toggle = screen.getByRole('button', { name: L.r2DiffSplit.replace('{n}', '4').replace('{m}', '1') });
     await user.click(toggle);
     expect(toggle).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getByRole('columnheader', { name: 'v1' })).toBeInTheDocument();

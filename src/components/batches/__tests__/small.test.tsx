@@ -194,12 +194,12 @@ describe('BatchMoreMenu', () => {
     const maturing = render(<BatchMoreMenu printLabel="Print" workflow={{ ...workflow('macerating'), stages: [{ key: 'bottled', label: 'Filled' }] }} L={L} />);
     await user.click(screen.getByRole('button', { name: 'More' }));
     await user.click(screen.getByRole('menuitem', { name: 'Step back to Filled' }));
-    await waitFor(() => expect(batchActs.moveBatch).toHaveBeenCalledWith('b1', 'bottled'));
+    await waitFor(() => expect(batchActs.moveBatch).toHaveBeenCalledWith('b1', 'bottled', undefined, { from: 'macerating' }));
     expect(lastMove()).toMatchObject({ id: 'batch-move:b1', message: 'Moved to Filled', durationMs: 10_000, action: { label: L.hUndo } });
     expect(nav.router.refresh).toHaveBeenCalled();
     // Undo: back to maturing with the old dates (restore)
     await act(async () => lastMove().action.run());
-    await waitFor(() => expect(batchActs.moveBatch).toHaveBeenLastCalledWith('b1', 'macerating', undefined, { restore: true }));
+    await waitFor(() => expect(batchActs.moveBatch).toHaveBeenLastCalledWith('b1', 'macerating', undefined, { from: 'bottled', restore: true }));
     await waitFor(() => expect(lastMove()).toMatchObject({ id: 'batch-move:b1', message: expect.stringContaining('Moved to') }));
     expect(lastMove().action).toBeUndefined();
     // a stale Undo (the batch moved on since) does nothing
@@ -217,13 +217,17 @@ describe('BatchMoreMenu', () => {
     batchActs.moveBatch.mockResolvedValueOnce({ ok: false });
     await act(async () => stale.action.run());
     await waitFor(() => expect(toast.flash).toHaveBeenLastCalledWith(L.stepFail));
+    /* C6: the server says the batch moved elsewhere: "Already changed" on the move toast, and a refresh. */
+    batchActs.moveBatch.mockResolvedValueOnce({ ok: false, reason: 'changed' } as never);
+    await act(async () => stale.action.run());
+    await waitFor(() => expect(lastMove()).toMatchObject({ id: 'batch-move:b1', message: L.hAlreadyChanged, tone: 'warn' }));
     maturing.unmount();
     render(<BatchMoreMenu printLabel="Print" workflow={{ ...workflow('bottled'), stages: [{ key: 'weighed', label: 'Mixed' }] }} L={L} />);
     await user.click(screen.getByRole('button', { name: 'More' }));
     await user.click(screen.getByRole('menuitem', { name: 'Step back to Mixed' }));
-    await waitFor(() => expect(batchActs.moveBatch).toHaveBeenLastCalledWith('b1', 'weighed'));
+    await waitFor(() => expect(batchActs.moveBatch).toHaveBeenLastCalledWith('b1', 'weighed', undefined, { from: 'bottled' }));
     await act(async () => lastMove().action.run());
-    await waitFor(() => expect(batchActs.moveBatch).toHaveBeenLastCalledWith('b1', 'bottled', undefined, undefined));
+    await waitFor(() => expect(batchActs.moveBatch).toHaveBeenLastCalledWith('b1', 'bottled', undefined, { from: 'weighed' }));
     batchActs.moveBatch.mockResolvedValueOnce({ ok: false });
     await user.click(screen.getByRole('button', { name: 'More' }));
     await user.click(screen.getByRole('menuitem', { name: 'Step back to Mixed' }));

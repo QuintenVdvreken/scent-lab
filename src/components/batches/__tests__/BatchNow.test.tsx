@@ -142,7 +142,7 @@ describe('BatchNow: the stages', () => {
     expect(acts.moveBatch).not.toHaveBeenCalled();
     acts.moveBatch.mockResolvedValueOnce({ ok: true, filled: 3 });
     await user.click(screen.getByRole('button', { name: L.bMarkWeighed }));
-    await waitFor(() => expect(acts.moveBatch).toHaveBeenCalledWith('b1', 'weighed', undefined));
+    await waitFor(() => expect(acts.moveBatch).toHaveBeenCalledWith('b1', 'weighed', undefined, { from: expect.any(String) }));
     expect(lastToast().message).toBe(`Moved to Weighed. ${L.moveFilled.replace('{n}', '3')} ${L.hUndoKeeps}`);
     expect(nav.router.refresh).toHaveBeenCalled();
     window.removeEventListener('scentlab:weigh-mode', onWeigh);
@@ -162,7 +162,7 @@ describe('BatchNow: the stages', () => {
     confirm.fn.mockResolvedValueOnce(true);
     await user.click(screen.getByRole('button', { name: 'Fill bottles' }));
     await waitFor(() => expect(toast.flash).toHaveBeenCalledWith(L.stepFail));
-    expect(acts.moveBatch).toHaveBeenCalledWith('b1', 'bottled', undefined);
+    expect(acts.moveBatch).toHaveBeenCalledWith('b1', 'bottled', undefined, { from: expect.any(String) });
   });
 
   test('planned with an uncustomised next step uses its verb; a last step has no quiet button', () => {
@@ -180,13 +180,13 @@ describe('BatchNow: the stages', () => {
     const user = userEvent.setup();
     const { unmount } = ui({ batch: { status: 'weighed' }, weigh: { done: 4, total: 4 } });
     await user.click(screen.getByRole('button', { name: L.actBottle }));
-    await waitFor(() => expect(acts.moveBatch).toHaveBeenCalledWith('b1', 'bottled', undefined));
+    await waitFor(() => expect(acts.moveBatch).toHaveBeenCalledWith('b1', 'bottled', undefined, { from: expect.any(String) }));
     expect(confirm.fn).not.toHaveBeenCalled();
     expect(lastToast()).toMatchObject({ message: 'Moved to Bottled', durationMs: 10000, action: { label: L.hUndo } });
     unmount();
     ui({ batch: { status: 'weighed' }, weigh: { done: 4, total: 4 }, board: [{ key: 'weighed' }, { key: 'bottled', hidden: true }, { key: 'macerating', label: 'Rest' }] });
     await user.click(screen.getByRole('button', { name: 'Rest' }));
-    await waitFor(() => expect(acts.moveBatch).toHaveBeenLastCalledWith('b1', 'macerating', 28));
+    await waitFor(() => expect(acts.moveBatch).toHaveBeenLastCalledWith('b1', 'macerating', 28, { from: expect.any(String) }));
     expect(lastToast().message).toBe('Moved to Rest');
   });
 
@@ -197,7 +197,7 @@ describe('BatchNow: the stages', () => {
     unmount();
     const second = ui({ batch: { status: 'weighed' }, board: [{ key: 'planned' }, { key: 'weighed' }] });
     await user.click(screen.getByRole('button', { name: L.actBottle }));
-    await waitFor(() => expect(acts.moveBatch).toHaveBeenCalledWith('b1', 'bottled', undefined));
+    await waitFor(() => expect(acts.moveBatch).toHaveBeenCalledWith('b1', 'bottled', undefined, { from: expect.any(String) }));
     second.unmount();
     ui({ batch: { status: 'weighed' }, board: [{ key: 'weighed' }, { key: 'review' }], L: { ...L, actEvaluate: '' } });
     expect(screen.getByRole('button', { name: L.actBottle })).toBeInTheDocument();
@@ -213,16 +213,16 @@ describe('BatchNow: the stages', () => {
     await user.clear(days);
     await user.type(days, 'x');
     await user.click(screen.getByRole('button', { name: L.actMature }));
-    await waitFor(() => expect(acts.moveBatch).toHaveBeenCalledWith('b1', 'macerating', undefined));
+    await waitFor(() => expect(acts.moveBatch).toHaveBeenCalledWith('b1', 'macerating', undefined, { from: expect.any(String) }));
     await user.clear(days);
     await user.type(days, '30');
     await user.click(screen.getByRole('button', { name: L.actMature }));
-    await waitFor(() => expect(acts.moveBatch).toHaveBeenLastCalledWith('b1', 'macerating', 30));
+    await waitFor(() => expect(acts.moveBatch).toHaveBeenLastCalledWith('b1', 'macerating', 30, { from: expect.any(String) }));
     unmount();
     const second = ui({ batch: { status: 'bottled' }, board: [{ key: 'bottled' }, { key: 'macerating', hidden: true }, { key: 'review', label: 'Taste' }] });
     expect(screen.queryByRole('textbox', { name: L.matDays })).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Taste' }));
-    await waitFor(() => expect(acts.moveBatch).toHaveBeenLastCalledWith('b1', 'review', undefined));
+    await waitFor(() => expect(acts.moveBatch).toHaveBeenLastCalledWith('b1', 'review', undefined, { from: expect.any(String) }));
     second.unmount();
     ui({ batch: { status: 'bottled' }, board: [{ key: 'bottled' }, { key: 'macerating', label: 'Rest' }] });
     expect(screen.getByRole('button', { name: 'Rest' })).toBeInTheDocument();
@@ -233,7 +233,7 @@ describe('BatchNow: the stages', () => {
     ui({ batch: { status: 'bottled' }, board: [{ key: 'planned' }, { key: 'bottled' }] });
     expect(screen.getByRole('textbox', { name: L.matDays })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: L.actMature }));
-    await waitFor(() => expect(acts.moveBatch).toHaveBeenCalledWith('b1', 'macerating', 28));
+    await waitFor(() => expect(acts.moveBatch).toHaveBeenCalledWith('b1', 'macerating', 28, { from: expect.any(String) }));
   });
 
   test('maturing: the end date with days left, evaluate on that date; log a smell; ready today moves to review', async () => {
@@ -262,7 +262,7 @@ describe('BatchNow: the stages', () => {
     await user.click(screen.getByRole('button', { name: L.fLogSmell }));
     expect(onLog).toHaveBeenCalledTimes(3);
     await user.click(screen.getByRole('button', { name: L.actEvaluate }));
-    await waitFor(() => expect(acts.moveBatch).toHaveBeenCalledWith('b1', 'review', undefined));
+    await waitFor(() => expect(acts.moveBatch).toHaveBeenCalledWith('b1', 'review', undefined, { from: expect.any(String) }));
     expect(onEval).toHaveBeenCalled();
     window.removeEventListener(LOG_SMELL_EVENT, onLog);
     window.removeEventListener(EVALUATE_EVENT, onEval);
@@ -276,7 +276,7 @@ describe('BatchNow: the stages', () => {
     expect(screen.queryByText(/days left/)).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: L.actEvaluate }));
     await waitFor(() => expect(onEval).toHaveBeenCalled());
-    expect(acts.moveBatch).toHaveBeenCalledWith('b1', 'review', undefined);
+    expect(acts.moveBatch).toHaveBeenCalledWith('b1', 'review', undefined, { from: expect.any(String) });
     window.removeEventListener(EVALUATE_EVENT, onEval);
   });
 
@@ -296,7 +296,7 @@ describe('BatchNow: the stages', () => {
     expect(confirm.fn).toHaveBeenLastCalledWith(expect.objectContaining({ title: L.hFinishNoEval }));
     expect(acts.moveBatch).not.toHaveBeenCalled();
     await user.click(screen.getByRole('button', { name: L.hFinishNoEval }));
-    await waitFor(() => expect(acts.moveBatch).toHaveBeenCalledWith('b1', 'finished', undefined));
+    await waitFor(() => expect(acts.moveBatch).toHaveBeenCalledWith('b1', 'finished', undefined, { from: expect.any(String) }));
     expect(formulas.setFormulaStatus).not.toHaveBeenCalled();
     unmount();
     const { rerender } = ui({ batch: { status: 'released', label: keep }, formula, evalCount: 2 });
@@ -420,7 +420,7 @@ describe('BatchNow: one primary, undo and the double-click guard', () => {
     await user.click(screen.getByRole('button', { name: L.actMature }));
     await waitFor(() => expect(lastToast()).toMatchObject({ id: 'batch-move:b1', message: 'Moved to Maturing', durationMs: 10_000 }));
     await act(async () => lastToast().action.run());
-    expect(acts.moveBatch).toHaveBeenLastCalledWith('b1', 'bottled');
+    expect(acts.moveBatch).toHaveBeenLastCalledWith('b1', 'bottled', undefined, { from: 'macerating' });
     expect(nav.router.refresh).toHaveBeenCalledTimes(2);
     /* Ongedaan maken meldt zich op dezelfde plek, zonder nieuwe Ongedaan maken. */
     expect(lastToast()).toMatchObject({ id: 'batch-move:b1', message: 'Moved to Bottled' });
@@ -430,14 +430,14 @@ describe('BatchNow: one primary, undo and the double-click guard', () => {
     await user.click(screen.getByRole('button', { name: L.actFinish }));
     await waitFor(() => expect(lastToast().message).toBe('Moved to Finished'));
     await act(async () => lastToast().action.run());
-    expect(acts.reopenBatch).toHaveBeenCalledWith('b1');
+    expect(acts.reopenBatch).toHaveBeenCalledWith('b1', { from: 'finished' });
     second.unmount();
     ui({ batch: { status: 'weighed' } });
     await user.click(screen.getByRole('button', { name: L.actBottle }));
     await waitFor(() => expect(lastToast().message).toBe('Moved to Bottled'));
     acts.moveBatch.mockResolvedValueOnce({ ok: false });
     await act(async () => lastToast().action.run());
-    expect(acts.moveBatch).toHaveBeenLastCalledWith('b1', 'weighed');
+    expect(acts.moveBatch).toHaveBeenLastCalledWith('b1', 'weighed', undefined, { from: 'bottled' });
     expect(toast.flash).toHaveBeenLastCalledWith(L.stepFail);
   });
 
@@ -499,7 +499,7 @@ describe('BatchNow: one primary, undo and the double-click guard', () => {
     expect(acts.moveBatch).not.toHaveBeenCalled();
     now.mockReturnValue(10_000 + STAGE_GUARD_MS);
     await act(async () => screen.getByRole('button', { name: L.actMature }).click());
-    expect(acts.moveBatch).toHaveBeenCalledWith('b1', 'macerating', 28);
+    expect(acts.moveBatch).toHaveBeenCalledWith('b1', 'macerating', 28, { from: expect.any(String) });
     /* The same stage again does not restart the guard. */
     rerender(<BatchNow {...props({ batch: { status: 'bottled' }, defaultMaturationDays: 14 })} />);
     await act(async () => screen.getByRole('button', { name: L.actMature }).click());
@@ -595,7 +595,7 @@ describe('BatchNow: verdict, quick note, calendar, next version (WP3)', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     await waitFor(() => expect(acts.saveBatchReview).toHaveBeenCalledWith('b1', { verdict: 'adjust', summary: 'Soft', items: { m1: { balance: 'too_weak' } } }));
     await user.click(screen.getByRole('button', { name: L.actFinish }));
-    await waitFor(() => expect(acts.moveBatch).toHaveBeenCalledWith('b1', 'finished', undefined));
+    await waitFor(() => expect(acts.moveBatch).toHaveBeenCalledWith('b1', 'finished', undefined, { from: expect.any(String) }));
   });
 
   test('Finish without evaluating asks for the verdict the same way; locked shows no verdict control', async () => {
@@ -684,3 +684,50 @@ describe('BatchNow: verdict, quick note, calendar, next version (WP3)', () => {
 function plural3() {
   return L.bFillTitle.replace('{n}', '3');
 }
+
+describe('BatchNow: round 2 (review fixes)', () => {
+  test('C4: when the primary that had focus disappears (Log smell after saving), focus goes to the headline, not <body>', async () => {
+    const until = day(21);
+    const { rerender } = ui({ batch: { status: 'maturing', maturation_until: until }, smellDue: 7 });
+    const logSmell = screen.getByRole('button', { name: L.fLogSmell });
+    logSmell.focus();
+    /* Saved: nothing is due any more, the primary is gone and the browser drops focus to <body>. */
+    rerender(<BatchNow {...props({ batch: { status: 'maturing', maturation_until: until } })} />);
+    await waitFor(() => expect(document.activeElement).toHaveAttribute('data-now-headline'));
+    /* Focus somewhere else on the page: left alone. */
+    const outside = document.createElement('button');
+    document.body.appendChild(outside);
+    outside.focus();
+    rerender(<BatchNow {...props({ batch: { status: 'maturing', maturation_until: until }, smellDue: 7 })} />);
+    await act(() => new Promise((r) => setTimeout(r, 10)));
+    expect(outside).toHaveFocus();
+    outside.remove();
+  });
+
+  test('C6: a move the server refuses because the batch moved elsewhere says "Already changed" and refreshes', async () => {
+    const user = userEvent.setup();
+    acts.moveBatch.mockResolvedValueOnce({ ok: false, reason: 'changed' } as Any);
+    ui({ batch: { status: 'weighed' } });
+    await user.click(screen.getByRole('button', { name: L.actBottle }));
+    await waitFor(() => expect(lastToast()).toMatchObject({ id: 'batch-move:b1', message: L.hAlreadyChanged, tone: 'warn' }));
+    expect(nav.router.refresh).toHaveBeenCalled();
+    expect(toast.flash).not.toHaveBeenCalled();
+  });
+
+  test('C6: the toast Undo sends the expected stage; a stale one (other tab) is refused by the server', async () => {
+    const user = userEvent.setup();
+    ui({ batch: { status: 'bottled' } });
+    await user.click(screen.getByRole('button', { name: L.actMature }));
+    await waitFor(() => expect(lastToast().message).toBe('Moved to Maturing'));
+    acts.moveBatch.mockResolvedValueOnce({ ok: false, reason: 'changed' } as Any);
+    await act(async () => lastToast().action.run());
+    expect(acts.moveBatch).toHaveBeenLastCalledWith('b1', 'bottled', undefined, { from: 'macerating' });
+    expect(lastToast()).toMatchObject({ id: 'batch-move:b1', message: L.hAlreadyChanged });
+    /* Reopen from finished passes `from` too; refused: the same message. */
+    acts.reopenBatch.mockResolvedValueOnce({ ok: false, changed: true } as Any);
+    ui({ batch: { status: 'released', label: { finished_at: '2026-12-01' } } });
+    await user.click(screen.getByRole('button', { name: L.reopenBatch }));
+    await waitFor(() => expect(acts.reopenBatch).toHaveBeenCalledWith('b1', { from: 'finished' }));
+    await waitFor(() => expect(lastToast().message).toBe(L.hAlreadyChanged));
+  });
+});

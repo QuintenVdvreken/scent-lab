@@ -8,7 +8,7 @@ import { reviewStore } from '@/components/batches/reviewStore';
 /** Een plan voor de volgende versie (zie nextVersionFromActuals) zoals de pagina het meegeeft. */
 export interface ActualsPlan {
   items: { material_id: string; grams: number }[];
-  changes: { name: string; from: number; to: number }[];
+  changes: { name: string; from: number; to: number; batchFrom?: number; batchTo?: number }[];
   /** Grondstoffen binnen de marge die blijven zoals ze waren. */
   kept: number;
   /** Niets lag buiten de marge: dan gaan alle gewogen gewichten mee. */
@@ -22,9 +22,22 @@ export interface FromActualsInfo extends ActualsPlan {
   all?: ActualsPlan | null;
 }
 
-/** De voorvertoning (B15): "Wijzigt: Iso E Super 2,400 → 2,544 g. 6 regels binnen de marge blijven zoals in de formule." */
+/**
+ * De voorvertoning (B15, C7) in de woorden van de batch: "Wijzigt: Iso E Super +6,0 % (batch 2,160 → 2,290 g)."
+ * Zonder batchgrammen (oudere plannen) de formulegrammen zoals voorheen.
+ */
 export function previewText(plan: ActualsPlan, L: Record<string, string>, f: Fmt): string {
-  const shown = plan.changes.slice(0, 4).map((c) => `${c.name} ${f.g(c.from, { dp: 3, fixed: true }).replace(/\s?g$/, '')} → ${f.g(c.to, { dp: 3, fixed: true })}`);
+  const g = (v: number) => f.g(v, { dp: 3, fixed: true });
+  const shown = plan.changes.slice(0, 4).map((c) =>
+    /* batchFrom en batchTo komen samen (nextVersionFromActuals); een wijziging heeft altijd formulegram > 0. */
+    c.batchFrom != null
+      ? L.r2FromActualChange
+          .replace('{name}', c.name)
+          .replace('{pct}', f.dev(((c.to - c.from) / c.from) * 100))
+          .replace('{from}', g(c.batchFrom).replace(/\s?g$/, ''))
+          .replace('{to}', g(c.batchTo!))
+      : `${c.name} ${g(c.from).replace(/\s?g$/, '')} → ${g(c.to)}`,
+  );
   const more = plan.changes.length > 4 ? ` (+${plan.changes.length - 4})` : '';
   const head = plan.changes.length ? L.hFromActualChanges.replace('{list}', shown.join('; ') + more) : L.hFromActualNoChange;
   const tail = plan.allWithin ? L.hFromActualAllWithin : plan.kept > 0 ? plural(L, 'hFromActualKept', plan.kept) : '';

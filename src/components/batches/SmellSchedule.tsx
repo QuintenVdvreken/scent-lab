@@ -14,6 +14,8 @@ export interface SmellScheduleInput {
   items: { id: string; name: string }[];
   /** Versienummer dat een "nieuwe versie" zou krijgen; zonder formule leeg. */
   nextVersion?: number | null;
+  /** Vanaf beoordelen (C8): een gemist tussentijds moment is gemist, je kunt het niet meer achteraf ruiken. */
+  pastMaturing?: boolean;
 }
 
 export const ROW_KEY: Record<SmellKey, string> = { d1: 'fRowD1', d7: 'fRowD7', d14: 'fRowD14', end: 'fRowEnd' };
@@ -56,19 +58,22 @@ export default function SmellSchedule({
         <p className="m-0 text-sm text-muted">{L.fSchedEmpty}</p>
       ) : (
         <ul className="m-0 list-none divide-y divide-line p-0">
-          {points.map((point) => (
+          {points.map((point) => {
+            const missed = Boolean(schedule.pastMaturing) && point.state === 'late' && point.key !== 'end';
+            return (
             <li key={point.key} className="flex flex-wrap items-center justify-between gap-2 py-2.5 first:pt-0 last:pb-0">
               <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
                 <span className="text-sm font-medium text-ink">{L[ROW_KEY[point.key]].replace('{date}', f.date(point.date))}</span>
-                <Status tone={STATE[point.state].tone}>{L[STATE[point.state].key]}</Status>
+                {missed ? <Status tone="neutral">{L.r2Missed}</Status> : <Status tone={STATE[point.state].tone}>{L[STATE[point.state].key]}</Status>}
               </div>
-              {point.state !== 'done' && (point.state !== 'upcoming' || point === points.find((p) => p.state !== 'done')) && (
+              {!missed && point.state !== 'done' && (point.state !== 'upcoming' || point === points.find((p) => p.state !== 'done')) && (
                 <Button size="sm" variant="secondary" onClick={() => openLogSmell(point.key)}>
                   {L.fLogSmell}
                 </Button>
               )}
             </li>
-          ))}
+            );
+          })}
         </ul>
       )}
     </section>

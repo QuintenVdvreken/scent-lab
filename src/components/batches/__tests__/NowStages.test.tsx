@@ -265,3 +265,34 @@ describe('NowMaturing, NowEvaluate, NowFinished', () => {
     window.removeEventListener('scentlab:batch-tab', listen);
   });
 });
+
+describe('round 2 (review fixes)', () => {
+  test('C1: the strength next to the plan, in warn tone with an sr text when it is off by more than 0.2 pp; not-topped-up lines', () => {
+    const base = { target: 55.556, deltaPct: 0, unmeasured: 0, skipped: 0 };
+    const out = [{ id: 'h', name: 'Hedione', dg: -0.32, dpct: -10, topup: true }];
+    const { rerender } = render(<NowConcentrate headline="Done" actions={null} info={{ ...base, grams: 55.236, out, notToppedUp: 1, carrier: { grams: 45.556, name: 'Ethanol', plannedPct: 18 } }} decimals={3} L={L} f={f} />);
+    const strength = screen.getByTestId('now-strength');
+    expect(screen.getByTestId('now-conc-split')).toHaveTextContent('Concentrate 9.680 g + Ethanol 45.556 g = 55.236 g · 17.5% · planned 18%');
+    expect(strength).toHaveClass('text-warn-ink');
+    expect(strength).toHaveTextContent(`(${L.r2OffPlan})`);
+    expect(screen.getByText(L.r2TopupsSkipped1)).toBeInTheDocument();
+    expect(screen.getByText('−0.320 g · −10% · not topped up')).toBeInTheDocument();
+    /* On plan (within 0.2 pp): neutral, no warning. */
+    rerender(<NowConcentrate headline="Done" actions={null} info={{ ...base, grams: 55.556, out: [], notToppedUp: 0, carrier: { grams: 45.556, name: 'Ethanol', plannedPct: 18 } }} decimals={3} L={L} f={f} />);
+    expect(screen.getByTestId('now-strength')).not.toHaveClass('text-warn-ink');
+    expect(screen.getByTestId('now-strength')).toHaveTextContent('18% · planned 18%');
+    expect(screen.queryByText(/Top-ups skipped/)).not.toBeInTheDocument();
+    rerender(<NowConcentrate headline="Done" actions={null} info={{ ...base, grams: 55.556, out: [], notToppedUp: 2, carrier: { grams: 45.556, name: 'Ethanol', plannedPct: 18 } }} decimals={3} L={L} f={f} />);
+    expect(screen.getByText(L.r2TopupsSkipped.replace('{n}', '2'))).toBeInTheDocument();
+  });
+
+  test('C5: touch sizes in the bottled context and the review verdict', () => {
+    const { container, unmount } = render(<NowBottle headline="Bottled" actions={null} batchId="nb-c5" offersMaturing days="28" onDays={() => {}} locked={false} missing={[]} locale="en" onCalendar={() => {}} L={L} />);
+    for (const chip of ['14d', '28d', '42d', '60d']) expect(screen.getByRole('button', { name: chip })).toHaveClass('pointer-coarse:h-11');
+    expect(container.querySelector('#md')).toHaveClass('pointer-coarse:h-12');
+    expect(screen.getByRole('button', { name: L.hAddCalendar })).toHaveClass('pointer-coarse:h-11');
+    unmount();
+    render(<NowEvaluate headline="Review" actions={null} evalCount={1} verdict={null} onVerdict={() => {}} verdictMissing={false} testerNotes={0} L={L} />);
+    expect(screen.getByRole('button', { name: L.fKeep })).toHaveClass('pointer-coarse:h-11');
+  });
+});

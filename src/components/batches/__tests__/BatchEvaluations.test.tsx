@@ -70,6 +70,12 @@ const L = {
   hDeleteEvalBody: 'No undo.',
   cancel: 'Cancel',
   save: 'Save',
+  r2EvalDay: 'Day',
+  r2EvalWhen: 'When',
+  r2EvalRating: 'Rating',
+  r2EvalSmelled: 'What you smelled',
+  r2Intensity: 'Intensity {n} / 5',
+  evalCount1: '1 note',
 };
 const ROWS: EvalRow[] = [
   { id: 'e1', timepoint_min: 30, intensity: 4, notes: 'Bright', created_at: '2026-12-01T10:00:00Z' },
@@ -102,7 +108,7 @@ describe('BatchEvaluations', () => {
     render(<BatchEvaluations rows={ROWS} L={L} locale="en" />);
     expect(screen.getByText('6 notes, avg 3')).toBeInTheDocument();
     expect(row('Bright')).toHaveTextContent('0.5 hours');
-    expect(row('Bright')).toHaveTextContent('4 / 5');
+    expect(row('Bright')).toHaveTextContent('Intensity 4 / 5');
     expect(screen.getAllByRole('row')[2]).toHaveTextContent(/^1 day/);
     expect(screen.getAllByRole('row')[3]).toHaveTextContent(/^1\.5 days/);
     expect(row('a week')).toHaveTextContent(/^1 week/);
@@ -117,7 +123,13 @@ describe('BatchEvaluations', () => {
     expect(screen.queryByText(/notes,/)).not.toBeInTheDocument();
     unmount();
     render(<BatchEvaluations rows={[ROWS[1]]} L={L} locale="nl" />);
-    expect(screen.getByText('1 notes')).toBeInTheDocument();
+    expect(screen.getByText('1 note')).toBeInTheDocument();
+  });
+
+  test('C8: only quick logs: the first column is "Day"; a quick log without rating shows —', () => {
+    render(<BatchEvaluations rows={[ROWS[1]]} L={L} locale="en" drydowns={{ e2: dd({ rating: null }) }} />);
+    expect(screen.getAllByRole('columnheader')[0]).toHaveTextContent('Day');
+    expect(within(row('Day 7')).getAllByRole('cell')[1]).toHaveTextContent('—');
   });
 
   test('add a note opens the one evaluation drawer (the old inline form is gone)', async () => {
@@ -170,7 +182,11 @@ describe('BatchEvaluations', () => {
     expect(screen.getByTestId('schedule')).toBeInTheDocument();
     expect(kids.schedule.evals[0]).toEqual({ created_at: ROWS[0].created_at, drydown: drydowns.e1 });
     expect(kids.schedule.locale).toBe('en');
-    expect(row('Day 7')).toHaveTextContent('Skin · Opening: Citrus, Ozone · Heart: Floral · Drydown: Woody · Lasts 6.5 h · Projection 3/5 · Rating 4/5 · Off notes: sour · Verdict: Keep');
+    /* C8: the rating has its own column and is not repeated in the text; a timed row says "Intensity". */
+    expect(row('Day 7')).toHaveTextContent('Skin · Opening: Citrus, Ozone · Heart: Floral · Drydown: Woody · Lasts 6.5 h · Projection 3/5 · Off notes: sour · Verdict: Keep');
+    expect(row('Day 7')).not.toHaveTextContent('Rating 4/5');
+    expect(within(row('Day 7')).getAllByRole('cell')[1]).toHaveTextContent('4 / 5');
+    expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['When', 'Rating', 'What you smelled', 'Delete']);
     expect(row('Day 14')).toHaveTextContent('Blotter · Verdict: Adjust');
     expect(row('Day 28')).toHaveTextContent('Verdict: Reject');
     expect(within(row('Day 7')).queryByRole('button', { name: /Make/ })).not.toBeInTheDocument();

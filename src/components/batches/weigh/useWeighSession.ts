@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  appendEvent, devStatus, effectiveTargets, firstOpen, lineFromReading, nextOpen, parseAmount, previousTotal, promptFor,
+  appendEvent, devStatus, firstOpen, lineFromReading, nextOpen, parseAmount, pendingTopUps, previousTotal, promptFor, ratioTargets, undoFromEvents,
   type DevStatus, type Rescale, type SkipReason, type Tare, type TopUp, type Values, type WeighLabel, type WeighLine,
 } from '@/lib/batches/weigh';
 import { sendable, weighStore, type WeighStoreState } from './weighStore';
@@ -15,6 +15,14 @@ export interface WeighModeLine extends WeighLine {
 /** `text`: precies wat in het veld stond toen de vraag openging. Alleen dan geldt Houden (B1). */
 export type Prompt = { kind: 'over' | 'under'; value: number; text: string } | { kind: 'skip' } | null;
 export type View = 'line' | 'carrier' | 'done';
+/** Waar de sessie heen gaat als de rij bijvullingen leeg is: verder na regel `index`, of terug naar het tussenscherm. */
+type Resume = { kind: 'advance' | 'carrier'; index: number } | null;
+/** De stand van de bijvulrij vóór een handeling, zodat ongedaan maken hem terugzet (C1). */
+interface QueueSnap {
+  list: string[];
+  resume: Resume;
+  at: string | null;
+}
 interface UndoEntry {
   id: string;
   index: number;
@@ -24,6 +32,9 @@ interface UndoEntry {
   /** Een overgeslagen regel die toch gewogen werd: de reden komt terug bij ongedaan maken. */
   unskip?: SkipReason;
   topup?: TopUp;
+  /** Een overgeslagen bijvulling: er verandert geen waarde. */
+  topupSkip?: boolean;
+  queue?: QueueSnap;
 }
 export interface Flash {
   text: string;
@@ -62,6 +73,9 @@ export function useWeighSession({
   const [view, setView] = useState<View>('line');
   const [undoStack, setUndoStack] = useState<UndoEntry[]>([]);
   const [topupFor, setTopupFor] = useState<string | null>(null);
+  /* De bijvullingen die na een herschaling nog als stap volgen (C1). */
+  const [topupQueue, setTopupQueue] = useState<string[]>([]);
+  const resumeRef = useRef<Resume>(null);
   const [focusN, setFocusN] = useState(0);
   const [select, setSelect] = useState(false);
   const [reopened, setReopened] = useState<string | null>(null);
@@ -74,7 +88,9 @@ export function useWeighSession({
     for (const line of state.lines) out[line.id] = sendable(line.actual) ? parseAmount(line.actual) : null;
     return out;
   }, [state.lines]);
-  const targets = useMemo(() => effectiveTargets(lines, state.weigh), [lines, state.weigh]);
+  /* Doelen die de verhouding houden: na een herschaling ook voor eerdere regels en de draagstof (C1). */
+  const targets = useMemo(() => ratioTargets(lines, values, state.weigh), [lines, values, state.weigh]);
+  const pending = useMemo(() => pendingTopUps(lines, values, state.weigh), [lines, values, state.weigh]);
   const tare: Tare = state.weigh.tare;
   const done = lines.filter((line) => values[line.id] != null).length;
 
@@ -84,6 +100,10 @@ export function useWeighSession({
   const target = targets[line.id];
   const tolPct = state.weigh.tol[line.id] ?? tolerance;
   const readingMode = tare === 'cumulative' && stored == null && !topupFor;
+  /* Bijvullen bij cumulatief wegen: de weegschaal toont alles wat al gewogen is; je giet tot dat plus de bijvulling. */
+  const topupReading = tare === 'cumulative' && topupFor != null;
+  const grandTotal = lines.reduce((sum, l) => sum + (values[l.id] ?? 0), 0);
+  const topupNeed = topupFor ? (pending[topupFor] ?? 0) : 0;
   const prevTotal = previousTotal(safeIndex, lines, values);
   const draft = drafts[line.id] ?? '';
 
@@ -96,13 +116,14 @@ export function useWeighSession({
   const evaluate = useCallback(
     (text: string) => {
       const parsed = parseAmount(text);
-      const lineValue = parsed == null ? null : readingMode ? lineFromReading(parsed, prevTotal) : round3(parsed);
-      const below = readingMode && parsed != null && lineValue == null;
+      const base = readingMode ? prevTotal : topupReading ? grandTotal : null;
+      const lineValue = parsed == null ? null : base != null ? lineFromReading(parsed, base) : round3(parsed);
+      const below = base != null && parsed != null && lineValue == null;
       const status = lineValue != null && !topupFor ? devStatus(target, lineValue, tolPct, line.res) : null;
       const isNew = lineValue != null && (topupFor ? lineValue > 0 : stored == null || Math.abs(lineValue - stored) > 1e-9);
       return { parsed, lineValue, below, status, isNew };
     },
-    [readingMode, prevTotal, line, topupFor, target, tolPct, stored],
+    [readingMode, topupReading, grandTotal, prevTotal, line, topupFor, target, tolPct, stored],
   );
   const current = evaluate(draft);
 
@@ -144,11 +165,38 @@ export function useWeighSession({
     focus();
   };
 
+  const snap = (): QueueSnap => ({ list: topupQueue, resume: resumeRef.current, at: topupFor });
+
+  /** De volgende bijvulling uit de rij, of verder waar de sessie na de herschaling heen zou gaan. */
+  const nextTopup = (vals: Values, queue: string[]) => {
+    const [first, ...rest] = queue;
+    if (first) {
+      setTopupQueue(rest);
+      setIndex(lines.findIndex((l) => l.id === first));
+      setTopupFor(first);
+      setPrompt(null);
+      setView('line');
+      focus();
+      return;
+    }
+    setTopupQueue([]);
+    const resume = resumeRef.current;
+    resumeRef.current = null;
+    if (resume?.kind === 'carrier') {
+      setTopupFor(null);
+      setIndex(resume.index);
+      setView('carrier');
+      focus();
+      return;
+    }
+    advance(vals, resume ? resume.index : safeIndex);
+  };
+
   /** Bewaart de regel (eerst op dit apparaat) en gaat verder. */
   const commit = (value: number, kind: { type: string; rescale?: boolean; skip?: SkipReason; dpct?: number }) => {
     const id = line.id;
     let weigh = state.weigh;
-    const entry: UndoEntry = { id, index: safeIndex, prev: stored };
+    const entry: UndoEntry = { id, index: safeIndex, prev: stored, queue: snap() };
     let amount = round3(value);
     if (kind.skip) {
       weigh = { ...weigh, skips: { ...weigh.skips, [id]: kind.skip } };
@@ -177,7 +225,16 @@ export function useWeighSession({
     enqueue({ [id]: amount }, weigh);
     setDraft('', id);
     lastConfirm.current = Date.now();
-    advance({ ...values, [id]: amount }, safeIndex);
+    const vals = { ...values, [id]: amount };
+    /* Herschaald: de gewogen regels krijgen hun bijvulling als stap, meteen na deze regel (C1). */
+    const ups = kind.rescale ? pendingTopUps(lines, vals, weigh) : {};
+    const queue = lines.filter((l) => ups[l.id]).map((l) => l.id);
+    if (queue.length) {
+      resumeRef.current = { kind: 'advance', index: safeIndex };
+      nextTopup(vals, queue);
+      return;
+    }
+    advance(vals, safeIndex);
   };
 
   const commitTopup = (added: number) => {
@@ -186,11 +243,27 @@ export function useWeighSession({
     /* Bijvullen kan alleen bij een gewogen regel (alleen die staan in de lijst). */
     const amount = round3(stored! + added);
     const weigh = appendEvent({ ...state.weigh, topups: [...state.weigh.topups, topup] }, { type: 'topup', id, at: topup.at, g: topup.g });
-    setUndoStack((s) => [...s, { id, index: safeIndex, prev: stored, topup }]);
+    setUndoStack((s) => [...s, { id, index: safeIndex, prev: stored, topup, queue: snap() }]);
     enqueue({ [id]: amount }, weigh);
     setDraft('', id);
     lastConfirm.current = Date.now();
-    advance({ ...values, [id]: amount }, safeIndex);
+    nextTopup({ ...values, [id]: amount }, topupQueue);
+  };
+
+  /** Bijvullen overslaan (alleen bij een bijvulling): de regel blijft te laag en het dossier zegt dat ("niet bijgevuld"). */
+  const skipTopup = () => {
+    const id = line.id;
+    setUndoStack((s) => [...s, { id, index: safeIndex, prev: stored, topupSkip: true, queue: snap() }]);
+    enqueue({}, appendEvent(state.weigh, { type: 'topup-skip', id, at: stamp() }));
+    setDraft('', id);
+    nextTopup(values, topupQueue);
+  };
+
+  /** Vanaf het tussenscherm: de bijvullingen die nog openstaan, daarna terug naar het tussenscherm. */
+  const topupNow = () => {
+    const queue = lines.filter((l) => pending[l.id]).map((l) => l.id);
+    resumeRef.current = { kind: 'carrier', index: safeIndex };
+    nextTopup(values, queue);
   };
 
   /** Enter of de knop: bevestigen, of bij een open vraag "houden". `text` komt van een weegschaal die als toetsenbord typt. */
@@ -245,11 +318,18 @@ export function useWeighSession({
     }
     if (topup) weigh = { ...weigh, topups: weigh.topups.filter((t) => !(t.at === topup.at && t.id === topup.id)) };
     weigh = appendEvent(weigh, { type: 'undo', id: entry.id, at: stamp() });
-    undoneId.current = entry.id;
-    enqueue({ [entry.id]: entry.prev }, weigh);
+    if (entry.topupSkip) enqueue({}, weigh);
+    else {
+      undoneId.current = entry.id;
+      enqueue({ [entry.id]: entry.prev }, weigh);
+    }
     setIndex(entry.index);
     setView('line');
-    setTopupFor(null);
+    /* Terug naar de stap van toen, ook een bijvulling met de rest van de rij. */
+    const queue = entry.queue ?? { list: [], resume: null, at: null };
+    setTopupQueue(queue.list);
+    resumeRef.current = queue.resume;
+    setTopupFor(queue.at);
     setDraft('', entry.id);
     focus();
   };
@@ -271,10 +351,16 @@ export function useWeighSession({
     focus(keep);
   };
 
+  const clearQueue = () => {
+    setTopupQueue([]);
+    resumeRef.current = null;
+  };
+
   const move = (dir: 1 | -1) => {
     setIndex(Math.min(lines.length - 1, Math.max(0, safeIndex + dir)));
     setPrompt(null);
     setTopupFor(null);
+    clearQueue();
     setView('line');
     focus();
   };
@@ -284,19 +370,31 @@ export function useWeighSession({
     setPrompt(null);
     setView('line');
     setTopupFor(mode === 'topup' ? id : null);
+    clearQueue();
     focus();
   };
 
-  /** Bij openen: naar `at`, of de eerste open regel. */
+  /**
+   * Bij openen: naar `at`, of de eerste open regel. Na herladen (C3): Ongedaan maken uit het weeglogboek, en is al
+   * het concentraat gewogen maar de draagstof nog niet, dan eerst het tussenscherm.
+   */
   const start = (at?: string) => {
     const wanted = at ? lines.findIndex((l) => l.id === at) : -1;
     const first = firstOpen(lines, values);
+    const carriers = lines.filter((l) => l.isSolvent);
+    const atCarrier =
+      wanted < 0 && done > 0 && carriers.length > 0 && carriers.every((l) => values[l.id] == null) && lines.every((l) => l.isSolvent || values[l.id] != null);
     setIndex(wanted >= 0 ? wanted : Math.max(0, first));
     setPrompt(null);
     setTopupFor(null);
+    clearQueue();
     setReopened(null);
-    setView('line');
-    carrierShown.current = false;
+    setView(atCarrier ? 'carrier' : 'line');
+    carrierShown.current = atCarrier;
+    if (!undoStack.length) {
+      const rebuilt = undoFromEvents(lines, values, state.weigh);
+      if (rebuilt) setUndoStack([{ ...rebuilt, index: lines.findIndex((l) => l.id === rebuilt.id) }]);
+    }
     focus();
   };
 
@@ -325,6 +423,11 @@ export function useWeighSession({
   return {
     values,
     targets,
+    pending,
+    topupNeed,
+    topupReading,
+    grandTotal,
+    queueLeft: topupQueue.length,
     tare,
     done,
     index: safeIndex,
@@ -345,7 +448,7 @@ export function useWeighSession({
     canUndo: undoStack.length > 0,
     undoName: undoStack.length ? lines.find((l) => l.id === undoStack.at(-1)!.id)!.name : '',
     /** Wat Ongedaan maken terugdraait: de regel, en de waarde of "overgeslagen". */
-    undoLast: undoStack.length ? { id: undoStack.at(-1)!.id, skip: Boolean(undoStack.at(-1)!.skip) } : null,
+    undoLast: undoStack.length ? { id: undoStack.at(-1)!.id, skip: Boolean(undoStack.at(-1)!.skip), topupSkip: Boolean(undoStack.at(-1)!.topupSkip) } : null,
     setDraft,
     edit,
     type,
@@ -354,6 +457,8 @@ export function useWeighSession({
     confirm,
     rescale,
     skip,
+    skipTopup,
+    topupNow,
     undo,
     reenter,
     move,

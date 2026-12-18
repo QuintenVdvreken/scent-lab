@@ -49,6 +49,9 @@ interface Scenario {
   perfumeCount?: number | null;
   perfumes?: Any[] | null;
   mixes?: Any[] | null;
+  /** The drydown query of the latest evaluations (C9); `drydownError` simulates a database without the column. */
+  drydowns?: Any[] | null;
+  drydownError?: boolean;
   errors?: Partial<Record<'formulas' | 'batches' | 'evals' | 'materials', boolean>>;
 }
 function setup(s: Scenario = {}) {
@@ -57,7 +60,13 @@ function setup(s: Scenario = {}) {
   page.db.on('profiles', 'select', { data: s.profile ?? null });
   page.db.on('formulas', 'select', { data: s.formulas === undefined ? [] : s.formulas, error: err('formulas') });
   page.db.on('batches', 'select', { data: s.batches === undefined ? [] : s.batches, error: err('batches') });
-  page.db.on('evaluations', 'select', (q) => (q.columns === 'id' ? { count: s.evalCount ?? null } : { data: s.evals ?? null, error: err('evals') }));
+  page.db.on('evaluations', 'select', (q) =>
+    q.columns === 'id'
+      ? { count: s.evalCount ?? null }
+      : q.columns === 'id,drydown'
+        ? { data: s.drydowns ?? null, error: s.drydownError ? { message: 'no column' } : null }
+        : { data: s.evals ?? null, error: err('evals') },
+  );
   page.db.on('materials', 'select', { data: s.materials === undefined ? [] : s.materials, error: err('materials') });
   page.db.on('material_lots', 'select', { data: s.lots ?? null });
   page.db.on('perfumes', 'select', (q) => (q.columns === 'id' ? { count: s.perfumeCount ?? null } : { data: s.perfumes ?? null }));
@@ -292,6 +301,27 @@ describe('dashboard', () => {
     const first = findAll(b.activity, 'li')[0];
     expect(findAll(first, 'span')).toHaveLength(1);
     expect(textOf(first)).toContain('batch');
+  });
+
+  test('C9: quick smell logs read "Day 7 · 2/5" like the batch page, without the stored English summary', async () => {
+    const evals = [
+      { id: 'e1', batch_id: 'b1', timepoint_min: 0, intensity: null, notes: 'Blotter · Rating 2/5', created_at: day(-1), batches: { id: 'b1', number: 'B1', product_name: null } },
+      { id: 'e2', batch_id: 'b1', timepoint_min: 0, intensity: null, notes: 'Skin · Off notes: sour', created_at: day(-2), batches: { id: 'b1', number: 'B1', product_name: null } },
+      { id: 'e3', batch_id: 'b1', timepoint_min: 60, intensity: 2, notes: 'timed', created_at: day(-3), batches: { id: 'b1', number: 'B1', product_name: null } },
+    ];
+    const drydowns = [{ id: 'e1', drydown: { day: 7, rating: 2 } }, { id: 'e2', drydown: { day: 14, offNotes: 'sour' } }, { id: 'e3', drydown: null }];
+    setup({ batches: [B('b1', { status: 'released' })], evals, drydowns });
+    let ev = findAll(blocks(await open()).evals, 'li').map((li) => textOf(li));
+    expect(ev).toEqual(['B1Day 7 · 2/5', 'B1sourDay 14', `B1timed${dict.en.evalAt.replace('{h}', '1')}, 2/5`]);
+    page.locale = 'nl';
+    setup({ batches: [B('b1', { status: 'released' })], evals, drydowns });
+    ev = findAll(blocks(await open()).evals, 'li').map((li) => textOf(li));
+    expect(ev[0]).toBe('B1Dag 7 · 2/5');
+    /* Without the drydown column: the old display. */
+    page.locale = 'en';
+    setup({ batches: [B('b1', { status: 'released' })], evals, drydowns, drydownError: true });
+    ev = findAll(blocks(await open()).evals, 'li').map((li) => textOf(li));
+    expect(ev[0]).toBe('B1Blotter · Rating 2/5right away');
   });
 
   test('missing evaluation rows read as none', async () => {

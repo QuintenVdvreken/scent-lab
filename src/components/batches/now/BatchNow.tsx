@@ -30,7 +30,7 @@ import { reviewStore, useReview } from '@/components/batches/reviewStore';
 import QuickNote from '@/components/batches/QuickNote';
 import { NowLayout } from './NowLayout';
 import { focusNow } from './focus';
-import { noteStage, pushMoveToast } from './moveToast';
+import { noteStage, pushChanged, pushMoveToast } from './moveToast';
 import { createFromActuals, type FromActualsInfo } from './fromActuals';
 import { NowWeigh, type NowCheck, type NowWeighInfo } from './NowWeigh';
 import { NowConcentrate, type NowConcentrateInfo } from './NowConcentrate';
@@ -177,10 +177,33 @@ export default function BatchNow({
     const timer = setTimeout(() => setReached((cur) => ({ ...cur!, index: -1 })), 1200);
     return () => clearTimeout(timer);
   }, [reached?.text]); // eslint-disable-line react-hooks/exhaustive-deps
+  /* C4: verdwijnt de hoofdactie terwijl ze de focus had (Log smell na bewaren), dan niet op <body> blijven staan. */
+  const primaryKey = `${stageKey}|${now.primary?.kind ?? ''}|${now.secondaries.join(',')}`;
+  const firstPaint = useRef(true);
+  useEffect(() => {
+    if (firstPaint.current) {
+      firstPaint.current = false;
+      return;
+    }
+    const timer = setTimeout(() => {
+      if (document.activeElement === document.body) focusNow(rootRef.current);
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [primaryKey]);
   const guarded = (run: () => void) => () => {
     if (Date.now() - changedAt.current < STAGE_GUARD_MS) return;
     run();
   };
+
+  /** Mislukt: stond de batch al ergens anders, dan "Al gewijzigd" en de pagina vernieuwen; anders de gewone fout. */
+  function changedOrFail(result: { reason?: string; changed?: boolean }) {
+    if (result.reason === 'changed' || result.changed) {
+      pushChanged(batch.id, L.hAlreadyChanged);
+      router.refresh();
+      return;
+    }
+    flash(L.stepFail);
+  }
 
   /** Regels die nog niet gewogen zijn, worden bij deze stap volgens plan gevuld: eerst bevestigen. */
   async function moveConfirmed(to: Stage) {
@@ -199,9 +222,10 @@ export default function BatchNow({
 
   /** Terug naar de vorige fase; een afgeronde batch gaat via heropenen terug naar beoordelen. */
   async function undoMove(to: Stage, from: Stage) {
-    const result = to === 'finished' ? await reopenBatch(batch.id) : await moveBatch(batch.id, from);
+    /* De server controleert dat de batch nog in `to` staat (R2-D9): een oude melding in een ander tabblad doet niets. */
+    const result = to === 'finished' ? await reopenBatch(batch.id, { from: to }) : await moveBatch(batch.id, from, undefined, { from: to });
     if (!result.ok) {
-      flash(L.stepFail);
+      changedOrFail(result);
       return;
     }
     noteStage(batch.id, from);
@@ -213,13 +237,13 @@ export default function BatchNow({
     setBusy(true);
     const duration = num(days);
     const from = stage!;
-    const result = await moveBatch(batch.id, to, to === 'macerating' ? (duration ?? undefined) : undefined);
+    const result = await moveBatch(batch.id, to, to === 'macerating' ? (duration ?? undefined) : undefined, { from });
     if (result.ok && opts?.closeIdea && formula && !ideaClosed) {
       await setFormulaStatus(formula.id, 'approved');
     }
     setBusy(false);
     if (!result.ok) {
-      flash(L.stepFail);
+      changedOrFail(result);
       return;
     }
     const moved = L.hMoved.replace('{stage}', stageLabel(to, activeBoard, L));
@@ -236,10 +260,10 @@ export default function BatchNow({
 
   async function handleReopenBatch() {
     setBusy(true);
-    const result = await reopenBatch(batch.id);
+    const result = await reopenBatch(batch.id, { from: 'finished' });
     setBusy(false);
     if (!result.ok) {
-      flash(L.stepFail);
+      changedOrFail(result);
       return;
     }
     noteStage(batch.id, 'review');

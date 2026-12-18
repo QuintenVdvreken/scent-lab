@@ -3,7 +3,7 @@
 import type { ReactNode } from 'react';
 import { CalendarPlus, CheckCircle2, TriangleAlert } from 'lucide-react';
 import { plural } from '@/lib/utils/i18n/plural';
-import { Button, Field, Input, SaveIndicator, chipClass } from '@/components/ui';
+import { Button, Field, Input, SaveIndicator, chipClass, cx } from '@/components/ui';
 import { packStore, usePack } from '@/components/batches/packStore';
 import { openBatchTab } from '@/lib/batches/tabs';
 import { makeFormat } from '@/lib/utils/format';
@@ -11,6 +11,9 @@ import { PackWarning } from '@/components/batches/PackWarning';
 import { ContextRow, ContextTitle, NowLayout } from './NowLayout';
 
 const MATURATION_PRESETS = ['14', '28', '42', '60'] as const;
+/* Op een aanraakscherm (C5): chips 44 px, velden 48 px, zoals in het ruikpaneel. */
+const touchChip = 'pointer-coarse:h-11 pointer-coarse:px-4';
+const touchField = 'pointer-coarse:h-12';
 
 /**
  * Afgevuld: kies de rijptijd en maak het etiket. De flessen typ je hier of in Etiket & kaart: beide schrijven
@@ -58,7 +61,7 @@ export function NowBottle({
             <Field label={L.matDays} htmlFor="md" className="mb-3">
               <div className="mb-2 flex flex-wrap gap-1.5">
                 {MATURATION_PRESETS.map((preset) => (
-                  <button key={preset} type="button" disabled={locked} onClick={() => onDays(preset)} aria-pressed={days === preset} className={chipClass(days === preset)}>
+                  <button key={preset} type="button" disabled={locked} onClick={() => onDays(preset)} aria-pressed={days === preset} className={cx(chipClass(days === preset), touchChip)}>
                     {preset}d
                   </button>
                 ))}
@@ -70,10 +73,10 @@ export function NowBottle({
                 value={days}
                 disabled={locked}
                 onChange={(event) => onDays(event.target.value)}
-                className="max-w-[90px] text-right font-mono tabular-nums"
+                className={cx('max-w-[90px] text-right font-mono tabular-nums', touchField)}
               />
               {onCalendar && (
-                <Button variant="quiet" size="sm" className="mt-2" onClick={onCalendar}>
+                <Button variant="quiet" size="sm" className="mt-2 pointer-coarse:h-11" onClick={onCalendar}>
                   <CalendarPlus className="size-3.5" aria-hidden="true" />
                   {L.hAddCalendar}
                 </Button>
@@ -88,10 +91,10 @@ export function NowBottle({
               </div>
               <div className="grid grid-cols-2 gap-x-3">
                 <Field label={L.bBottles} htmlFor="nb" className="mb-0">
-                  <Input id="nb" type="text" inputMode="numeric" value={pack.bottles} disabled={locked} className="font-mono tabular-nums" onChange={(event) => packStore(batchId).edit('bottles', event.target.value)} />
+                  <Input id="nb" type="text" inputMode="numeric" value={pack.bottles} disabled={locked} className={cx('font-mono tabular-nums', touchField)} onChange={(event) => packStore(batchId).edit('bottles', event.target.value)} />
                 </Field>
                 <Field label={L.bBottleMl} htmlFor="nm" className="mb-0">
-                  <Input id="nm" type="text" inputMode="decimal" value={pack.ml} disabled={locked} className="font-mono tabular-nums" onChange={(event) => packStore(batchId).edit('ml', event.target.value)} />
+                  <Input id="nm" type="text" inputMode="decimal" value={pack.ml} disabled={locked} className={cx('font-mono tabular-nums', touchField)} onChange={(event) => packStore(batchId).edit('ml', event.target.value)} />
                 </Field>
               </div>
               <PackWarning bottles={pack.bottles} ml={pack.ml} estimatedMl={estimatedMl} f={makeFormat(locale === 'nl' ? 'nl' : 'en')} L={L} />

@@ -250,7 +250,7 @@ describe('batch page', () => {
       { id: 'e2', timepoint_min: 60, intensity: null, notes: null, created_at: 'd' },
     ]);
     expect(ev.drydowns).toEqual({ a: {} });
-    expect(ev.schedule).toEqual({ maturationUntil: '2026-04-01', maturationDays: 21, defaultDays: 30, items: [{ id: 'm1', name: 'Iso E' }], nextVersion: 4 });
+    expect(ev.schedule).toEqual({ maturationUntil: '2026-04-01', maturationDays: 21, defaultDays: 30, items: [{ id: 'm1', name: 'Iso E' }], nextVersion: 4, pastMaturing: false });
     /* Bottled: the schedule is in the Now panel, not twice in the tab. */
     expect(ev.showSchedule).toBe(false);
 
@@ -452,9 +452,9 @@ describe('batch page', () => {
         ],
       });
     withCarrier(1);
-    expect(nowOf(await open()).concentrate.carrier).toEqual({ grams: 8.1, name: 'Ethanol 0' });
+    expect(nowOf(await open()).concentrate.carrier).toEqual({ grams: 8.1, name: 'Ethanol 0', plannedPct: 20 });
     withCarrier(2);
-    expect(nowOf(await open()).concentrate.carrier).toEqual({ grams: 8.1, name: null });
+    expect(nowOf(await open()).concentrate.carrier).toEqual({ grams: 8.1, name: null, plannedPct: expect.closeTo(100 / 9, 6) });
 
     setup({ batch: { status: 'maturing', maturation_until: until } });
     tree = await open();
@@ -522,7 +522,7 @@ describe('batch page', () => {
     const now = nowOf(tree);
     expect(now.fromActuals).toEqual({
       items: [{ material_id: 'm1', grams: 1.5 }],
-      changes: [{ name: 'Iso E', from: 1, to: 1.5 }],
+      changes: [{ name: 'Iso E', from: 1, to: 1.5, batchFrom: 2, batchTo: 3 }],
       kept: 0,
       allWithin: false,
       all: null,
@@ -563,4 +563,36 @@ describe('batch page', () => {
     expect(nowOf(tree).fromActuals).toMatchObject({ items: [{ material_id: 'm1', grams: 1.005 }, { material_id: 'm3', grams: 1.005 }], allWithin: true, all: null });
     expect(propsOf(tree, BatchMoreMenu).fromActuals).toBeNull();
   });
+
+  test('C1: after a rescale the Now panel flags the line that was not topped up, and v{n} takes the rescale off first', async () => {
+    const snap3 = {
+      inci_list: [],
+      public: CARD,
+      version: 3,
+      items: [
+        { material_id: 'm1', name: 'Iso E', grams: 1, planned_g: 2, dilution_pct: 100, is_solvent: false },
+        { material_id: 'm2', name: 'Hedione', grams: 1, planned_g: 2, dilution_pct: 100, is_solvent: false },
+      ],
+    };
+    /* Hedione weighed 2 at plan, Iso E 2.2 (over) → rescale ×1.1; Hedione was not topped up. */
+    setup({
+      batch: { status: 'released', formula_version_id: 'v2', snapshot: snap3, label: { weigh: { rescales: [{ after: 'i1', factor: 1.1, at: 't' }] } } },
+      version: { formula_id: 'f2', version: 3 },
+      formula: { id: 'f2', status: 'testing', board_stages: null },
+      items: [
+        { id: 'i2', material_id: 'm2', planned_g: 2, actual_g: 2, materials: mat({ name: 'Hedione' }) },
+        { id: 'i1', material_id: 'm1', planned_g: 2, actual_g: 2.2, materials: mat() },
+      ],
+    });
+    const tree = await open();
+    const now = nowOf(tree);
+    expect(now.concentrate.notToppedUp).toBe(1);
+    expect(now.concentrate.out).toEqual([{ id: 'i2', name: 'Hedione', dg: expect.closeTo(-0.2, 9), dpct: expect.closeTo(-9.0909, 3), topup: true }]);
+    /* Iso E is the new plan; Hedione loses its share in the next version (2 / 1.1 / 2 × 1 g). */
+    expect(now.fromActuals.items).toEqual([{ material_id: 'm2', grams: 0.909 }]);
+    expect(now.fromActuals.changes[0]).toMatchObject({ name: 'Hedione', batchFrom: expect.closeTo(2.2, 9), batchTo: 2 });
+    /* From review on, missed smell points are "missed". */
+    expect(propsOf(tree, BatchEvaluations).schedule).toMatchObject({ pastMaturing: true });
+  });
 });
+

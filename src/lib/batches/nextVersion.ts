@@ -12,8 +12,8 @@ export interface FromActuals {
   items: { material_id: string; grams: number }[];
   /** Namen van overgeslagen regels die ongewijzigd blijven (voor de notitie). */
   skipped: string[];
-  /** Wat verandert, voor de voorvertoning: naam, formulegram en nieuwe gram. */
-  changes: { name: string; from: number; to: number }[];
+  /** Wat verandert, voor de voorvertoning: naam, formulegram en nieuwe gram, en in de batch het doel en het gewogen gewicht (C7). */
+  changes: { name: string; from: number; to: number; batchFrom?: number; batchTo?: number }[];
   /** Grondstoffen die wel verschillen maar binnen de marge bleven en dus blijven zoals ze waren (met `only`). */
   kept: number;
 }
@@ -23,6 +23,7 @@ export interface FromActuals {
  * @param skips    material_ids van overgeslagen regels
  * @param unmeasured material_ids van regels die niet gemeten zijn
  * @param only     alleen deze material_ids veranderen (buiten de marge, B15); zonder: elke gewogen grondstof
+ * @param factor   het product van alle herschalingen (C1): gewogen / factor, zodat meeschalen de formule niet verandert
  * @returns null als de snapshot te oud is (geen regels met formulegram): dan verschijnt de knop niet.
  */
 export function nextVersionFromActuals(
@@ -31,6 +32,7 @@ export function nextVersionFromActuals(
   skips: string[],
   unmeasured: string[],
   only?: string[],
+  factor = 1,
 ): FromActuals | null {
   const snapItems = snapshot.items ?? [];
   if (!snapItems.length || snapItems.some((i) => !Number.isFinite(i.grams) || !Number.isFinite(i.planned_g))) return null;
@@ -60,7 +62,7 @@ export function nextVersionFromActuals(
     }
     const weighed = actual?.get(id);
     if (leaveOut.has(id) || weighed == null || line.planned <= 0) continue;
-    const grams = Math.round(((line.grams * weighed) / line.planned) * 1000) / 1000;
+    const grams = Math.round(((line.grams * weighed) / factor / line.planned) * 1000) / 1000;
     if (Math.abs(grams - line.grams) < MIN_CHANGE_G) continue;
     /* Binnen de marge is pipetruis: die regel blijft zoals in de formule. */
     if (allowed && !allowed.has(id)) {
@@ -68,7 +70,7 @@ export function nextVersionFromActuals(
       continue;
     }
     items.push({ material_id: id, grams });
-    changes.push({ name: line.name, from: Math.round(line.grams * 1000) / 1000, to: grams });
+    changes.push({ name: line.name, from: Math.round(line.grams * 1000) / 1000, to: grams, batchFrom: line.planned * factor, batchTo: weighed });
   }
   return { items, skipped, changes, kept };
 }

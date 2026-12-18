@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'vitest';
 import {
   appendEvent, cumulativeTarget, devStatus, effectiveTargets, emptyWeigh, firstOpen, lastEventTime, lineFromReading, lineTol,
-  mgHint, nextOpen, parseAmount, parseWeighLabel, pendingTopUps, previousTotal, projectedTotal, promptFor, storedTare,
-  stripScaleInput, topUps, weighTotals, type WeighLine,
+  mgHint, nextOpen, parseAmount, parseWeighLabel, pendingTopUps, plannedShare, previousTotal, projectedTotal, promptFor, ratioTargets,
+  rescaleFactor, storedTare, stripScaleInput, sumTopUps, undoFromEvents, weighTotals, type WeighLabel, type WeighLine,
 } from '@/lib/batches/weigh';
 
 const L3: WeighLine[] = [
@@ -122,13 +122,9 @@ describe('deviation', () => {
 });
 
 describe('top-ups and totals', () => {
-  test('topUps for earlier weighed, non-skipped lines (F2)', () => {
-    const values = { a: 2, b: 0, c: null };
-    expect(topUps(L3, values, 2, 1.1)).toEqual([{ id: 'a', g: expect.closeTo(0.2, 9) }]);
-    expect(topUps(L3, { a: 2, b: 1 }, 2, 1.1, { b: 'stock' })).toHaveLength(1);
-    expect(topUps(L3, { a: 2, b: 1 }, 2, 1.1)).toHaveLength(2);
-    expect(topUps(L3, values, 0, 1.1)).toEqual([]);
-    expect(topUps(L3, values, -1, 1.1)).toEqual([]);
+  test('sumTopUps adds the pending grams', () => {
+    expect(sumTopUps({})).toBe(0);
+    expect(sumTopUps({ a: 0.2, b: 0.3 })).toBeCloseTo(0.5);
   });
 
   test('pendingTopUps follow every later rescale and count what was added', () => {
@@ -205,5 +201,102 @@ describe('events', () => {
     expect(w.events[0].at).toBe('t5');
     expect(lastEventTime(w)).toBe('t204');
     expect(lastEventTime({ events: [{ type: 'x', at: '' }] })).toBeNull();
+  });
+});
+
+describe('C1: targets that hold the ratios', () => {
+  /* The reviewer's batch in small: two concentrate lines and a carrier, planned 18 % concentrate. */
+  const P: WeighLine[] = [
+    { id: 'h', planned: 2.88, res: 0.001 },
+    { id: 'i', planned: 2.16, res: 0.001 },
+    { id: 'x', planned: 3.96, res: 0.001 },
+    { id: 'e', planned: 41, res: 0.001, isSolvent: true },
+  ];
+  const rescale = { after: 'i', factor: 2.4 / 2.16, at: '' };
+
+  test('rescaleFactor multiplies known rescales only; plannedShare comes from the plan', () => {
+    expect(rescaleFactor(P, { rescales: [] })).toBe(1);
+    expect(rescaleFactor(P, { rescales: [rescale, { after: 'zz', factor: 2, at: '' }] })).toBeCloseTo(1.1111, 4);
+    expect(plannedShare(P)).toBeCloseTo(0.18, 9);
+    expect(plannedShare([{ id: 'a', planned: 0, res: 0.001 }])).toBe(1);
+  });
+
+  test('without a rescale ratioTargets is the plan (effectiveTargets)', () => {
+    const values = { h: 2.88, i: 2.16, x: 3.96 };
+    expect(ratioTargets(P, values, { rescales: [] })).toEqual(effectiveTargets(P, { rescales: [] }));
+    expect(ratioTargets(P, values, { rescales: [{ after: 'zz', factor: 2, at: '' }] })).toEqual(effectiveTargets(P, { rescales: [] }));
+  });
+
+  test('after a rescale every line is plan × factor: an earlier line that was not topped up shows its shortfall', () => {
+    const t = ratioTargets(P, { h: 2.88, i: 2.4 }, { rescales: [rescale] });
+    expect(t.h).toBeCloseTo(3.2, 9);
+    expect(t.i).toBeCloseTo(2.4, 9);
+    expect(t.x).toBeCloseTo(4.4, 9);
+    /* The carrier is still plan × factor while concentrate is open. */
+    expect(t.e).toBeCloseTo(41 * (2.4 / 2.16), 9);
+    expect(devStatus(t.h, 2.88, 1, 0.001).dpct).toBeCloseTo(-10, 6);
+    /* Two rescales: every line gets both factors. */
+    const two = ratioTargets(P, { h: 2.88, i: 2.4, x: 4.62 }, { rescales: [rescale, { after: 'x', factor: 1.05, at: '' }] });
+    expect(two.h).toBeCloseTo(3.36, 9);
+  });
+
+  test('topped up in full and weighed at target, the carrier target gives the planned strength', () => {
+    const w = { rescales: [rescale], skips: {}, topups: [] };
+    const values: Record<string, number> = { h: 2.88, i: 2.4 };
+    values.x = ratioTargets(P, values, w).x;
+    values.h += pendingTopUps(P, values, w).h;
+    const t = ratioTargets(P, values, w);
+    const conc = values.h + values.i + values.x;
+    expect(conc / (conc + t.e)).toBeCloseTo(0.18, 9);
+    expect(t.e).toBeCloseTo(45.556, 3);
+  });
+
+  test('a skipped top-up or a skipped line lowers the carrier so the strength stays as planned', () => {
+    const values = { h: 2.88, i: 2.4, x: 4.4 };
+    const t = ratioTargets(P, values, { rescales: [rescale] });
+    const conc = 2.88 + 2.4 + 4.4;
+    expect(t.e).toBeCloseTo(conc / 0.18 - conc, 9);
+    /* Two carrier lines share it by plan; a carrier with no plan gets nothing. */
+    const split = ratioTargets([...P.slice(0, 3), { id: 'e1', planned: 30, res: 0.001, isSolvent: true }, { id: 'e2', planned: 10, res: 0.001, isSolvent: true }], values, { rescales: [rescale] });
+    expect(split.e1 / split.e2).toBeCloseTo(3, 9);
+    const zero = ratioTargets([...P.slice(0, 3), { id: 'e0', planned: 0, res: 0.001, isSolvent: true }], values, { rescales: [rescale] });
+    expect(zero.e0).toBe(0);
+    /* More concentrate than the plan allows can never ask for negative carrier. */
+    expect(ratioTargets([{ id: 'c', planned: 1, res: 0.001 }, { id: 's', planned: 0, res: 0.001, isSolvent: true }], { c: 2 }, { rescales: [{ after: 'c', factor: 2, at: '' }] }).s).toBe(0);
+  });
+});
+
+describe('C3: undo rebuilt from the weigh log', () => {
+  const W = (o: Partial<WeighLabel>): WeighLabel => ({ ...emptyWeigh(), ...o });
+  test('nothing to undo: no events, an undo, an unknown event, an unknown line or no value', () => {
+    expect(undoFromEvents(L3, {}, W({}))).toBeNull();
+    expect(undoFromEvents(L3, { a: 2 }, W({ events: [{ type: 'confirm', id: 'a', at: 't', g: 2 }, { type: 'undo', id: 'a', at: 't2' }] }))).toBeNull();
+    expect(undoFromEvents(L3, { a: 2 }, W({ events: [{ type: 'tare', at: 't' }] }))).toBeNull();
+    expect(undoFromEvents(L3, { zz: 2 }, W({ events: [{ type: 'confirm', id: 'zz', at: 't', g: 2 }] }))).toBeNull();
+    expect(undoFromEvents(L3, { a: null }, W({ events: [{ type: 'confirm', id: 'a', at: 't', g: 2 }] }))).toBeNull();
+  });
+
+  test('confirm and kept give the line with no earlier value; a mismatch or a re-weigh gives nothing', () => {
+    expect(undoFromEvents(L3, { a: 2 }, W({ events: [{ type: 'confirm', id: 'a', at: 't', g: 2 }] }))).toEqual({ id: 'a', prev: null });
+    expect(undoFromEvents(L3, { a: 2.1 }, W({ events: [{ type: 'kept', id: 'a', at: 't', g: 2.1 }] }))).toEqual({ id: 'a', prev: null });
+    expect(undoFromEvents(L3, { a: 2.5 }, W({ events: [{ type: 'confirm', id: 'a', at: 't', g: 2 }] }))).toBeNull();
+    expect(undoFromEvents(L3, { a: 2 }, W({ events: [{ type: 'confirm', id: 'a', at: 't' }] }))).toBeNull();
+    const reweigh = [{ type: 'confirm', id: 'a', at: 't1', g: 1.9 }, { type: 'confirm', id: 'b', at: 't2', g: 1 }, { type: 'confirm', id: 'a', at: 't3', g: 2 }];
+    expect(undoFromEvents(L3, { a: 2 }, W({ events: reweigh }))).toBeNull();
+    /* An earlier weighing that was undone, or a skipped top-up, does not count. */
+    const undone = [{ type: 'confirm', id: 'a', at: 't1', g: 1.9 }, { type: 'undo', id: 'a', at: 't2' }, { type: 'topup-skip', id: 'a', at: 't3' }, { type: 'confirm', id: 'a', at: 't4', g: 2 }];
+    expect(undoFromEvents(L3, { a: 2 }, W({ events: undone }))).toEqual({ id: 'a', prev: null });
+  });
+
+  test('skip, rescale, top-up and skipped top-up', () => {
+    expect(undoFromEvents(L3, { b: 0 }, W({ skips: { b: 'stock' }, events: [{ type: 'skip', id: 'b', at: 't', g: 0 }] }))).toEqual({ id: 'b', prev: null, skip: true });
+    expect(undoFromEvents(L3, { b: 0 }, W({ events: [{ type: 'skip', id: 'b', at: 't', g: 0 }] }))).toBeNull();
+    const r = { after: 'b', factor: 1.2, at: 'r' };
+    expect(undoFromEvents(L3, { b: 1.2 }, W({ rescales: [r], events: [{ type: 'rescale', id: 'b', at: 't', g: 1.2 }] }))).toEqual({ id: 'b', prev: null, rescale: r });
+    expect(undoFromEvents(L3, { b: 1.2 }, W({ events: [{ type: 'rescale', id: 'b', at: 't', g: 1.2 }] }))).toBeNull();
+    const up = { id: 'a', g: 0.4, at: 'u' };
+    expect(undoFromEvents(L3, { a: 2.4 }, W({ topups: [up], events: [{ type: 'topup', id: 'a', at: 'u', g: 0.4 }] }))).toEqual({ id: 'a', prev: 2, topup: up });
+    expect(undoFromEvents(L3, { a: 2.4 }, W({ topups: [], events: [{ type: 'topup', id: 'a', at: 'u', g: 0.4 }] }))).toBeNull();
+    expect(undoFromEvents(L3, { a: 2 }, W({ events: [{ type: 'topup-skip', id: 'a', at: 'u' }] }))).toEqual({ id: 'a', prev: 2, topupSkip: true });
   });
 });

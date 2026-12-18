@@ -5,7 +5,7 @@ import BatchNow from '@/components/batches/now/BatchNow';
 import BatchLabelPanel from '@/components/batches/BatchLabelPanel';
 import { PageHeader } from '@/components/ui';
 import { brusselsDay, daysBetween, loadSmellData, maturationStart, nextSmell, smellSchedule } from '@/lib/smell'; // WP-F
-import { devStatus, effectiveTargets, firstOpen, lastEventTime, parseWeighLabel, storedTare, weighTotals } from '@/lib/batches/weigh';
+import { devStatus, firstOpen, lastEventTime, parseWeighLabel, pendingTopUps, plannedShare, ratioTargets, rescaleFactor, storedTare, weighTotals } from '@/lib/batches/weigh';
 import { nextActiveStage, parseIdeaConfig, resolveBatchWorkflow, stageIndex, stageOf, weighRes } from '@/lib/batches/calc';
 import { batchSteps, nowFor } from '@/lib/batches/now';
 import { todayIso } from '@/lib/batches/primary';
@@ -247,9 +247,11 @@ export default async function BatchPage({ params, searchParams }: { params: Prom
   const evalCount = (evals ?? []).length;
 
   /* Het Nu-paneel: voortgang van het wegen (met herschaalde doelen), de afwijkingen en het ruikschema. */
-  const lines = weigh.map((item) => ({ id: item.id, planned: item.planned, res: weighRes(weighModeKey, item.density ?? null, dropsPerMl) }));
+  const lines = weigh.map((item) => ({ id: item.id, planned: item.planned, res: weighRes(weighModeKey, item.density ?? null, dropsPerMl), isSolvent: item.isSolvent }));
   const values = Object.fromEntries(weigh.map((item) => [item.id, item.actual]));
-  const targets = effectiveTargets(lines, weighLabel);
+  /* Doelen die de verhouding houden (C1); een regel die na een herschaling niet bijgevuld werd, valt zo op. */
+  const targets = ratioTargets(lines, values, weighLabel);
+  const notTopped = pendingTopUps(lines, values, weighLabel);
   const totals = weighTotals(lines, values, targets, weighLabel.skips);
   const open1 = firstOpen(lines, values);
   const weighInfo = {
@@ -268,8 +270,9 @@ export default async function BatchPage({ params, searchParams }: { params: Prom
     out: weigh.flatMap((item, i) => {
       if (item.actual == null || weighLabel.skips[item.id] || unmeasured.includes(item.id)) return [];
       const status = devStatus(targets[item.id], item.actual, weighLabel.tol[item.id] ?? tolerance, lines[i].res);
-      return status.band === 'ok' ? [] : [{ id: item.id, name: item.name, dg: status.dg, dpct: status.dpct }];
+      return status.band === 'ok' ? [] : [{ id: item.id, name: item.name, dg: status.dg, dpct: status.dpct, ...(notTopped[item.id] ? { topup: true } : {}) }];
     }),
+    notToppedUp: Object.keys(notTopped).length,
     unmeasured: unmeasured.length,
     skipped: Object.keys(weighLabel.skips).length,
     /* Concentraat + draagstof apart (B8): "Concentraat 9,241 g + ethanol 41,020 g = 50,261 g · 18,4 %". */
@@ -277,6 +280,8 @@ export default async function BatchPage({ params, searchParams }: { params: Prom
       ? {
           grams: weigh.filter((item) => item.isSolvent).reduce((sum, item) => sum + (item.actual ?? 0), 0),
           name: weigh.filter((item) => item.isSolvent).length === 1 ? weigh.find((item) => item.isSolvent)!.name : null,
+          /* De sterkte van het plan, om de echte sterkte ernaast te zetten (C1). */
+          plannedPct: plannedShare(lines) * 100,
         }
       : null,
   };
@@ -297,9 +302,11 @@ export default async function BatchPage({ params, searchParams }: { params: Prom
   const toMaterials = (ids: string[]) => ids.flatMap((itemId) => (materialOf.has(itemId) ? [materialOf.get(itemId)!] : []));
   const canFromActuals = Boolean(formulaRow && batch.formula_version_id && hasFullSnapshot(original));
   const planArgs = [actualByMaterial(allItems), toMaterials(Object.keys(weighLabel.skips)), toMaterials(unmeasured)] as const;
+  /* Meeschalen betekent "houd de formule": die factor gaat er eerst af, alleen echte verschuivingen gaan mee (C1). */
+  const factor = rescaleFactor(lines, weighLabel);
   /* B15: standaard veranderen alleen de grondstoffen buiten de marge (de rest is pipetruis); ligt niets erbuiten, dan alles. */
-  const allPlan = canFromActuals ? nextVersionFromActuals(original, ...planArgs) : null;
-  const outPlan = canFromActuals ? nextVersionFromActuals(original, ...planArgs, toMaterials(concentrate.out.map((d) => d.id))) : null;
+  const allPlan = canFromActuals ? nextVersionFromActuals(original, ...planArgs, undefined, factor) : null;
+  const outPlan = canFromActuals ? nextVersionFromActuals(original, ...planArgs, toMaterials(concentrate.out.map((d) => d.id)), factor) : null;
   const toPlan = (plan: NonNullable<typeof allPlan>, allWithin: boolean) => ({ items: plan.items, changes: plan.changes, kept: plan.kept, allWithin });
   const actualsPlan = allPlan && outPlan ? (outPlan.items.length ? toPlan(outPlan, false) : toPlan(allPlan, true)) : null;
   const fromActuals = actualsPlan
@@ -441,7 +448,7 @@ export default async function BatchPage({ params, searchParams }: { params: Prom
                 locale={l}
                 drydowns={smell.drydowns} // WP-F
                 showSchedule={stage !== 'bottled' && stage !== 'macerating'}
-                schedule={stageNum >= 2 ? { maturationUntil: batch.maturation_until, maturationDays: smell.maturationDays, defaultDays: ideaConfig.prefs.defaultMaturationDays ?? null, items: items.filter((i) => !i.materials.is_solvent).map((i) => ({ id: i.material_id, name: i.materials.name })), nextVersion: batch.formula_version_id ? (formulaVersion?.version ?? snapshot.version ?? 0) + 1 : null } : undefined} // WP-F
+                schedule={stageNum >= 2 ? { maturationUntil: batch.maturation_until, maturationDays: smell.maturationDays, defaultDays: ideaConfig.prefs.defaultMaturationDays ?? null, items: items.filter((i) => !i.materials.is_solvent).map((i) => ({ id: i.material_id, name: i.materials.name })), nextVersion: batch.formula_version_id ? (formulaVersion?.version ?? snapshot.version ?? 0) + 1 : null, pastMaturing: stageNum >= 4 || rejected } : undefined} // WP-F
               />
             </div>
           )}

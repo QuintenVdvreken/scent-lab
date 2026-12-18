@@ -117,6 +117,43 @@ export function effectiveTargets(lines: WeighLine[], weigh: Pick<WeighLabel, 're
   return out;
 }
 
+/** Het product van alle herschalingen (alleen op regels die in de batch staan); 1 zonder herschaling. */
+export function rescaleFactor(lines: WeighLine[], weigh: Pick<WeighLabel, 'rescales'>): number {
+  const ids = new Set(lines.map((line) => line.id));
+  return weigh.rescales.reduce((f, r) => (ids.has(r.after) ? f * r.factor : f), 1);
+}
+
+/** Het geplande aandeel concentraat (Σ gepland zonder draagstof / Σ gepland): de sterkte van de formule, nooit herschaald. */
+export function plannedShare(lines: WeighLine[]): number {
+  const total = lines.reduce((sum, line) => sum + line.planned, 0);
+  const conc = lines.filter((line) => !line.isSolvent).reduce((sum, line) => sum + line.planned, 0);
+  return total > 0 ? conc / total : 1;
+}
+
+/**
+ * Doelen die de verhouding van de formule houden (C1). Zonder herschaling: het plan (= effectiveTargets).
+ * Na een herschaling krijgt élke regel plan × alle factoren: een eerdere regel die niet bijgevuld werd toont zo
+ * zijn echte tekort, en de regel waar je meeschaalde staat op ✓. Zodra al het concentraat gewogen is, is het doel
+ * van de draagstof wat de geplande sterkte geeft bij het concentraat dat je echt woog (verdeeld volgens plan).
+ */
+export function ratioTargets(lines: WeighLine[], values: Values, weigh: Pick<WeighLabel, 'rescales'>): Record<string, number> {
+  const ids = new Set(lines.map((line) => line.id));
+  if (!weigh.rescales.some((r) => ids.has(r.after))) return effectiveTargets(lines, weigh);
+  const factor = rescaleFactor(lines, weigh);
+  const out: Record<string, number> = {};
+  for (const line of lines) out[line.id] = line.planned * factor;
+  const carriers = lines.filter((line) => line.isSolvent);
+  const conc = lines.filter((line) => !line.isSolvent);
+  if (carriers.length && conc.length && conc.every((line) => values[line.id] != null)) {
+    const share = plannedShare(lines);
+    const weighed = conc.reduce((sum, line) => sum + values[line.id]!, 0);
+    const need = Math.max(0, weighed / share - weighed);
+    const carrierPlanned = carriers.reduce((sum, line) => sum + line.planned, 0);
+    for (const line of carriers) out[line.id] = carrierPlanned > 0 ? (need * line.planned) / carrierPlanned : 0;
+  }
+  return out;
+}
+
 /** Band en richting van een weging tegen het doel, met het verschil in gram en procent. */
 export function devStatus(target: number, actual: number, tolPct: number, res: number): DevStatus {
   const band = devBand(target, actual, tolPct, res);
@@ -135,17 +172,6 @@ export function promptFor(status: DevStatus): 'none' | 'over' | 'under' {
 export const lineTol = (target: number, line: WeighLine, weigh: Pick<WeighLabel, 'tol'>, pct: number) =>
   tolG(target, weigh.tol[line.id] ?? pct, line.res);
 
-/** Bijvullen na een herschaling bij regel `overIndex`: elke eerdere, gewogen en niet overgeslagen regel × (factor − 1). */
-export function topUps(lines: WeighLine[], values: Values, overIndex: number, factor: number, skips: Record<string, SkipReason> = {}) {
-  const out: { id: string; g: number }[] = [];
-  lines.slice(0, Math.max(0, overIndex)).forEach((line) => {
-    const actual = values[line.id];
-    if (actual == null || skips[line.id] || actual <= 0) return;
-    out.push({ id: line.id, g: (factor - 1) * actual });
-  });
-  return out;
-}
-
 /**
  * Wat elke regel nog moet bijkrijgen om de verhouding te herstellen na alle herschalingen op latere regels.
  * Wat al bijgevuld is (weigh.topups) telt mee.
@@ -163,6 +189,9 @@ export function pendingTopUps(lines: WeighLine[], values: Values, weigh: Pick<We
   });
   return out;
 }
+
+/** Hoeveel gram bijvullen in totaal (voor "de batch wordt"). */
+export const sumTopUps = (pending: Record<string, number>) => Object.values(pending).reduce((sum, g) => sum + g, 0);
 
 /** "De batch wordt X g": wat gewogen is plus de doelen van wat nog open staat. */
 export function projectedTotal(lines: WeighLine[], values: Values, targets: Record<string, number>) {
@@ -240,4 +269,43 @@ export function appendEvent(weigh: WeighLabel, event: WeighEvent): WeighLabel {
 /** Tijdstip van de laatste weeggebeurtenis, of null. */
 export function lastEventTime(weigh: Pick<WeighLabel, 'events'>): string | null {
   return weigh.events.at(-1)?.at || null;
+}
+
+/** Gebeurtenissen die een waarde of een keuze vastleggen (en dus ongedaan te maken zijn). */
+const WEIGH_EVENTS = new Set(['confirm', 'kept', 'rescale', 'skip', 'topup', 'topup-skip']);
+
+export interface RebuiltUndo {
+  id: string;
+  prev: number | null;
+  rescale?: Rescale;
+  skip?: boolean;
+  topup?: TopUp;
+  topupSkip?: boolean;
+}
+
+/**
+ * Na herladen (C3): wat Ongedaan maken terugdraait, uit de laatste gebeurtenis in het weeglogboek. Alleen als de
+ * bewaarde gegevens er nog bij passen; bij een tweede weging van dezelfde regel is de oude waarde onbekend (null).
+ */
+export function undoFromEvents(lines: WeighLine[], values: Values, weigh: WeighLabel): RebuiltUndo | null {
+  const last = weigh.events.at(-1);
+  if (!last?.id || !WEIGH_EVENTS.has(last.type)) return null;
+  const id = last.id;
+  const value = values[id];
+  if (!lines.some((line) => line.id === id) || value == null) return null;
+  if (last.type === 'topup-skip') return { id, prev: value, topupSkip: true };
+  if (last.type === 'topup') {
+    const topup = weigh.topups.findLast((t) => t.id === id && t.at === last.at);
+    return topup ? { id, prev: Math.round((value - topup.g) * 1000) / 1000, topup } : null;
+  }
+  if (last.g == null || Math.abs(value - last.g) > 0.0005) return null;
+  /* Eerder al gewogen (en niet ongedaan gemaakt): de waarde van daarvoor staat nergens. */
+  const before = weigh.events.slice(0, -1).reduce((n, e) => (e.id !== id ? n : e.type === 'undo' ? n - 1 : e.type !== 'topup-skip' && WEIGH_EVENTS.has(e.type) ? n + 1 : n), 0);
+  if (before > 0) return null;
+  if (last.type === 'skip') return weigh.skips[id] ? { id, prev: null, skip: true } : null;
+  if (last.type === 'rescale') {
+    const rescale = weigh.rescales.findLast((r) => r.after === id);
+    return rescale ? { id, prev: null, rescale } : null;
+  }
+  return { id, prev: null };
 }

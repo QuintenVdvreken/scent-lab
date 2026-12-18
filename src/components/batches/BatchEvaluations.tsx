@@ -7,6 +7,7 @@ import { createVersionFromDrydown, deleteEvaluation } from '@/app/actions/evalua
 import { scentLabel } from '@/lib/materials/families';
 import { drydownWantsVersion, openEvaluate, type Drydown } from '@/lib/smell';
 import { makeFormat } from '@/lib/utils/format';
+import { plural } from '@/lib/utils/i18n/plural';
 import type { Locale } from '@/lib/utils/i18n/dict';
 import { useToast } from '@/components/common/useToast';
 import { confirmAction } from '@/components/ui/Confirm';
@@ -58,7 +59,6 @@ export default function BatchEvaluations({
       d.drydown.length ? `${L.fDrydown}: ${d.drydown.map((w) => scentLabel(w, loc)).join(', ')}` : '',
       d.longevityH != null ? `${L.fLongevityShort} ${L.fHours.replace('{h}', f.num(d.longevityH, 1))}` : '',
       d.projection != null ? `${L.fProjection} ${L.fScaleOf.replace('{n}', String(d.projection))}` : '',
-      d.rating != null ? `${L.fRating} ${L.fScaleOf.replace('{n}', String(d.rating))}` : '',
       d.offNotes ? `${L.fOffNotes}: ${d.offNotes}` : '',
       d.verdict ? `${L.fVerdict}: ${d.verdict === 'keep' ? L.fKeep : d.verdict === 'adjust' ? L.fAdjust : L.fReject}` : '',
     ]
@@ -124,7 +124,7 @@ export default function BatchEvaluations({
         </h2>
         {rows.length > 0 && (
           <span className="font-mono text-xs text-muted tabular-nums">
-            {L.evalCount.replace('{n}', String(rows.length))}
+            {plural(L, 'evalCount', rows.length)}
             {avgIntensity ? `, ${L.evalAvg.replace('{n}', avgIntensity)}` : ''}
           </span>
         )}
@@ -135,9 +135,10 @@ export default function BatchEvaluations({
           <table className={table}>
             <thead>
               <tr className="bg-fill/40">
-                <th scope="col" className={th}>{L.evalWhen}</th>
-                <th scope="col" className={th}>{L.evalIntensity}</th>
-                <th scope="col" className={th}>{L.evalNotes}</th>
+                {/* De woorden van het ruikpaneel (C8): dag, score, wat je rook. Met een tijdmeting erbij: "Wanneer". */}
+                <th scope="col" className={th}>{rows.every((r) => drydowns[r.id]) ? L.r2EvalDay : L.r2EvalWhen}</th>
+                <th scope="col" className={th}>{L.r2EvalRating}</th>
+                <th scope="col" className={th}>{L.r2EvalSmelled}</th>
                 <th scope="col" className={cx(th, 'w-10')}><span className="sr-only">{L.del}</span></th>
               </tr>
             </thead>
@@ -155,7 +156,13 @@ export default function BatchEvaluations({
                     </small>
                   </td>
                   <td className={cx(td, 'whitespace-nowrap font-mono text-sm tabular-nums')}>
-                    {evaluation.intensity != null ? `${evaluation.intensity} / 5` : <span className="text-muted">—</span>}
+                    {dd?.rating != null ? (
+                      `${dd.rating} / 5`
+                    ) : evaluation.intensity != null ? (
+                      <span className="font-sans text-xs">{L.r2Intensity.replace('{n}', String(evaluation.intensity))}</span>
+                    ) : (
+                      <span className="text-muted">—</span>
+                    )}
                   </td>
                   <td className={cx(td, 'min-w-[160px] text-sm')}>
                     {dd ? drydownText(dd) : evaluation.notes || <span className="text-muted">—</span>}
@@ -195,7 +202,7 @@ export default function BatchEvaluations({
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         {rows.length === 0 && <p className="m-0 text-sm text-muted">{L.evalEmpty}</p>}
-        <Button variant="secondary" size="sm" onClick={openEvaluate} className="ml-auto">
+        <Button variant="secondary" size="sm" onClick={openEvaluate} className="ml-auto pointer-coarse:h-11">
           {L.evalAdd}
         </Button>
       </div>

@@ -10,7 +10,7 @@ import { stageOf } from '@/lib/batches/calc';
 import { batchNext, primaryText, weighCounts } from '@/lib/batches/overview';
 import { todayIso } from '@/lib/batches/primary';
 import { batchSchema } from '@/lib/batches/schema';
-import { loadSmellMany } from '@/lib/smell';
+import { loadSmellMany, parseDrydown, type Drydown } from '@/lib/smell';
 import { milestones, nextMilestone } from '@/lib/milestones';
 import { loadModules } from '@/lib/modules-server';
 import { lowStock } from '@/lib/formulas/stock';
@@ -123,6 +123,19 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   ]);
 
   const rows = (batches ?? []) as unknown as Batch[];
+  /* De snelle ruiknotities van de laatste beoordelingen (C9): apart en zonder foutmelding, want oudere databases hebben
+     geen kolom drydown (dan blijft de oude weergave). */
+  const evalIds = ((evals ?? []) as unknown as Evaluation[]).map((e) => e.id);
+  const { data: drydownRows, error: drydownError } = evalIds.length
+    ? await supabase.from('evaluations').select('id,drydown').in('id', evalIds)
+    : { data: [], error: null };
+  const drydownOf = new Map<string, Drydown>();
+  if (!drydownError) {
+    for (const row of (drydownRows ?? []) as { id: string; drydown: unknown }[]) {
+      const d = parseDrydown(row.drydown);
+      if (d) drydownOf.set(String(row.id), d);
+    }
+  }
   const formulaRows = (formulas ?? []) as unknown as Formula[];
   const materials = (matRows ?? []) as unknown as (MaterialRow & { created_at: string })[];
   const isEmpty = !materials.length && !formulaRows.length && !rows.length;
@@ -488,6 +501,9 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
                     {(evals as unknown as Evaluation[]).slice(0, 4).map((evaluation) => {
                       const batch = Array.isArray(evaluation.batches) ? evaluation.batches[0] : evaluation.batches;
                       const hours = Math.round((evaluation.timepoint_min / 60) * 10) / 10;
+                      /* Een snelle ruiknotitie: "Dag 7 · 2/5" zoals op de batchpagina, en de eigen notitie in plaats van de Engelse samenvatting. */
+                      const dd = drydownOf.get(evaluation.id);
+                      const note = dd ? dd.offNotes : evaluation.notes;
                       return (
                         <li key={evaluation.id} className={cx(flatRow, 'flex-wrap py-2.5')}>
                           <div className="min-w-0 flex-1">
@@ -499,11 +515,17 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
                                 </Link>
                               ) : null}
                             </span>
-                            {evaluation.notes && <p className="m-0 mt-0.5 truncate text-xs text-muted">{evaluation.notes}</p>}
+                            {note && <p className="m-0 mt-0.5 truncate text-xs text-muted">{note}</p>}
                           </div>
                           <span className="font-mono text-xs text-muted tabular-nums">
-                            {hours === 0 ? (nl ? 'meteen' : 'right away') : t('evalAt').replace('{h}', f.num(hours, 1))}
-                            {evaluation.intensity != null ? `, ${evaluation.intensity}/5` : ''}
+                            {dd ? (
+                              (dd.rating != null ? t('r2DayRating').replace('{r}', String(dd.rating)) : t('r2Day')).replace('{d}', String(dd.day))
+                            ) : (
+                              <>
+                                {hours === 0 ? (nl ? 'meteen' : 'right away') : t('evalAt').replace('{h}', f.num(hours, 1))}
+                                {evaluation.intensity != null ? `, ${evaluation.intensity}/5` : ''}
+                              </>
+                            )}
                           </span>
                         </li>
                       );

@@ -14,7 +14,7 @@ import { BatchWorkflowDialog } from '@/components/batches/BatchWorkflowDialog';
 import BottleLabelDialog from '@/components/batches/BottleLabelDialog';
 import type { BottleLabelStudioProps } from '@/components/batches/BottleLabelStudio';
 import { usePack } from '@/components/batches/packStore';
-import { noteStage, pushMoveToast } from '@/components/batches/now/moveToast';
+import { noteStage, pushChanged, pushMoveToast } from '@/components/batches/now/moveToast';
 import { createFromActuals, type FromActualsInfo } from '@/components/batches/now/fromActuals';
 import { makeFormat } from '@/lib/utils/format';
 
@@ -54,10 +54,17 @@ export default function BatchMoreMenu({
 
   /* Eén stap terug (B12): van rijpen naar afgevuld, van afgevuld naar gewogen. Met Ongedaan maken, zoals vooruit (B3). */
   const back: Stage | null = stage === 'macerating' ? 'bottled' : stage === 'bottled' ? 'weighed' : null;
+  const failed = (res: { reason?: string }) => {
+    if (res.reason === 'changed') {
+      pushChanged(batchId, L.hAlreadyChanged);
+      router.refresh();
+    } else flash(L.stepFail);
+  };
   const stepBack = async (from: Stage, to: Stage) => {
-    const res = await moveBatch(batchId, to);
+    /* `from`: de server weigert als de batch al ergens anders staat (R2-D9). */
+    const res = await moveBatch(batchId, to, undefined, { from });
     if (!res.ok) {
-      flash(L.stepFail);
+      failed(res);
       return;
     }
     noteStage(batchId, to);
@@ -71,9 +78,9 @@ export default function BatchMoreMenu({
         run: () =>
           void (async () => {
             /* Terug naar rijpen houdt de oude einddatum (restore). */
-            const undone = await moveBatch(batchId, from, undefined, from === 'macerating' ? { restore: true } : undefined);
+            const undone = await moveBatch(batchId, from, undefined, { from: to, ...(from === 'macerating' ? { restore: true } : {}) });
             if (!undone.ok) {
-              flash(L.stepFail);
+              failed(undone);
               return;
             }
             noteStage(batchId, from);

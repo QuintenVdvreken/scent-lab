@@ -1,3 +1,5 @@
+import { useCallback, useLayoutEffect, useRef } from 'react';
+
 /** Het merkteken op de ene hoofdactie van het Nu-paneel. */
 export const NOW_PRIMARY = 'data-now-primary';
 
@@ -22,6 +24,28 @@ export function focusNow(panel: HTMLElement | null) {
     if (active.closest('[role="dialog"],[role="alertdialog"]')) return;
     if (active.matches('input,textarea,select,[contenteditable="true"]') && !panel?.contains(active)) return;
   }
-  const headline = [...document.querySelectorAll<HTMLElement>(`[${NOW_HEADLINE}]`)].find((el) => !el.closest('[inert]'));
-  (nowPrimary() ?? headline)?.focus();
+  (nowPrimary() ?? nowHeadline())?.focus();
+}
+
+/** De kop van het Nu-paneel die nu te zien is (niet die van een fase die aan het verdwijnen is). */
+export function nowHeadline(): HTMLElement | null {
+  return [...document.querySelectorAll<HTMLElement>(`[${NOW_HEADLINE}]`)].find((el) => !el.closest('[inert]')) ?? null;
+}
+
+/**
+ * Waar de focus heen gaat als een paneel sluit (C4): de knop die het opende als die er nog is, anders de hoofdactie
+ * van het Nu-paneel, anders de kop. Nooit <body>.
+ */
+export function returnFocus(opener: HTMLElement | null): HTMLElement | null {
+  if (opener && opener !== document.body && opener.isConnected && !opener.closest('[inert]')) return opener;
+  return nowPrimary() ?? nowHeadline();
+}
+
+/** Onthoudt bij openen wat de focus had, en geeft de `finalFocus` voor de Drawer (C4). */
+export function useReturnFocus(open: boolean) {
+  const opener = useRef<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    if (open) opener.current = document.activeElement as HTMLElement | null;
+  }, [open]);
+  return useCallback(() => returnFocus(opener.current), []);
 }

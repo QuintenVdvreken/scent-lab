@@ -229,10 +229,22 @@ describe('BatchWeigh', () => {
     const alcohol = actual('Alcohol').closest('tr')!;
     expect(alcohol).toHaveTextContent(L.hSkipped.replace('{why}', L.hSkipStock));
     expect(alcohol).toHaveTextContent('—');
-    expect(actual('Iso E Super').closest('tr')).not.toHaveTextContent(`${L.bPlanned}:`);
+    /* C1: the line you rescaled on is the new plan (✓), not an out-of-tolerance line. */
+    expect(actual('Iso E Super').closest('tr')).toHaveTextContent(`2.200${L.bPlanned}: 2.000`);
+    expect(actual('Iso E Super').closest('tr')).toHaveTextContent('0.0%');
     const omit = { ...emptyWeigh(), skips: { c: 'omit' as const } };
     ui({ batchId: 'b2', items: [{ ...ITEMS[2], actual: 0 }], weigh: omit });
     expect(screen.getByText(L.hSkipped.replace('{why}', L.hSkipOmit))).toBeInTheDocument();
+  });
+
+  test('C1: after a rescale an earlier line that was not topped up shows its shortfall and says so', () => {
+    const weigh = { ...emptyWeigh(), rescales: [{ after: 'b', factor: 1.1, at: 't' }] };
+    ui({ items: [{ ...ITEMS[0], actual: 2 }, { ...ITEMS[1], actual: 1.1 }, ITEMS[2]], weigh });
+    const iso = actual('Iso E Super').closest('tr')!;
+    expect(iso).toHaveTextContent(`2.200${L.bPlanned}: 2.000`);
+    expect(iso).toHaveTextContent(L.r2NotToppedUp);
+    expect(iso).toHaveTextContent('−9.1%');
+    expect(actual('Rose').closest('tr')).not.toHaveTextContent(L.r2NotToppedUp);
   });
 
   test('Dutch numbers', () => {

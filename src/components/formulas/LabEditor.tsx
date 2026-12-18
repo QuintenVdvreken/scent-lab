@@ -1341,6 +1341,13 @@ export default function LabEditor({
       : null;
   const changed =
     diff?.rows.filter((row) => Math.abs(row.delta) > 0.0005 || Math.abs(row.pctB - row.pctA) > 0.01) ?? [];
+  /* C7: regels met andere grammen apart van regels waarvan alleen het aandeel verschuift (omdat een andere groeide). */
+  const gramsChanged = changed.filter((row) => Math.abs(row.delta) > 0.0005).length;
+  const shiftOnly = changed.length - gramsChanged;
+  const diffLabel =
+    shiftOnly > 0 && gramsChanged > 0
+      ? L.r2DiffSplit.replace('{n}', String(gramsChanged)).replace('{m}', String(shiftOnly))
+      : L.labDiffRows.replace('{n}', String(changed.length));
 
   const ifraTip = (status: IfraStatus, actualPct: number, limitPct: number | null) => {
     const amount = limitPct != null ? `${fmt(actualPct, 3)}% / ${fmt(limitPct, 2)}%` : `${fmt(actualPct, 3)}%`;
@@ -1883,7 +1890,7 @@ export default function LabEditor({
                 >
                   <span className="tabular-nums">
                     {changed.length
-                      ? L.labDiffRows.replace('{n}', String(changed.length))
+                      ? diffLabel
                       : L.labDiffSame.replace('{n}', String(compareVersion ?? ''))}
                   </span>
                   {changed.length > 0 &&

@@ -597,6 +597,21 @@ describe('moveBatch', () => {
     expect((db.find('batches', 'update')[1].payload as any).maturation_until).toEqual(expect.any(String));
   });
 
+  test('R2-D9: with `from` the move only happens when the server stage still matches; without it nothing changes', async () => {
+    /* A stale Undo from another tab: the page thinks bottled, the server is already maturing. */
+    db.on('batches', 'select', { data: { status: 'maturing', snapshot: null, bottles: 1, bottle_ml: 5, label: null } });
+    expect(await moveBatch(B, 'weighed', undefined, { from: 'bottled' })).toEqual({ ok: false, reason: 'changed' });
+    expect(db.find('batches', 'update')).toHaveLength(0);
+    expect(db.find('batch_items', 'update')).toHaveLength(0);
+    /* A finished batch counts as finished (label.finished_at), not review. */
+    db.on('batches', 'select', { data: { status: 'released', snapshot: null, bottles: 1, bottle_ml: 5, label: { finished_at: 'x' } } });
+    expect(await moveBatch(B, 'macerating', undefined, { from: 'review' })).toEqual({ ok: false, reason: 'changed' });
+    /* Matching stage: moves as usual. */
+    db.on('batches', 'select', { data: { status: 'maturing', snapshot: null, bottles: 1, bottle_ml: 5, label: null, maturation_until: '2026-02-01' } });
+    expect(await moveBatch(B, 'bottled', undefined, { from: 'macerating' })).toMatchObject({ ok: true });
+    expect(db.find('batches', 'update')[0].payload).toMatchObject({ status: 'bottled' });
+  });
+
   test('review releases; finished stamps; going back clears the stamp', async () => {
     db.on('batches', 'select', { data: { status: 'maturing', snapshot: null, bottles: 1, bottle_ml: 5, label: null } });
     await moveBatch(B, 'review');
@@ -624,6 +639,13 @@ describe('reopen and reject', () => {
     db.on('batches', 'update', { error: { message: 'x' } });
     expect(await reopenBatch(B)).toEqual({ ok: false });
     expect(db.find('batches', 'update')[1].payload).toEqual({ status: 'released', label: {} });
+  });
+
+  test('R2-D9: reopenBatch with `from` refuses when the batch is no longer finished', async () => {
+    db.on('batches', 'select', { data: { status: 'released', label: null } }, { data: { status: 'released', label: { finished_at: 'x' } } });
+    expect(await reopenBatch(B, { from: 'finished' })).toEqual({ ok: false, changed: true });
+    expect(db.find('batches', 'update')).toHaveLength(0);
+    expect(await reopenBatch(B, { from: 'finished' })).toEqual({ ok: true });
   });
 
   test('rejectBatch', async () => {

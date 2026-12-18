@@ -5,7 +5,7 @@ import { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { CheckCheck, Lock, Scale } from 'lucide-react';
 import { deviationPct, devBand, weighRes } from '@/lib/batches/calc';
-import { effectiveTargets, emptyWeigh, type WeighLabel } from '@/lib/batches/weigh';
+import { emptyWeigh, pendingTopUps, ratioTargets, type WeighLabel } from '@/lib/batches/weigh';
 import { num } from '@/lib/materials';
 import { makeFormat } from '@/lib/utils/format';
 import { Button, Input, SaveIndicator, cx, table, td, th } from '@/components/ui';
@@ -97,10 +97,11 @@ export default function BatchWeigh({
     return focused === id || v == null || v < 0 || /[.,]$/.test(text.trim()) ? text : fmt(v);
   };
   const resOf = (item: WeighItem) => weighRes(weighMode, item.density, dropsPerMl);
-  const targets = effectiveTargets(
-    items.map((item) => ({ id: item.id, planned: item.planned, res: resOf(item) })),
-    state.weigh,
-  );
+  /* Doelen die de verhouding houden (C1): na een herschaling toont een niet bijgevulde regel zijn tekort. */
+  const weighLines = items.map((item) => ({ id: item.id, planned: item.planned, res: resOf(item), isSolvent: item.isSolvent }));
+  const lineValues = Object.fromEntries(rows.map((row) => [row.id, num(row.actual)]));
+  const targets = ratioTargets(weighLines, lineValues, state.weigh);
+  const pending = pendingTopUps(weighLines, lineValues, state.weigh);
   const store = () => weighStore(batchId);
 
   const set = (id: string, patch: Partial<{ actual: string; lot: string }>) => {
@@ -253,6 +254,7 @@ export default function BatchWeigh({
                         <small className="block font-mono text-2xs text-muted tabular-nums">{F.pct(item.dilution, 1)}</small>
                       )}
                       {notMeasured && <small className="block text-2xs font-medium text-warn-ink">{L.bNotMeasured}</small>}
+                      {pending[item.id] != null && <small className="block text-2xs font-medium text-warn-ink">{L.r2NotToppedUp}</small>}
                       {skipped && (
                         <small className="block text-2xs font-medium text-warn-ink">
                           {L.hSkipped.replace('{why}', state.weigh.skips[item.id] === 'stock' ? L.hSkipStock : L.hSkipOmit)}

@@ -4,6 +4,7 @@ import { useRef, useState } from 'react';
 import { Button, Drawer, DrawerActions, Field, Notice, Textarea } from '@/components/ui';
 import { pushToast } from '@/components/ui/ToastProvider';
 import { NOTES_MAX, notesStore, stampNote, useNotes } from './notesStore';
+import { useReturnFocus } from './now/focus';
 
 /**
  * Snelle notitie (Nu-paneel en weegmodus): zet "[17 dec 14:32] tekst" onder de notities van de batch, via de
@@ -31,6 +32,7 @@ export default function QuickNote({
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const field = useRef<HTMLTextAreaElement>(null);
+  const finalFocus = useReturnFocus(open);
 
   const close = () => {
     setText('');
@@ -59,7 +61,7 @@ export default function QuickNote({
   };
 
   return (
-    <Drawer open={open} onClose={close} title={L.hQuickNote} description={L.hQuickNoteHelp} size="sm" initialFocus={field}>
+    <Drawer open={open} onClose={close} title={L.hQuickNote} description={L.hQuickNoteHelp} size="sm" initialFocus={field} finalFocus={finalFocus}>
       <form
         noValidate
         onSubmit={(event) => {

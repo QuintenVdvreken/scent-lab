@@ -11,6 +11,7 @@ import { EVALUATE_EVENT, LOG_SMELL_EVENT, brusselsDay, daysBetween, validateDryd
 import type { Locale } from '@/lib/utils/i18n/dict';
 import { useToast } from '@/components/common/useToast';
 import { Button, Drawer, DrawerActions, Field, Input, Notice, Segmented, Textarea, chipClass, cx } from '@/components/ui';
+import { useReturnFocus } from './now/focus';
 
 type Tier = 'opening' | 'heart' | 'drydown';
 type Scale = 1 | 2 | 3 | 4 | 5;
@@ -46,6 +47,7 @@ export default function EvaluationDrawer({ batchId, items, points, start, L, loc
   const [dayEdit, setDayEdit] = useState(false);
 
   const [open, setOpen] = useState(false);
+  const finalFocus = useReturnFocus(open);
   const [more, setMore] = useState(false);
   const [day, setDay] = useState('0');
   const [medium, setMedium] = useState<Drydown['medium']>('blotter');
@@ -208,7 +210,7 @@ export default function EvaluationDrawer({ batchId, items, points, start, L, loc
 
   return (
     <>
-      <Drawer open={open} onClose={() => setOpen(false)} title={dayOk ? L.hSmellDay.replace('{n}', day.trim()) : L.hSmellTitle} description={L.fDrawerDesc} size="md" initialFocus={focusRef}>
+      <Drawer open={open} onClose={() => setOpen(false)} title={dayOk ? L.hSmellDay.replace('{n}', day.trim()) : L.hSmellTitle} description={L.fDrawerDesc} size="md" initialFocus={focusRef} finalFocus={finalFocus}>
         <form
           ref={coarse ? (focusRef as RefObject<HTMLFormElement>) : undefined}
           tabIndex={-1}

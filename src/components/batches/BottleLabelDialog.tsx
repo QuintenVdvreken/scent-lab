@@ -2,6 +2,7 @@
 
 import { Drawer } from '@/components/ui';
 import BottleLabelStudio, { type BottleLabelStudioProps } from '@/components/batches/BottleLabelStudio';
+import { useReturnFocus } from '@/components/batches/now/focus';
 
 /**
  * De etiketeditor als werkvenster dat over de batch inschuift. Escape regelt de editor zelf
@@ -18,10 +19,12 @@ export default function BottleLabelDialog({
   title?: string;
   studio: Omit<BottleLabelStudioProps, 'embedded' | 'onClose'>;
 }) {
+  const finalFocus = useReturnFocus(open);
   return (
     <Drawer
       open={open}
       onClose={onClose}
+      finalFocus={finalFocus}
       title={title ?? 'Etiket'}
       size="full"
       phone="side"

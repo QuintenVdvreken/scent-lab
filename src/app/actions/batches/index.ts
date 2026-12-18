@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { createClient } from '@/lib/db/server';
 import { nextBatchNumber } from '@/lib/batches/batch';
-import { BATCH_MODULES, DB_STATUS, STAGES, isStage, parseStageModules, parseStages, stageIndex } from '@/lib/batches/calc';
+import { BATCH_MODULES, DB_STATUS, STAGES, isStage, parseStageModules, parseStages, stageIndex, stageOf } from '@/lib/batches/calc';
 import { defaultBottleSplitFromGrams } from '@/lib/batches/label';
 import { batchSchema } from '@/lib/batches/schema';
 import { blockingChecks, openChecks, type BatchPurpose, type PreflightCode } from '@/lib/batches/preflight';
@@ -525,7 +525,7 @@ export async function createVersionFromBatchReview(
   };
 }
 
-export type MoveResult = { ok: true; filled?: number; short?: number } | { ok: false; reason: 'locked' | 'db' };
+export type MoveResult = { ok: true; filled?: number; short?: number } | { ok: false; reason: 'locked' | 'db' | 'changed' };
 /**
  * Verplaatsen op het bord. Wie een batch van "gepland" naar "gewogen" sleept,
  * heeft de metingen gevolgd: lege regels vullen we met het plan en boeken we
@@ -534,8 +534,10 @@ export type MoveResult = { ok: true; filled?: number; short?: number } | { ok: f
 /**
  * `opts.restore` (optioneel, R1-D3): terug naar rijpen na "een stap terug" houdt de bestaande einddatum en duur,
  * zodat ongedaan maken het ruikschema niet verschuift. Zonder opts verandert er niets aan het gedrag.
+ * `opts.from` (optioneel, R2-D9): de stap waarin de batch volgens de pagina staat. Staat hij op de server ergens
+ * anders (een ander tabblad of toestel verplaatste hem), dan verandert er niets: `{ ok: false, reason: 'changed' }`.
  */
-export async function moveBatch(batchId: string, to: string, maturationDays?: number, opts?: { restore?: boolean }): Promise<MoveResult> {
+export async function moveBatch(batchId: string, to: string, maturationDays?: number, opts?: { restore?: boolean; from?: string }): Promise<MoveResult> {
   const s = await auth();
   if (!uuid.safeParse(batchId).success || !isStage(to)) return { ok: false, reason: 'db' };
   const { data: b } = await s
@@ -544,6 +546,7 @@ export async function moveBatch(batchId: string, to: string, maturationDays?: nu
     .eq('id', batchId)
     .single();
   if (!b || b.locked || b.status === 'rejected') return { ok: false, reason: 'locked' };
+  if (opts?.from != null && stageOf(String(b.status), b.label as { finished_at?: string | null } | null) !== opts.from) return { ok: false, reason: 'changed' };
   let filled = 0; let short = 0;
   const filledIds: string[] = [];
   if (stageIndex(to) >= 1) {
@@ -618,11 +621,13 @@ export async function moveBatch(batchId: string, to: string, maturationDays?: nu
   return error ? { ok: false, reason: 'db' } : { ok: true, filled, short };
 }
 
-export async function reopenBatch(batchId: string): Promise<{ ok: boolean }> {
+/** `opts.from` (optioneel, R2-D9): alleen heropenen als de batch op de server nog in die stap staat (anders `changed`). */
+export async function reopenBatch(batchId: string, opts?: { from?: string }): Promise<{ ok: boolean; changed?: boolean }> {
   const s = await auth();
   if (!uuid.safeParse(batchId).success) return { ok: false };
   const { data: b } = await s.from('batches').select('status,locked,label').eq('id', batchId).single();
   if (!b || b.locked || b.status === 'rejected') return { ok: false };
+  if (opts?.from != null && stageOf(String(b.status), b.label as { finished_at?: string | null } | null) !== opts.from) return { ok: false, changed: true };
   const nextLabel = b.label && typeof b.label === 'object' ? { ...(b.label as Record<string, unknown>) } : {};
   delete nextLabel.finished_at;
   const { error } = await s.from('batches').update({ status: 'released', label: nextLabel }).eq('id', batchId);

@@ -113,6 +113,20 @@ describe('SmellSchedule', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
+  test('C8: from review on a missed point is "Missed" without a button; the end point keeps its button', () => {
+    smell.points = [
+      { key: 'd1', day: 1, date: '2026-12-01', state: 'late', remind: false },
+      { key: 'd7', day: 7, date: '2026-12-07', state: 'done', remind: false },
+      { key: 'end', day: 28, date: '2026-12-28', state: 'late', remind: true },
+    ];
+    render(<SmellSchedule schedule={{ ...base, pastMaturing: true }} evals={[]} L={{ ...L, r2Missed: 'Missed' }} locale="en" />);
+    const items = screen.getAllByRole('listitem');
+    expect(items[0]).toHaveTextContent('Missed');
+    expect(within(items[0]).queryByRole('button')).toBeNull();
+    expect(items[2]).toHaveTextContent('Late');
+    expect(within(items[2]).getByRole('button', { name: 'Log smell' })).toBeInTheDocument();
+  });
+
   test('no maturing date: the empty text', () => {
     render(<SmellSchedule schedule={{ ...base, maturationUntil: null }} evals={[]} L={L} locale="en" />);
     expect(screen.getByText('Starts when it matures')).toBeInTheDocument();

@@ -297,7 +297,7 @@ export default function BatchReviewCard({
               aria-pressed={verdict === 'keep'}
               onClick={() => pickVerdict('keep')}
               className={cx(
-                'flex items-center justify-center gap-2 rounded-control border px-3 py-2 text-sm font-medium transition-colors',
+                'flex items-center justify-center gap-2 rounded-control border px-3 py-2 text-sm font-medium transition-colors pointer-coarse:h-11',
                 verdict === 'keep'
                   ? 'border-success/50 bg-success/12 text-success'
                   : 'border-line bg-fill/25 text-ink hover:bg-fill/60',
@@ -314,7 +314,7 @@ export default function BatchReviewCard({
               aria-pressed={verdict === 'adjust'}
               onClick={() => pickVerdict('adjust')}
               className={cx(
-                'flex items-center justify-center gap-2 rounded-control border px-3 py-2 text-sm font-medium transition-colors',
+                'flex items-center justify-center gap-2 rounded-control border px-3 py-2 text-sm font-medium transition-colors pointer-coarse:h-11',
                 verdict === 'adjust'
                   ? 'border-accent/60 bg-tint text-accent-ink'
                   : 'border-line bg-fill/25 text-ink hover:bg-fill/60',
@@ -331,7 +331,7 @@ export default function BatchReviewCard({
               aria-pressed={verdict === 'reject'}
               onClick={() => pickVerdict('reject')}
               className={cx(
-                'flex items-center justify-center gap-2 rounded-control border px-3 py-2 text-sm font-medium transition-colors',
+                'flex items-center justify-center gap-2 rounded-control border px-3 py-2 text-sm font-medium transition-colors pointer-coarse:h-11',
                 verdict === 'reject'
                   ? 'border-danger/50 bg-danger/10 text-danger'
                   : 'border-line bg-fill/25 text-ink hover:bg-fill/60',
@@ -423,7 +423,7 @@ export default function BatchReviewCard({
                         aria-pressed={balance === 'too_strong'}
                         onClick={() => setItemBalance(key, 'too_strong')}
                         className={cx(
-                          'inline-flex h-7 items-center gap-1 rounded-control border px-2 text-xs font-medium whitespace-nowrap transition-colors',
+                          'inline-flex h-7 items-center gap-1 rounded-control border px-2 text-xs font-medium whitespace-nowrap transition-colors pointer-coarse:h-11',
                           balance === 'too_strong'
                             ? 'border-warn/60 bg-warn/15 text-warn-ink'
                             : 'border-line bg-solid text-muted hover:bg-fill hover:text-ink',
@@ -440,7 +440,7 @@ export default function BatchReviewCard({
                         aria-pressed={balance === 'balanced'}
                         onClick={() => setItemBalance(key, 'balanced')}
                         className={cx(
-                          'inline-flex h-7 items-center gap-1 rounded-control border px-2 text-xs font-medium whitespace-nowrap transition-colors',
+                          'inline-flex h-7 items-center gap-1 rounded-control border px-2 text-xs font-medium whitespace-nowrap transition-colors pointer-coarse:h-11',
                           balance === 'balanced'
                             ? 'border-success/50 bg-success/15 text-success'
                             : 'border-line bg-solid text-muted hover:bg-fill hover:text-ink',
@@ -457,7 +457,7 @@ export default function BatchReviewCard({
                         aria-pressed={balance === 'too_weak'}
                         onClick={() => setItemBalance(key, 'too_weak')}
                         className={cx(
-                          'inline-flex h-7 items-center gap-1 rounded-control border px-2 text-xs font-medium whitespace-nowrap transition-colors',
+                          'inline-flex h-7 items-center gap-1 rounded-control border px-2 text-xs font-medium whitespace-nowrap transition-colors pointer-coarse:h-11',
                           balance === 'too_weak'
                             ? 'border-accent/50 bg-tint text-accent-ink'
                             : 'border-line bg-solid text-muted hover:bg-fill hover:text-ink',
@@ -475,7 +475,7 @@ export default function BatchReviewCard({
                           aria-label={`${L.revAddNote}: ${item.name}`}
                           aria-expanded={showNoteInput}
                           className={cx(
-                            'grid size-7 place-items-center rounded-control border transition-colors',
+                            'grid size-7 place-items-center rounded-control border transition-colors pointer-coarse:size-11',
                             showNoteInput
                               ? 'border-accent/40 bg-tint text-accent-ink'
                               : 'border-transparent text-muted hover:bg-fill hover:text-ink',

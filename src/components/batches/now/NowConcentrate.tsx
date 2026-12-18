@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
-import { ArrowDown, ArrowUp, CheckCircle2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, CheckCircle2, TriangleAlert } from 'lucide-react';
+import { plural } from '@/lib/utils/i18n/plural';
 import type { Fmt } from '@/lib/utils/format';
 import { Pill } from '@/components/ui';
 import { ContextTitle, NowLayout } from './NowLayout';
@@ -9,7 +10,12 @@ export interface NowDeviation {
   name: string;
   dg: number;
   dpct: number;
+  /** Na een herschaling niet bijgevuld (C1). */
+  topup?: boolean;
 }
+
+/** Vanaf dit verschil (procentpunt) wijkt de sterkte zichtbaar af van het plan (C1). */
+export const STRENGTH_WARN_PP = 0.2;
 
 export interface NowConcentrateInfo {
   grams: number;
@@ -19,8 +25,10 @@ export interface NowConcentrateInfo {
   out: NowDeviation[];
   unmeasured: number;
   skipped: number;
-  /** De draagstof (gewogen gram, naam als er één draagstofregel is), of null zonder draagstof. */
-  carrier?: { grams: number; name: string | null } | null;
+  /** Regels die na een herschaling niet bijgevuld zijn (C1). */
+  notToppedUp?: number;
+  /** De draagstof (gewogen gram, naam als er één draagstofregel is) en de geplande sterkte, of null zonder draagstof. */
+  carrier?: { grams: number; name: string | null; plannedPct?: number } | null;
 }
 
 /** Gewogen: het concentraat is klaar. Het totaal, de afwijkingen en wat buiten de marge viel. */
@@ -30,6 +38,9 @@ export function NowConcentrate({ headline, actions, info, decimals, L, f }: { he
   const g = (v: number) => f.g(v, { dp: decimals, fixed: true });
   const carrier = info.carrier;
   const conc = carrier ? info.grams - carrier.grams : 0;
+  const strength = info.grams > 0 ? (conc / info.grams) * 100 : 0;
+  const planned = carrier?.plannedPct;
+  const offPlan = planned != null && Math.abs(strength - planned) > STRENGTH_WARN_PP;
   return (
     <NowLayout
       headline={headline}
@@ -48,8 +59,15 @@ export function NowConcentrate({ headline, actions, info, decimals, L, f }: { he
                 .replace('{c}', g(conc))
                 .replace('{name}', carrier.name ?? L.hCarrier)
                 .replace('{k}', g(carrier.grams))
-                .replace('{g}', g(info.grams))
-                .replace('{pct}', f.pct(info.grams > 0 ? (conc / info.grams) * 100 : 0, 1))}
+                .replace('{g}', g(info.grams))}
+              {/* De sterkte naast het plan; wijkt ze meer dan 0,2 procentpunt af, dan in waarschuwingskleur (C1). */}
+              {' · '}
+              <span className={offPlan ? 'inline-flex items-center gap-1 font-medium text-warn-ink' : undefined} data-testid="now-strength">
+                {offPlan && <TriangleAlert className="size-3.5" aria-hidden="true" />}
+                {f.pct(strength, 1)}
+                {planned != null && ` · ${L.r2Planned.replace('{pct}', f.pct(planned, 1))}`}
+                {offPlan && <span className="sr-only"> ({L.r2OffPlan})</span>}
+              </span>
             </p>
           )}
           <div className="mt-3 flex flex-wrap gap-1.5">
@@ -63,6 +81,7 @@ export function NowConcentrate({ headline, actions, info, decimals, L, f }: { he
             </Pill>
             {info.unmeasured > 0 && <Pill>{L.hCountUnmeasured.replace('{n}', String(info.unmeasured))}</Pill>}
             {info.skipped > 0 && <Pill>{L.hCountSkipped.replace('{n}', String(info.skipped))}</Pill>}
+            {(info.notToppedUp ?? 0) > 0 && <Pill tone="warn">{plural(L, 'r2TopupsSkipped', info.notToppedUp!)}</Pill>}
           </div>
         </>
       }
@@ -86,6 +105,7 @@ export function NowConcentrate({ headline, actions, info, decimals, L, f }: { he
                   </span>
                   <span className="font-mono text-xs text-muted tabular-nums">
                     {f.signed(d.dg, 'g', decimals, true)} · {f.dev(d.dpct)}
+                    {d.topup && ` · ${L.r2NotToppedUpShort}`}
                   </span>
                 </li>
               ))}

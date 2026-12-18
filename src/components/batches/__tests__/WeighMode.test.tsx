@@ -206,7 +206,8 @@ describe('WeighMode: the line flow', () => {
     await waitFor(() => expect(line()).toBe('Hedione'));
     await weighLine(user, '1.2');
     expect(screen.getByText('↑ Over by 0.200 g (+20%)')).toBeInTheDocument();
-    expect(screen.getByText('Keep it, or rescale the next line to hold the ratios (batch becomes 3.800 g).')).toBeInTheDocument();
+    /* R2-D2: honest copy, and "batch becomes" includes the 0.400 g top-up (2 + 1.2 + 0.6 + 0.4). */
+    expect(screen.getByText('Keep it, or rescale: the next line gets bigger and 1 weighed line gets a top-up. Batch becomes 4.200 g.')).toBeInTheDocument();
     expect(screen.getByText('Iso E Super: Top up +0.400 g')).toBeInTheDocument();
     expect(btn('Keep +0.200 g')).toBeEnabled();
     expect(btn('Undo Iso E Super')).toBeDisabled();
@@ -229,8 +230,75 @@ describe('WeighMode: the line flow', () => {
     expect(sent().items).toEqual([{ id: 'b', actual_g: 1.2 }]);
     expect(sent().weigh.rescales).toEqual([{ after: 'b', factor: 1.2, at: expect.any(String) }]);
     expect(sent().weigh.events.at(-1)).toMatchObject({ type: 'rescale', id: 'b' });
+    /* R2-D1: the top-up of the weighed line comes first, as a step. */
+    expect(line()).toBe('Top up · Iso E Super');
+    expect(screen.getByTestId('weigh-target')).toHaveTextContent('0.400');
+    expect(screen.getByLabelText('Added now')).toBeInTheDocument();
+    expect(screen.getByText('2.000 g weighed · needs 2.400 g')).toBeInTheDocument();
+    await weighLine(user, '0.4');
+    await waitFor(() => expect(sent().items).toEqual([{ id: 'a', actual_g: 2.4 }]));
     expect(line()).toBe('Musk');
     expect(screen.getByTestId('weigh-target')).toHaveTextContent('0.600');
+  });
+
+  test('R2-D1: skip a queued top-up (button or S), undo brings the step back; undo of a top-up too', async () => {
+    const user = setup();
+    ui({ items: [...ABC, { id: 'd', name: 'Amber', dilution: 100, isSolvent: false, planned: 1, actual: null, lot: null }] });
+    await open();
+    await weighLine(user, '2');
+    await weighLine(user, '1');
+    await weighLine(user, '0.6');
+    later();
+    await user.keyboard('r');
+    /* Two weighed lines before Musk: two steps in line order. */
+    await waitFor(() => expect(line()).toBe('Top up · Iso E Super'));
+    await weighLine(user, '0.4');
+    await waitFor(() => expect(line()).toBe('Top up · Hedione'));
+    expect(btn(/Undo Iso E Super/)).toBeEnabled();
+    later();
+    await user.click(btn('Skip top-up'));
+    await waitFor(() => expect(line()).toBe('Amber'));
+    expect(sent().weigh.events.at(-1)).toMatchObject({ type: 'topup-skip', id: 'b' });
+    expect(sent().items).toEqual([]);
+    expect(screen.getByText('Hedione · top-up skipped')).toBeInTheDocument();
+    /* Undo: back to the skipped step, nothing changes in the weights. */
+    later();
+    await user.keyboard('u');
+    await waitFor(() => expect(line()).toBe('Top up · Hedione'));
+    expect(sent().weigh.events.at(-1)).toMatchObject({ type: 'undo', id: 'b' });
+    /* S skips too (no reason sheet). */
+    later();
+    await user.keyboard('s');
+    await waitFor(() => expect(line()).toBe('Amber'));
+    expect(screen.queryByRole('group', { name: 'Why skip this line?' })).not.toBeInTheDocument();
+    /* Undo twice: the skip, then the Iso E top-up (back to that step, value restored). */
+    later();
+    await user.keyboard('u');
+    await waitFor(() => expect(line()).toBe('Top up · Hedione'));
+    later();
+    await user.keyboard('u');
+    await waitFor(() => expect(line()).toBe('Top up · Iso E Super'));
+    await waitFor(() => expect(sent().items).toEqual([{ id: 'a', actual_g: 2 }]));
+  });
+
+  test('R2-D1: cumulative tare: a queued top-up is a reading (pour until the total plus the top-up)', async () => {
+    const user = setup();
+    ui({ weigh: { ...emptyWeigh(), tare: 'cumulative' }, tareSet: true });
+    await open();
+    await weighLine(user, '2');
+    await weighLine(user, '3.2');
+    later();
+    await user.keyboard('r');
+    await waitFor(() => expect(line()).toBe('Top up · Iso E Super'));
+    expect(screen.getByLabelText('Scale reads')).toBeInTheDocument();
+    /* Scale shows 3.200 g; pour until 3.600 g. */
+    expect(screen.getByTestId('weigh-target')).toHaveTextContent('3.600');
+    await weighLine(user, '3.1');
+    expect(screen.getByText(L.hBelowTotal)).toBeInTheDocument();
+    await user.clear(input());
+    await weighLine(user, '3.6');
+    await waitFor(() => expect(sent().items).toEqual([{ id: 'a', actual_g: 2.4 }]));
+    expect(line()).toBe('Musk');
   });
 
   test('over band: keep with the button, and Re-enter clears the value', async () => {
@@ -771,13 +839,17 @@ describe('WeighMode: all lines', () => {
     await weighLine(user, '1.2');
     later();
     await user.click(btn('Rescale the rest'));
+    /* Skip the queued step: the top-up stays open in All lines. */
+    await waitFor(() => expect(line()).toBe('Top up · Iso E Super'));
+    later();
+    await user.click(btn('Skip top-up'));
     await waitFor(() => expect(line()).toBe('Musk'));
     await user.click(btn('All lines'));
     const sheet = await screen.findByRole('dialog', { name: 'All lines' });
     await user.click(within(sheet).getByRole('button', { name: 'Top up +0.400 g' }));
-    await waitFor(() => expect(line()).toBe('Iso E Super'));
+    await waitFor(() => expect(line()).toBe('Top up · Iso E Super'));
     expect(screen.getByLabelText('Added now')).toBeInTheDocument();
-    expect(btn('Skip')).toBeDisabled();
+    expect(btn('Skip top-up')).toBeEnabled();
     await weighLine(user, '0.4');
     await waitFor(() => expect(sent().items).toEqual([{ id: 'a', actual_g: 2.4 }]));
     expect(sent().weigh.topups).toEqual([{ id: 'a', g: 0.4, at: expect.any(String) }]);
@@ -789,13 +861,14 @@ describe('WeighMode: all lines', () => {
     expect(sent().items).toEqual([{ id: 'a', actual_g: 2 }]);
   });
 
-  test('cumulative tare lists the top-ups without an action', async () => {
+  test('cumulative tare: the sheet offers the top-up too, as a reading', async () => {
     const weigh: WeighLabel = { ...emptyWeigh(), tare: 'cumulative', rescales: [{ after: 'b', factor: 1.2, at: 't' }] };
     ui({ items: [{ ...ITEMS[0], actual: 2 }, { ...ITEMS[1], actual: 1.2 }, ITEMS[2]], weigh, tareSet: true });
     await open({ view: 'lines' });
     const sheet = await screen.findByRole('dialog', { name: 'All lines' });
-    expect(within(sheet).getByText('Top up +0.400 g')).toBeInTheDocument();
-    expect(within(sheet).queryByRole('button', { name: 'Top up +0.400 g' })).not.toBeInTheDocument();
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Top up +0.400 g' }));
+    await waitFor(() => expect(line()).toBe('Top up · Iso E Super'));
+    expect(screen.getByLabelText('Scale reads')).toBeInTheDocument();
   });
 });
 
@@ -1028,13 +1101,14 @@ describe('WeighMode: round 1 (review fixes)', () => {
     expect(sent().weigh.events.at(-1).type).not.toBe('kept');
   });
 
-  test('B1: on the last line the over help says to top up the weighed lines', async () => {
+  test('R2-D2: on the last line the over help names the top-ups, and "batch becomes" includes them', async () => {
     const user = setup();
     ui({ items: ABC.map((i, n) => (n < 2 ? { ...i, actual: i.planned } : i)) });
     await open();
     expect(line()).toBe('Musk');
     await weighLine(user, '0.6');
-    expect(screen.getByText(L.hOverHelpLast.replace('{g}', '3.600 g'))).toBeInTheDocument();
+    /* 2 + 1 + 0.6 weighed, plus top-ups 0.4 + 0.2 = 4.2 g */
+    expect(screen.getByText('Keep it, or rescale: 2 weighed lines get a top-up. Batch becomes 4.200 g.')).toBeInTheDocument();
   });
 
   test('R1-D7: something that is not a number says so and cannot be confirmed; a lone decimal point is fine', async () => {
@@ -1110,3 +1184,136 @@ describe('WeighMode: round 1 (review fixes)', () => {
     expect(input()).toHaveValue('');
   });
 });
+
+describe('WeighMode: round 2 (review fixes)', () => {
+  test('C1: the interstitial lists open top-ups; Top up now runs them and comes back; the hint uses the planned strength', async () => {
+    const user = setup();
+    /* Iso E 2, Hedione over (1.2, ×1.2), Musk 0.6; the Iso E top-up was skipped. Planned strength 3.5 / 10 = 35 %. */
+    const weigh: WeighLabel = { ...emptyWeigh(), rescales: [{ after: 'b', factor: 1.2, at: 't' }] };
+    ui({ items: [{ ...ITEMS[0], actual: 2 }, { ...ITEMS[1], actual: 1.2 }, { ...ITEMS[2], actual: 0.6 }, ITEMS[4]], weigh, tareSet: true });
+    /* Only the carrier is open: it resumes on the interstitial (C3). */
+    act(() => void window.dispatchEvent(new CustomEvent('scentlab:weigh-mode')));
+    expect(await screen.findByRole('heading', { name: 'Concentrate done' })).toBeInTheDocument();
+    /* The carrier target already gives 35 % for the 3.8 g weighed: the hint would repeat it, so it is hidden. */
+    expect(screen.getByText('Next: add carrier, 7.057 g Ethanol')).toBeInTheDocument();
+    expect(screen.queryByTestId('weigh-carrier-for')).not.toBeInTheDocument();
+    expect(screen.getByTestId('weigh-open-topups')).toHaveTextContent('Iso E Super: Top up +0.400 g');
+    later();
+    await user.click(btn(L.r2TopUpNow));
+    await waitFor(() => expect(line()).toBe('Top up · Iso E Super'));
+    await weighLine(user, '0.4');
+    expect(await screen.findByRole('heading', { name: 'Concentrate done' })).toBeInTheDocument();
+    expect(screen.queryByTestId('weigh-open-topups')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: L.r2TopUpNow })).not.toBeInTheDocument();
+    /* 4.2 g concentrate at 35 %: 7.8 g carrier. */
+    expect(screen.getByText('Next: add carrier, 7.800 g Ethanol')).toBeInTheDocument();
+  });
+
+  test('C1: without a rescale the hint uses the plan, not the targets', async () => {
+    const user = setup();
+    ui({ items: [ITEMS[0], ITEMS[4]] });
+    await open();
+    await weighLine(user, '2.05');
+    /* Planned 2 / 8.5 = 23.5 %: for 2.05 g concentrate 6.6625 g carrier. */
+    expect(await screen.findByTestId('weigh-carrier-for')).toHaveTextContent('For 23.5%: 6.662 g Ethanol');
+  });
+
+  test('C1: a top-up target that disappears (synced from another device) shows 0', async () => {
+    const weigh: WeighLabel = { ...emptyWeigh(), rescales: [{ after: 'b', factor: 1.2, at: 't' }] };
+    const items = [{ ...ITEMS[0], actual: 2 }, { ...ITEMS[1], actual: 1.2 }, ITEMS[2]];
+    const { rerender } = ui({ items, weigh, tareSet: true });
+    await open({ view: 'lines' });
+    const sheet = await screen.findByRole('dialog', { name: 'All lines' });
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Top up +0.400 g' }));
+    await waitFor(() => expect(line()).toBe('Top up · Iso E Super'));
+    rerender(<WeighMode {...props({ items: [{ ...items[0], actual: 2.4 }, items[1], items[2]], weigh: { ...weigh, topups: [{ id: 'a', g: 0.4, at: 'x' }] }, tareSet: true })} />);
+    await waitFor(() => expect(screen.getByTestId('weigh-target')).toHaveTextContent('0.000'));
+  });
+
+  test('R2-D2: a single-line batch over the band: nothing to rescale, so keep or re-enter', async () => {
+    const user = setup();
+    ui({ items: [ITEMS[0]] });
+    await open();
+    await weighLine(user, '2.5');
+    expect(screen.getByText(L.r2OverNothing)).toBeInTheDocument();
+  });
+
+  test('C2: on a phone the over prompt names the line and sums the top-ups in one line', async () => {
+    coarse = true;
+    narrow = true;
+    const user = setup();
+    ui({ items: [{ ...ITEMS[0], actual: 2 }, ITEMS[1], ITEMS[2]] });
+    act(() => void window.dispatchEvent(new CustomEvent('scentlab:weigh-mode')));
+    await screen.findByRole('dialog');
+    const pad = await screen.findByTestId('weigh-keypad');
+    for (const k of ['1', '.', '2']) await user.click(within(pad).getByRole('button', { name: k }));
+    later();
+    await user.click(within(pad).getByRole('button', { name: new RegExp(L.hConfirm) }));
+    const area = screen.getByTestId('weigh-readout-area');
+    expect(within(area).getByText('↑ Hedione · Over by 0.200 g (+20%)')).toBeInTheDocument();
+    expect(within(area).getByText('1 top-up, 0.400 g')).toBeInTheDocument();
+    expect(within(area).queryByText(/Iso E Super: Top up/)).not.toBeInTheDocument();
+  });
+
+  test('C3: after a reload Undo comes from the weigh log and works; the banner sits under the top bar on a phone', async () => {
+    coarse = true;
+    narrow = true;
+    const user = setup();
+    const weigh: WeighLabel = { ...emptyWeigh(), events: [{ type: 'confirm', id: 'a', at: '2026-12-17T14:32:00Z', g: 2 }] };
+    ui({ items: [{ ...ITEMS[0], actual: 2 }, ITEMS[1], ITEMS[2]], weigh, tareSet: true });
+    act(() => void window.dispatchEvent(new CustomEvent('scentlab:weigh-mode')));
+    await screen.findByRole('dialog');
+    const banner = await screen.findByText(/Resumed/);
+    expect(banner.closest('p')).toHaveClass('top-[3.25rem]');
+    const undo = btn('Undo Iso E Super');
+    expect(undo).toBeEnabled();
+    later();
+    await user.click(undo);
+    await waitFor(() => expect(sent().items).toEqual([{ id: 'a', actual_g: null, clear: true }]));
+    await waitFor(() => expect(within(screen.getByTestId('weigh-readout-area')).getByRole('heading', { name: 'Iso E Super' })).toBeInTheDocument());
+  });
+
+  test('C3: a batch that reloads with only the carrier open resumes on the interstitial', async () => {
+    const weigh: WeighLabel = { ...emptyWeigh(), events: [{ type: 'tare', at: '2026-12-17T14:32:00Z' }] };
+    ui({ items: [{ ...ITEMS[0], actual: 2 }, { ...ITEMS[1], actual: 1 }, ITEMS[4]], weigh, tareSet: true });
+    act(() => void window.dispatchEvent(new CustomEvent('scentlab:weigh-mode')));
+    expect(await screen.findByRole('heading', { name: 'Concentrate done' })).toBeInTheDocument();
+    expect(screen.getByText('Next: add carrier, 6.500 g Ethanol')).toBeInTheDocument();
+    /* With an `at` it goes to that line. */
+    await open({ at: 'a' });
+    expect(line()).toBe('Iso E Super');
+  });
+
+  test('C3: reopening in the same session keeps the undo stack of this session', async () => {
+    const user = setup();
+    ui();
+    await open();
+    await weighLine(user, '2');
+    await waitFor(() => expect(line()).toBe('Hedione'));
+    await open({ at: 'c' });
+    expect(btn('Undo Iso E Super')).toBeEnabled();
+  });
+
+  test('C10: on a phone the tare is one chip in the top bar that switches; locked it is gone', async () => {
+    coarse = true;
+    narrow = true;
+    ui();
+    act(() => void window.dispatchEvent(new CustomEvent('scentlab:weigh-mode')));
+    await screen.findByRole('dialog');
+    const chip = screen.getByTestId('weigh-tare-chip');
+    expect(chip).toHaveTextContent('Tare · Per line');
+    expect(chip).toHaveAccessibleName(`${L.hTare}: ${L.hTareLine}`);
+    expect(screen.queryByRole('group', { name: L.hTare })).not.toBeInTheDocument();
+    fireEvent.click(chip);
+    await waitFor(() => expect(screen.getByTestId('weigh-tare-chip')).toHaveTextContent(`Tare · ${L.hTareCum}`));
+    expect(screen.getByTestId('weigh-tare-chip')).toHaveAccessibleName(`${L.hTare}: ${L.hTareCum}`);
+    fireEvent.click(screen.getByTestId('weigh-tare-chip'));
+    await waitFor(() => expect(screen.getByTestId('weigh-tare-chip')).toHaveTextContent('Tare · Per line'));
+    cleanupPhone();
+  });
+});
+
+function cleanupPhone() {
+  coarse = false;
+  narrow = false;
+}
