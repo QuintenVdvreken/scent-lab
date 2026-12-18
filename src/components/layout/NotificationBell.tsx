@@ -137,7 +137,7 @@ export default function NotificationBell({ items, nl, align = 'left' }: { items:
             </ul>
           ) : (
             <div className="flex items-center gap-2.5 px-4 py-5 text-sm text-muted">
-              <Check className="size-4 text-success" aria-hidden="true" />
+              <Check className="size-4 text-success-ink" aria-hidden="true" />
               {nl ? 'Niets dat aandacht vraagt.' : 'Nothing needs attention.'}
             </div>
           )}

@@ -128,7 +128,7 @@ function renderIfraCell(
   }
   if (ifraInfo?.status === 'no_limit') {
     return (
-      <span className="text-success" title={nl ? 'Geen IFRA 51-restrictie voor deze enkele stof' : 'No IFRA 51 restriction for this single chemical'}>
+      <span className="text-success-ink" title={nl ? 'Geen IFRA 51-restrictie voor deze enkele stof' : 'No IFRA 51 restriction for this single chemical'}>
         {nl ? 'Geen limiet' : 'No limit'}
       </span>
     );
@@ -506,7 +506,7 @@ export default function CsvImport({ L, locale = 'en', kind, help, prominent }: P
               {autoEnrich && (
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 rounded-control border border-line bg-solid/80 px-3.5 py-2.5 text-xs">
                   <span className="inline-flex items-center gap-1.5 text-ink">
-                    <CheckCircle2 className="size-3.5 text-success" aria-hidden="true" />
+                    <CheckCircle2 className="size-3.5 text-success-ink" aria-hidden="true" />
                     <strong>{stats.matched}/{allEntries.length}</strong>{' '}
                     {nl ? 'herkend in parfumdatabank' : 'matched in catalog'}
                   </span>

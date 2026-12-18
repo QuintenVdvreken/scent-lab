@@ -190,7 +190,7 @@ export default function RoundSession({
               onClick={() => setStep(item.n)}
               className={cx(segItem(step === item.n), 'pl-1.5 disabled:opacity-40')}
             >
-              <span className={cx('grid size-5 place-items-center rounded-full text-2xs', step === item.n ? 'bg-accent text-on-accent' : item.done ? 'bg-success/15 text-success' : 'bg-fill')}>
+              <span className={cx('grid size-5 place-items-center rounded-full text-2xs', step === item.n ? 'bg-accent text-on-accent' : item.done ? 'bg-success/15 text-success-ink' : 'bg-fill')}>
                 {item.done && step !== item.n ? <Check className="size-3" aria-hidden="true" /> : item.n}
               </span>
               {item.label}

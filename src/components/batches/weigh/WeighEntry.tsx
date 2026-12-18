@@ -2,7 +2,7 @@ import { cloneElement, type ReactElement, type ReactNode, type Ref } from 'react
 import { CornerDownLeft, SkipForward, Undo2 } from 'lucide-react';
 import { Button, cx } from '@/components/ui';
 
-const TONE = { ok: 'text-success', warn: 'text-warn-ink', over: 'text-danger' } as const;
+const TONE = { ok: 'text-success-ink', warn: 'text-warn-ink', over: 'text-danger' } as const;
 const kbd = 'rounded-sm bg-fill px-1.5 py-px font-sans text-2xs text-muted';
 
 /**

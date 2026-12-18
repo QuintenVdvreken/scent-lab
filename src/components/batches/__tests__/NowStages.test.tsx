@@ -195,6 +195,10 @@ describe('NowMaturing, NowEvaluate, NowFinished', () => {
     const due = screen.getByText(L.fRowD7.replace('{date}', '15 Dec 2026')).closest('li')!;
     expect(due).toHaveClass('bg-tint');
     expect(within(due).getByText(L.fStDue)).toBeInTheDocument();
+    /* E2: the state on the tinted row is ink, not grey (grey on the dark tint is under 4.5:1); other rows stay grey. */
+    expect(within(due).getByText(L.fStDue)).toHaveClass('text-ink');
+    expect(screen.getByText(L.fRowD1.replace('{date}', '9 Dec 2026')).closest('li')!.lastElementChild).toHaveClass('text-muted');
+    expect(screen.getByText(L.fRowD1.replace('{date}', '9 Dec 2026')).closest('li')!.lastElementChild).not.toHaveClass('text-ink');
     expect(screen.getByText(L.hReadyOn.replace('{date}', '5 Jan 2027').replace('{n}', '21'))).toBeInTheDocument();
     expect(screen.getByText(L.hMatureSentence)).toBeInTheDocument();
     rerender(<NowMaturing headline="Day" actions={null} dayOf={{ n: 28, total: 28, until: '2027-01-05' }} points={[]} next={points[2]} waiting L={L} f={f} />);

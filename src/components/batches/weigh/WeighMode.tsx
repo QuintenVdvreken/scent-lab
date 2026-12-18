@@ -225,8 +225,15 @@ function WeighModeInner({ batchId, number, status, items, unmeasured, weigh, tar
     if (s.prompt?.kind === 'skip') skipRef.current?.focus();
   }, [s.prompt]);
   useEffect(() => {
-    setLineAnnounce(L.hLineAnnounce.replace('{n}', String(s.index + 1)).replace('{total}', String(lines.length)).replace('{name}', line.name).replace('{g}', g(s.target)));
-  }, [s.index, line.id]); // eslint-disable-line react-hooks/exhaustive-deps
+    /* E5: tijdens bijvullen zegt de schermlezer wat erbij moet (of tot waar je giet), niet het hele doel. */
+    const text =
+      s.topupFor == null
+        ? L.hLineAnnounce.replace('{n}', String(s.index + 1)).replace('{total}', String(lines.length)).replace('{g}', g(s.target))
+        : s.topupReading
+          ? L.r3TopUpAnnounceCum.replace('{g}', g(s.grandTotal + s.topupNeed))
+          : L.r3TopUpAnnounce.replace('{add}', g(s.topupNeed)).replace('{g}', g(s.target));
+    setLineAnnounce(text.replace('{name}', line.name));
+  }, [s.index, line.id, s.topupFor]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(
     () => () => {
       clearTimeout(burstTimer.current);
@@ -461,13 +468,11 @@ function WeighModeInner({ batchId, number, status, items, unmeasured, weigh, tar
           /* Telefoon: het doel is weg zolang de vraag openstaat, dus de naam staat in de kop (C2). */
           title={phone ? `${line.name} · ${title}` : title}
           help={parts.length ? L.hOverHelp.replace('{parts}', parts.join(L.r2And)).replace('{g}', g(becomes)) : L.r2OverNothing}
-          topUps={
-            phone && ups.length
-              ? [{ id: 'sum', text: plural(L, 'r2TopUpSum', ups.length).replace('{g}', g(sumTopUps(upsMap))) }]
-              : ups.map((u) => ({ id: u.id, text: `${lines.find((l) => l.id === u.id)!.name}: ${L.hTopUp.replace('{g}', sg(u.g))}` }))
-          }
+          /* Telefoon (E4): geen apart blok "Als je meeschaalt", de samenvatting staat als tweede regel op de knop. */
+          topUps={phone ? [] : ups.map((u) => ({ id: u.id, text: `${lines.find((l) => l.id === u.id)!.name}: ${L.hTopUp.replace('{g}', sg(u.g))}` }))}
           topUpsTitle={L.hTopUps}
           rescaleLabel={L.hRescale}
+          rescaleDetail={phone && ups.length ? plural(L, 'r2TopUpSum', ups.length).replace('{g}', g(sumTopUps(upsMap))) : undefined}
           reenterLabel={L.hReenter}
           onRescale={s.rescale}
           onReenter={() => s.reenter()}
@@ -495,7 +500,8 @@ function WeighModeInner({ batchId, number, status, items, unmeasured, weigh, tar
   /* Bijvullen (C1): het doel is wat erbij moet; cumulatief giet je tot het totaal plus dat. */
   const topping = s.topupFor != null;
   const targetDigits = topping ? g(s.topupReading ? s.grandTotal + s.topupNeed : s.topupNeed) : s.readingMode ? g(s.prevTotal + s.target) : g(s.target);
-  const lineIndexText = L.hLine.replace('{n}', String(s.index + 1)).replace('{total}', String(lines.length));
+  /* E5: tijdens bijvullen zegt de bovenbalk "Bijvullen · 1/8" in plaats van "Regel 1 van 8". */
+  const lineIndexText = (topping ? L.r3TopUpIndex : L.hLine).replace('{n}', String(s.index + 1)).replace('{total}', String(lines.length));
   const storeLine = state.lines.find((x) => x.id === line.id)!;
   const hint = mgHint(s.target);
   const tareLocked = s.done > 0;
@@ -684,7 +690,7 @@ function WeighModeInner({ batchId, number, status, items, unmeasured, weigh, tar
           {/* Telefoon: eerst de teller (4/8), het batchnummer wordt afgekapt (B14). */}
           <p className="m-0 min-w-0 flex-1 truncate font-medium text-ink">
             <span className="font-mono tabular-nums sm:hidden">
-              {s.index + 1}/{lines.length} ·{' '}
+              {topping ? lineIndexText : `${s.index + 1}/${lines.length}`} ·{' '}
             </span>
             <span className="font-mono">{number}</span>
             <span className="max-sm:hidden"> · {lineIndexText}</span>

@@ -26,7 +26,7 @@ export interface WeighItem {
 }
 
 const DEV = {
-  ok: { tone: 'text-success', symbol: '✓' },
+  ok: { tone: 'text-success-ink', symbol: '✓' },
   warn: { tone: 'text-warn-ink', symbol: '!' },
   over: { tone: 'text-danger', symbol: '✕' },
 } as const;
@@ -102,6 +102,9 @@ export default function BatchWeigh({
   const lineValues = Object.fromEntries(rows.map((row) => [row.id, num(row.actual)]));
   const targets = ratioTargets(weighLines, lineValues, state.weigh);
   const pending = pendingTopUps(weighLines, lineValues, state.weigh);
+  /* E3: na een herschaling is de kolom het doel; de regel eronder zegt wat de formule vroeg en met welke factor. */
+  const moved = (item: WeighItem) => Math.abs(targets[item.id] - item.planned) > 0.0005;
+  const rescaled = items.some(moved);
   const store = () => weighStore(batchId);
 
   const set = (id: string, patch: Partial<{ actual: string; lot: string }>) => {
@@ -183,7 +186,7 @@ export default function BatchWeigh({
             <span
               className={cx(
                 'font-mono text-xs font-semibold tabular-nums',
-                remainingCount === 0 ? 'text-success' : 'text-muted',
+                remainingCount === 0 ? 'text-success-ink' : 'text-muted',
               )}
             >
               {filled}/{items.length}
@@ -214,7 +217,7 @@ export default function BatchWeigh({
             <thead>
               <tr className="bg-fill/40">
                 <th scope="col" className={th}>{L.colMaterial}</th>
-                <th scope="col" className={cx(th, 'text-right')}>{L.bPlanned}</th>
+                <th scope="col" className={cx(th, 'text-right')}>{rescaled ? L.r3Target : L.bPlanned}</th>
                 <th scope="col" className={cx(th, 'text-right')}>{L.bActual}</th>
                 <th scope="col" className={cx(th, 'text-right')}>{L.bDeviation}</th>
                 {showLotNumbers && <th scope="col" className={th}>{L.bLot}</th>}
@@ -263,7 +266,11 @@ export default function BatchWeigh({
                     </td>
                     <td className={cx(td, 'text-right font-mono text-sm text-muted tabular-nums')}>
                       {fmt(target)}
-                      {Math.abs(target - item.planned) > 0.0005 && <small className="block text-2xs">{L.bPlanned}: {fmt(item.planned)}</small>}
+                      {moved(item) && (
+                        <small className="block text-2xs">
+                          {L.r3FormulaRescaled.replace('{g}', fmt(item.planned)).replace('{f}', F.num(target / item.planned, 3))}
+                        </small>
+                      )}
                     </td>
                     <td className={cx(td, 'text-right')}>
                       <label className="sr-only" htmlFor={`a-${item.id}`}>

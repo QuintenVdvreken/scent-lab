@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { nextVersionFromActuals } from '@/lib/batches/nextVersion';
+import { nextVersionFromActuals, versionsFromBatch } from '@/lib/batches/nextVersion';
 import type { BatchSnapshot, SnapItem } from '@/lib/batches/snapshot';
 
 const item = (material_id: string, grams: number, planned_g: number, over: Partial<SnapItem> = {}): SnapItem => ({
@@ -65,5 +65,21 @@ describe('nextVersionFromActuals', () => {
     /* Rescaled ×1.25 and topped up: A and B are at plan × 1.25 → no change. C was not topped up: −20 % in the new version. */
     const out = nextVersionFromActuals(snap([item('a', 1, 2), item('b', 2, 4), item('c', 1, 2)]), new Map([['a', 2.5], ['b', 5], ['c', 2]]), [], [], undefined, 1.25);
     expect(out).toEqual({ items: [{ material_id: 'c', grams: 0.8 }], skipped: [], changes: [{ name: 'C', from: 1, to: 0.8, batchFrom: 2.5, batchTo: 2 }], kept: 0 });
+  });
+});
+
+describe('versionsFromBatch (E1)', () => {
+  const notes = ['Made from the actual weights of batch {number}.', 'Gemaakt van de gewogen gewichten van batch {number}.'];
+  test('the next number is the highest version of the formula + 1, never below the batch version + 1', () => {
+    expect(versionsFromBatch([], 3, 'B-1', notes)).toEqual({ next: 4, made: null });
+    expect(versionsFromBatch([{ version: 3, notes: null }, { version: 5, notes: '' }, { version: null, notes: null }], 3, 'B-1', notes)).toEqual({ next: 6, made: null });
+  });
+  test('a version made from this batch is found by its note in either language; the lowest wins (later clones copy the note)', () => {
+    const v = (version: number, note: string) => ({ version, notes: note });
+    expect(versionsFromBatch([v(4, '[AI B-2]: Made from the actual weights of batch B-2.')], 3, 'B-1', notes).made).toBeNull();
+    expect(versionsFromBatch([v(6, 'a\n\n[AI B-1]: Made from the actual weights of batch B-1.'), v(4, '[AI B-1]: Gemaakt van de gewogen gewichten van batch B-1.')], 3, 'B-1', notes)).toEqual({ next: 7, made: 4 });
+    expect(versionsFromBatch([v(4, '[AI B-1]: Made from the actual weights of batch B-1.'), v(6, '[AI B-1]: Made from the actual weights of batch B-1.')], 3, 'B-1', notes).made).toBe(4);
+    /* A review note from the same batch is not a version from the actual weights. */
+    expect(versionsFromBatch([v(4, '[Review B-1]: softer')], 3, 'B-1', notes).made).toBeNull();
   });
 });

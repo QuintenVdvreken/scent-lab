@@ -189,7 +189,7 @@ export function PageHeader({ title, sub, actions, children, inline = false }: Pa
 
 const PILL_TONES = {
   neutral: 'bg-fill text-muted',
-  ok: 'bg-success/15 text-success',
+  ok: 'bg-success/15 text-success-ink',
   warn: 'bg-warn/15 text-warn-ink',
   bad: 'bg-danger/15 text-danger',
   accent: 'bg-tint text-accent-ink',
@@ -214,9 +214,10 @@ const DOT_TONES: Record<PillTone, string> = {
 };
 
 /** Status als bolletje met tekst: de vaste vorm voor de status van een idee of batch. */
-export function Status({ children, tone = 'neutral', className }: { children: ReactNode; tone?: PillTone; className?: string }) {
+/** `strong`: inkt in plaats van grijs, voor een status op een getinte rij (grijs haalt daar in donker geen 4,5:1, E2). */
+export function Status({ children, tone = 'neutral', className, strong = false }: { children: ReactNode; tone?: PillTone; className?: string; strong?: boolean }) {
   return (
-    <span className={cx('inline-flex items-center gap-1.5 text-sm text-muted', className)}>
+    <span className={cx('inline-flex items-center gap-1.5 text-sm', strong ? 'text-ink' : 'text-muted', className)}>
       <span className={cx('size-1.5 shrink-0 rounded-full', DOT_TONES[tone])} aria-hidden="true" />
       {children}
     </span>
@@ -362,7 +363,7 @@ export const stepItem = (state: 'done' | 'now' | 'todo') =>
 export const stepBullet = (state: 'done' | 'now' | 'todo') =>
   cx(
     'grid size-5 place-items-center rounded-full text-2xs',
-    state === 'done' && 'bg-success/15 text-success',
+    state === 'done' && 'bg-success/15 text-success-ink',
     state === 'now' && 'bg-accent text-on-accent',
     state === 'todo' && 'bg-fill text-muted',
   );

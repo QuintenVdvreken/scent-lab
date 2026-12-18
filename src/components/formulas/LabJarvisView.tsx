@@ -372,7 +372,7 @@ export default function LabJarvisView({
                                     act.kind === 'remove_line' || act.kind === 'clear'
                                       ? 'text-danger'
                                       : act.kind === 'clamp_ifra'
-                                        ? 'text-success'
+                                        ? 'text-success-ink'
                                         : 'text-accent-ink',
                                   )}
                                   aria-hidden="true"

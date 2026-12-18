@@ -104,7 +104,7 @@ export function NowBottle({
             <ContextRow label={L.ingredients}>
               {missing.length === 0 ? (
                 <span className="inline-flex items-center gap-1.5">
-                  <CheckCircle2 className="size-4 text-success" aria-hidden="true" />
+                  <CheckCircle2 className="size-4 text-success-ink" aria-hidden="true" />
                   {L.hIngrReady}
                 </span>
               ) : (

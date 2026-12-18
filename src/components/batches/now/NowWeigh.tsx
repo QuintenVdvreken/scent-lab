@@ -76,7 +76,7 @@ export function NowWeigh({
             {started && checks.length > 0 && <p className="m-0 mb-1.5 text-xs font-medium text-muted">{L.hChecksAtCreate}</p>}
             {openChecks.length === 0 ? (
               <p className="m-0 inline-flex items-center gap-2 text-ink">
-                <CheckCircle2 className="size-4 text-success" aria-hidden="true" />
+                <CheckCircle2 className="size-4 text-success-ink" aria-hidden="true" />
                 {L.hChecksOk}
               </p>
             ) : (

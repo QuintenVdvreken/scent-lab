@@ -629,9 +629,27 @@ describe('BatchNow: verdict, quick note, calendar, next version (WP3)', () => {
     expect(acts.createVersionFromBatchReview).toHaveBeenCalledWith('b1', { items: fromActuals.items, note: 'From B-1.' });
     await user.click(button);
     await waitFor(() => expect(nav.router.push).toHaveBeenCalledWith('/app/atelier/f1?tab=lab&v=5'));
-    acts.createVersionFromBatchReview.mockResolvedValueOnce({ ok: true, formulaId: 'f2' });
+    /* E1: the button stays busy until the atelier is there; a second click makes no second version. */
+    expect(button).toHaveAttribute('aria-busy', 'true');
+    const calls = acts.createVersionFromBatchReview.mock.calls.length;
+    const asked = confirm.fn.mock.calls.length;
     await user.click(button);
+    expect(acts.createVersionFromBatchReview).toHaveBeenCalledTimes(calls);
+    expect(confirm.fn).toHaveBeenCalledTimes(asked);
+  });
+
+  test('E1: without a version number the atelier opens on the formula; a version made from this batch is a link, not a button', async () => {
+    const user = userEvent.setup();
+    const fromActuals = { items: [{ material_id: 'm1', grams: 1.25 }], changes: [], kept: 0, allWithin: true, note: 'From B-1.', next: 5 };
+    const label = { finished_at: '2026-12-01', review: { verdict: 'keep', summary: '', items: {} } };
+    const { unmount } = ui({ batch: { status: 'released', label }, formula: { id: 'f1', status: 'testing' }, fromActuals });
+    acts.createVersionFromBatchReview.mockResolvedValueOnce({ ok: true, formulaId: 'f2' });
+    await user.click(screen.getByRole('button', { name: 'Create v5 from actual weights' }));
     await waitFor(() => expect(nav.router.push).toHaveBeenLastCalledWith('/app/atelier/f2?tab=lab&v='));
+    unmount();
+    ui({ batch: { status: 'released', label }, formula: { id: 'f1', status: 'testing' }, fromActuals: { ...fromActuals, made: { version: 4, href: '/app/atelier/f1?tab=lab&v=4' } } });
+    expect(screen.queryByRole('button', { name: /from actual weights/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'v4 made from this batch · Open' })).toHaveAttribute('href', '/app/atelier/f1?tab=lab&v=4');
   });
 
   test('a quick note from the Now panel appends through the notes store; without the notes column there is none', async () => {

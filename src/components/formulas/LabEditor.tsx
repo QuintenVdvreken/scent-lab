@@ -1998,7 +1998,7 @@ export default function LabEditor({
                     <td className="px-2 py-1 text-right text-ink">
                       {fmt(change.gramsB, decimals)}g ({fmt(change.pctB, 1)}%)
                     </td>
-                    <td className={cx('py-1 pl-2 text-right font-medium', change.delta > 0 ? 'text-tier-top' : 'text-success')}>
+                    <td className={cx('py-1 pl-2 text-right font-medium', change.delta > 0 ? 'text-tier-top' : 'text-success-ink')}>
                       {change.delta > 0 ? '+' : ''}
                       {fmt(change.delta, decimals)}g
                     </td>
@@ -2010,7 +2010,7 @@ export default function LabEditor({
                   <td className="pt-1.5 pr-3 font-sans">{L.diffTotal}</td>
                   <td className="px-2 pt-1.5 text-right text-muted">{fmt(diff.totalA, decimals)}g</td>
                   <td className="px-2 pt-1.5 text-right text-ink">{fmt(diff.totalB, decimals)}g</td>
-                  <td className={cx('pt-1.5 pl-2 text-right', diff.totalB - diff.totalA > 0 ? 'text-tier-top' : 'text-success')}>
+                  <td className={cx('pt-1.5 pl-2 text-right', diff.totalB - diff.totalA > 0 ? 'text-tier-top' : 'text-success-ink')}>
                     {diff.totalB - diff.totalA > 0 ? '+' : ''}
                     {fmt(diff.totalB - diff.totalA, decimals)}g
                   </td>
@@ -2696,7 +2696,7 @@ export default function LabEditor({
                       </ul>
                     ) : (
                       <div className="flex items-center gap-2 rounded-control bg-fill/40 px-2.5 py-2 text-xs text-muted">
-                        <ShieldCheck className="size-4 shrink-0 text-success" aria-hidden="true" />
+                        <ShieldCheck className="size-4 shrink-0 text-success-ink" aria-hidden="true" />
                         <span>{totals.totalGrams > 0 ? L.ifraOk : L.ifraNone}</span>
                       </div>
                     )}
@@ -2735,7 +2735,7 @@ export default function LabEditor({
                         {shortage.length ? (
                           <ShieldAlert className="size-4 shrink-0" aria-hidden="true" />
                         ) : (
-                          <Check className="size-4 shrink-0 text-success" aria-hidden="true" />
+                          <Check className="size-4 shrink-0 text-success-ink" aria-hidden="true" />
                         )}
                         <span>
                           {shortage.length ? L.stockMissing.replace('{n}', String(shortage.length)) : L.stockOk}

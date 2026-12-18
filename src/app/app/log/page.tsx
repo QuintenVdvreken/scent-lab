@@ -23,7 +23,7 @@ const TINT: Record<ActivityGroup, string> = {
   ideas: 'bg-tier-top/12 text-tier-top',
   batches: 'bg-tint text-accent-ink',
   evaluations: 'bg-tier-heart/12 text-tier-heart',
-  library: 'bg-success/12 text-success',
+  library: 'bg-success/12 text-success-ink',
 };
 
 export default async function LogPage({ searchParams }: { searchParams: Promise<{ f?: string }> }) {

@@ -299,7 +299,9 @@ export default function BatchNow({
   }
 
   /** "Maak v{n} van de gewogen gewichten": eerst een voorvertoning (B15), dan de review bewaren en de nieuwe versie. */
-  const fromActualsRun = () =>
+  /* E1: tijdens het maken en de navigatie erna doet een tweede klik niets (aria-busy alleen houdt hem niet tegen). */
+  const fromActualsRun = async () =>
+    busy ||
     createFromActuals({ batchId: batch.id, plan: fromActuals!, info: fromActuals!, L, f, router, onError: () => flash(L.errSave), setBusy });
 
   /** De ruikmomenten als .ics: tijdens het rijpen uit het schema, bij het afvullen uit de gekozen rijptijd. */
@@ -449,7 +451,12 @@ export default function BatchNow({
           </Button>
         );
       case 'fromActuals':
-        return (
+        return fromActuals!.made ? (
+          <ButtonLink key={key} href={fromActuals!.made.href} variant="secondary" className={touch}>
+            {L.r3MadeFrom.replace('{n}', String(fromActuals!.made.version))}
+            <ArrowUpRight className="size-4" aria-hidden="true" />
+          </ButtonLink>
+        ) : (
           <Button key={key} variant="secondary" onClick={() => void fromActualsRun()} aria-busy={busy} className={touch}>
             {L.hCreateFromActual.replace('{n}', String(fromActuals!.next))}
             <ArrowUpRight className="size-4" aria-hidden="true" />

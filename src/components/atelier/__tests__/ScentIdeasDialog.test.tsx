@@ -120,7 +120,7 @@ describe('ScentIdeasDialog', () => {
     expect(screen.getByRole('dialog', { name: 'Choose your scents' })).toBeInTheDocument();
     expect(options()).toEqual(['Bergamot', 'Iso E', 'Rose', 'Vetiver']);
     const berg = rows()[0];
-    expect(within(berg).getByText('5 g')).toHaveClass('text-success');
+    expect(within(berg).getByText('5 g')).toHaveClass('text-success-ink');
     expect(within(berg).getByText('Citrus · zesty')).toBeInTheDocument();
     expect(within(rows()[2]).getByText('out')).toHaveClass('text-danger');
     expect(screen.getByText('4 results')).toBeInTheDocument();

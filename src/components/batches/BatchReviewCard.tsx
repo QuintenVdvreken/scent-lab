@@ -299,7 +299,7 @@ export default function BatchReviewCard({
               className={cx(
                 'flex items-center justify-center gap-2 rounded-control border px-3 py-2 text-sm font-medium transition-colors pointer-coarse:h-11',
                 verdict === 'keep'
-                  ? 'border-success/50 bg-success/12 text-success'
+                  ? 'border-success/50 bg-success/12 text-success-ink'
                   : 'border-line bg-fill/25 text-ink hover:bg-fill/60',
                 locked && 'cursor-not-allowed opacity-70',
               )}
@@ -442,7 +442,7 @@ export default function BatchReviewCard({
                         className={cx(
                           'inline-flex h-7 items-center gap-1 rounded-control border px-2 text-xs font-medium whitespace-nowrap transition-colors pointer-coarse:h-11',
                           balance === 'balanced'
-                            ? 'border-success/50 bg-success/15 text-success'
+                            ? 'border-success/50 bg-success/15 text-success-ink'
                             : 'border-line bg-solid text-muted hover:bg-fill hover:text-ink',
                           locked && 'cursor-not-allowed opacity-70',
                         )}

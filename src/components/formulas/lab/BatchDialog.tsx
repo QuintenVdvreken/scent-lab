@@ -628,7 +628,7 @@ export default function BatchDialog({
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
               {open_.length === 0 ? (
                 <span className="flex items-center gap-1.5 text-muted">
-                  <Check className="size-3.5 shrink-0 text-success" aria-hidden="true" />
+                  <Check className="size-3.5 shrink-0 text-success-ink" aria-hidden="true" />
                   {L.bPfClear}
                   {purpose !== 'me' && ` · ${purpose === 'gift' ? L.bPurposeGift : L.bPurposeSale}`}
                 </span>

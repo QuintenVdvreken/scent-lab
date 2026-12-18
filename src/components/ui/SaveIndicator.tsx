@@ -28,7 +28,7 @@ export function SaveIndicator({ state, nl, onRetry }: { state: SaveState; nl: bo
   return (
     <span role="status" className={cx('inline-flex animate-fade-in items-center gap-1 text-xs font-normal', error ? 'text-danger' : 'text-muted')}>
       {busy && <Spinner size={14} />}
-      {state === 'saved' && <Check className="size-3 text-success" aria-hidden="true" />}
+      {state === 'saved' && <Check className="size-3 text-success-ink" aria-hidden="true" />}
       {busy ? (nl ? 'Bewaren…' : 'Saving…') : state === 'saved' ? (nl ? 'Bewaard' : 'Saved') : nl ? 'Niet bewaard' : 'Not saved'}
       {error && onRetry && (
         <button type="button" onClick={onRetry} className="font-medium underline">

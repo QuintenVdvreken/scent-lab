@@ -92,7 +92,7 @@ export function NowConcentrate({ headline, actions, info, decimals, L, f }: { he
           <ContextTitle>{L.hOutOfTol}</ContextTitle>
           {info.out.length === 0 ? (
             <p className="m-0 inline-flex items-center gap-2 text-ink">
-              <CheckCircle2 className="size-4 text-success" aria-hidden="true" />
+              <CheckCircle2 className="size-4 text-success-ink" aria-hidden="true" />
               {L.hAllWithin}
             </p>
           ) : (

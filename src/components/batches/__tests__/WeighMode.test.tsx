@@ -235,6 +235,9 @@ describe('WeighMode: the line flow', () => {
     expect(screen.getByTestId('weigh-target')).toHaveTextContent('0.400');
     expect(screen.getByLabelText('Added now')).toBeInTheDocument();
     expect(screen.getByText('2.000 g weighed · needs 2.400 g')).toBeInTheDocument();
+    /* E5: the screen reader and the top bar say it is a top-up and how much to add, not the whole target. */
+    await waitFor(() => expect(screen.getByTestId('weigh-line-announce')).toHaveTextContent('Top up Iso E Super: add 0.400 g (needs 2.400 g)'));
+    expect(screen.getByText((_, el) => el?.tagName === 'P' && el.textContent === 'Top up · 1/3 · B-1 · Top up · 1/3')).toBeInTheDocument();
     await weighLine(user, '0.4');
     await waitFor(() => expect(sent().items).toEqual([{ id: 'a', actual_g: 2.4 }]));
     expect(line()).toBe('Musk');
@@ -293,6 +296,7 @@ describe('WeighMode: the line flow', () => {
     expect(screen.getByLabelText('Scale reads')).toBeInTheDocument();
     /* Scale shows 3.200 g; pour until 3.600 g. */
     expect(screen.getByTestId('weigh-target')).toHaveTextContent('3.600');
+    await waitFor(() => expect(screen.getByTestId('weigh-line-announce')).toHaveTextContent('Top up Iso E Super: pour until 3.600 g'));
     await weighLine(user, '3.1');
     expect(screen.getByText(L.hBelowTotal)).toBeInTheDocument();
     await user.clear(input());
@@ -1238,7 +1242,7 @@ describe('WeighMode: round 2 (review fixes)', () => {
     expect(screen.getByText(L.r2OverNothing)).toBeInTheDocument();
   });
 
-  test('C2: on a phone the over prompt names the line and sums the top-ups in one line', async () => {
+  test('C2/E4: on a phone the over prompt names the line; the top-up summary is the second line of Rescale', async () => {
     coarse = true;
     narrow = true;
     const user = setup();
@@ -1251,8 +1255,16 @@ describe('WeighMode: round 2 (review fixes)', () => {
     await user.click(within(pad).getByRole('button', { name: new RegExp(L.hConfirm) }));
     const area = screen.getByTestId('weigh-readout-area');
     expect(within(area).getByText('↑ Hedione · Over by 0.200 g (+20%)')).toBeInTheDocument();
-    expect(within(area).getByText('1 top-up, 0.400 g')).toBeInTheDocument();
+    expect(within(area).getByRole('button', { name: 'Rescale the rest, 1 top-up, 0.400 g' })).toBeInTheDocument();
+    expect(within(area).queryByText(L.hTopUps)).not.toBeInTheDocument();
     expect(within(area).queryByText(/Iso E Super: Top up/)).not.toBeInTheDocument();
+    /* The Rescale button with its second line takes the free width; without a second line the buttons share it. */
+    expect(within(area).getByRole('button', { name: /^Rescale the rest,/ }).parentElement).toHaveClass('grid-cols-[1fr_auto]');
+    await user.click(within(area).getByRole('button', { name: L.hReenter }));
+    for (const k of ['0', '.', '5']) await user.click(within(pad).getByRole('button', { name: k }));
+    later();
+    await user.click(within(pad).getByRole('button', { name: new RegExp(L.hConfirm) }));
+    expect(within(area).getByRole('button', { name: L.hTopUpReenter }).parentElement).toHaveClass('grid-cols-2');
   });
 
   test('C3: after a reload Undo comes from the weigh log and works; the banner sits under the top bar on a phone', async () => {

@@ -33,7 +33,7 @@ import { BatchCardPanel, type CardFeedback } from '@/components/batches/BatchCar
 import BatchNotesCard from '@/components/batches/BatchNotesCard';
 import BatchEvaluations from '@/components/batches/BatchEvaluations';
 import EvaluationDrawer from '@/components/batches/EvaluationDrawer';
-import { nextVersionFromActuals } from '@/lib/batches/nextVersion';
+import { nextVersionFromActuals, versionsFromBatch } from '@/lib/batches/nextVersion';
 import { loadModules } from '@/lib/modules-server';
 import BatchMoreMenu from '@/components/batches/BatchMoreMenu';
 import { batchSchema } from '@/lib/batches/schema';
@@ -118,6 +118,11 @@ export default async function BatchPage({ params, searchParams }: { params: Prom
     ? await supabase.from('formula_versions').select('formula_id,version').eq('id', batch.formula_version_id).single()
     : { data: null as { formula_id: string; version: number } | null };
 
+  /* E1: alle versies van de formule, voor het volgende vrije nummer en een versie die al uit deze batch kwam. */
+  const { data: siblingRows } = formulaVersion?.formula_id
+    ? await supabase.from('formula_versions').select('version,notes').eq('formula_id', formulaVersion.formula_id)
+    : { data: null as { version: number | null; notes: string | null }[] | null };
+
   const { data: formulaRow } = formulaVersion?.formula_id
     ? await supabase.from('formulas').select('id,status,board_stages').eq('id', formulaVersion.formula_id).single()
     : { data: null as { id: string; status: string; board_stages: unknown } | null };
@@ -143,6 +148,7 @@ export default async function BatchPage({ params, searchParams }: { params: Prom
   const concLabelText = concText(card, l === 'nl');
 
   const snapshot = snap as { formula_name?: string; version?: number; notes?: string | null };
+  const versionInfo = versionsFromBatch(siblingRows ?? [], formulaVersion?.version ?? snapshot.version ?? 0, batch.number, [dict.en.hFromActualNote, dict.nl.hFromActualNote]);
   const roundOf = readRound(batch.snapshot);
 
   const ideaHref = formulaVersion?.formula_id ? `/app/atelier/${formulaVersion.formula_id as string}` : null;
@@ -316,7 +322,9 @@ export default async function BatchPage({ params, searchParams }: { params: Prom
           .filter(Boolean)
           .join(' ')
           .slice(0, 1200),
-        next: (formulaVersion?.version ?? snapshot.version ?? 0) + 1,
+        next: versionInfo.next,
+        /* E1: is er al een versie uit deze batch gemaakt, dan wordt de knop "v4 gemaakt van deze batch · Openen". */
+        made: versionInfo.made == null ? null : { version: versionInfo.made, href: `/app/atelier/${formulaVersion!.formula_id}?tab=lab&v=${versionInfo.made}` },
         /* "Uit alle gewogen gewichten" in Meer, als dat meer verandert dan het standaardplan. */
         all: !actualsPlan.allWithin && allPlan!.items.length > actualsPlan.items.length ? toPlan(allPlan!, false) : null,
       }
@@ -448,7 +456,7 @@ export default async function BatchPage({ params, searchParams }: { params: Prom
                 locale={l}
                 drydowns={smell.drydowns} // WP-F
                 showSchedule={stage !== 'bottled' && stage !== 'macerating'}
-                schedule={stageNum >= 2 ? { maturationUntil: batch.maturation_until, maturationDays: smell.maturationDays, defaultDays: ideaConfig.prefs.defaultMaturationDays ?? null, items: items.filter((i) => !i.materials.is_solvent).map((i) => ({ id: i.material_id, name: i.materials.name })), nextVersion: batch.formula_version_id ? (formulaVersion?.version ?? snapshot.version ?? 0) + 1 : null, pastMaturing: stageNum >= 4 || rejected } : undefined} // WP-F
+                schedule={stageNum >= 2 ? { maturationUntil: batch.maturation_until, maturationDays: smell.maturationDays, defaultDays: ideaConfig.prefs.defaultMaturationDays ?? null, items: items.filter((i) => !i.materials.is_solvent).map((i) => ({ id: i.material_id, name: i.materials.name })), nextVersion: batch.formula_version_id ? versionInfo.next : null, pastMaturing: stageNum >= 4 || rejected } : undefined} // WP-F
               />
             </div>
           )}
@@ -558,7 +566,7 @@ export default async function BatchPage({ params, searchParams }: { params: Prom
             label={labelModal ? { title: labelModal.title, text: t('labelOpen'), studio: labelModal.studio } : null}
             status={batch.status}
             locked={Boolean(batch.locked)}
-            fromActuals={fromActuals?.all ? fromActuals : null}
+            fromActuals={fromActuals?.all || fromActuals?.made ? fromActuals : null}
             locale={l}
             L={dict[l]}
           />

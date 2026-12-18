@@ -388,7 +388,7 @@ export default function ScentIdeasDialog({
                     <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs text-muted">
                       {entry.source === 'owned' ? (
                         stock && (
-                          <span className={cx('shrink-0 tabular-nums', empty ? 'text-danger' : 'text-success')}>
+                          <span className={cx('shrink-0 tabular-nums', empty ? 'text-danger' : 'text-success-ink')}>
                             {empty ? (nl ? 'op' : 'out') : stock}
                           </span>
                         )

@@ -957,7 +957,7 @@ export function SettingsForm({
             <div className="flex gap-2">
               <Input readOnly value={calendarUrl} aria-label={L.sCalendar} onFocus={(event) => event.target.select()} className="min-w-0 flex-1 text-sm text-muted" />
               <Button size="sm" onClick={copyCalendar} className="h-[34px] shrink-0">
-                {copied ? <Check className="size-3.5 text-success" aria-hidden="true" /> : <Copy className="size-3.5" aria-hidden="true" />}
+                {copied ? <Check className="size-3.5 text-success-ink" aria-hidden="true" /> : <Copy className="size-3.5" aria-hidden="true" />}
                 {copied ? (nl ? 'Gekopieerd' : 'Copied') : nl ? 'Kopieer' : 'Copy'}
               </Button>
             </div>
@@ -984,7 +984,7 @@ function SaveStatus({ status, problem, nl, onRetry }: { status: SaveState; probl
         )}
       >
         {busy && <Spinner size={14} className="text-muted" />}
-        {status === 'saved' && <Check className="size-3.5 text-success" aria-hidden="true" />}
+        {status === 'saved' && <Check className="size-3.5 text-success-ink" aria-hidden="true" />}
         {/* Elke fout zet ook een uitleg (problem), dus die staat er altijd bij. */}
         <span className="min-w-0 truncate">
           {busy ? (nl ? 'Bewaren…' : 'Saving…') : status === 'saved' ? (nl ? 'Bewaard' : 'Saved') : problem}

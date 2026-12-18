@@ -38,7 +38,7 @@ export const IFRA_STATUS_ICON: Record<IfraStatus, string> = {
 };
 
 export const IFRA_STATUS_CLS: Record<IfraStatus, string> = {
-  ok: 'bg-success/15 text-success',
+  ok: 'bg-success/15 text-success-ink',
   warn: 'bg-warn/20 text-warn-ink',
   over: 'bg-danger/15 text-danger',
   /* Niet gecontroleerd is nooit groen en nooit grijs-neutraal: waarschuwingstint. */

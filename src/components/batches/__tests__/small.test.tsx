@@ -273,6 +273,23 @@ describe('BatchMoreMenu', () => {
     await waitFor(() => expect(toast.flash).toHaveBeenLastCalledWith(dict.nl.errSave));
   });
 
+  test('E1: once a version was made from this batch, More offers another version (and still the one from all weights)', async () => {
+    const user = userEvent.setup();
+    const all = { items: [{ material_id: 'a', grams: 1.1 }], changes: [{ name: 'A', from: 1, to: 1.1 }], kept: 0, allWithin: false };
+    const info = { items: [{ material_id: 'b', grams: 2 }], changes: [{ name: 'B', from: 2.4, to: 2 }], kept: 1, allWithin: false, note: 'From B-1', next: 6, made: { version: 4, href: '/x' } };
+    const { unmount } = render(<BatchMoreMenu printLabel="Print" workflow={workflow('finished')} fromActuals={info} locale="en" L={dict.en} />);
+    await user.click(screen.getByRole('button', { name: dict.en.bMore }));
+    expect(screen.queryByRole('menuitem', { name: dict.en.hFromActualAll.replace('{n}', '6') })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('menuitem', { name: 'Create another version from actual weights (v6)' }));
+    await waitFor(() => expect(confirm.fn).toHaveBeenLastCalledWith(expect.objectContaining({ title: 'Create v6 from actual weights?', confirmLabel: 'Create v6' })));
+    await waitFor(() => expect(batchActs.createVersionFromBatchReview).toHaveBeenLastCalledWith('b1', { items: info.items, note: 'From B-1' }));
+    unmount();
+    render(<BatchMoreMenu printLabel="Print" workflow={workflow('finished')} fromActuals={{ ...info, all }} locale="nl" L={dict.nl} />);
+    await user.click(screen.getByRole('button', { name: dict.nl.bMore }));
+    expect(screen.getByRole('menuitem', { name: 'Nog een versie maken uit de gewogen gewichten (v6)' })).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: 'v6 maken uit alle gewogen gewichten' })).toBeInTheDocument();
+  });
+
   test('Create v{n} from all actual weights in English formats the preview in English', async () => {
     const user = userEvent.setup();
     const all = { items: [{ material_id: 'a', grams: 1.1 }], changes: [{ name: 'A', from: 1, to: 1.1 }], kept: 0, allWithin: false };

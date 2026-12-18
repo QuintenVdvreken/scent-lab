@@ -110,12 +110,17 @@ export default function BatchMoreMenu({
   if (label) items.push({ key: 'label', label: label.text, icon: icon(QrCode), onSelect: () => setLabelOpen(true) });
   items.push({ key: 'process', label: L.wfCustomize, icon: icon(SlidersHorizontal), onSelect: () => setWfOpen(true) });
   const all = fromActuals?.all;
+  const run = (plan: NonNullable<typeof all>) =>
+    void createFromActuals({ batchId, plan, info: fromActuals!, L, f: makeFormat(locale === 'nl' ? 'nl' : 'en'), router, onError: () => flash(L.errSave) });
+  /* E1: is er al een versie uit deze batch, dan staat "nog een versie" hier (de Nu-knop opent de gemaakte versie). */
+  if (fromActuals?.made)
+    items.push({ key: 'fromAnother', label: L.r3FromActualAnother.replace('{n}', String(fromActuals.next)), icon: icon(ArrowUpRight), onSelect: () => run(fromActuals) });
   if (all)
     items.push({
       key: 'fromAll',
       label: L.hFromActualAll.replace('{n}', String(fromActuals!.next)),
       icon: icon(ArrowUpRight),
-      onSelect: () => void createFromActuals({ batchId, plan: all, info: fromActuals!, L, f: makeFormat(locale === 'nl' ? 'nl' : 'en'), router, onError: () => flash(L.errSave) }),
+      onSelect: () => run(all),
     });
   if (!locked && back) items.push({ key: 'back', label: L.hStepBack.replace('{stage}', stageLabel(back, workflow.stages, L)), icon: icon(Undo2), onSelect: () => void stepBack(stage!, back) });
   if (!locked && status !== 'rejected' && stage !== 'finished')

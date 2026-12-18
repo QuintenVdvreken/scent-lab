@@ -16,7 +16,7 @@ export interface SheetLine {
 }
 
 const ICON = { open: '○', done: '✓', skipped: '–' } as const;
-const TONE = { ok: 'text-success', warn: 'text-warn-ink', over: 'text-danger' } as const;
+const TONE = { ok: 'text-success-ink', warn: 'text-warn-ink', over: 'text-danger' } as const;
 
 /** Alle regels in een paneel: springen, lot, eigen marge per regel en bijvullen na een herschaling. */
 export default function WeighLines({

@@ -309,7 +309,7 @@ export function LabShot({ nl }: { nl: boolean }) {
       </div>
       <div className="mt-3 grid gap-3 sm:grid-cols-2">
         <div className="card flex items-center gap-2.5 rounded-card px-3.5 py-3">
-          <span className="grid size-6 place-items-center rounded-full bg-success/15 text-success">
+          <span className="grid size-6 place-items-center rounded-full bg-success/15 text-success-ink">
             <Check className="size-3.5" strokeWidth={3} aria-hidden="true" />
           </span>
           <span className="text-[12.5px] leading-snug">

@@ -286,7 +286,7 @@ export default function WorkflowLayoutEditor({
                     isSelected
                       ? 'bg-accent font-semibold text-on-accent'
                       : isDone
-                        ? 'bg-success/15 font-medium text-success'
+                        ? 'bg-success/15 font-medium text-success-ink'
                         : 'text-muted hover:bg-fill',
                   )}
                 >
@@ -326,7 +326,7 @@ export default function WorkflowLayoutEditor({
                         <span
                           className={cx(
                             'rounded px-1.5 py-px text-[8px] font-medium',
-                            i === 0 ? 'bg-warn/15 text-warn-ink' : 'bg-success/15 text-success',
+                            i === 0 ? 'bg-warn/15 text-warn-ink' : 'bg-success/15 text-success-ink',
                           )}
                         >
                           {tag}

@@ -80,7 +80,7 @@ describe('ScentIdeas: quick add and saving', () => {
     const list = quickList();
     const names = within(list).getAllByRole('listitem').map((li) => li.querySelector('.font-medium')!.textContent);
     expect(names).toEqual(['Bergamot', 'Iso E', 'Rose', 'Vetiver']);
-    expect(within(list).getByText('5 g')).toHaveClass('text-success');
+    expect(within(list).getByText('5 g')).toHaveClass('text-success-ink');
     expect(within(list).getByText('out')).toHaveClass('text-danger');
     expect(within(list).getAllByRole('listitem')[0]).toHaveTextContent('5 g · Citrus · zesty');
     expect(within(list).getByText('Woody')).toBeInTheDocument();

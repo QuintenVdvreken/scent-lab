@@ -464,7 +464,7 @@ export default function ScentIdeas({
                           <span className="block truncate text-sm font-medium text-ink">{entry.name}</span>
                           <span className="block truncate text-xs text-muted">
                             {stock && (
-                              <span className={cx('tabular-nums', empty ? 'text-danger' : 'text-success')}>
+                              <span className={cx('tabular-nums', empty ? 'text-danger' : 'text-success-ink')}>
                                 {empty ? (nl ? 'op' : 'out') : stock}
                               </span>
                             )}

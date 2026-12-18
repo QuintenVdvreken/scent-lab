@@ -4,7 +4,7 @@
  *
  *   set -a; . ./.env.local; set +a; npx tsx scripts/preview-seed.ts
  *
- * Login: demo@scentlab.local / demo-pass-1234. Opnieuw draaien wist de batches, formules en grondstoffen van de demo
+ * Login: demo@scentlab.local / demo-pass-1234. Opnieuw draaien wist de batches (met hun evaluaties), formules en grondstoffen van de demo
  * en zet ze opnieuw. De snapshot wordt gebouwd met dezelfde bouwstenen als createBatch (src/lib/batches/snapshotServer).
  */
 import { createClient } from '@supabase/supabase-js';
@@ -55,6 +55,10 @@ async function main() {
 
   /* Leeg beginnen. */
   await s.from('batches').delete().eq('user_id', userId);
+  /* Evaluaties houden hun rij als de batch weg is (batch_id wordt null) en verschenen dan als losse "Dag 7"-regels op het
+     dashboard. Wis alles wat nu bij geen batch en geen parfum meer hoort, ook wat eerdere runs achterlieten. */
+  const { error: evWipeError } = await s.from('evaluations').delete().eq('user_id', userId).is('batch_id', null).is('perfume_id', null);
+  if (evWipeError) throw evWipeError;
   await s.from('formulas').delete().eq('user_id', userId);
   await s.from('materials').delete().eq('user_id', userId);
   await admin.from('profiles').update({ display_name: 'Demo', locale: 'en' }).eq('id', userId);

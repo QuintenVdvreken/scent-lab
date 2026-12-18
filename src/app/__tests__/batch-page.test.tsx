@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { NotFoundError } from '@/test/next';
 import { page, resetPage, sp } from '@/test/pages';
+import { eqOf } from '@/test/supabase';
 import { findAll, propsOf, textOf } from '@/test/tree';
 
 type Any = any; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -63,6 +64,8 @@ interface Scenario {
   profile?: Any;
   evals?: Any[] | null;
   version?: Any;
+  /** E1: every version of the formula (the list query by formula_id). */
+  versions?: Any[] | null;
   formula?: Any;
   card?: Any;
   feedback?: Any[] | null;
@@ -91,7 +94,8 @@ function setup(s: Scenario = {}) {
   page.db.on('batch_items', 'select', { data: s.items === undefined ? [] : s.items });
   page.db.on('profiles', 'select', { data: s.profile ?? null });
   page.db.on('evaluations', 'select', { data: s.evals === undefined ? [] : s.evals });
-  page.db.on('formula_versions', 'select', { data: s.version ?? null });
+  /* One version by id (.single()), or every version of the formula by formula_id (E1). */
+  page.db.on('formula_versions', 'select', (q) => (eqOf(q, 'formula_id') ? { data: s.versions === undefined ? [] : s.versions } : { data: s.version ?? null }));
   page.db.on('formulas', 'select', { data: s.formula ?? null });
   page.db.on('batch_cards', 'select', { data: s.card ?? null });
   page.db.on('batch_feedback', 'select', { data: s.feedback === undefined ? [] : s.feedback });
@@ -496,6 +500,43 @@ describe('batch page', () => {
     expect(propsOf(tree, WeighMode).notes).toBeNull();
   });
 
+  test('E1: v{n} is the next free version of the formula; a version made from this batch is opened, not made again', async () => {
+    const snapshot = {
+      inci_list: [],
+      public: CARD,
+      version: 3,
+      items: [{ material_id: 'm1', name: 'Iso E', grams: 1, planned_g: 2, dilution_pct: 100, is_solvent: false }],
+    };
+    const base = {
+      batch: { status: 'finished', formula_version_id: 'v2', snapshot },
+      version: { formula_id: 'f2', version: 3 },
+      formula: { id: 'f2', status: 'testing', board_stages: null },
+      items: [{ id: 'i1', material_id: 'm1', planned_g: 2, actual_g: 3, materials: mat() }],
+    };
+    /* Another batch of v3 already made v4 (with a note from batch B-002): this batch offers v5, nothing made yet. */
+    setup({ ...base, versions: [{ version: 3, notes: null }, { version: 4, notes: '[AI B-002]: Made from the actual weights of batch B-002.' }] });
+    let tree = await open();
+    expect(nowOf(tree).fromActuals).toMatchObject({ next: 5, made: null });
+    expect(findAll(tree, BatchMoreMenu).map((m: Any) => m.props.fromActuals)).toEqual([null]);
+    /* This batch made v4 (Dutch note), and v5 was cloned from v4 later (it carries the note too): open v4. */
+    setup({
+      ...base,
+      versions: [
+        { version: 5, notes: 'x\n\n[AI B-001]: Gemaakt van de gewogen gewichten van batch B-001.' },
+        { version: 3, notes: 'Greener' },
+        { version: 4, notes: '[AI B-001]: Gemaakt van de gewogen gewichten van batch B-001.' },
+        { version: null, notes: null },
+      ],
+    });
+    tree = await open();
+    expect(nowOf(tree).fromActuals).toMatchObject({ next: 6, made: { version: 4, href: '/app/atelier/f2?tab=lab&v=4' } });
+    expect(propsOf(tree, BatchMoreMenu).fromActuals).toMatchObject({ made: { version: 4 } });
+    /* The list query failed: the batch's own version + 1, as before. */
+    setup({ ...base, versions: null });
+    tree = await open();
+    expect(nowOf(tree).fromActuals).toMatchObject({ next: 4, made: null });
+  });
+
   test('Create v{n} from actual weights: computed from the original snapshot, skipped lines named in the note', async () => {
     const snapshot = {
       inci_list: [],
@@ -528,6 +569,7 @@ describe('batch page', () => {
       all: null,
       note: 'Made from the actual weights of batch B-001. Skipped and left unchanged: Oakmoss.',
       next: 4,
+      made: null,
     });
     expect(now.now.secondaries).toContain('fromActuals');
     expect(now.testerNotes).toBe(1);

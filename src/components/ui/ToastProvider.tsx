@@ -45,7 +45,7 @@ const ICONS: Record<ToastTone, typeof CheckCircle2> = {
 };
 
 const TONE_CLS: Record<ToastTone, string> = {
-  ok: 'text-success',
+  ok: 'text-success-ink',
   bad: 'text-danger',
   warn: 'text-warn-ink',
   info: 'text-accent-ink',

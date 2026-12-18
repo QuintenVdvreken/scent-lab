@@ -11,6 +11,7 @@ export default function WeighPrompt({
   topUps,
   topUpsTitle,
   rescaleLabel,
+  rescaleDetail,
   reenterLabel,
   onRescale,
   onReenter,
@@ -23,6 +24,8 @@ export default function WeighPrompt({
   topUps: { id: string; text: string }[];
   topUpsTitle: string;
   rescaleLabel: string;
+  /** Telefoon (E4): wat meeschalen meebrengt, als tweede regel op de knop (zoals bij Ongedaan maken). */
+  rescaleDetail?: string;
   reenterLabel: string;
   onRescale: () => void;
   onReenter: () => void;
@@ -43,10 +46,23 @@ export default function WeighPrompt({
     </div>
   );
   const buttons = (
-    <div className={cx('mt-3 gap-2', compact ? 'grid grid-cols-2' : 'flex flex-wrap')}>
+    /* Telefoon met een tweede regel op Meeschalen (E4): die knop krijgt de breedte, zodat de regel niet afbreekt. */
+    <div className={cx('mt-3 gap-2', compact ? (rescaleDetail ? 'grid grid-cols-[1fr_auto]' : 'grid grid-cols-2') : 'flex flex-wrap')}>
       {kind === 'over' && (
-        <Button variant="secondary" className={tall} onClick={onRescale}>
-          {rescaleLabel}
+        <Button
+          variant="secondary"
+          className={rescaleDetail ? '!h-auto min-h-12 py-1.5' : tall}
+          onClick={onRescale}
+          aria-label={rescaleDetail ? `${rescaleLabel}, ${rescaleDetail}` : undefined}
+        >
+          {rescaleDetail ? (
+            <span className="flex flex-col items-start text-left leading-tight">
+              <span>{rescaleLabel}</span>
+              <span className="whitespace-normal text-xs font-normal text-muted">{rescaleDetail}</span>
+            </span>
+          ) : (
+            rescaleLabel
+          )}
           {!compact && (
             <kbd className="rounded-sm bg-solid px-1.5 py-px font-sans text-2xs text-muted" aria-hidden="true">
               R

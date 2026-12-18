@@ -17,7 +17,7 @@ Elke kleur staat één keer als `light-dark(licht, donker)`. `data-theme` op `<h
 | Accent | `bg-accent` / `text-accent-ink` | #0071E3 / #0066CC | #2997FF / #6CB4FF |
 | Invulling (velden, grijze knop) | `bg-fill` | systeemgrijs 10 % | 22 % |
 | Lijn (alleen in lijsten en tabellen) | `border-line` | | |
-| Fout / goed / waarschuwing | `text-danger` / `text-success` / `text-warn-ink` | | |
+| Fout / goed / waarschuwing | `text-danger` / `text-success-ink` / `text-warn-ink` (vullingen: `bg-danger` / `bg-success` / `bg-warn`) | groene tekst #1A6E30 | #30D158 |
 | Nootlagen | `text-tier-top/heart/base` | | |
 
 **Typeschaal** (de enige tekstmaten): `text-2xs` 11, `text-xs` 12, `text-sm` 13, `text-base` 14 (lopende tekst), `text-md` 15, `text-lg` 17, `text-xl` 22, `text-2xl` 28 (paginatitel, bold, `text-wrap: balance`). Geen `text-[..px]` in app-schermen (de landingspagina en printschermen uitgezonderd). Alleen in de weegmodus komen er twee stappen bij: `text-3xl` 40 (het ingevoerde gewicht, of een doel van meer dan zes cijfers) en `text-display` (`clamp(4rem, min(15vh, 20vw), 9rem)`, het doel in grote cijfers). Op een telefoon gebruikt de weegmodus `text-display-fit` (`max(2rem, min(20vw, 100cqh - 6rem))`): het doel vult de ruimte die zijn container (`container-type: size`) overlaat.

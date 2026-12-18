@@ -221,16 +221,20 @@ describe('BatchWeigh', () => {
     expect(seen).toHaveBeenLastCalledWith({ at: 'c' });
   });
 
-  test('rescaled targets show the plan below; a skipped line shows its reason', () => {
+  test('rescaled targets show the formula and the factor below (E3); a skipped line shows its reason', () => {
     const weigh = { ...emptyWeigh(), rescales: [{ after: 'a', factor: 1.1, at: 't' }], skips: { c: 'stock' as const } };
     ui({ items: [{ ...ITEMS[0], actual: 2.2 }, ITEMS[1], { ...ITEMS[2], actual: 0 }], weigh });
+    /* E3: after a rescale the column is the target; one "planned" value only. */
+    expect(screen.getByRole('columnheader', { name: L.r3Target })).toBeInTheDocument();
+    expect(screen.queryByRole('columnheader', { name: L.bPlanned })).toBeNull();
     const rose = actual('Rose').closest('tr')!;
-    expect(rose).toHaveTextContent(`1.100${L.bPlanned}: 1.000`);
+    expect(rose).toHaveTextContent('1.100Formula 1.000 g · ×1.1 (rescaled)');
+    expect(rose).not.toHaveTextContent(`${L.bPlanned}:`);
     const alcohol = actual('Alcohol').closest('tr')!;
     expect(alcohol).toHaveTextContent(L.hSkipped.replace('{why}', L.hSkipStock));
     expect(alcohol).toHaveTextContent('—');
     /* C1: the line you rescaled on is the new plan (✓), not an out-of-tolerance line. */
-    expect(actual('Iso E Super').closest('tr')).toHaveTextContent(`2.200${L.bPlanned}: 2.000`);
+    expect(actual('Iso E Super').closest('tr')).toHaveTextContent('2.200Formula 2.000 g · ×1.1 (rescaled)');
     expect(actual('Iso E Super').closest('tr')).toHaveTextContent('0.0%');
     const omit = { ...emptyWeigh(), skips: { c: 'omit' as const } };
     ui({ batchId: 'b2', items: [{ ...ITEMS[2], actual: 0 }], weigh: omit });
@@ -241,7 +245,7 @@ describe('BatchWeigh', () => {
     const weigh = { ...emptyWeigh(), rescales: [{ after: 'b', factor: 1.1, at: 't' }] };
     ui({ items: [{ ...ITEMS[0], actual: 2 }, { ...ITEMS[1], actual: 1.1 }, ITEMS[2]], weigh });
     const iso = actual('Iso E Super').closest('tr')!;
-    expect(iso).toHaveTextContent(`2.200${L.bPlanned}: 2.000`);
+    expect(iso).toHaveTextContent('2.200Formula 2.000 g · ×1.1 (rescaled)');
     expect(iso).toHaveTextContent(L.r2NotToppedUp);
     expect(iso).toHaveTextContent('−9.1%');
     expect(actual('Rose').closest('tr')).not.toHaveTextContent(L.r2NotToppedUp);

@@ -9,7 +9,7 @@ export interface Segment {
 /** Het korte signaal na bewaren (role="status": dat is meteen de melding bij bevestigen). */
 export function FlashChip({ flash, out = false }: { flash: Flash; out?: boolean }) {
   return (
-    <span key={flash.n} role="status" className={cx(out ? 'animate-leave' : 'animate-pop-in', 'rounded-full bg-fill px-2 py-0.5 font-sans text-xs font-medium', flash.tone === 'ok' ? 'text-success' : 'text-warn-ink')}>
+    <span key={flash.n} role="status" className={cx(out ? 'animate-leave' : 'animate-pop-in', 'rounded-full bg-fill px-2 py-0.5 font-sans text-xs font-medium', flash.tone === 'ok' ? 'text-success-ink' : 'text-warn-ink')}>
       {flash.text}
     </span>
   );

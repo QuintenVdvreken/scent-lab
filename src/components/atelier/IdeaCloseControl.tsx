@@ -66,7 +66,7 @@ export function IdeaClosedBanner({
 }) {
   return (
     <div className="mb-4 flex items-center gap-2 rounded-control border border-success/25 bg-success/8 px-3.5 py-2 text-sm font-medium text-ink" role="status">
-      <CheckCircle2 className="size-4 shrink-0 text-success" aria-hidden="true" />
+      <CheckCircle2 className="size-4 shrink-0 text-success-ink" aria-hidden="true" />
       <span>{L.ideaClosedBanner}</span>
     </div>
   );

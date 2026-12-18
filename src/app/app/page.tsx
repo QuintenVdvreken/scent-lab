@@ -430,7 +430,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
                   </ul>
                 ) : (
                   <div className="flex items-center gap-2.5 py-2 text-sm text-muted">
-                    <CheckCircle2 className="size-4 text-success" aria-hidden="true" />
+                    <CheckCircle2 className="size-4 text-success-ink" aria-hidden="true" />
                     <span>{t('dashNextNone')}</span>
                   </div>
                 )}
@@ -459,7 +459,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
                               <span className="font-medium">{batch.product_name ?? batch.number}</span>
                               {batch.product_name && <span className="ml-2 font-mono text-xs text-muted">{batch.number}</span>}
                             </span>
-                            <span className={cx('shrink-0 font-mono text-xs tabular-nums', ready ? 'font-semibold text-success' : 'text-muted')}>
+                            <span className={cx('shrink-0 font-mono text-xs tabular-nums', ready ? 'font-semibold text-success-ink' : 'text-muted')}>
                               {ready
                                 ? nl ? 'Klaar om te beoordelen' : 'Ready for review'
                                 : left != null

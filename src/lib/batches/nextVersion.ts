@@ -74,3 +74,23 @@ export function nextVersionFromActuals(
   }
   return { items, skipped, changes, kept };
 }
+
+/**
+ * E1: het volgende vrije versienummer van de formule (niet de versie van de batch + 1) en de eerste versie die al
+ * uit de gewogen gewichten van deze batch werd gemaakt. Die herkennen we aan de notitie die de knop meegeeft
+ * ("[AI {nummer}]: Made from the actual weights of batch {nummer}."), in elke taal (`notes`).
+ * Een latere kloon neemt de notitie over, dus telt de laagste versie.
+ */
+export function versionsFromBatch(
+  versions: { version: number | null; notes: string | null }[],
+  fallback: number,
+  batchNumber: string,
+  notes: string[],
+): { next: number; made: number | null } {
+  const top = versions.reduce((max, v) => Math.max(max, Number(v.version) || 0), fallback);
+  const marks = notes.map((note) => `[AI ${batchNumber}]: ${note.replace('{number}', batchNumber)}`);
+  const made = versions
+    .filter((v) => v.version != null && marks.some((mark) => (v.notes ?? '').includes(mark)))
+    .reduce<number | null>((min, v) => (min == null || v.version! < min ? v.version! : min), null);
+  return { next: top + 1, made };
+}

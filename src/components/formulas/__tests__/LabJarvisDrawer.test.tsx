@@ -188,7 +188,7 @@ describe('LabJarvisDrawer: chatting', () => {
     const list = screen.getByText('Done it').parentElement!.querySelector('ul')!;
     expect([...list.querySelectorAll('li > span:first-child')].map((s) => s.textContent)).toEqual(['+', '−', '✓', '⇄', '⚖', '·', '−']);
     expect(list.querySelectorAll('.text-danger')).toHaveLength(2);
-    expect(list.querySelectorAll('.text-success')).toHaveLength(1);
+    expect(list.querySelectorAll('.text-success-ink')).toHaveLength(1);
     expect(screen.getByText('Careful')).toBeInTheDocument();
     expect(screen.getByText('llama')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Undo' }));

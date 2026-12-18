@@ -20,6 +20,8 @@ export interface FromActualsInfo extends ActualsPlan {
   next: number;
   /** "Uit alle gewogen gewichten" als keuze in Meer, als dat iets anders oplevert dan het standaardplan. */
   all?: ActualsPlan | null;
+  /** E1: de versie die al uit deze batch werd gemaakt, met de link naar het atelier. */
+  made?: { version: number; href: string } | null;
 }
 
 /**
@@ -70,10 +72,11 @@ export async function createFromActuals({
   setBusy?.(true);
   await reviewStore(batchId).flush();
   const res = await createVersionFromBatchReview(batchId, { items: plan.items, note: info.note });
-  setBusy?.(false);
   if (!res.ok || !res.formulaId) {
+    setBusy?.(false);
     onError();
     return;
   }
+  /* E1: de knop blijft bezig tot het atelier er is, zodat een tweede klik geen dubbele versie maakt. */
   router.push(`/app/atelier/${res.formulaId}?tab=lab&v=${res.version ?? ''}`);
 }

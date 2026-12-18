@@ -110,7 +110,7 @@ function Round({
                 )}
               >
                 {choice}
-                {answer != null && isTarget && <Check className="size-4 text-success" aria-hidden="true" />}
+                {answer != null && isTarget && <Check className="size-4 text-success-ink" aria-hidden="true" />}
                 {answer != null && picked && !isTarget && <X className="size-4 text-danger" aria-hidden="true" />}
               </button>
             );
@@ -120,7 +120,7 @@ function Round({
 
       {answer != null && (
         <div className="mt-5 rounded-card bg-fill/60 p-4">
-          <p className={cx('m-0 text-base font-semibold', correct ? 'text-success' : 'text-ink')}>
+          <p className={cx('m-0 text-base font-semibold', correct ? 'text-success-ink' : 'text-ink')}>
             {correct ? (nl ? 'Goed geroken.' : 'Well smelled.') : nl ? 'Nog niet.' : 'Not yet.'}{' '}
             <span className="font-normal text-ink">
               {target.code} {nl ? 'is' : 'is'} <b>{target.name}</b>
@@ -237,7 +237,7 @@ export default function NoseTraining({
             <ul className="m-0 mt-3 grid list-none gap-1.5 p-0">
               {last.map(({ m, correct }) => (
                 <li key={m.id} className="flex items-center gap-2 text-sm">
-                  {correct ? <Check className="size-4 text-success" aria-hidden="true" /> : <X className="size-4 text-danger" aria-hidden="true" />}
+                  {correct ? <Check className="size-4 text-success-ink" aria-hidden="true" /> : <X className="size-4 text-danger" aria-hidden="true" />}
                   <span className="font-mono text-muted">{m.code}</span>
                   <Link href={`/app/materials/edit/${m.id}#impressions`} className="text-ink hover:text-accent-ink">
                     {m.name}

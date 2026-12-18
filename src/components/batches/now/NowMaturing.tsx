@@ -5,6 +5,9 @@ import { Status, cx } from '@/components/ui';
 import { ROW_KEY, STATE } from '@/components/batches/SmellSchedule';
 import { ContextTitle, NowLayout, ProgressBar } from './NowLayout';
 
+/** Een ruikmoment dat nu aan de beurt is en een herinnering heeft, krijgt de accenttint (in donker: inkt in plaats van grijs, E2). */
+const hl = (point: { state: string; remind?: boolean }) => (point.state === 'due' || point.state === 'late') && Boolean(point.remind);
+
 /** Rijpen: welke dag, wanneer klaar, het volgende ruikmoment en het ruikschema. */
 export function NowMaturing({
   headline,
@@ -59,11 +62,13 @@ export function NowMaturing({
                   key={point.key}
                   className={cx(
                     'flex items-center justify-between gap-3 border-b border-line py-2 last:border-0',
-                    (point.state === 'due' || point.state === 'late') && point.remind && '-mx-2 rounded-control border-transparent bg-tint px-2 font-medium',
+                    hl(point) && '-mx-2 rounded-control border-transparent bg-tint px-2 font-medium',
                   )}
                 >
                   <span className="text-ink">{L[ROW_KEY[point.key]].replace('{date}', f.date(point.date))}</span>
-                  <Status tone={STATE[point.state].tone}>{L[STATE[point.state].key]}</Status>
+                  <Status tone={STATE[point.state].tone} strong={hl(point)}>
+                    {L[STATE[point.state].key]}
+                  </Status>
                 </li>
               ))}
             </ul>

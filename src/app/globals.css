@@ -25,9 +25,11 @@
   /* Tekst op een rode vulling (meldingsbadge): wit op licht 5,4:1, donkere tekst op donker 6,0:1. */
   --on-red: light-dark(#ffffff, #1d1d1f);
   --green: light-dark(#248a3d, #30d158);
+  /* Groene tekst (text-success-ink): licht 6,3:1 op wit en ≥ 4,6:1 op een groene tint tot 18 % (E2); vullingen blijven --green. */
+  --green-ink: light-dark(#1a6e30, #30d158);
   --warn: light-dark(#e08a00, #ffb340);
   --warn-ink: light-dark(#8a4d00, #ffb340);
-  --tier-top: light-dark(#9a5b00, #ffbd59);
+  --tier-top: light-dark(#8a5200, #ffbd59);
   --tier-heart: light-dark(#8e3563, #f08ab5);
   --tier-base: light-dark(#5f432b, #d2a882);
 
@@ -183,6 +185,7 @@ html[data-density="compact"] { --spacing: 3.4px; }
   --color-danger: var(--red);
   --color-on-danger: var(--on-red);
   --color-success: var(--green);
+  --color-success-ink: var(--green-ink);
   --color-warn: var(--warn);
   --color-warn-ink: var(--warn-ink);
   --color-tier-top: var(--tier-top);

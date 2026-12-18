@@ -501,7 +501,7 @@ function SignupSteps({ step, L }: { step: number; L: L }) {
           <b
             className={cx(
               'grid size-[18px] shrink-0 place-items-center rounded-full text-[11px] font-semibold',
-              index === step ? 'bg-accent text-on-accent' : index < step ? 'bg-success/18 text-success' : 'bg-solid text-muted',
+              index === step ? 'bg-accent text-on-accent' : index < step ? 'bg-success/18 text-success-ink' : 'bg-solid text-muted',
             )}
             aria-hidden="true"
           >
