@@ -73,6 +73,9 @@ import { COLORS } from '@/lib/types';
 import { useUnsavedChanges } from '@/lib/utils/hooks';
 import { useToast } from '@/components/common/useToast';
 import MaterialPicker from '@/components/materials/MaterialPicker';
+import MakeDilution from '@/components/materials/MakeDilution';
+import { dilutionFor } from '@/lib/stock/dilutionFor';
+import { kText } from '@/lib/i18n/wp/k';
 import MaterialOrgan, {
   StrengthBars,
   TIER_TEXT_CLS,
@@ -81,7 +84,9 @@ import MaterialOrgan, {
 } from '@/components/formulas/MaterialOrgan';
 import EvaporationTimeline from '@/components/formulas/EvaporationTimeline';
 import AccordsDialog from '@/components/formulas/AccordsDialog';
-import LabJarvisDrawer, { LumenEmblem, type JarvisUndoToken } from '@/components/formulas/LabJarvisDrawer';
+import LabJarvisDrawer, { type JarvisUndoToken } from '@/components/formulas/LabJarvisDrawer';
+import { LumenEmblem } from '@/components/ai/LumenEmblem';
+import { useOffer } from '@/components/ai/useOffer';
 import { Button, Drawer, Input, Notice, Select, cx } from '@/components/ui';
 
 interface Row {
@@ -259,8 +264,8 @@ export default function LabEditor({
   const [organOpen, setOrganOpen] = useState(false);
   const [ideaStripOpen, setIdeaStripOpen] = useState(false);
   const [jarvisOpen, setJarvisOpen] = useState(false);
-  const [aiBarDocked, setAiBarDocked] = useState(false);
-  const [lumenDockEl, setLumenDockEl] = useState<HTMLDivElement | null>(null);
+  const [dilute, setDilute] = useState<MaterialRow | null>(null);
+  const [diluteOpen, setDiluteOpen] = useState(false);
   const [accordsOpen, setAccordsOpen] = useState(false);
   const [accords, setAccords] = useState<SavedAccord[]>(initialAccords);
   const [accordsBusy, setAccordsBusy] = useState(false);
@@ -383,6 +388,13 @@ export default function LabEditor({
       window.removeEventListener('hashchange', onHash);
     };
   }, []);
+
+  useOffer('make_batch', (offer) => {
+    if (offer.formulaId !== formula.id) return false;
+    window.dispatchEvent(new CustomEvent('scentlab:atelier-tab', { detail: 'lab' }));
+    setBatchDialogOpen(true);
+    return true;
+  });
 
   useEffect(() => {
     if (!batchDialogOpen) return;
@@ -1778,6 +1790,19 @@ export default function LabEditor({
                 </div>
               </div>
             )}
+            {material && !material.isSolvent && !rawById.get(material.id)!.parent_id && (
+              <Button
+                size="sm"
+                variant="quiet"
+                className="-ml-2.5"
+                onClick={() => {
+                  setDilute(rawById.get(material.id)!);
+                  setDiluteOpen(true);
+                }}
+              >
+                {kText(nl).kDilAction}
+              </Button>
+            )}
           </div>
         )}
       </div>
@@ -2025,7 +2050,7 @@ export default function LabEditor({
       <div
         className={cx(
           'grid items-start gap-6 transition-opacity duration-150 lg:grid-cols-[minmax(0,1fr)_356px] xl:grid-cols-[minmax(0,1fr)_380px]',
-          !aiBarDocked && 'pb-32',
+          'pb-24',
           navPending && 'pointer-events-none opacity-55',
         )}
       >
@@ -2443,17 +2468,12 @@ export default function LabEditor({
           </section>
           </fieldset>
 
-          {/* Inline Lumen Portal Slot (when docked below the formula scale) */}
-          {aiBarDocked && <div ref={setLumenDockEl} />}
         </div>
 
         {/* RIGHT: 1 Unified Sticky Studio Monitor Card */}
         <aside className="min-w-0 lg:sticky lg:top-5">
           <section
-            className={cx(
-              'card overflow-hidden rounded-card lg:overflow-y-auto lg:overscroll-contain',
-              aiBarDocked ? 'lg:max-h-[calc(100dvh-2.5rem)]' : 'lg:max-h-[calc(100dvh-7.5rem)]',
-            )}
+            className="card overflow-hidden rounded-card lg:max-h-[calc(100dvh-7.5rem)] lg:overflow-y-auto lg:overscroll-contain"
           >
 
             {/* 3-Tab Switcher */}
@@ -2892,13 +2912,10 @@ export default function LabEditor({
         />
       </Drawer>
 
-      {/* Unified On-Screen Apple Glass Lumen Chat (Floats bottom-center or docks inline) */}
+      {/* Lumen van het lab past de formule aan; op dit tabblad maakt de paginachat er plaats voor. */}
       <LabJarvisDrawer
         open={jarvisOpen}
         onOpenChange={setJarvisOpen}
-        docked={aiBarDocked}
-        onDockedChange={setAiBarDocked}
-        dockContainer={lumenDockEl}
         hidden={organOpen}
         aiEnabled={aiEnabled}
         initiative={lumenInitiative}
@@ -2978,6 +2995,17 @@ export default function LabEditor({
         byCas={constituents ?? {}}
         readOnly={locked}
       />
+
+      {dilute && (
+        <MakeDilution
+          key={dilute.id}
+          open={diluteOpen}
+          onClose={() => setDiluteOpen(false)}
+          {...dilutionFor(dilute, effectiveRawMaterials, stock, version.solvent || 'ethanol')}
+          start={{ pct: 10 }}
+          nl={nl}
+        />
+      )}
 
       {node}
     </>

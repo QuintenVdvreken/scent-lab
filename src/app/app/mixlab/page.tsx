@@ -34,7 +34,7 @@ export default async function MixLabPage({ searchParams }: { searchParams: Promi
   const [{ data: rows }, { data: profile }, { data: chat }, { data: mixes }] = await Promise.all([
     supabase.from('perfumes').select(PERFUME_COLS).order('created_at'),
     supabase.from('profiles').select('ai_enabled,layout').single(),
-    supabase.from('chat_messages').select('role,content').order('created_at', { ascending: false }).limit(30),
+    supabase.from('chat_messages').select('role,content').not('content', 'like', '[lab:%').order('created_at', { ascending: false }).limit(30),
     supabase.from('mixes').select('id,name,items,dominant,created_at').order('created_at', { ascending: false }),
   ]);
 

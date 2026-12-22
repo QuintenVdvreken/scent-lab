@@ -103,6 +103,7 @@ vi.mock('@/components/materials/MaterialPicker', () => ({
 
 import LabEditor from '@/components/formulas/LabEditor';
 import { nav } from '@/test/nav';
+import { offerToPage } from '@/components/ai/useOffer';
 
 const L = dict.en as Record<string, string>;
 const N = dict.nl as Record<string, string>;
@@ -257,6 +258,19 @@ describe('LabEditor: the scale', () => {
     expect(screen.queryByText('Fresh citrus')).not.toBeInTheDocument();
     await user.click(screen.getAllByRole('button', { name: 'Toggle details' })[3]);
     expect(screen.getByRole('link', { name: 'Set position' })).toHaveAttribute('href', '/app/materials/edit/odd');
+  });
+
+  test('a row makes a dilution, in the solvent of the formula or else ethanol', async () => {
+    const user = userEvent.setup();
+    for (const solvent of ['dpg', '']) {
+      const view = ui({ version: { ...VERSION, id: 'dil', solvent } });
+      await user.click(screen.getAllByRole('button', { name: 'Toggle details' })[0]);
+      await user.click(screen.getByRole('button', { name: 'Make a dilution…' }));
+      expect(screen.getByRole('dialog', { name: 'Dilute Bergamot' })).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Close' }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      view.unmount();
+    }
   });
 
   test('mute and unmute rows; remove a row', async () => {
@@ -895,7 +909,7 @@ describe('LabEditor: the analysis panel', () => {
 });
 
 describe('LabEditor: empty formula and Lumen', () => {
-  test('the empty state opens the organ or Lumen; Lumen can dock below the scale', async () => {
+  test('the empty state opens the organ or Lumen', async () => {
     const user = userEvent.setup();
     ui({ items: [], aiEnabled: false, lumenInitiative: 'quiet' });
     expect(screen.getByText(L.emptyFormula)).toBeInTheDocument();
@@ -904,12 +918,21 @@ describe('LabEditor: empty formula and Lumen', () => {
     expect(kids.jarvis.open).toBe(true);
     expect(kids.jarvis).toMatchObject({ aiEnabled: false, initiative: 'quiet', hasFormulaRows: false, currentItems: [] });
     act(() => kids.jarvis.onOpenChange(false));
-    act(() => kids.jarvis.onDockedChange(true));
-    expect(kids.jarvis.docked).toBe(true);
-    expect(kids.jarvis.dockContainer).toBeInstanceOf(HTMLDivElement);
     await user.click(screen.getByRole('button', { name: 'Open scent organ' }));
     expect(kids.jarvis.hidden).toBe(true);
     expect(kids.jarvis.nameOf('nope')).toBe('–');
+  });
+
+  test('a batch offer from Lumen opens Make a batch, only for this formula', () => {
+    ui();
+    const tabs = vi.fn();
+    window.addEventListener('scentlab:atelier-tab', tabs);
+    act(() => void offerToPage({ kind: 'make_batch', formulaId: 'other' }));
+    expect(kids.batch.open).toBe(false);
+    act(() => void offerToPage({ kind: 'make_batch', formulaId: 'f1' }));
+    expect(kids.batch.open).toBe(true);
+    expect(tabs).toHaveBeenCalledTimes(1);
+    window.removeEventListener('scentlab:atelier-tab', tabs);
   });
 
   test('Lumen actions change the formula with one-click undo; muted rows travel along', async () => {

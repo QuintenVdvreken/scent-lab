@@ -10,12 +10,13 @@ import { en as eEn, nl as eNl } from '@/lib/utils/i18n/wp/e';
 /**
  * Eenmalige AI-melding (WP-E). Elke knop die iets naar een AI-dienst stuurt, roept eerst
  * `if (!(await requestAiNotice())) return;` aan. De eerste keer verschijnt een paneel dat zegt wat er
- * meegaat; daarna nooit meer (profiles.layout.ai_notice_seen, met localStorage als vangnet).
+ * meegaat; daarna nooit meer (profiles.layout.ai_notice_v2, met localStorage als vangnet).
+ * v2: sinds Lumen op elke pagina staat, gaat er meer mee; iedereen ziet de nieuwe tekst één keer.
  * Zonder host (buiten /app), als de melding al gezien is of als Lumen uit staat, gaat de oproep meteen door:
  * de server weigert dan zelf met 'ai-off'.
  */
 
-const STORAGE_KEY = 'scentlab.ai_notice_seen';
+const STORAGE_KEY = 'scentlab.ai_notice_v2';
 
 let host: { open: () => Promise<boolean> } | null = null;
 let serverSeen = false;
@@ -111,7 +112,7 @@ export function AiNoticeHost({ seen, aiEnabled }: { seen: boolean; aiEnabled: bo
   }
 
   return (
-    <Drawer open={open} onClose={() => finish(false)} title={E.eAiNoticeTitle} size="sm">
+    <Drawer open={open} onClose={() => finish(false)} title={E.eAiNoticeTitle} size="sm" ask={false}>
       <div className="grid gap-3 text-base leading-relaxed text-ink">
         <p className="m-0">{E.eAiNoticeBody}</p>
         <p className="m-0 text-muted">{E.eAiNoticeNever}</p>

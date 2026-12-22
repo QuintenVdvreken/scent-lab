@@ -30,6 +30,8 @@ export interface SolventOption {
 export interface DilutionStart {
   pct: number | null;
   solvent?: string | null;
+  /** Voorgestelde hoeveelheid, bv. van Lumen. */
+  grams?: number;
   /** Bijmaken van een bestaande verdunning: de sterkte ligt vast. */
   more?: boolean;
 }
@@ -83,7 +85,7 @@ function DilutionForm({
 
   const wanted = start.solvent || defaultSolvent;
   const [pctText, setPctText] = useState(start.pct == null ? '' : String(start.pct));
-  const [totalText, setTotalText] = useState('10');
+  const [totalText, setTotalText] = useState(String(start.grams ?? 10));
   const [solventId, setSolventId] = useState(() => {
     const name = wanted.toLowerCase();
     /* Een naam die je zelf niet bijhoudt blijft die naam: nooit stil een ander oplosmiddel nemen. */

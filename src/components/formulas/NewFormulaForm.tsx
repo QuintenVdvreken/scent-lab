@@ -13,10 +13,13 @@ const MAX = 2000;
  */
 export default function NewFormulaForm({
   L,
+  start,
   bare = false,
   onCancel,
 }: {
   L: Record<string, string>;
+  /** Vooraf ingevuld, bv. uit een voorstel van Lumen. */
+  start?: { name: string; notes: string };
   /** In een dialoog: zonder kaartkader. */
   bare?: boolean;
   /** In een paneel: Annuleren links van de hoofdknop. */
@@ -24,8 +27,8 @@ export default function NewFormulaForm({
 }) {
   const router = useRouter();
   const [state, action, pending] = useActionState<FormulaState, FormData>(createFormula, {});
-  const [name, setName] = useState('');
-  const [text, setText] = useState('');
+  const [name, setName] = useState(start?.name ?? '');
+  const [text, setText] = useState(start?.notes ?? '');
   const [empty, setEmpty] = useState(false);
   const form = useRef<HTMLFormElement>(null);
   const summary = useRef<HTMLDivElement>(null);

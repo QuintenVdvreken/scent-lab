@@ -121,7 +121,7 @@ describe('workflow, password, layout lists', () => {
     db.on('profiles', 'select', { data: { layout: { y: 2 } } }, { data: null });
     db.on('profiles', 'update', { error: null }, { error: { message: 'x' } });
     expect(await turnOffLumenFromNotice()).toEqual({ ok: true });
-    expect(db.find('profiles', 'update')[0].payload).toEqual({ ai_enabled: false, layout: { y: 2, ai_notice_seen: true } });
+    expect(db.find('profiles', 'update')[0].payload).toEqual({ ai_enabled: false, layout: { y: 2, ai_notice_v2: true } });
     expect(await turnOffLumenFromNotice()).toEqual({ ok: false });
   });
 });

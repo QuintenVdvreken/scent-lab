@@ -1,23 +1,18 @@
 'use client';
 import { Spinner } from '@/components/ui/Spinner';
 
-import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import {
   AlertTriangle,
   ArrowUp,
   ArrowUpRight,
-  ChevronDown,
-  ChevronUp,
-  MessageSquare,
   Mic,
-  PanelBottom,
   RotateCcw,
-  Trash2,
 } from 'lucide-react';
 import { formatAiModelBadge } from '@/lib/ai/providers';
 import AiModelPicker from '@/components/ai/AiModelPicker';
-import { cx } from '@/components/ui';
+import LumenFrame from '@/components/ai/LumenFrame';
+import { AutoTextarea, cx } from '@/components/ui';
 import type { LabJarvisAction } from '@/lib/ai/labJarvis';
 import type { Voice } from '@/components/formulas/lab/useVoice';
 
@@ -58,36 +53,9 @@ function actionSymbol(kind: LabJarvisAction['t']): string {
   }
 }
 
-function LumenEmblem({ active = false, size = 'md' }: { active?: boolean; size?: 'sm' | 'md' }) {
-  return (
-    <span
-      className={cx(
-        'relative grid shrink-0 place-items-center border border-[color-mix(in_srgb,var(--blue)_28%,var(--line))] bg-[radial-gradient(120%_120%_at_25%_20%,rgba(10,132,255,0.22),rgba(94,92,230,0.15)_55%,rgba(191,90,242,0.10)_100%)] text-accent-ink shadow-[inset_0_1px_0_rgba(255,255,255,0.55)]',
-        size === 'sm' ? 'size-7 rounded-control' : 'size-8 rounded-card',
-        active && 'ring-2 ring-accent/35',
-      )}
-      aria-hidden="true"
-    >
-      <svg viewBox="0 0 24 24" className={size === 'sm' ? 'size-3.5' : 'size-4'} fill="none">
-        <path
-          d="M4 13h2.5l2-5.5L11.5 18l3-12 2.5 7H20"
-          stroke="currentColor"
-          strokeWidth="1.95"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          className={active ? 'animate-pulse' : undefined}
-        />
-      </svg>
-    </span>
-  );
-}
-
 export default function LabJarvisView({
   open,
   onOpenChange,
-  docked,
-  onDockedChange,
-  dockContainer,
   aiEnabled,
   busy,
   messages,
@@ -117,9 +85,6 @@ export default function LabJarvisView({
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  docked: boolean;
-  onDockedChange: (docked: boolean) => void;
-  dockContainer?: HTMLElement | null;
   aiEnabled: boolean;
   busy: boolean;
   messages: ChatMessage[];
@@ -153,7 +118,7 @@ export default function LabJarvisView({
   const toggleVoice = () => {
     if (voice!.listening) voice!.stop();
     else {
-      if (!open) onOpenChange(true);
+      onOpenChange(true);
       voice!.start();
     }
   };
@@ -175,7 +140,7 @@ export default function LabJarvisView({
         aria-label={listening ? (nl ? 'Klaar met praten' : 'Done speaking') : nl ? 'Inspreken' : 'Speak'}
         className={cx(
           'relative grid shrink-0 place-items-center rounded-full transition-colors',
-          size === 'md' ? 'size-8' : 'mb-0.5 size-7',
+          size === 'md' ? 'size-10' : 'size-8 pointer-coarse:size-11',
           listening ? 'bg-danger text-white' : 'text-muted hover:bg-fill hover:text-ink',
         )}
       >
@@ -183,119 +148,28 @@ export default function LabJarvisView({
         <Mic className="relative size-3.5" aria-hidden="true" />
       </button>
     ) : null;
-  const glassSurface = (
-    <section
-      aria-label="Lumen"
-      className={cx(
-        'glass-thick pointer-events-auto flex flex-col overflow-hidden border border-line text-ink',
-        'transition-[width,max-height,border-radius,box-shadow,transform,opacity] duration-[380ms] ease-[cubic-bezier(0.32,0.72,0,1)]',
-        'rounded-shell',
-        !docked && open && 'max-h-[min(64dvh,560px)] w-full',
-        docked && open && 'max-h-[540px] w-full',
-        !open && !docked && 'max-h-[52px]',
-        !open && docked && 'max-h-[88px] w-full',
-        open && 'animate-[soft-expand_0.34s_cubic-bezier(0.32,0.72,0,1)_both]',
-      )}
+  return (
+    <LumenFrame
+      open={open}
+      onOpenChange={onOpenChange}
+      busy={busy}
+      sub={
+        <>
+          {currentItemsCount} {nl ? 'stoffen' : 'materials'} · {fmt(liveTotalG, decimals)}g{targetGrams ? ` / ${fmt(targetGrams, 1)}g` : ''} · IFRA {category}
+        </>
+      }
+      tools={
+        aiEnabled && (
+          <div className="hidden min-w-0 max-w-36 sm:block">
+            <AiModelPicker nl={nl} compact onChange={setSelectedModel} />
+          </div>
+        )
+      }
+      onClear={messages.length > 0 ? clearMessages : undefined}
+      besideLauncher={micButton('md')}
+      nl={nl}
     >
-      {open ? (
-        <div className="flex items-center justify-between gap-2 border-b border-line/70 px-4 py-2.5">
-          <div className="flex min-w-0 flex-1 items-center gap-2.5">
-            <LumenEmblem active={busy} size="md" />
-            <div className="min-w-0">
-              <h2 className="m-0 text-base font-semibold tracking-tight text-ink">Lumen</h2>
-              <p className="m-0 truncate text-xs text-muted tabular-nums">
-                {currentItemsCount} {nl ? 'stoffen' : 'materials'} · {fmt(liveTotalG, decimals)}g
-                {targetGrams ? ` / ${fmt(targetGrams, 1)}g` : ''} · IFRA {category}
-              </p>
-            </div>
-          </div>
-
-          <div className="flex shrink-0 items-center gap-1.5">
-            {aiEnabled && (
-              <div className="hidden min-w-0 sm:block [&_select]:!h-7 [&_select]:!border-line/75 [&_select]:!bg-fill/45 [&_select]:!text-[11.5px]">
-                <AiModelPicker nl={nl} compact onChange={setSelectedModel} />
-              </div>
-            )}
-
-            <button
-              type="button"
-              onClick={() => onDockedChange(!docked)}
-              title={docked ? (nl ? 'Zwevend in de hoek' : 'Float in the corner') : nl ? 'Vastzetten onder de formule' : 'Dock below formula'}
-              aria-label={docked ? (nl ? 'Zwevend in de hoek' : 'Float in the corner') : nl ? 'Vastzetten onder de formule' : 'Dock below formula'}
-              className="grid size-7 place-items-center rounded-control text-muted transition-colors hover:bg-fill/75 hover:text-ink"
-            >
-              {docked ? <ArrowUpRight className="size-3.5" aria-hidden="true" /> : <PanelBottom className="size-3.5" aria-hidden="true" />}
-            </button>
-
-            {messages.length > 0 && (
-              <button
-                type="button"
-                onClick={clearMessages}
-                title={nl ? 'Gesprek wissen' : 'Clear chat'}
-                aria-label={nl ? 'Gesprek wissen' : 'Clear chat'}
-                className="grid size-7 place-items-center rounded-control text-muted transition-colors hover:bg-fill/75 hover:text-ink"
-              >
-                <Trash2 className="size-3.5" aria-hidden="true" />
-              </button>
-            )}
-
-            <button
-              type="button"
-              onClick={() => onOpenChange(false)}
-              title={nl ? 'Minimaliseer chat' : 'Minimize chat'}
-              aria-label={nl ? 'Minimaliseer chat' : 'Minimize chat'}
-              className="grid size-7 place-items-center rounded-control text-muted transition-colors hover:bg-fill/75 hover:text-ink"
-            >
-              <ChevronDown className="size-4" aria-hidden="true" />
-            </button>
-          </div>
-        </div>
-      ) : (
-        <div className="flex items-center gap-2 px-2.5 py-1.5">
-          <button
-            type="button"
-            onClick={() => onOpenChange(true)}
-            className="flex min-w-0 flex-1 items-center gap-2 rounded-[14px] px-1.5 py-1 text-left transition-colors hover:bg-fill/40"
-          >
-            <LumenEmblem active={busy} size="sm" />
-            <span className="truncate text-sm font-semibold tracking-tight text-ink">Lumen</span>
-            {messages.length > 0 && (
-              <span className="shrink-0 rounded-full bg-accent/15 px-1.5 py-0.5 font-mono text-2xs font-medium text-accent-ink tabular-nums">
-                {messages.length}
-              </span>
-            )}
-          </button>
-          {micButton('md')}
-          <button
-            type="button"
-            onClick={() => onDockedChange(!docked)}
-            title={
-              docked
-                ? nl ? 'Zwevend in de hoek' : 'Float in the corner'
-                : nl ? 'Vastzetten onder de formule' : 'Dock below formula'
-            }
-            className="grid size-8 shrink-0 place-items-center rounded-card text-muted transition-colors hover:bg-fill/70 hover:text-ink"
-          >
-            {docked ? (
-              <ArrowUpRight className="size-3.5" aria-hidden="true" />
-            ) : (
-              <PanelBottom className="size-3.5" aria-hidden="true" />
-            )}
-          </button>
-          <button
-            type="button"
-            onClick={() => onOpenChange(true)}
-            title={nl ? 'Chat openen' : 'Open chat'}
-            aria-label={nl ? 'Chat openen' : 'Open chat'}
-            className="grid size-8 shrink-0 place-items-center rounded-card bg-accent text-on-accent shadow-[0_2px_8px_rgba(0,113,227,0.28)] transition-transform active:scale-95"
-          >
-            <ChevronUp className="size-4" aria-hidden="true" />
-          </button>
-        </div>
-      )}
-
-      {open && (
-        <div className="flex min-h-0 flex-1 flex-col animate-[panel-in_0.32s_cubic-bezier(0.32,0.72,0,1)_both]">
+      <div className="flex min-h-0 flex-1 flex-col">
           {!aiEnabled ? (
             <div className="flex flex-col items-start gap-2.5 px-5 py-6 text-sm text-muted">
               <p className="m-0 text-ink">
@@ -431,10 +305,9 @@ export default function LabJarvisView({
               </div>
             </>
           )}
-        </div>
-      )}
+      </div>
 
-      {((aiEnabled && open) || (aiEnabled && docked) || (!open && docked)) && (
+      {aiEnabled && (
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -443,9 +316,9 @@ export default function LabJarvisView({
           className="shrink-0 border-t border-line/60 px-3 pt-2.5 pb-3"
         >
           <div className="flex items-end gap-2 rounded-shell border border-line/85 bg-[color-mix(in_srgb,var(--solid)_92%,transparent)] px-3 py-1.5 shadow-[inset_0_1px_1px_rgba(0,0,0,0.03)] transition-shadow focus-within:border-accent focus-within:ring-3 focus-within:ring-accent/20">
-            <textarea
+            <AutoTextarea
               ref={inputRef}
-              rows={1}
+              maxRows={6}
               value={listening ? voice!.interim : draft}
               readOnly={listening}
               onChange={(e) => setDraft(e.target.value)}
@@ -468,40 +341,18 @@ export default function LabJarvisView({
                       ? 'Vraag Lumen…'
                       : 'Ask Lumen…'
               }
-              disabled={!aiEnabled || busy}
+              disabled={busy}
               aria-label={nl ? 'Bericht aan Lumen' : 'Message Lumen'}
-              className="max-h-28 min-h-[30px] flex-1 resize-none bg-transparent py-1 text-sm leading-snug text-ink placeholder:text-muted/80 focus:outline-none"
+              className="min-h-8 flex-1 border-0 bg-transparent py-1.5 text-sm leading-5 text-ink placeholder:text-muted/80 focus:outline-none"
             />
             {micButton('sm')}
-            {!open && (
-              <button
-                type="button"
-                onClick={() => onOpenChange(true)}
-                title={nl ? 'Open Lumen-chat' : 'Open Lumen chat'}
-                aria-label={nl ? 'Open Lumen-chat' : 'Open Lumen chat'}
-                className="mb-0.5 grid size-7 shrink-0 place-items-center rounded-full text-muted transition-colors hover:bg-fill hover:text-ink sm:hidden"
-              >
-                <MessageSquare className="size-3.5" aria-hidden="true" />
-              </button>
-            )}
             <button
               type="submit"
-              disabled={busy}
-              aria-label={draft.trim() ? (nl ? 'Versturen' : 'Send') : nl ? 'Chat openen' : 'Open chat'}
-              className={cx(
-                'mb-0.5 grid size-7 shrink-0 place-items-center rounded-full transition-all duration-200 ease-[cubic-bezier(0.32,0.72,0,1)] active:scale-95',
-                draft.trim()
-                  ? 'bg-accent text-on-accent shadow-[0_2px_6px_rgba(0,113,227,0.3)] hover:brightness-105'
-                  : 'bg-fill text-ink hover:bg-tint hover:text-accent-ink',
-              )}
+              disabled={busy || !draft.trim()}
+              aria-label={nl ? 'Versturen' : 'Send'}
+              className="grid size-8 shrink-0 place-items-center rounded-full bg-accent text-on-accent disabled:bg-fill disabled:text-muted pointer-coarse:size-11"
             >
-              {busy ? (
-                <Spinner size={14} />
-              ) : draft.trim() ? (
-                <ArrowUp className="size-4" aria-hidden="true" />
-              ) : (
-                <ChevronUp className={cx('size-4 transition-transform duration-300 ease-[cubic-bezier(0.32,0.72,0,1)]', open && 'rotate-180')} aria-hidden="true" />
-              )}
+              {busy ? <Spinner size={14} /> : <ArrowUp className="size-4" aria-hidden="true" />}
             </button>
           </div>
 
@@ -510,33 +361,13 @@ export default function LabJarvisView({
               {voice.error}
             </p>
           )}
-          {open && (
-            <p className="mt-1.5 mb-0 px-1 text-2xs text-muted">
-              {nl
-                ? 'Alleen eigen collectie · Richtlijn, controleer altijd IFRA-certificaten.'
-                : 'Collection only · Guidance only, verify IFRA certificates.'}
-            </p>
-          )}
+          <p className="mt-1.5 mb-0 px-1 text-2xs text-muted">
+            {nl
+              ? 'Alleen eigen collectie · Richtlijn, controleer altijd IFRA-certificaten.'
+              : 'Collection only · Guidance only, verify IFRA certificates.'}
+          </p>
         </form>
       )}
-    </section>
-  );
-
-  if (docked && dockContainer) {
-    return createPortal(<div className="mt-4">{glassSurface}</div>, dockContainer);
-  }
-
-  return (
-    <div
-      data-lumen-dock="float"
-      className={cx(
-        'pointer-events-none fixed z-50 right-3 bottom-[calc(var(--dock)+14px)] sm:right-4 transition-[width,max-width,transform,opacity] duration-[380ms] ease-[cubic-bezier(0.32,0.72,0,1)]',
-        open
-          ? 'w-[min(420px,calc(100vw-1.5rem))]'
-          : canSpeak ? 'w-[min(252px,calc(100vw-1.5rem))]' : 'w-[min(220px,calc(100vw-1.5rem))]',
-      )}
-    >
-      {glassSurface}
-    </div>
+    </LumenFrame>
   );
 }

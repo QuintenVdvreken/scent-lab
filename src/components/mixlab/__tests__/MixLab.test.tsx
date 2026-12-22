@@ -17,7 +17,7 @@ const acts = vi.hoisted(() => ({
 vi.mock('@/app/actions/perfumes', () => acts);
 const notice = vi.hoisted(() => ({ requestAiNotice: vi.fn(async () => true) }));
 vi.mock('@/components/ai/AiNotice', () => notice);
-vi.mock('@/components/formulas/LabJarvisDrawer', () => ({ LumenEmblem: ({ active }: { active?: boolean }) => <i data-testid="emblem" data-active={String(Boolean(active))} /> }));
+vi.mock('@/components/ai/LumenEmblem', () => ({ LumenEmblem: ({ active }: { active?: boolean }) => <i data-testid="emblem" data-active={String(Boolean(active))} /> }));
 vi.mock('@/components/ui/Beaker', () => ({
   Beaker: ({ label }: { label: string }) => <div data-testid="beaker">{label}</div>,
   BottleSvg: () => <svg />,

@@ -4,7 +4,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useVoice } from '@/components/formulas/lab/useVoice';
 import { describeLabAction, type LabJarvisAction } from '@/lib/ai/labJarvis';
 import { formatAiErrorMessage } from '@/components/ai/AiModelPicker';
-import { cx } from '@/components/ui';
 import LabJarvisView from './LabJarvisView';
 import { requestAiNotice } from '@/components/ai/AiNotice'; // WP-E
 
@@ -34,39 +33,12 @@ interface ChatMessage {
 
 let msgSeq = 0;
 
-// Bewaart gesprekshistorie per formuleversie zodat schakelen tussen Zwevend ↔ Vastzetten niets wist.
+// Bewaart gesprekshistorie per formuleversie zodat het paneel sluiten niets wist.
 const sessionHistoryStore = new Map<string, ChatMessage[]>();
-
-export function LumenEmblem({ active = false, size = 'md' }: { active?: boolean; size?: 'sm' | 'md' }) {
-  return (
-    <span
-      className={cx(
-        'relative grid shrink-0 place-items-center border border-[color-mix(in_srgb,var(--blue)_28%,var(--line))] bg-[radial-gradient(120%_120%_at_25%_20%,rgba(10,132,255,0.22),rgba(94,92,230,0.15)_55%,rgba(191,90,242,0.10)_100%)] text-accent-ink shadow-[inset_0_1px_0_rgba(255,255,255,0.55)]',
-        size === 'sm' ? 'size-7 rounded-control' : 'size-8 rounded-card',
-        active && 'ring-2 ring-accent/35',
-      )}
-      aria-hidden="true"
-    >
-      <svg viewBox="0 0 24 24" className={size === 'sm' ? 'size-3.5' : 'size-4'} fill="none">
-        <path
-          d="M4 13h2.5l2-5.5L11.5 18l3-12 2.5 7H20"
-          stroke="currentColor"
-          strokeWidth="1.95"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          className={active ? 'animate-pulse' : undefined}
-        />
-      </svg>
-    </span>
-  );
-}
 
 export default function LabJarvisDrawer({
   open,
   onOpenChange,
-  docked,
-  onDockedChange,
-  dockContainer,
   hidden = false,
   queuedPrompt,
   onConsumeQueuedPrompt,
@@ -91,9 +63,6 @@ export default function LabJarvisDrawer({
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  docked: boolean;
-  onDockedChange: (docked: boolean) => void;
-  dockContainer?: HTMLElement | null;
   hidden?: boolean;
   queuedPrompt?: { id: number; text: string } | null;
   onConsumeQueuedPrompt?: () => void;
@@ -152,29 +121,15 @@ export default function LabJarvisDrawer({
 
   useEffect(() => {
     if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onOpenChange(false);
-    };
-    document.addEventListener('keydown', onKey);
     const t = setTimeout(() => inputRef.current?.focus(), 60);
-    return () => {
-      document.removeEventListener('keydown', onKey);
-      clearTimeout(t);
-    };
-  }, [open, onOpenChange]);
+    return () => clearTimeout(t);
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
     const el = listRef.current;
     if (el) el.scrollTop = el.scrollHeight;
   }, [messages, busy, open]);
-
-  useEffect(() => {
-    const el = inputRef.current;
-    if (!el) return;
-    el.style.height = 'auto';
-    el.style.height = `${Math.min(el.scrollHeight, 112)}px`;
-  }, [draft, open]);
 
   const suggestions = useMemo(() => {
     const list: string[] = [];
@@ -410,15 +365,13 @@ export default function LabJarvisDrawer({
     }
   };
 
-  if (hidden) return null;
+  /* Staat Lumen uit, dan is er geen knop; wie hem via het lab opent, leest hoe je hem aanzet. */
+  if (hidden || (!aiEnabled && !open)) return null;
 
   return (
     <LabJarvisView
       open={open}
       onOpenChange={onOpenChange}
-      docked={docked}
-      onDockedChange={onDockedChange}
-      dockContainer={dockContainer}
       aiEnabled={aiEnabled}
       busy={busy}
       messages={messages}

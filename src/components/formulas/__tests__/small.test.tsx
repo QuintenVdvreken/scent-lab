@@ -53,6 +53,13 @@ describe('NewIdeaDialog', () => {
     expect(screen.getByRole('dialog', { name: 'Nieuw idee' })).toBeInTheDocument();
   });
 
+  test('opens with what Lumen suggested', () => {
+    render(<NewIdeaDialog L={L} />);
+    act(() => openNewIdea({ name: 'Fig', notes: 'green\nmilky' }));
+    expect(screen.getByRole('textbox', { name: /Name of your idea/ })).toHaveValue('Fig');
+    expect(screen.getByRole('textbox', { name: /What do you want/ })).toHaveValue('green\nmilky');
+  });
+
   test('closes once the new page is there', async () => {
     nav.reset();
     const view = render(<NewIdeaDialog L={L} />);

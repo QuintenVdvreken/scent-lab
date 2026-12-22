@@ -1,5 +1,6 @@
 'use client';
 
+import { HidePageLumen } from '@/components/ai/LumenContext';
 import { createContext, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -280,6 +281,8 @@ export default function IdeaWorkspace({
       <div role="tabpanel" hidden={tab !== 'inspiration'}>
         {inspirationPanel}
       </div>
+      {/* Het lab heeft zijn eigen Lumen, die de formule zelf aanpast. */}
+      {tab === 'lab' && <HidePageLumen />}
       <div role="tabpanel" hidden={tab !== 'lab'}>
         {labPanel}
       </div>

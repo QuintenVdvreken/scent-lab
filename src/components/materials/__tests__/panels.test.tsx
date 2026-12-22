@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, test, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { nav } from '@/test/nav';
 import { dict } from '@/lib/i18n/dict';
@@ -23,6 +23,7 @@ vi.mock('@/app/actions/materials', () => mats);
 
 import MaterialStock, { type Lot } from '@/components/materials/MaterialStock';
 import DuplicatesPanel from '@/components/materials/DuplicatesPanel';
+import { offerToPage } from '@/components/ai/useOffer';
 import MaterialDilutions from '@/components/materials/MaterialDilutions';
 
 const L = dict.en as Record<string, string>;
@@ -289,6 +290,19 @@ describe('MaterialDilutions', () => {
     await waitFor(() =>
       expect(toast.pushToast).toHaveBeenLastCalledWith(expect.objectContaining({ message: '10 g X op voorraad gezet. 0,1 g Iso E te weinig op voorraad; 2 g DPG te weinig op voorraad.', tone: 'warn' })),
     );
+  });
+
+  test('a dilution offer from Lumen fills the drawer; not for another material or on a dilution', () => {
+    const offer = { kind: 'make_dilution' as const, materialId: 'r', pct: 5, g: 20 };
+    const view = render(<MaterialDilutions root={root} dilutions={rows} solvents={solventRows} defaultSolvent="ethanol" nl={false} />);
+    act(() => void offerToPage({ ...offer, materialId: 'x' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    act(() => void offerToPage(offer));
+    expect(screen.getByLabelText('How much?')).toHaveValue('20');
+    expect(plan()).toHaveTextContent('1 g Iso E + 19 g Ethanol 96%');
+    view.unmount();
+    render(<MaterialDilutions root={root} dilutions={[]} solvents={solventRows} defaultSolvent="ethanol" lockedPct={20} nl={false} />);
+    expect(offerToPage(offer)).toBe(false);
   });
 
   test('on the page of a dilution: where it comes from, and more at that strength; an unknown solvent keeps its name', async () => {

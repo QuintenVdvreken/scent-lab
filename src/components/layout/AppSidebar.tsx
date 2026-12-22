@@ -192,6 +192,7 @@ export default function AppSidebar({ brand, groups, account, newLabel, searchLab
         title="Menu"
         phone="sheet"
         size="xs"
+        ask={false}
         bodyClassName="flex flex-col gap-4 p-3 pb-5"
         className="md:hidden"
       >

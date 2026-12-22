@@ -10,6 +10,7 @@ import StarterLoad from '@/components/materials/StarterLoad';
 import { deleteMaterial, mergeMaterials, restoreMaterial } from '@/app/actions/formulas';
 import MakeDilution from '@/components/materials/MakeDilution';
 import { kText } from '@/lib/i18n/wp/k';
+import { dilutionFor } from '@/lib/stock/dilutionFor';
 import { tagCounts, type OwnFamily } from '@/lib/materials/tags';
 import { SCENT_FAMILIES, scentKey, scentLabel } from '@/lib/materials/families';
 import { hasIfraLimits } from '@/lib/materials/duplicates';
@@ -96,6 +97,7 @@ export default function MaterialsTable({
   const [sort, setSort] = useState<SortKey>(initial.sort);
   const [dir, setDir] = useState(initial.dir);
   const [hidden, setHidden] = useState<Set<string>>(new Set());
+  /* Welke grondstof je verdunt; ze blijft staan terwijl het paneel dichtschuift. */
   const [dilute, setDilute] = useState<MaterialRow | null>(null);
   const [diluteOpen, setDiluteOpen] = useState(false);
 
@@ -349,14 +351,6 @@ export default function MaterialsTable({
       },
     });
   };
-
-  /* Welke grondstof je verdunt; ze blijft staan terwijl het paneel dichtschuift. */
-  const dilutionProps = (row: MaterialRow) => ({
-    root: { id: row.id, name: row.name, stock: stock[row.id] ?? null },
-    dilutions: rows.filter((r) => r.parent_id === row.id).map((r) => ({ id: r.id, name: r.name, pct: Number(r.dilution_pct), solvent: r.solvent, stock: stock[r.id] ?? null })),
-    solvents: rows.filter((r) => r.is_solvent).map((r) => ({ id: r.id, name: r.name, stock: stock[r.id] ?? null })),
-    defaultSolvent: row.solvent || solvent,
-  });
 
   const mergeCandidates = useMemo(() => {
     if (!mergeSource) return [];
@@ -933,7 +927,7 @@ export default function MaterialsTable({
         )}
       </Dialog>
 
-      {dilute && <MakeDilution key={dilute.id} open={diluteOpen} onClose={() => setDiluteOpen(false)} {...dilutionProps(dilute)} start={{ pct: 10 }} nl={nl} />}
+      {dilute && <MakeDilution key={dilute.id} open={diluteOpen} onClose={() => setDiluteOpen(false)} {...dilutionFor(dilute, rows, stock, solvent)} start={{ pct: 10 }} nl={nl} />}
 
       {menuRow &&
         menuBox &&

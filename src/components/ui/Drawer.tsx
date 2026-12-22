@@ -1,8 +1,10 @@
 'use client';
 
-import { useEffect, useState, type ReactNode, type RefObject } from 'react';
+import { useContext, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { Drawer as D } from '@animate-ui/react/primitives/base-ui/drawer';
 import { X } from 'lucide-react';
+import { LumenContext } from '@/components/ai/LumenContext';
+import { LumenMark } from '@/components/ai/LumenEmblem';
 import { cx } from './cx';
 import { SPRING_SMOOTH, SPRING_SNAPPY } from './motion';
 
@@ -40,6 +42,8 @@ export interface DrawerProps {
   swipeInContent?: boolean;
   /** Uit als de inhoud Escape zelf afhandelt (bv. eerst een selectie wissen). */
   escapeCloses?: boolean;
+  /** Uit voor een melding of menu: geen knop "Vraag Lumen" in de kop. */
+  ask?: boolean;
 }
 
 export type DrawerSize = 'xs' | 'sm' | 'md' | 'lg' | 'xl' | 'full';
@@ -54,6 +58,10 @@ const WIDTH: Record<DrawerSize, string> = {
 };
 
 const PHONE = '(max-width: 639.98px)';
+
+const HEAD_BUTTON =
+  'grid size-8 shrink-0 place-items-center rounded-full transition-colors hover:bg-fill hover:text-ink pointer-coarse:size-11';
+const dutch = () => typeof document !== 'undefined' && document.documentElement.lang === 'nl';
 
 
 /** Op een telefoon komt het paneel van onder. */
@@ -86,7 +94,21 @@ export function Drawer({
   finalFocus,
   swipeInContent = true,
   escapeCloses = true,
+  ask = true,
 }: DrawerProps) {
+  const lumen = useContext(LumenContext);
+  const canAsk = ask && lumen !== null && side === 'right' && !hideHeader;
+  /* Lumen in het paneel: het formulier blijft staan maar is even verborgen, dus niets gaat verloren. */
+  const [asking, setAsking] = useState(false);
+  const askButton = useRef<HTMLButtonElement>(null);
+  const showLumen = canAsk && asking;
+  const back = () => {
+    setAsking(false);
+    askButton.current?.focus();
+  };
+  useEffect(() => {
+    if (!open) setAsking(false);
+  }, [open]);
   const isPhone = useIsPhone();
   const sheet = isPhone && phoneMode === 'sheet';
   const direction = sheet ? 'down' : side;
@@ -97,6 +119,11 @@ export function Drawer({
       onOpenChange={(next, details) => {
         /* v8 ignore next -- no trigger inside the drawer: Base UI only reports opening from a trigger */
         if (next) return;
+        if (showLumen && details.reason === 'escape-key') {
+          details.cancel();
+          back();
+          return;
+        }
         if (!escapeCloses && details.reason === 'escape-key') {
           details.cancel();
           return;
@@ -148,22 +175,37 @@ export function Drawer({
                     <D.Title className="m-0 text-md font-semibold text-ink">{title}</D.Title>
                     {description && <D.Description className="m-0 mt-0.5 text-sm text-muted">{description}</D.Description>}
                   </div>
-                  <D.Close
-                    aria-label={typeof document !== 'undefined' && document.documentElement.lang === 'nl' ? 'Sluiten' : 'Close'}
-                    className="-mr-1.5 grid size-8 shrink-0 place-items-center rounded-full text-muted transition-colors hover:bg-fill hover:text-ink pointer-coarse:size-11"
-                  >
-                    <X className="size-4" aria-hidden="true" />
-                  </D.Close>
+                  <div className="-mr-1.5 flex shrink-0">
+                    {canAsk && (
+                      <button
+                        ref={askButton}
+                        type="button"
+                        onClick={() => (asking ? back() : setAsking(true))}
+                        aria-pressed={asking}
+                        aria-label={dutch() ? 'Vraag Lumen' : 'Ask Lumen'}
+                        title={dutch() ? 'Vraag Lumen' : 'Ask Lumen'}
+                        className={cx(HEAD_BUTTON, asking ? 'bg-fill text-accent-ink' : 'text-muted')}
+                      >
+                        <LumenMark className="size-4" />
+                      </button>
+                    )}
+                    <D.Close aria-label={dutch() ? 'Sluiten' : 'Close'} className={cx(HEAD_BUTTON, 'text-muted')}>
+                      <X className="size-4" aria-hidden="true" />
+                    </D.Close>
+                  </div>
                 </div>
               )}
+              {showLumen && lumen.view({ back, backLabel: title })}
               <div
+                hidden={showLumen}
+                data-ai-behind=""
                 className={cx('min-h-0 flex-1 overflow-y-auto overscroll-contain', bodyClassName ?? 'p-5')}
                 data-base-ui-swipe-ignore={swipeInContent ? undefined : ''}
               >
                 {children}
               </div>
               {footer && (
-                <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-line px-5 py-3.5 pb-[max(0.875rem,env(safe-area-inset-bottom))]">
+                <div hidden={showLumen} className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-line px-5 py-3.5 pb-[max(0.875rem,env(safe-area-inset-bottom))]">
                   {footer}
                 </div>
               )}

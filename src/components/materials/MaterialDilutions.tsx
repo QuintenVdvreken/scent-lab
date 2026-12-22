@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { makeFormat } from '@/lib/utils/format';
 import { fill, kText } from '@/lib/i18n/wp/k';
 import MakeDilution, { type DilutionRow, type DilutionStart, type SolventOption } from '@/components/materials/MakeDilution';
+import { useOffer } from '@/components/ai/useOffer';
 import { Button, Card, chipClass } from '@/components/ui';
 
 export type { DilutionRow, SolventOption } from '@/components/materials/MakeDilution';
@@ -45,6 +46,11 @@ export default function MaterialDilutions({
     setRound((r) => r + 1);
     setOpen(true);
   };
+  useOffer('make_dilution', (offer) => {
+    if (offer.materialId !== root.id || lockedPct) return false;
+    begin({ pct: offer.pct, grams: offer.g });
+    return true;
+  });
   const label = (pct: number, solvent: string | null | undefined) => (solvent ? fill(k.kIn, { pct: f.pct(pct), solvent }) : f.pct(pct));
 
   return (

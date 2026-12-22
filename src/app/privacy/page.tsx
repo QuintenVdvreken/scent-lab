@@ -61,6 +61,7 @@ export default async function PrivacyPage() {
           label={E.ePrivSendH}
           head={[E.ePrivSendColFeature, E.ePrivSendColData]}
           rows={[
+            [E.ePrivSendPage, E.ePrivSendPageData],
             [E.ePrivSendBoard, E.ePrivSendBoardData],
             [E.ePrivSendLab, E.ePrivSendLabData],
             [E.ePrivSendReview, E.ePrivSendReviewData],

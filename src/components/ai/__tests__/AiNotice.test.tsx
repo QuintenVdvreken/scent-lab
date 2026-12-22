@@ -36,13 +36,13 @@ describe('requestAiNotice', () => {
     await user.click(await screen.findByRole('button', { name: 'Got it' }).catch(() => screen.getAllByRole('button').at(-1)!));
     expect(await first).toBe(true);
     expect(await second).toBe(true);
-    expect(localStorage.getItem('scentlab.ai_notice_seen')).toBe('1');
+    expect(localStorage.getItem('scentlab.ai_notice_v2')).toBe('1');
     expect(prefs.markAiNoticeSeen).toHaveBeenCalled();
     expect(await M.requestAiNotice()).toBe(true);
   });
 
   test('stored flag, seen on server, AI off skip the panel', async () => {
-    localStorage.setItem('scentlab.ai_notice_seen', '1');
+    localStorage.setItem('scentlab.ai_notice_v2', '1');
     const { rerender } = render(<M.AiNoticeHost seen={false} aiEnabled />);
     expect(await M.requestAiNotice()).toBe(true);
     expect(screen.queryByRole('dialog')).toBeNull();
