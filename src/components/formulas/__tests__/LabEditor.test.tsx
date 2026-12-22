@@ -13,7 +13,7 @@ const acts = vi.hoisted(() => ({
   ensureAlcohol: vi.fn(async (): Promise<{ ok: boolean; id?: string }> => ({ ok: true, id: 'eth' })),
   patchMaterialMeta: vi.fn(async (..._a: unknown[]): Promise<{ ok: boolean; before?: Record<string, unknown> }> => ({ ok: true, before: { odor_desc: null } })),
   saveUserAccords: vi.fn(async (..._a: unknown[]): Promise<{ ok: boolean }> => ({ ok: true })),
-  labVersionState: vi.fn(async (..._a: unknown[]) => ({ lockedAt: null as string | null, reason: null as 'approved' | 'batch' | null, firstBatch: true })),
+  labVersionState: vi.fn(async (..._a: unknown[]) => ({ lockedAt: null as string | null, reason: null as 'approved' | 'batch' | null })),
 }));
 vi.mock('@/app/actions/formulas', () => acts);
 
@@ -169,7 +169,6 @@ const base = (over: Partial<Props> = {}): Props => ({
   locale: 'en',
   L,
   lock: null,
-  firstBatch: false,
   ...over,
 });
 const ui = (over: Partial<Props> = {}) => {
@@ -296,13 +295,12 @@ describe('LabEditor: the scale', () => {
   });
 });
 
-describe('LabEditor: version lock and first batch', () => {
+describe('LabEditor: version lock', () => {
   test('without props it asks the server; an approved version is read-only', async () => {
-    acts.labVersionState.mockResolvedValueOnce({ lockedAt: '2026-12-01', reason: 'approved', firstBatch: true });
-    ui({ lock: undefined, firstBatch: undefined });
+    acts.labVersionState.mockResolvedValueOnce({ lockedAt: '2026-12-01', reason: 'approved' });
+    ui({ lock: undefined });
     expect(await screen.findByText(L.bLockedApproved)).toBeInTheDocument();
     expect(acts.labVersionState).toHaveBeenCalledWith(expect.stringMatching(/^v/));
-    expect(kids.batch.firstBatch).toBe(true);
     expect(kids.batch.readOnly).toBe(true);
     expect(screen.getAllByRole('button', { name: L.newVersion })).toHaveLength(1);
     expect(grams('Bergamot')).toBeDisabled();
@@ -322,39 +320,34 @@ describe('LabEditor: version lock and first batch', () => {
     expect(await kids.round.beforeCreate()).toBe(true);
   });
 
-  test('a lock from a weighed batch; only the missing prop is asked', async () => {
-    acts.labVersionState.mockResolvedValueOnce({ lockedAt: '2026-12-01', reason: 'batch', firstBatch: true });
-    ui({ lock: { lockedAt: '2026-12-02', reason: 'batch' }, firstBatch: undefined });
+  test('a lock from a weighed batch: a given lock is not asked for', async () => {
+    ui({ lock: { lockedAt: '2026-12-02', reason: 'batch' }, lastBatch: { kind: 'spray', pct: 20, carrierId: 'eth' } });
     expect(screen.getByText(L.bLockedBatch)).toBeInTheDocument();
-    await waitFor(() => expect(kids.batch.firstBatch).toBe(true));
-    cleanup();
-    acts.labVersionState.mockResolvedValueOnce({ lockedAt: '2026-12-01', reason: 'batch', firstBatch: true });
-    ui({ lock: undefined, firstBatch: false });
-    expect(await screen.findByText(L.bLockedBatch)).toBeInTheDocument();
-    expect(kids.batch.firstBatch).toBe(false);
+    expect(acts.labVersionState).not.toHaveBeenCalled();
+    expect(kids.batch.lastBatch).toEqual({ kind: 'spray', pct: 20, carrierId: 'eth' });
   });
 
   test('a failed or late answer changes nothing', async () => {
     acts.labVersionState.mockRejectedValueOnce(new Error('offline'));
-    ui({ lock: undefined, firstBatch: undefined });
+    ui({ lock: undefined });
     await wait(10);
     expect(screen.queryByText(L.bLockedBatch)).not.toBeInTheDocument();
     cleanup();
-    let resolve!: (v: { lockedAt: string; reason: 'batch'; firstBatch: boolean }) => void;
+    let resolve!: (v: { lockedAt: string; reason: 'batch' }) => void;
     acts.labVersionState.mockReturnValueOnce(new Promise((r) => (resolve = r)));
-    const { unmount } = ui({ lock: undefined, firstBatch: undefined });
+    const { unmount } = ui({ lock: undefined });
     unmount();
-    await act(async () => resolve({ lockedAt: 'x', reason: 'batch', firstBatch: true }));
+    await act(async () => resolve({ lockedAt: 'x', reason: 'batch' }));
   });
 
   test('a lock arriving while you edit: no autosave, the new-version button explains, percent edits are dropped', async () => {
     const user = userEvent.setup();
-    let resolve!: (v: { lockedAt: string; reason: 'approved'; firstBatch: boolean }) => void;
+    let resolve!: (v: { lockedAt: string; reason: 'approved' }) => void;
     acts.labVersionState.mockReturnValueOnce(new Promise((r) => (resolve = r)));
-    ui({ lock: undefined, firstBatch: undefined });
+    ui({ lock: undefined });
     await user.clear(pct('Rose absolute'));
     await user.type(pct('Rose absolute'), '30');
-    await act(async () => resolve({ lockedAt: 'x', reason: 'approved', firstBatch: false }));
+    await act(async () => resolve({ lockedAt: 'x', reason: 'approved' }));
     fireEvent.blur(pct('Rose absolute'));
     expect(grams('Rose absolute').value).toBe('2');
     // something marks the formula changed (adding alcohol from the batch dialog): autosave stays quiet
@@ -1193,7 +1186,6 @@ describe('LabEditor: what the batch and round dialogs get', () => {
       { id: 'jo', name: 'Jojoba oil', pricePerG: null, stock: null, inci: null },
     ]);
     expect(kids.batch.money(1.5)).toBe('€1.50');
-    expect(kids.batch.fmt(1.23456)).toBe('1.23');
     expect(kids.round.lines.map((l: Any) => [l.material_id, l.tier])).toEqual([
       ['berg', 'top'],
       ['rose', 'heart'],

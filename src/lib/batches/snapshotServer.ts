@@ -67,6 +67,7 @@ export async function loadMaterialContext(s: Db, ids: string[], opts?: { userId?
 }
 
 export interface SnapLineInput {
+  item_id?: string;
   material_id: string;
   grams: number;
   planned_g: number;
@@ -79,6 +80,7 @@ export function snapItem(ctx: MaterialContext, i: SnapLineInput, category: strin
   const mat = ctx.mats.get(i.material_id);
   const eff = m?.eff_ifra ?? null;
   return {
+    ...(i.item_id ? { item_id: i.item_id } : {}),
     material_id: i.material_id,
     name: m?.name ?? '',
     inci: m?.inci ?? null,

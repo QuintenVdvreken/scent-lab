@@ -21,6 +21,7 @@ import type { BoardItem } from '@/components/batches/BatchBoard';
 import IterationList from '@/components/atelier/IterationList';
 import IdeaJourney from '@/components/atelier/IdeaJourney';
 import LabEditor from '@/components/formulas/LabEditor';
+import { asSnapshot } from '@/lib/batches/snapshot';
 import IdeaSettingsPanel from '@/components/atelier/IdeaSettingsPanel';
 import IdeaWorkspace, { type FinishMode } from '@/components/atelier/IdeaWorkspace';
 import { readRound } from '@/lib/rounds';
@@ -210,6 +211,11 @@ export default async function IdeaPage({ params, searchParams }: { params: Promi
     </InspirationProvider>
   );
 
+  /* Zat er in je nieuwste batch alcohol, dan begint een nieuwe batch met dezelfde sterkte. */
+  const newest = (batchRows ?? []).find((batch) => batch.status !== 'rejected');
+  const made = newest ? asSnapshot(newest.snapshot).product : undefined;
+  const lastProduct = made ? { kind: made.kind, pct: made.pct, carrierId: made.carrier_id } : null;
+
   const labPanel = (
     <LabEditor
       key={version.id}
@@ -217,6 +223,7 @@ export default async function IdeaPage({ params, searchParams }: { params: Promi
       version={{ id: version.id, version: version.version, notes: version.notes, ifra_category: version.ifra_category, created_at: version.created_at, target_concentrate_pct: version.target_concentrate_pct ?? null, product_kind: version.product_kind ?? null, solvent: version.solvent ?? null }}
       versions={versions.map((item) => ({ id: item.id, version: item.version }))}
       history={history}
+      lastBatch={lastProduct}
       items={(items ?? []) as { material_id: string; grams: number; flag: 'strong' | 'weak' | null }[]}
       materials={materialRows}
       scentIdeas={((formula.scent_ideas as ScentIdeaData | null)?.items ?? [])}

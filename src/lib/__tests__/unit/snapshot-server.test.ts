@@ -53,6 +53,8 @@ describe('snap items and preflight', () => {
     const known = snapItem(ctx, { material_id: U(1), grams: 1, planned_g: 1, carrier: false }, '4');
     expect(known).toMatchObject({ name: 'Coumarin', ifra: { source: 'ifra51' } });
     expect(known.ifra!.limit).toBeGreaterThan(0);
+    expect(known).not.toHaveProperty('item_id');
+    expect(snapItem(ctx, { item_id: 'row1', material_id: U(1), grams: 1, planned_g: 1, carrier: false }, '4').item_id).toBe('row1');
     expect(snapItem(ctx, { material_id: U(3), grams: 1, planned_g: 1, carrier: true }, '99')).toMatchObject({ carrier: true, ifra: { limit: null } });
     expect(snapItem(ctx, { material_id: 'gone', grams: 1, planned_g: 1, carrier: false }, '4')).toMatchObject({ name: '', inci: null, cas: null, dilution_pct: 100, ifra: null, allergens: null, note_position: null, strength: null, tenacity_hours: null });
   });

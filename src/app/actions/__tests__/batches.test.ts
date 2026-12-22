@@ -24,7 +24,7 @@ vi.mock('@/lib/batches/schema', () => ({ batchSchema: async () => m.schema }));
 vi.mock('@/lib/batches/snapshotServer', () => ({
   loadMaterialContext: async () => { if (m.throwCtx) throw m.throwCtx; return { rows: m.rows, refs: [] }; },
   serverPreflight: () => m.checks,
-  snapItem: (_c: unknown, i: { material_id: string }) => ({ material_id: i.material_id }),
+  snapItem: (_c: unknown, i: { material_id: string; item_id?: string }) => ({ material_id: i.material_id, ...(i.item_id ? { item_id: i.item_id } : {}) }),
   refsFor: () => [],
   finishSnapshot: (snap: Record<string, unknown>, opts: Record<string, unknown>) => ({ ...snap, finished: opts }),
   reconstructSnapshot: async () => m.rebuilt,
@@ -164,6 +164,8 @@ describe('createBatch', () => {
     m.rows.set(C, { inci: 'Alcohol' });
     expect(await createBatch(V, 10, undefined, { kind: 'spray', pct: 20, carrierId: C })).toEqual({ ok: true, id: B });
     expect(db.find('formula_versions', 'update')[0].payload).toEqual({ product_kind: 'spray', target_concentrate_pct: 20, solvent: C });
+    /* Elke regel van de batch is terug te vinden in de snapshot. */
+    expect(inserted().snapshot.items.map((i: { item_id: string }) => i.item_id)).toEqual(itemRows().map((r) => r.id));
     expect(inserted().snapshot.product).toEqual({ kind: 'spray', pct: 20, carrier_id: C, carrier_inci: 'Alcohol' });
     expect(itemRows().map((r) => [r.material_id, r.planned_g])).toEqual([[UUID, 1.5], [UUID2, 0.5], [C, 8]]);
   });

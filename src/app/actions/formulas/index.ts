@@ -547,22 +547,11 @@ async function versionLock(s: Awaited<ReturnType<typeof auth>>, versionId: strin
   return { lockedAt: row.locked_at, reason: row.locked_reason === 'approved' || row.locked_reason === 'batch' ? row.locked_reason : null };
 }
 
-/** Voor de editor: is deze versie vergrendeld, en is dit de eerste batch van het idee? */
-export async function labVersionState(versionId: string): Promise<{ lockedAt: string | null; reason: 'approved' | 'batch' | null; firstBatch: boolean }> {
+/** Voor de editor: is deze versie vergrendeld? */
+export async function labVersionState(versionId: string): Promise<{ lockedAt: string | null; reason: 'approved' | 'batch' | null }> {
   const s = await auth();
-  if (!z.string().uuid().safeParse(versionId).success) return { lockedAt: null, reason: null, firstBatch: false };
-  const lock = await versionLock(s, versionId);
-  const { data: v } = await s.from('formula_versions').select('formula_id').eq('id', versionId).maybeSingle();
-  let firstBatch = false;
-  if (v?.formula_id) {
-    const { data: vers } = await s.from('formula_versions').select('id').eq('formula_id', v.formula_id);
-    const ids = (vers ?? []).map((x) => String(x.id));
-    const { count } = ids.length
-      ? await s.from('batches').select('id', { count: 'exact', head: true }).in('formula_version_id', ids).neq('status', 'rejected')
-      : { count: 0 };
-    firstBatch = (count ?? 0) === 0;
-  }
-  return { ...lock, firstBatch };
+  if (!z.string().uuid().safeParse(versionId).success) return { lockedAt: null, reason: null };
+  return versionLock(s, versionId);
 }
 
 export async function newVersion(fromVersionId: string): Promise<{ ok: boolean; id?: string; version?: number }> {

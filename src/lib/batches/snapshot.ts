@@ -21,6 +21,8 @@ export interface SnapIfra {
 }
 
 export interface SnapItem {
+  /** De regel van de batch (batch_items.id). Ontbreekt bij batches van voor eind 2026. */
+  item_id?: string;
   material_id: string;
   name: string;
   inci: string | null;

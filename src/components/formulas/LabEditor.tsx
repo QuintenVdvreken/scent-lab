@@ -135,7 +135,7 @@ function effOf(m: Mat): EffectiveIfra {
 
 import NotesPyramid from '@/components/formulas/lab/NotesPyramid';
 import TelemetryBar, { IFRA_STATUS_CLS, IFRA_STATUS_ICON } from '@/components/formulas/lab/TelemetryBar';
-import BatchDialog from '@/components/formulas/lab/BatchDialog';
+import BatchDialog, { type LastBatch } from '@/components/formulas/lab/BatchDialog';
 import RoundDialog from '@/components/rounds/RoundDialog';
 import { parseVoice, type VoiceUnit } from '@/lib/lab/voice';
 
@@ -161,7 +161,7 @@ export default function LabEditor({
   currency,
   locale,
   L,
-  firstBatch: firstBatchProp,
+  lastBatch = null,
   lock: lockProp,
 }: {
   formula: { id: string; code: string; name: string };
@@ -186,8 +186,8 @@ export default function LabEditor({
   currency: string;
   locale: string;
   L: Record<string, string>;
-  /** Nog geen batch van dit idee: de batchdialoog begint bij 10 g eindproduct. Zonder prop vraagt de editor het zelf op. */
-  firstBatch?: boolean;
+  /** Alcohol en sterkte van je nieuwste batch van dit idee, of null als daar nog geen alcohol in zat. */
+  lastBatch?: LastBatch | null;
   /** Vergrendelde versie (goedgekeurd of gewogen batch). Zonder prop vraagt de editor het zelf op. */
   lock?: { lockedAt: string | null; reason: 'approved' | 'batch' | null } | null;
 }) {
@@ -232,23 +232,20 @@ export default function LabEditor({
   const [pctDraft, setPctDraft] = useState<Record<string, string>>({});
   const [pctErrors, setPctErrors] = useState<Record<string, string>>({});
   const [lock, setLock] = useState(lockProp ?? null);
-  const [firstBatch, setFirstBatch] = useState(Boolean(firstBatchProp));
   const locked = Boolean(lock?.lockedAt);
-  /* Zonder props van de pagina vragen we het slot en "eerste batch" zelf op. */
+  /* Zonder prop van de pagina vragen we het slot zelf op. */
   useEffect(() => {
-    if (lockProp !== undefined && firstBatchProp !== undefined) return;
+    if (lockProp !== undefined) return;
     let alive = true;
     void labVersionState(version.id)
       .then((state) => {
-        if (!alive) return;
-        if (lockProp === undefined) setLock({ lockedAt: state.lockedAt, reason: state.reason });
-        if (firstBatchProp === undefined) setFirstBatch(state.firstBatch);
+        if (alive) setLock(state);
       })
       .catch(() => undefined);
     return () => {
       alive = false;
     };
-  }, [version.id, lockProp, firstBatchProp]);
+  }, [version.id, lockProp]);
   const [highlightKey, setHighlightKey] = useState<string | null>(null);
   const [editingRowKey, setEditingRowKey] = useState<string | null>(null);
   const [focusedRowKey, setFocusedRowKey] = useState<string | null>(null);
@@ -2986,11 +2983,10 @@ export default function LabEditor({
         density={FINISHED_DENSITY}
         beforeCreate={async () => (locked ? true : dirty || convertNote ? save(true) : true)}
         onAddAlcohol={addAlcohol}
-        fmt={fmt}
+        lastBatch={lastBatch}
         money={money}
         nl={nl}
         L={L}
-        firstBatch={firstBatch}
         zeroLines={zeroLines}
         byCas={constituents ?? {}}
         readOnly={locked}

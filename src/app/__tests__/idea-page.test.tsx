@@ -99,6 +99,15 @@ describe('idea page', () => {
     expect(propsOf(ws(tree).settingsPanel, IdeaSettingsPanel).formula).toEqual({ id: ID, code: 'R', name: 'Rose', status: 'draft' });
   });
 
+  test('a new batch starts like your newest batch that was not rejected', async () => {
+    const product = { kind: 'spray', pct: 20, carrier_id: 'eth' };
+    const row = (id: string, status: string, snapshot: Any) => ({ id, number: id, status, snapshot, created_at: '2026-03-01T10:00:00Z', formula_version_id: 'v1' });
+    setup({ batches: [row('b3', 'rejected', { trial: true }), row('b2', 'released', { product }), row('b1', 'released', { trial: true })] });
+    expect(propsOf(ws(await open()).labPanel, LabEditor).lastBatch).toEqual({ kind: 'spray', pct: 20, carrierId: 'eth' });
+    setup({ batches: [row('b1', 'planned', { trial: true })] });
+    expect(propsOf(ws(await open()).labPanel, LabEditor).lastBatch).toBeNull();
+  });
+
   test('walks the journey: notes, formula, test batch', async () => {
     setup({ versions: [V1, V2], profile: { currency: 'USD', weigh_mode: 'g2', drops_per_ml: '25', ai_enabled: false, layout: { board_questions: null } } });
     let tree = await open();

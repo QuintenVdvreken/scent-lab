@@ -120,20 +120,12 @@ describe('saveVersion and version state', () => {
   });
 
   test('labVersionState', async () => {
-    expect(await labVersionState('bad')).toEqual({ lockedAt: null, reason: null, firstBatch: false });
-    db.on('formula_versions', 'select', { data: { locked_at: 'l', locked_reason: 'approved' } }, { data: null });
-    expect(await labVersionState(UUID)).toEqual({ lockedAt: 'l', reason: 'approved', firstBatch: false });
-    db.on('formula_versions', 'select', { data: { locked_at: 'l', locked_reason: 'batch' } }, { data: { formula_id: 'f' } }, { data: [{ id: 'v1' }] });
-    db.on('batches', 'select', { count: 0 });
-    expect(await labVersionState(UUID)).toEqual({ lockedAt: 'l', reason: 'batch', firstBatch: true });
-    db.on('formula_versions', 'select', { data: { locked_at: null, locked_reason: 'weird' } }, { data: { formula_id: 'f' } }, { data: null });
-    expect(await labVersionState(UUID)).toEqual({ lockedAt: null, reason: null, firstBatch: true });
-    db.on('formula_versions', 'select', { data: { locked_at: null } }, { data: { formula_id: 'f' } }, { data: [{ id: 'v1' }] });
-    db.on('batches', 'select', { count: 2 });
-    expect((await labVersionState(UUID)).firstBatch).toBe(false);
-    db.on('formula_versions', 'select', { data: { locked_at: null } }, { data: { formula_id: 'f' } }, { data: [{ id: 'v1' }] });
-    db.on('batches', 'select', { count: null });
-    expect((await labVersionState(UUID)).firstBatch).toBe(true);
+    expect(await labVersionState('bad')).toEqual({ lockedAt: null, reason: null });
+    db.on('formula_versions', 'select', { data: { locked_at: 'l', locked_reason: 'approved' } }, { data: { locked_at: 'l', locked_reason: 'batch' } }, { data: { locked_at: null, locked_reason: 'weird' } }, { data: null });
+    expect(await labVersionState(UUID)).toEqual({ lockedAt: 'l', reason: 'approved' });
+    expect(await labVersionState(UUID)).toEqual({ lockedAt: 'l', reason: 'batch' });
+    expect(await labVersionState(UUID)).toEqual({ lockedAt: null, reason: null });
+    expect(await labVersionState(UUID)).toEqual({ lockedAt: null, reason: null });
   });
 
   test('newVersion and setFormulaStatus', async () => {

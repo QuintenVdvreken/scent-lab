@@ -109,7 +109,7 @@ export async function createBatch(versionId: string, targetG: number, pack?: { b
   const plannedOf = (i: { grams: number; carrier: boolean }) => (carrier && i.carrier ? round3(carrier.grams) : round3(i.grams * fac));
   const category = String(v.ifra_category ?? '4');
   const ctx = await loadMaterialContext(s, items.map((i) => i.material_id));
-  const lineInputs = items.map((i) => ({ material_id: i.material_id, grams: i.grams, planned_g: plannedOf(i), carrier: i.carrier }));
+  const lineInputs = items.map((i) => ({ item_id: crypto.randomUUID() as string, material_id: i.material_id, grams: i.grams, planned_g: plannedOf(i), carrier: i.carrier }));
   const isTrial = choice?.kind === 'trial';
   const checks = serverPreflight(ctx, {
     items: lineInputs,
@@ -159,7 +159,7 @@ export async function createBatch(versionId: string, targetG: number, pack?: { b
       if (error?.code === '23505') { taken.add(number); continue; }
       return { ok: false, reason: 'db', detail: `${error?.code ?? ''} ${error?.message ?? ''}`.trim().slice(0, 180) };
     }
-    const rows = items.map((i, n) => ({ batch_id: b.id, material_id: i.material_id, planned_g: plannedOf(i), ...(schema.position ? { position: i.position ?? n } : {}) }));
+    const rows = items.map((i, n) => ({ id: lineInputs[n].item_id, batch_id: b.id, material_id: i.material_id, planned_g: plannedOf(i), ...(schema.position ? { position: i.position ?? n } : {}) }));
     const { error: e2 } = await s.from('batch_items').insert(rows);
     if (e2) {
       await s.from('batches').delete().eq('id', b.id);
