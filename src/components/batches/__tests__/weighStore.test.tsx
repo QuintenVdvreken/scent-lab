@@ -28,6 +28,38 @@ beforeEach(() => {
 });
 
 describe('weighStore', () => {
+  test('a line that was just added shows at once, with what you typed kept', () => {
+    const seen: string[][] = [];
+    const { rerender } = renderHook(({ s }) => { const state = useWeighStore('grow', s); seen.push(state.lines.map((l) => `${l.id}=${l.actual}`)); return state; }, { initialProps: { s: server() } });
+    act(() => weighStore('grow').setLine('a', { actual: '2.5' }));
+    const before = seen.length;
+    rerender({ s: server({ items: [...server().items, { id: 'c', actual: null, lot: null }] }) });
+    /* The very first render with the new line already has it. */
+    expect(seen[before]).toEqual(['a=2.5', 'b=1', 'c=']);
+    const after = seen.length;
+    rerender({ s: server({ items: [{ id: 'a', actual: null, lot: null }, { id: 'c', actual: null, lot: null }, { id: 'd', actual: 1, lot: null }] }) });
+    expect(seen[after].map((l) => l[0])).toEqual(['a', 'c', 'd']);
+  });
+
+  test('settle waits for what is still being saved', async () => {
+    renderHook(() => useWeighStore('settle', server()));
+    expect(await weighStore('settle').settle()).toBe(true);
+    let done!: (v: Any) => void;
+    acts.saveWeights.mockReturnValueOnce(new Promise((ok) => { done = ok; }));
+    act(() => weighStore('settle').setLine('a', { actual: '2' }));
+    let first: Promise<unknown>;
+    act(() => { first = weighStore('settle').flush(); });
+    let settled: boolean | null = null;
+    const wait = weighStore('settle').settle().then((ok) => { settled = ok; });
+    await act(async () => {});
+    expect(settled).toBeNull();
+    await act(async () => { done({ ok: true, status: 'planned' }); await first; await wait; });
+    expect(settled).toBe(true);
+    acts.saveWeights.mockResolvedValueOnce({ ok: false });
+    act(() => weighStore('settle').setLine('a', { actual: '3' }));
+    await act(async () => expect(await weighStore('settle').settle()).toBe(false));
+  });
+
   test('sendable: empty or a number ≥ 0 without a trailing separator', () => {
     expect(sendable('')).toBe(true);
     expect(sendable('1,5')).toBe(true);

@@ -29,22 +29,19 @@ vi.mock('@/components/formulas/lab/useVoice', () => ({
   },
 }));
 
-import LabJarvisDrawer, { LumenEmblem } from '@/components/formulas/LabJarvisDrawer';
+import LabJarvisDrawer from '@/components/formulas/LabJarvisDrawer';
 
 const fetchMock = vi.fn();
 const reply = (status: number, body: unknown) => Promise.resolve(new Response(typeof body === 'string' ? body : JSON.stringify(body), { status }));
 let seq = 0;
 
-type Props = Partial<React.ComponentProps<typeof LabJarvisDrawer>> & { startOpen?: boolean; startDocked?: boolean };
-function Harness({ startOpen = true, startDocked = false, ...props }: Props) {
+type Props = Partial<React.ComponentProps<typeof LabJarvisDrawer>> & { startOpen?: boolean };
+function Harness({ startOpen = true, ...props }: Props) {
   const [open, setOpen] = useState(startOpen);
-  const [docked, setDocked] = useState(startDocked);
   return (
     <LabJarvisDrawer
       open={open}
       onOpenChange={setOpen}
-      docked={docked}
-      onDockedChange={setDocked}
       aiEnabled
       formulaId={`f${seq}`}
       versionId="v1"
@@ -79,51 +76,18 @@ beforeEach(() => {
   voice.onFinal = null;
 });
 
-describe('LumenEmblem', () => {
-  test('sizes and activity', () => {
-    const { container, rerender } = render(<LumenEmblem />);
-    expect(container.firstChild).toHaveClass('size-8');
-    expect(container.querySelector('path')).not.toHaveClass('animate-pulse');
-    rerender(<LumenEmblem active size="sm" />);
-    expect(container.firstChild).toHaveClass('size-7', 'ring-2');
-    expect(container.querySelector('svg')).toHaveClass('size-3.5');
-    expect(container.querySelector('path')).toHaveClass('animate-pulse');
-  });
-});
-
-describe('LabJarvisDrawer: floating and docked', () => {
-  test('closed floating pill opens, docks and shows no input', async () => {
+describe('LabJarvisDrawer: the panel', () => {
+  test('the round button opens and closes it; hidden renders nothing', async () => {
     const user = userEvent.setup();
-    const { container } = ui({ startOpen: false });
-    expect(container.querySelector('[data-lumen-dock="float"]')).toHaveClass('w-[min(220px,calc(100vw-1.5rem))]');
+    const view = ui({ startOpen: false });
     expect(screen.queryByRole('textbox')).toBeNull();
-    expect(screen.getByTitle('Dock below formula')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Open chat' }));
+    await user.click(screen.getByRole('button', { name: 'Ask Lumen' }));
     expect(screen.getByRole('heading', { name: 'Lumen' })).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Minimize chat' }));
-    await user.click(screen.getByRole('button', { name: /^Lumen/ }));
-    expect(screen.getByRole('heading', { name: 'Lumen' })).toBeInTheDocument();
+    await waitFor(() => expect(input()).toHaveFocus());
     await user.keyboard('{Escape}');
     expect(screen.queryByRole('heading', { name: 'Lumen' })).toBeNull();
-    await user.click(screen.getByTitle('Dock below formula'));
-    expect(screen.getByTitle('Float in the corner')).toBeInTheDocument();
-    /* Docked but closed: the input stays available. */
-    expect(input()).toBeEnabled();
-    await user.click(screen.getByRole('button', { name: 'Open Lumen chat' }));
-    expect(screen.getByRole('heading', { name: 'Lumen' })).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Float in the corner' }));
-    expect(screen.getByRole('button', { name: 'Dock below formula' })).toBeInTheDocument();
-  });
-
-  test('docked into a container renders through a portal; hidden renders nothing', () => {
-    const dock = document.createElement('div');
-    document.body.appendChild(dock);
-    const view = ui({ startDocked: true, dockContainer: dock });
-    expect(within(dock).getByRole('region', { name: 'Lumen' })).toBeInTheDocument();
     view.unmount();
-    const hidden = ui({ hidden: true });
-    expect(hidden.container).toBeEmptyDOMElement();
-    dock.remove();
+    expect(ui({ hidden: true }).container).toBeEmptyDOMElement();
   });
 
   test('header shows counts and target; suggestions depend on the formula state and initiative', () => {
@@ -149,13 +113,16 @@ describe('LabJarvisDrawer: floating and docked', () => {
     expect(screen.getByText(/Every suggestion strictly uses your own stock/)).toBeInTheDocument();
   });
 
-  test('AI off: settings link when open, disabled input when docked, queued prompts only open', async () => {
+  test('AI off: no button; opened from the lab it says how to turn it on', () => {
     const onConsume = vi.fn();
     const view = ui({ aiEnabled: false });
     expect(screen.getByRole('link', { name: 'Enable in Settings' })).toHaveAttribute('href', '/app/settings');
     expect(screen.queryByRole('textbox')).toBeNull();
     view.unmount();
-    ui({ aiEnabled: false, startOpen: false, startDocked: true, queuedPrompt: { id: 1, text: 'hi' }, onConsumeQueuedPrompt: onConsume });
+    const closed = ui({ aiEnabled: false, startOpen: false });
+    expect(closed.container).toBeEmptyDOMElement();
+    closed.unmount();
+    ui({ aiEnabled: false, startOpen: false, queuedPrompt: { id: 1, text: 'hi' }, onConsumeQueuedPrompt: onConsume });
     expect(onConsume).toHaveBeenCalled();
     expect(fetchMock).not.toHaveBeenCalled();
     expect(screen.getByRole('heading', { name: 'Lumen' })).toBeInTheDocument();
@@ -204,9 +171,9 @@ describe('LabJarvisDrawer: chatting', () => {
     fetchMock.mockReturnValueOnce(reply(200, {}));
     fetchMock.mockReturnValueOnce(reply(200, { say: 'Fine', contextUsed: [], warnings: [], actions: 'nope' }));
     ui({ onApplyActions });
-    expect(screen.getByRole('button', { name: 'Open chat' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled();
     await user.type(input(), 'first');
-    expect(screen.getByRole('button', { name: 'Send' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Send' })).toBeEnabled();
     await user.keyboard('{Shift>}{Enter}{/Shift}');
     expect(fetchMock).not.toHaveBeenCalled();
     await user.keyboard('{Enter}');
@@ -230,10 +197,7 @@ describe('LabJarvisDrawer: chatting', () => {
     ]);
     expect(onApplyActions).not.toHaveBeenCalled();
 
-    /* An empty input just keeps the chat open. */
-    await user.click(screen.getByRole('button', { name: 'Open chat' }));
-    expect(fetchMock).toHaveBeenCalledTimes(3);
-    await user.click(screen.getByRole('button', { name: 'Clear chat' }));
+    await user.click(screen.getByRole('button', { name: 'New chat' }));
     expect(screen.queryByText('Fine')).toBeNull();
   });
 
@@ -286,8 +250,8 @@ describe('LabJarvisDrawer: chatting', () => {
     view.rerender(<Harness onApplyActions={onApplyActions} versionId="v1" />);
     expect(screen.getByText('A')).toBeInTheDocument();
     view.unmount();
-    ui({ startOpen: false });
-    expect(screen.getByText('4')).toBeInTheDocument();
+    ui();
+    expect(screen.getByText('A')).toBeInTheDocument();
   });
 
   test('queued prompts send once, open the chat and skip blanks', async () => {
@@ -306,12 +270,69 @@ describe('LabJarvisDrawer: chatting', () => {
   });
 });
 
+describe('LabJarvisDrawer: a question from the lab itself', () => {
+  const ask = (id: number, over: Partial<{ signal: AbortSignal }> = {}) => {
+    const onDone = vi.fn();
+    return { onDone, prompt: { id, text: 'First version', run: { targetGrams: 5, signal: new AbortController().signal, onDone, ...over } } };
+  };
+
+  test('stays closed, scales to the chosen oil and reports what it placed', async () => {
+    const onApplyActions = vi.fn(async (_a: LabJarvisAction[]) => undefined);
+    fetchMock.mockReturnValueOnce(reply(200, { say: 'Done', actions: [{ t: 'set_formula', items: [{ material_id: 'm1', grams: 3 }, { material_id: 'm2', grams: 1 }] }, { t: 'upsert_line', material_id: 'm1', grams: 2 }] }));
+    const { onDone, prompt } = ask(1);
+    const view = ui({ startOpen: false, queuedPrompt: prompt, onApplyActions });
+    await waitFor(() => expect(onDone).toHaveBeenCalledWith({ kind: 'applied', count: 2 }));
+    expect(onApplyActions.mock.calls[0][0].at(-1)).toEqual({ t: 'scale_target', target_g: 5 });
+    expect(JSON.parse(fetchMock.mock.lastCall![1].body)).toMatchObject({ message: 'First version', targetGrams: 5 });
+    expect(screen.queryByRole('heading', { name: 'Lumen' })).not.toBeInTheDocument();
+
+    fetchMock.mockReturnValueOnce(reply(200, { say: 'Which mood?' }));
+    const second = ask(2);
+    view.rerender(<Harness startOpen={false} queuedPrompt={second.prompt} />);
+    await waitFor(() => expect(second.onDone).toHaveBeenCalledWith({ kind: 'answered' }));
+  });
+
+  test('reports a refusal and a lost connection', async () => {
+    fetchMock.mockReturnValueOnce(reply(503, { error: 'x' }));
+    const first = ask(1);
+    const view = ui({ startOpen: false, queuedPrompt: first.prompt });
+    await waitFor(() => expect(first.onDone).toHaveBeenCalledWith({ kind: 'failed', message: expect.any(String) }));
+    fetchMock.mockRejectedValueOnce(new Error('offline'));
+    const second = ask(2);
+    view.rerender(<Harness startOpen={false} queuedPrompt={second.prompt} />);
+    await waitFor(() => expect(second.onDone).toHaveBeenCalledWith({ kind: 'failed', message: 'Connection failed. Check your connection and try again.' }));
+  });
+
+  test('stopping drops the question; a second one while busy never starts', async () => {
+    const stop = new AbortController();
+    let answer: (r: Response) => void = () => {};
+    fetchMock.mockReturnValueOnce(new Promise((r) => (answer = r)));
+    const onApplyActions = vi.fn(async () => undefined);
+    const first = ask(1, { signal: stop.signal });
+    const view = ui({ queuedPrompt: first.prompt, onApplyActions });
+    expect(await screen.findByText('First version')).toBeInTheDocument();
+    const second = ask(2);
+    view.rerender(<Harness queuedPrompt={second.prompt} onApplyActions={onApplyActions} />);
+    expect(second.onDone).toHaveBeenCalledWith({ kind: 'stopped' });
+    stop.abort();
+    answer(await reply(200, { actions: [{ t: 'upsert_line', material_id: 'm1', grams: 2 }] }));
+    await waitFor(() => expect(first.onDone).toHaveBeenCalledWith({ kind: 'stopped' }));
+    expect(onApplyActions).not.toHaveBeenCalled();
+    expect(screen.queryByText('First version')).not.toBeInTheDocument();
+
+    fetchMock.mockClear();
+    const late = ask(3, { signal: AbortSignal.abort() });
+    view.rerender(<Harness queuedPrompt={late.prompt} />);
+    await waitFor(() => expect(late.onDone).toHaveBeenCalledWith({ kind: 'stopped' }));
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
 describe('LabJarvisDrawer: voice', () => {
   test('mic buttons start and stop; interim text, placeholder and errors', async () => {
     const user = userEvent.setup();
     voice.state = { supported: true, listening: false, interim: '', error: null };
     const view = ui({ startOpen: false });
-    expect(view.container.querySelector('[data-lumen-dock="float"]')).toHaveClass('w-[min(252px,calc(100vw-1.5rem))]');
     await user.click(screen.getByRole('button', { name: 'Speak' }));
     expect(voice.start).toHaveBeenCalled();
     expect(screen.getByRole('heading', { name: 'Lumen' })).toBeInTheDocument();
@@ -352,7 +373,7 @@ describe('LabJarvisDrawer: voice', () => {
 
   test('spoken lines without AI: applied ones stay, unknown ones are reported; nothing applied means nothing happens', async () => {
     const onVoice = vi.fn().mockResolvedValueOnce({ applied: ['1 g Iso E'], unknown: ['zork'] }).mockResolvedValueOnce({ applied: ['2 g Iso E'], unknown: [] }).mockResolvedValueOnce({ applied: [], unknown: ['x'] });
-    ui({ onVoice, aiEnabled: false, startDocked: true });
+    ui({ onVoice, aiEnabled: false });
     await act(async () => voice.onFinal!('one'));
     await act(async () => voice.onFinal!('two'));
     await act(async () => voice.onFinal!('three'));
@@ -373,7 +394,6 @@ describe('LabJarvisDrawer: Dutch', () => {
     expect(screen.getByText('Bouw een startformule (10g, 18% EDP) uit mijn idee en eigen collectie')).toBeInTheDocument();
     expect(screen.getByRole('textbox', { name: 'Bericht aan Lumen' })).toHaveAttribute('placeholder', 'Vraag of zeg het Lumen…');
     expect(screen.getByText(/Alleen eigen collectie/)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Vastzetten onder de formule' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Inspreken' })).toHaveAttribute('title', 'Inspreken, bv. “voeg 2 gram Hedione toe”');
     await user.type(screen.getByRole('textbox', { name: 'Bericht aan Lumen' }), 'doe');
     expect(screen.getByRole('button', { name: 'Versturen' })).toBeInTheDocument();
@@ -384,14 +404,7 @@ describe('LabJarvisDrawer: Dutch', () => {
     expect(screen.getByText('Ongedaan gemaakt')).toBeInTheDocument();
     await user.type(screen.getByRole('textbox', { name: 'Bericht aan Lumen' }), 'nog{Enter}');
     expect(await screen.findByText(/Verbinding mislukt/)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Gesprek wissen' })).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Vastzetten onder de formule' }));
-    expect(screen.getByRole('button', { name: 'Zwevend in de hoek' })).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Minimaliseer chat' }));
-    expect(screen.getByTitle('Zwevend in de hoek')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Open Lumen-chat' })).toBeInTheDocument();
-    await user.click(screen.getByTitle('Zwevend in de hoek'));
-    expect(screen.getByRole('button', { name: 'Chat openen' })).toHaveAttribute('title', 'Chat openen');
+    expect(screen.getByRole('button', { name: 'Nieuw gesprek' })).toBeInTheDocument();
     view.unmount();
 
     voice.state = { supported: true, listening: true, interim: '', error: null };
@@ -424,7 +437,7 @@ describe('LabJarvisDrawer: Dutch', () => {
     fetchMock.mockReturnValueOnce(new Promise((r) => (release = () => r(new Response('{}')))));
     const onVoice = vi.fn().mockResolvedValueOnce({ applied: ['1 g'], unknown: ['zork'] });
     /* With AI off the chat list is hidden; the messages are still recorded. */
-    const off = ui({ nl: true, onVoice, aiEnabled: false, startDocked: true });
+    const off = ui({ nl: true, onVoice, aiEnabled: false });
     await act(async () => voice.onFinal!('een'));
     expect(onVoice).toHaveBeenCalledWith('een');
     off.unmount();

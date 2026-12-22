@@ -8,6 +8,7 @@ import {
   devStatus, lineTol, mgHint, nextOpen, plannedShare, projectedTotal, stripScaleInput, sumTopUps, weighTotals, pendingTopUps,
   type DevStatus, type WeighLabel,
 } from '@/lib/batches/weigh';
+import { kText } from '@/lib/i18n/wp/k';
 import { makeFormat } from '@/lib/utils/format';
 import { plural } from '@/lib/utils/i18n/plural';
 import { Button, Drawer, Notice, SaveIndicator, chipClass, cx } from '@/components/ui';
@@ -49,6 +50,8 @@ export interface WeighModeProps {
   showLots: boolean;
   /** De notities van de batch, of null zonder kolom notes (dan geen notitieknop en geen N). */
   notes?: string | null;
+  /** Regels die al in het mengsel zitten: niet meer wegen, wel tonen. */
+  mixed?: string[];
   locale: string;
   L: Record<string, string>;
 }
@@ -85,25 +88,27 @@ function usePhoneLayout(coarse: boolean) {
  * Gaat open op `scentlab:weigh-mode` ({ at, view }) en `#weigh`. Blijft gemonteerd als hij dicht is.
  */
 export default function WeighMode(props: WeighModeProps) {
-  const { items, weighMode, dropsPerMl } = props;
+  const { items, weighMode, dropsPerMl, mixed } = props;
   const lines = useMemo<WeighModeLine[]>(
     () =>
       items
-        .filter((item) => item.planned > 0)
+        .filter((item) => item.planned > 0 && !mixed?.includes(item.id))
         .map((item) => {
           const res = weighRes(weighMode, item.density, dropsPerMl);
           return { id: item.id, name: item.name, planned: item.planned, dilution: item.dilution, isSolvent: item.isSolvent, res, dropG: weighMode === 'drops' ? res : null };
         }),
-    [items, weighMode, dropsPerMl],
+    [items, weighMode, dropsPerMl, mixed],
   );
   if (!lines.length) return null;
   return <WeighModeInner {...props} lines={lines} />;
 }
 
-function WeighModeInner({ batchId, number, status, items, unmeasured, weigh, tareSet, tolerance, weighMode, showLots, notes = null, locale, L, lines }: WeighModeProps & { lines: WeighModeLine[] }) {
+function WeighModeInner({ batchId, number, status, items, unmeasured, weigh, tareSet, tolerance, weighMode, showLots, notes = null, mixed = [], locale, L, lines }: WeighModeProps & { lines: WeighModeLine[] }) {
   const router = useRouter();
   const nl = locale === 'nl';
   const f = makeFormat(nl ? 'nl' : 'en');
+  /* Zit er al iets in het glas, dan kan niets meer meeschalen: dat deel ligt vast. */
+  const fixed = mixed.length > 0;
   const dp = weighMode === 'g2' ? 2 : 3;
   const g = (v: number) => f.g(v, { dp, fixed: true });
   /* Afwijkingen in gram altijd op de resolutie van de weegschaal (R1-D9). */
@@ -270,7 +275,7 @@ function WeighModeInner({ batchId, number, status, items, unmeasured, weigh, tar
       if (s.topupFor) s.skipTopup();
       else if (s.view === 'line' && !s.prompt) s.setPrompt({ kind: 'skip' });
     } else if (key === 'u') s.undo();
-    else if (key === 'r') s.rescale();
+    else if (key === 'r' && !fixed) s.rescale();
     else if (key === 'l') lotRef.current?.focus();
     else if (key === 'a') setSheet(true);
     else if (key === 'n' && notes != null) setNoteOpen(true);
@@ -467,14 +472,14 @@ function WeighModeInner({ batchId, number, status, items, unmeasured, weigh, tar
           kind="over"
           /* Telefoon: het doel is weg zolang de vraag openstaat, dus de naam staat in de kop (C2). */
           title={phone ? `${line.name} · ${title}` : title}
-          help={parts.length ? L.hOverHelp.replace('{parts}', parts.join(L.r2And)).replace('{g}', g(becomes)) : L.r2OverNothing}
+          help={fixed ? kText(nl).kMixFixed : parts.length ? L.hOverHelp.replace('{parts}', parts.join(L.r2And)).replace('{g}', g(becomes)) : L.r2OverNothing}
           /* Telefoon (E4): geen apart blok "Als je meeschaalt", de samenvatting staat als tweede regel op de knop. */
           topUps={phone ? [] : ups.map((u) => ({ id: u.id, text: `${lines.find((l) => l.id === u.id)!.name}: ${L.hTopUp.replace('{g}', sg(u.g))}` }))}
           topUpsTitle={L.hTopUps}
           rescaleLabel={L.hRescale}
           rescaleDetail={phone && ups.length ? plural(L, 'r2TopUpSum', ups.length).replace('{g}', g(sumTopUps(upsMap))) : undefined}
           reenterLabel={L.hReenter}
-          onRescale={s.rescale}
+          onRescale={fixed ? undefined : s.rescale}
           onReenter={() => s.reenter()}
           coarse={coarse}
           compact={phone}
@@ -589,7 +594,7 @@ function WeighModeInner({ batchId, number, status, items, unmeasured, weigh, tar
       </p>
       <p className="m-0 text-md text-ink">{L.hCarrierNext.replace('{g}', g(s.target)).replace('{name}', line.name)}</p>
       {/* Na een herschaling is het doel van de draagstof al deze hoeveelheid: dan zegt de zin erboven het al. */}
-      {Math.abs(carrierFor - s.target) > 0.0005 && (
+      {!fixed && Math.abs(carrierFor - s.target) > 0.0005 && (
         <p className="m-0 text-sm text-muted tabular-nums" data-testid="weigh-carrier-for">
           {L.hCarrierFor.replace('{pct}', f.pct(share * 100, 1)).replace('{g}', g(carrierFor)).replace('{name}', line.name)}
         </p>
@@ -769,7 +774,7 @@ function WeighModeInner({ batchId, number, status, items, unmeasured, weigh, tar
                 { keys: ['↑', '↓'], text: L.hKeyMove },
                 { keys: ['S'], text: L.hKeySkip },
                 { keys: ['U'], text: L.hKeyUndo },
-                { keys: ['R'], text: L.hKeyRescale },
+                ...(fixed ? [] : [{ keys: ['R'], text: L.hKeyRescale }]),
                 ...(showLots ? [{ keys: ['L'], text: L.hKeyLot }] : []),
                 ...(notes != null ? [{ keys: ['N'], text: L.hKeyNote }] : []),
                 { keys: ['A'], text: L.hKeyAll },
@@ -879,6 +884,7 @@ function WeighModeInner({ batchId, number, status, items, unmeasured, weigh, tar
         onClose={() => setSheet(false)}
         title={L.hAllLines}
         lines={sheetLines}
+        mixed={fixed ? { title: kText(nl).kInMix, rows: items.filter((item) => mixed.includes(item.id)).map((item) => ({ id: item.id, name: item.name, g: g(item.planned) })) } : null}
         current={line.id}
         showLots={showLots}
         L={L}

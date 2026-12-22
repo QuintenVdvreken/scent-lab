@@ -166,6 +166,29 @@ describe('basic building blocks', () => {
     expect(el).toHaveAttribute('rows', '2');
   });
 
+  test('auto textarea stops at maxRows, follows its width and passes its ref on', () => {
+    let resized = () => {};
+    vi.stubGlobal('ResizeObserver', class { constructor(cb: () => void) { resized = cb; } observe() {} disconnect() {} });
+    const seen = vi.fn();
+    const box = { current: null as HTMLTextAreaElement | null };
+    const { rerender } = render(<AutoTextarea aria-label="a" value="x" onChange={() => {}} maxRows={3} ref={seen} />);
+    const el = screen.getByLabelText('a') as HTMLTextAreaElement;
+    expect(seen).toHaveBeenCalledWith(el);
+    Object.defineProperty(el, 'scrollHeight', { value: 200, configurable: true });
+    rerender(<AutoTextarea aria-label="a" value="xy" onChange={() => {}} maxRows={3} ref={box} style={{ lineHeight: '10px', paddingTop: 4, paddingBottom: 4 }} />);
+    expect(box.current).toBe(el);
+    expect(el.style.height).toBe('38px');
+    expect(el.style.overflowY).toBe('auto');
+    Object.defineProperty(el, 'scrollHeight', { value: 20, configurable: true });
+    resized();
+    expect(el.style.height).toBe('38px');
+    Object.defineProperty(el, 'clientWidth', { value: 90, configurable: true });
+    resized();
+    expect(el.style.height).toBe('20px');
+    expect(el.style.overflowY).toBe('hidden');
+    vi.unstubAllGlobals();
+  });
+
   test('stepper', () => {
     render(<Stepper label="Steps" highlight={0} doneLabel="done" skippedLabel="skipped" footer={<span>Next</span>} className="x" steps={[
       { key: 'a', label: 'A', state: 'done' }, { key: 'b', label: 'B', state: 'skipped' }, { key: 'c', label: 'C', state: 'now' }, { key: 'd', label: 'D', state: 'todo' },

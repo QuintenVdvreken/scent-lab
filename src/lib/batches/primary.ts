@@ -15,6 +15,9 @@ export type PrimaryAction =
   | { kind: 'finish' }
   | { kind: 'collection' }
   | { kind: 'openEditor' }
+  /** Verder met een gemengde batch: splitsen, of naar de varianten die er al zijn. */
+  | { kind: 'split' }
+  | { kind: 'variants'; roundId: string; weigh: boolean }
   | null;
 
 export interface PrimaryCtx {

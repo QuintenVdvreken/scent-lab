@@ -8,10 +8,8 @@ import {
   Check,
   ChevronDown,
   FileText,
-  FlaskConical,
   Plus,
   Search,
-  ShieldCheck,
   Sparkles,
   Trash2,
   Upload,
@@ -24,9 +22,12 @@ import {
   type MaterialLookupHit,
 } from '@/app/actions/lookup';
 import { FULL_CATALOG, EU_ALLERGENS } from '@/lib/materials/catalog';
+import { ifraPct } from '@/lib/ifra/effectiveTypes';
 import { isValidCas } from '@/lib/materials/starter';
 import { SCENT_FAMILIES, scentLabel } from '@/lib/materials/families';
 import type { OwnFamily } from '@/lib/materials/tags';
+import FormGroup from '@/components/materials/FormGroup';
+import { fill, kText } from '@/lib/i18n/wp/k';
 import TagInput from '@/components/materials/TagInput';
 import type { MaterialKind } from '@/lib/materials/pdfParse';
 import type { Locale } from '@/lib/utils/i18n/dict';
@@ -37,6 +38,7 @@ import { pushToast } from '@/components/ui/ToastProvider';
 import {
   Button,
   ButtonLink,
+  Drawer,
   ErrorSummary,
   Field,
   Input,
@@ -46,6 +48,14 @@ import {
   Notice,
 } from '@/components/ui';
 import { requestAiNotice } from '@/components/ai/AiNotice'; // WP-E
+
+type GroupName = 'safety' | 'cost' | 'tech';
+/** Een fout in een dichte groep klapt ze open: je ziet altijd waar het misgaat. */
+const GROUP_FIELDS: Record<GroupName, string[]> = {
+  safety: ['ifra', 'allergens'],
+  cost: ['dilution_pct', 'price', 'pack_g', 'low_stock_g'],
+  tech: ['cas', 'density', 'tenacity_hours'],
+};
 
 type AllergenItem = { name: string; cas: string; pct: number };
 
@@ -65,6 +75,7 @@ export default function MaterialForm({
   locale,
   prefill,
   returnTo,
+  knownIfra = null,
   tags: initialTags,
   tagSuggestions = [],
   ownFamilies = [],
@@ -79,10 +90,13 @@ export default function MaterialForm({
   locale: Locale;
   prefill?: { name?: string; pos?: Tier; family?: string; kind?: MaterialKind; autoLookup?: boolean };
   returnTo?: string;
+  /** Wat IFRA 51 al over deze grondstof zegt als je zelf niets invulde; null = nog niets bekend. */
+  knownIfra?: { cat4: number | null } | null;
 }) {
   const [state, action, pending] = useActionState<MatState, FormData>(saveMaterial, {});
   const text = (v: unknown) => (v == null ? '' : String(v));
   const nl = locale === 'nl';
+  const k = kText(nl);
   const cancelHref = returnTo || '/app/materials';
 
   const guessInitialKind = (): MaterialKind => {
@@ -126,7 +140,8 @@ export default function MaterialForm({
   const [allergens, setAllergens] = useState<AllergenItem[]>(() => initial?.allergens ?? []);
 
   const [showAllCats, setShowAllCats] = useState(false);
-  const [showTech, setShowTech] = useState(Boolean(initial?.cas || initial?.inci || initial?.density));
+  const [open, setOpen] = useState<Partial<Record<GroupName, boolean>>>({});
+  const [intakeOpen, setIntakeOpen] = useState(false);
   const [newAllergenName, setNewAllergenName] = useState('');
   const [newAllergenCas, setNewAllergenCas] = useState('');
   const [newAllergenPct, setNewAllergenPct] = useState('');
@@ -207,6 +222,20 @@ export default function MaterialForm({
     if (p != null && g != null && g > 0) return p / g;
     return null;
   }, [price, packG]);
+
+  /* Een link naar een veld (#m-ifra, #m-allergens, #m-inci…) klapt zijn groep open en scrolt ernaartoe. */
+  useEffect(() => {
+    const show = () => {
+      const target = document.getElementById(window.location.hash.slice(1));
+      const name = target?.closest<HTMLElement>('[data-group]')?.dataset.group as GroupName | undefined;
+      if (!name) return;
+      setOpen((current) => ({ ...current, [name]: true }));
+      requestAnimationFrame(() => target!.scrollIntoView({ block: 'start' }));
+    };
+    show();
+    window.addEventListener('hashchange', show);
+    return () => window.removeEventListener('hashchange', show);
+  }, []);
 
   const applyHit = (
     hit: MaterialLookupHit,
@@ -302,7 +331,6 @@ export default function MaterialForm({
     } else if (overwriteExisting) {
       setAllergens([]);
     }
-    if (hit.cas || hit.inci || hit.density != null || hit.supplier) setShowTech(true);
     setLastSources(hit.sources);
     setLastHit(hit);
     setDirty(true);
@@ -448,7 +476,7 @@ export default function MaterialForm({
   const markSelfAsAllergen = () => {
     const cleanCas = cas.trim();
     if (!cleanCas || !isValidCas(cleanCas)) {
-      setShowTech(true);
+      setOpen((current) => ({ ...current, tech: true }));
       pushToast({
         message: nl ? 'Vul eerst een geldig CAS-nummer in.' : 'Enter a valid CAS number first.',
         tone: 'warn',
@@ -473,7 +501,6 @@ export default function MaterialForm({
     setErrors(next);
     if (Object.keys(next).length) {
       event.preventDefault();
-      if (next.cas) setShowTech(true);
       setTimeout(() => summary.current?.focus(), 0);
     } else {
       setDirty(false);
@@ -483,8 +510,290 @@ export default function MaterialForm({
   const cat4Val = ifraMap['4'] ?? '';
   const ifraCount = Object.values(ifraMap).filter((v) => v.trim() !== '').length;
 
+  /* Wat er in een dichte groep zit, in één regel. */
+  const f = makeFormat(locale);
+  const cat4Num = num(cat4Val) ?? (ifraCount ? null : knownIfra?.cat4 ?? null);
+  const allergenText = allergens.length === 1 ? k.kMatAllergen1 : allergens.length ? fill(k.kMatAllergens, { n: allergens.length }) : '';
+  const safetyWarn = !ifraCount && ifraAmendment !== 'none' && !knownIfra ? k.kMatNoIfra : null;
+  const limitText = ifraAmendment === 'none' || (cat4Num ?? 0) >= 100 ? k.kMatNoLimit : cat4Num != null ? fill(k.kMatCat4, { pct: ifraPct(f, cat4Num) }) : ifraCount ? `${ifraCount} / ${IFRA_CATS.length} IFRA` : '';
+  const safetySummary = [limitText, allergenText].filter(Boolean).join(' · ');
+  const costSummary = [
+    kind !== 'solvent' && (solvent.trim() ? fill(k.kIn, { pct: `${dilutionPct}%`, solvent }) : `${dilutionPct}%`),
+    pricePerG != null && `${f.num(pricePerG, pricePerG < 1 ? 3 : 2)} / g`,
+  ].filter(Boolean).join(' · ');
+  const techSummary = [cas, supplier].filter(Boolean).join(' · ') || k.kMatTechEmpty;
+  const group = (name: GroupName) => {
+    const wrong = GROUP_FIELDS[name].some((field) => allErrors[field]);
+    return { open: wrong || Boolean(open[name]), onToggle: () => setOpen((current) => ({ ...current, [name]: !current[name] })) };
+  };
+
+  /* Slim starten: zoek op CAS/naam of sleep een IFRA/SDS-PDF. Bij een nieuwe grondstof bovenaan, anders in een paneel. */
+  const intake = (
+    <>
+      {lastSources.length > 0 && (
+        <p className="mt-0 mb-2 text-xs text-muted">
+          {nl ? 'Bron:' : 'Sources:'} {lastSources.join(' · ').toUpperCase()}
+        </p>
+      )}
+      <div className={cx('grid gap-4', !initial && 'md:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]')}>
+        {/* Pad 1: CAS / naam zoeken */}
+        <div className="relative rounded-card border border-line bg-solid/60 p-3.5">
+          <label htmlFor="m-lookup" className="mb-1.5 block text-xs font-medium text-muted">
+            {nl ? 'Losse grondstof of olie (CAS-nummer of naam)' : 'Single material or oil (CAS number or name)'}
+          </label>
+          <div className="flex gap-2">
+            <div className="relative flex-1">
+              <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted" aria-hidden="true" />
+              <Input
+                id="m-lookup"
+                type="text"
+                value={lookup}
+                onChange={(e) => setLookup(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    void runLookup();
+                  }
+                }}
+                placeholder={L.lookupPlaceholder}
+                className="pl-8"
+                autoComplete="off"
+              />
+            </div>
+            <Button variant={initial ? 'primary' : 'secondary'} onClick={() => void runLookup()} aria-busy={lookupBusy} disabled={lookupBusy || !lookup.trim()}>
+              {lookupBusy ? L.lookupBusy : L.lookupBtn}
+            </Button>
+          </div>
+          {suggestions.length > 0 && (
+            <div className="mt-2 flex flex-wrap gap-1.5" role="listbox" aria-label={nl ? 'Suggesties' : 'Suggestions'}>
+              {suggestions.map((s) => (
+                <button
+                  key={s.cas}
+                  type="button"
+                  onClick={() => void runLookup(s.cas)}
+                  className="rounded-control border border-line bg-fill/60 px-2.5 py-1 text-left text-xs text-ink transition-colors hover:bg-tint hover:text-accent-ink"
+                >
+                  <span className="font-medium">{s.name}</span>{' '}
+                  <span className="font-mono text-2xs text-muted">{s.cas}</span>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* Pad 2: IFRA / SDS PDF dropzone */}
+        <div
+          onDragOver={(e) => {
+            e.preventDefault();
+            setDragOver(true);
+          }}
+          onDragLeave={() => setDragOver(false)}
+          onDrop={(e) => {
+            e.preventDefault();
+            setDragOver(false);
+            if (e.dataTransfer.files?.length) void handlePdfUpload(e.dataTransfer.files);
+          }}
+          className={cx(
+            'flex flex-col justify-between rounded-card border border-dashed p-3.5 transition-colors',
+            dragOver ? 'border-accent bg-tint/50' : 'border-line bg-solid/50 hover:border-accent/60',
+          )}
+        >
+          <div className="flex items-start gap-2.5">
+            <FileText className="mt-0.5 size-4 shrink-0 text-accent-ink" aria-hidden="true" />
+            <div className="min-w-0 flex-1">
+              <p className="m-0 text-sm font-medium text-ink">
+                {nl ? 'Parfumolie? Sleep IFRA-certificaat + SDS (PDF)' : 'Fragrance oil? Drop IFRA certificate + SDS (PDF)'}
+              </p>
+              <p className="m-0 mt-0.5 text-xs text-muted">
+                {nl ? 'Leest automatisch limieten (Cat. 1–12), allergenen en UFI.' : 'Extracts category limits (1–12), allergens, and UFI automatically.'}
+              </p>
+            </div>
+          </div>
+          <div className="mt-2.5 flex items-center gap-2">
+            <input
+              ref={pdfInputRef}
+              type="file"
+              aria-label={(nl ? D.nl : D.en).dSdsUpload}
+              accept=".pdf,application/pdf"
+              multiple
+              className="sr-only"
+              onChange={(e) => {
+                if (e.target.files?.length) void handlePdfUpload(e.target.files);
+                e.target.value = '';
+              }}
+            />
+            <Button size="sm" variant="secondary" onClick={() => pdfInputRef.current?.click()} aria-busy={pdfBusy} disabled={pdfBusy}>
+              {pdfBusy ? <Spinner size={14} /> : <Upload className="size-3.5" aria-hidden="true" />}
+              {pdfBusy
+                ? nl ? 'Document lezen…' : 'Reading PDF…'
+                : nl ? 'Kies PDF-bestand(en)' : 'Choose PDF file(s)'}
+            </Button>
+          </div>
+        </div>
+      </div>
+
+      {/* Optionele omschrijving / leverancierstekst voor extra geur-, IFRA- of verdunningsinfo */}
+      <div className="mt-3 rounded-card border border-line bg-solid/45 px-3.5 py-2.5">
+        <div className="flex items-center justify-between gap-2">
+          <button
+            type="button"
+            onClick={() => setDescOpen((v) => !v)}
+            aria-expanded={descOpen}
+            className="flex items-center gap-2 text-left text-sm font-medium text-ink hover:text-accent-ink"
+          >
+            <Sparkles className="size-3.5 text-accent-ink" aria-hidden="true" />
+            <span>
+              {nl
+                ? 'Extra productomschrijving plakken (optioneel)'
+                : 'Paste extra product description (optional)'}
+            </span>
+            <ChevronDown className={cx('size-3.5 text-muted transition-transform', descOpen && 'rotate-180')} aria-hidden="true" />
+          </button>
+          {!descOpen && (
+            <span className="hidden text-xs text-muted sm:inline">
+              {nl ? 'Haalt geurnoten, piramide, sterkte & dosering eruit' : 'Extracts scent notes, pyramid, strength & dosage'}
+            </span>
+          )}
+        </div>
+
+        {descOpen && (
+          <div className="mt-2.5 space-y-2 border-t border-line/70 pt-2.5">
+            <textarea
+              rows={3}
+              value={descText}
+              onChange={(e) => setDescText(e.target.value)}
+              placeholder={
+                nl
+                  ? 'Plak hier de webshoptekst of eigen notities (bijv. "Rokerig oudh, mirre en leer. Basisnoot, sterkte 4, 10% in DPG, IFRA Cat 4 max 15%...")'
+                  : 'Paste supplier/webshop copy or your notes (e.g. "Smoky oud, myrrh resin, dry wood. Base note, strength 4, 10% in DPG, IFRA Cat 4 max 15%...")'
+              }
+              className="w-full rounded-control border border-line bg-solid px-3 py-2 text-sm text-ink placeholder:text-muted focus:border-accent focus:outline-none"
+            />
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs text-muted">
+                {nl
+                  ? 'Vult lege velden aan zonder reeds geladen PDF-gegevens te overschrijven.'
+                  : 'Fills missing fields without overwriting already loaded PDF data.'}
+              </span>
+              <Button size="sm" variant="secondary" onClick={() => void runDescriptionExtract()} aria-busy={descBusy} disabled={descBusy || descText.trim().length < 4}>
+                {descBusy ? <Spinner size={14} /> : <Sparkles className="size-3.5" aria-hidden="true" />}
+                {descBusy
+                  ? nl ? 'Analyseren…' : 'Analyzing…'
+                  : nl ? 'Haal info eruit' : 'Extract info'}
+              </Button>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Extractie-overzicht: toont direct gevonden velden, UFI, IFRA 51-status en Rubriek 3 samenstelling */}
+      {lastHit && (
+        <div className="mt-4 rounded-card border border-line bg-solid/70 p-3.5 text-sm">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+              {lastHit.docType && lastHit.docType !== 'unknown' && (
+                <span className="font-semibold text-ink">
+                  {lastHit.docType === 'combined'
+                    ? 'IFRA + SDS'
+                    : lastHit.docType === 'ifra'
+                      ? nl ? 'IFRA-certificaat' : 'IFRA certificate'
+                      : 'SDS'}
+                </span>
+              )}
+              {lastHit.cas && (
+                <span className="text-muted">
+                  CAS <span className="font-mono text-ink">{lastHit.cas}</span>
+                </span>
+              )}
+              {lastHit.ufi && (
+                <span className="text-muted">
+                  UFI <span className="font-mono text-ink">{lastHit.ufi}</span>
+                </span>
+              )}
+              {lastHit.supplier && (
+                <span className="text-muted">
+                  {nl ? 'Leverancier:' : 'Supplier:'} <span className="text-ink">{lastHit.supplier}</span>
+                </span>
+              )}
+              {lastHit.density != null && (
+                <span className="text-muted">
+                  {nl ? 'Dichtheid:' : 'Density:'} <span className="font-mono text-ink">{lastHit.density}</span>
+                </span>
+              )}
+            </div>
+            <span className="text-xs text-muted">
+              {nl ? 'EU-allergenen:' : 'EU allergens:'}{' '}
+              <strong className="font-mono text-ink">{lastHit.allergens?.length ?? 0}</strong>
+            </span>
+          </div>
+
+          {lastHit.ifraStatus && (
+            <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-control border border-line bg-fill/40 px-3 py-2 text-xs">
+              <span className="text-ink">
+                {lastHit.ifraStatus === 'parsed' &&
+                  (nl
+                    ? `IFRA-limieten uit PDF geladen (${Object.keys(lastHit.ifra ?? {}).length} categorieën).`
+                    : `IFRA limits loaded from PDF (${Object.keys(lastHit.ifra ?? {}).length} categories).`)}
+                {lastHit.ifraStatus === 'from_ifra_db' &&
+                  (nl
+                    ? `IFRA 51-limieten automatisch gekoppeld via CAS (${Object.keys(lastHit.ifra ?? {}).length} categorieën).`
+                    : `IFRA 51 limits matched by CAS (${Object.keys(lastHit.ifra ?? {}).length} categories).`)}
+                {lastHit.ifraStatus === 'from_ifra_annex' &&
+                  (nl
+                    ? `Indicatieve IFRA 51-limieten berekend uit de officiële Annex op basis van typische bestanddelen (${Object.keys(lastHit.ifra ?? {}).length} categorieën). Een eigen leveranciers-IFRA heeft altijd voorrang.`
+                    : `Indicative IFRA 51 limits derived from the official Annex using typical constituents (${Object.keys(lastHit.ifra ?? {}).length} categories). Your supplier IFRA certificate always prevails.`)}
+                {lastHit.ifraStatus === 'no_restriction' &&
+                  (nl
+                    ? `IFRA 51 heeft geen standaard voor CAS ${lastHit.cas ?? ''}. Dat is geen vrijbrief: EU-allergenen moeten nog steeds op het etiket.`
+                    : `IFRA 51 has no standard for CAS ${lastHit.cas ?? ''}. That is not a clean bill: EU allergen labelling still applies.`)}
+                {lastHit.ifraStatus === 'specification' &&
+                  (nl
+                    ? 'IFRA stelt een kwaliteitseis voor deze stof (bv. een peroxidewaarde), geen %-limiet. Bevestig dit bij je leverancier.'
+                    : 'IFRA sets a quality requirement for this substance (such as a peroxide value), not a % limit. Confirm with your supplier.')}
+                {lastHit.ifraStatus === 'invalid_cas' &&
+                  (nl
+                    ? 'Dit CAS-nummer klopt niet (controlecijfer). Controleer het, anders blijft de stof niet gecontroleerd.'
+                    : 'This CAS number fails its check digit. Fix it, or the material stays not verified.')}
+                {lastHit.ifraStatus === 'missing_cert' &&
+                  (nl
+                    ? 'Dit SDS bevat geen IFRA-tabel. Upload ook het IFRA-certificaat van deze parfumolie voor max. % per categorie.'
+                    : 'This SDS has no IFRA table. Upload the fragrance oil IFRA certificate too for category limits.')}
+              </span>
+            </div>
+          )}
+
+          {lastHit.constituents && lastHit.constituents.length > 0 && (
+            <div className="mt-2.5 border-t border-line pt-2.5">
+              <p className="m-0 mb-1.5 text-xs font-medium text-muted">
+                {nl
+                  ? `Rubriek 3 samenstelling (${lastHit.constituents.length}):`
+                  : `Section 3 composition (${lastHit.constituents.length}):`}
+              </p>
+              <div className="grid gap-1 sm:grid-cols-2">
+                {lastHit.constituents.map((c) => (
+                  <div
+                    key={c.cas}
+                    className="flex items-center justify-between gap-2 rounded-control border border-line/70 bg-surface px-2.5 py-1 text-xs"
+                  >
+                    <span className="truncate text-ink" title={c.name}>
+                      {c.name}{' '}
+                      <span className="font-mono text-2xs text-muted">{c.cas}</span>
+                    </span>
+                    <span className="shrink-0 font-mono text-muted tabular-nums">
+                      {c.pct}% · {c.isAllergen ? (nl ? 'EU-allergeen' : 'EU allergen') : nl ? 'Bestanddeel' : 'Constituent'}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+    </>
+  );
+
   return (
-    <form action={action} onSubmit={submit} noValidate className="max-w-[960px] space-y-5">
+    <form action={action} onSubmit={submit} noValidate className="space-y-3">
       {state.duplicate && (
         <div
           ref={dupRef}
@@ -555,313 +864,29 @@ export default function MaterialForm({
       <input type="hidden" name="strength" value={strength} />
       <input type="hidden" name="is_solvent" value={kind === 'solvent' ? 'on' : ''} />
 
-      {/* Slim starten: Zoek op CAS/naam OF sleep IFRA/SDS PDF */}
-      <section className="card rounded-shell p-5">
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
+      {initial ? (
+        <>
+          <Button onClick={() => setIntakeOpen(true)}>
+            <Sparkles aria-hidden="true" />
+            {k.kMatFill}
+          </Button>
+          <Drawer open={intakeOpen} onClose={() => setIntakeOpen(false)} title={k.kMatFillTitle} size="md">
+            {intake}
+          </Drawer>
+        </>
+      ) : (
+        <section className="card rounded-shell p-5">
+          <div className="mb-3 flex items-center gap-2">
             <Sparkles className="size-4 text-accent-ink" aria-hidden="true" />
-            <h2 className="m-0 text-md font-semibold">
-              {nl ? 'Automatisch invullen via CAS, naam of PDF' : 'Auto-fill from CAS, name, or PDF'}
-            </h2>
+            <h2 className="m-0 text-md font-semibold">{nl ? 'Automatisch invullen via CAS, naam of PDF' : 'Auto-fill from CAS, name, or PDF'}</h2>
           </div>
-          {lastSources.length > 0 && (
-            <span className="text-xs text-muted">
-              {nl ? 'Bron:' : 'Sources:'} {lastSources.join(' · ').toUpperCase()}
-            </span>
-          )}
-        </div>
+          {intake}
+        </section>
+      )}
 
-        <div className="grid gap-4 md:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
-          {/* Pad 1: CAS / naam zoeken */}
-          <div className="relative rounded-card border border-line bg-solid/60 p-3.5">
-            <label htmlFor="m-lookup" className="mb-1.5 block text-xs font-medium text-muted">
-              {nl ? 'Losse grondstof of olie (CAS-nummer of naam)' : 'Single material or oil (CAS number or name)'}
-            </label>
-            <div className="flex gap-2">
-              <div className="relative flex-1">
-                <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted" aria-hidden="true" />
-                <Input
-                  id="m-lookup"
-                  type="text"
-                  value={lookup}
-                  onChange={(e) => setLookup(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      e.preventDefault();
-                      void runLookup();
-                    }
-                  }}
-                  placeholder={L.lookupPlaceholder}
-                  className="pl-8"
-                  autoComplete="off"
-                />
-              </div>
-              <Button variant="primary" onClick={() => void runLookup()} aria-busy={lookupBusy} disabled={lookupBusy || !lookup.trim()}>
-                {lookupBusy ? L.lookupBusy : L.lookupBtn}
-              </Button>
-            </div>
-            {suggestions.length > 0 && (
-              <div className="mt-2 flex flex-wrap gap-1.5" role="listbox" aria-label={nl ? 'Suggesties' : 'Suggestions'}>
-                {suggestions.map((s) => (
-                  <button
-                    key={s.cas}
-                    type="button"
-                    onClick={() => void runLookup(s.cas)}
-                    className="rounded-control border border-line bg-fill/60 px-2.5 py-1 text-left text-xs text-ink transition-colors hover:bg-tint hover:text-accent-ink"
-                  >
-                    <span className="font-medium">{s.name}</span>{' '}
-                    <span className="font-mono text-2xs text-muted">{s.cas}</span>
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-
-          {/* Pad 2: IFRA / SDS PDF dropzone */}
-          <div
-            onDragOver={(e) => {
-              e.preventDefault();
-              setDragOver(true);
-            }}
-            onDragLeave={() => setDragOver(false)}
-            onDrop={(e) => {
-              e.preventDefault();
-              setDragOver(false);
-              if (e.dataTransfer.files?.length) void handlePdfUpload(e.dataTransfer.files);
-            }}
-            className={cx(
-              'flex flex-col justify-between rounded-card border border-dashed p-3.5 transition-colors',
-              dragOver ? 'border-accent bg-tint/50' : 'border-line bg-solid/50 hover:border-accent/60',
-            )}
-          >
-            <div className="flex items-start gap-2.5">
-              <FileText className="mt-0.5 size-4 shrink-0 text-accent-ink" aria-hidden="true" />
-              <div className="min-w-0 flex-1">
-                <p className="m-0 text-sm font-medium text-ink">
-                  {nl ? 'Parfumolie? Sleep IFRA-certificaat + SDS (PDF)' : 'Fragrance oil? Drop IFRA certificate + SDS (PDF)'}
-                </p>
-                <p className="m-0 mt-0.5 text-xs text-muted">
-                  {nl ? 'Leest automatisch limieten (Cat. 1–12), allergenen en UFI.' : 'Extracts category limits (1–12), allergens, and UFI automatically.'}
-                </p>
-              </div>
-            </div>
-            <div className="mt-2.5 flex items-center gap-2">
-              <input
-                ref={pdfInputRef}
-                type="file"
-                aria-label={(nl ? D.nl : D.en).dSdsUpload}
-                accept=".pdf,application/pdf"
-                multiple
-                className="sr-only"
-                onChange={(e) => {
-                  if (e.target.files?.length) void handlePdfUpload(e.target.files);
-                  e.target.value = '';
-                }}
-              />
-              <Button size="sm" variant="secondary" onClick={() => pdfInputRef.current?.click()} aria-busy={pdfBusy} disabled={pdfBusy}>
-                {pdfBusy ? <Spinner size={14} /> : <Upload className="size-3.5" aria-hidden="true" />}
-                {pdfBusy
-                  ? nl ? 'Document lezen…' : 'Reading PDF…'
-                  : nl ? 'Kies PDF-bestand(en)' : 'Choose PDF file(s)'}
-              </Button>
-            </div>
-          </div>
-        </div>
-
-        {/* Optionele omschrijving / leverancierstekst voor extra geur-, IFRA- of verdunningsinfo */}
-        <div className="mt-3 rounded-card border border-line bg-solid/45 px-3.5 py-2.5">
-          <div className="flex items-center justify-between gap-2">
-            <button
-              type="button"
-              onClick={() => setDescOpen((v) => !v)}
-              aria-expanded={descOpen}
-              className="flex items-center gap-2 text-left text-sm font-medium text-ink hover:text-accent-ink"
-            >
-              <Sparkles className="size-3.5 text-accent-ink" aria-hidden="true" />
-              <span>
-                {nl
-                  ? 'Extra productomschrijving plakken (optioneel)'
-                  : 'Paste extra product description (optional)'}
-              </span>
-              <ChevronDown className={cx('size-3.5 text-muted transition-transform', descOpen && 'rotate-180')} aria-hidden="true" />
-            </button>
-            {!descOpen && (
-              <span className="hidden text-xs text-muted sm:inline">
-                {nl ? 'Haalt geurnoten, piramide, sterkte & dosering eruit' : 'Extracts scent notes, pyramid, strength & dosage'}
-              </span>
-            )}
-          </div>
-
-          {descOpen && (
-            <div className="mt-2.5 space-y-2 border-t border-line/70 pt-2.5">
-              <textarea
-                rows={3}
-                value={descText}
-                onChange={(e) => setDescText(e.target.value)}
-                placeholder={
-                  nl
-                    ? 'Plak hier de webshoptekst of eigen notities (bijv. "Rokerig oudh, mirre en leer. Basisnoot, sterkte 4, 10% in DPG, IFRA Cat 4 max 15%...")'
-                    : 'Paste supplier/webshop copy or your notes (e.g. "Smoky oud, myrrh resin, dry wood. Base note, strength 4, 10% in DPG, IFRA Cat 4 max 15%...")'
-                }
-                className="w-full rounded-control border border-line bg-solid px-3 py-2 text-sm text-ink placeholder:text-muted focus:border-accent focus:outline-none"
-              />
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-xs text-muted">
-                  {nl
-                    ? 'Vult lege velden aan zonder reeds geladen PDF-gegevens te overschrijven.'
-                    : 'Fills missing fields without overwriting already loaded PDF data.'}
-                </span>
-                <Button size="sm" variant="secondary" onClick={() => void runDescriptionExtract()} aria-busy={descBusy} disabled={descBusy || descText.trim().length < 4}>
-                  {descBusy ? <Spinner size={14} /> : <Sparkles className="size-3.5" aria-hidden="true" />}
-                  {descBusy
-                    ? nl ? 'Analyseren…' : 'Analyzing…'
-                    : nl ? 'Haal info eruit' : 'Extract info'}
-                </Button>
-              </div>
-            </div>
-          )}
-        </div>
-
-        {/* Extractie-overzicht: toont direct gevonden velden, UFI, IFRA 51-status en Rubriek 3 samenstelling */}
-        {lastHit && (
-          <div className="mt-4 rounded-card border border-line bg-solid/70 p-3.5 text-sm">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-                {lastHit.docType && lastHit.docType !== 'unknown' && (
-                  <span className="font-semibold text-ink">
-                    {lastHit.docType === 'combined'
-                      ? 'IFRA + SDS'
-                      : lastHit.docType === 'ifra'
-                        ? nl ? 'IFRA-certificaat' : 'IFRA certificate'
-                        : 'SDS'}
-                  </span>
-                )}
-                {lastHit.cas && (
-                  <span className="text-muted">
-                    CAS <span className="font-mono text-ink">{lastHit.cas}</span>
-                  </span>
-                )}
-                {lastHit.ufi && (
-                  <span className="text-muted">
-                    UFI <span className="font-mono text-ink">{lastHit.ufi}</span>
-                  </span>
-                )}
-                {lastHit.supplier && (
-                  <span className="text-muted">
-                    {nl ? 'Leverancier:' : 'Supplier:'} <span className="text-ink">{lastHit.supplier}</span>
-                  </span>
-                )}
-                {lastHit.density != null && (
-                  <span className="text-muted">
-                    {nl ? 'Dichtheid:' : 'Density:'} <span className="font-mono text-ink">{lastHit.density}</span>
-                  </span>
-                )}
-              </div>
-              <span className="text-xs text-muted">
-                {nl ? 'EU-allergenen:' : 'EU allergens:'}{' '}
-                <strong className="font-mono text-ink">{lastHit.allergens?.length ?? 0}</strong>
-              </span>
-            </div>
-
-            {lastHit.ifraStatus && (
-              <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-control border border-line bg-fill/40 px-3 py-2 text-xs">
-                <span className="text-ink">
-                  {lastHit.ifraStatus === 'parsed' &&
-                    (nl
-                      ? `IFRA-limieten uit PDF geladen (${Object.keys(lastHit.ifra ?? {}).length} categorieën).`
-                      : `IFRA limits loaded from PDF (${Object.keys(lastHit.ifra ?? {}).length} categories).`)}
-                  {lastHit.ifraStatus === 'from_ifra_db' &&
-                    (nl
-                      ? `IFRA 51-limieten automatisch gekoppeld via CAS (${Object.keys(lastHit.ifra ?? {}).length} categorieën).`
-                      : `IFRA 51 limits matched by CAS (${Object.keys(lastHit.ifra ?? {}).length} categories).`)}
-                  {lastHit.ifraStatus === 'from_ifra_annex' &&
-                    (nl
-                      ? `Indicatieve IFRA 51-limieten berekend uit de officiële Annex op basis van typische bestanddelen (${Object.keys(lastHit.ifra ?? {}).length} categorieën). Een eigen leveranciers-IFRA heeft altijd voorrang.`
-                      : `Indicative IFRA 51 limits derived from the official Annex using typical constituents (${Object.keys(lastHit.ifra ?? {}).length} categories). Your supplier IFRA certificate always prevails.`)}
-                  {lastHit.ifraStatus === 'no_restriction' &&
-                    (nl
-                      ? `IFRA 51 heeft geen standaard voor CAS ${lastHit.cas ?? ''}. Dat is geen vrijbrief: EU-allergenen moeten nog steeds op het etiket.`
-                      : `IFRA 51 has no standard for CAS ${lastHit.cas ?? ''}. That is not a clean bill: EU allergen labelling still applies.`)}
-                  {lastHit.ifraStatus === 'specification' &&
-                    (nl
-                      ? 'IFRA stelt een kwaliteitseis voor deze stof (bv. een peroxidewaarde), geen %-limiet. Bevestig dit bij je leverancier.'
-                      : 'IFRA sets a quality requirement for this substance (such as a peroxide value), not a % limit. Confirm with your supplier.')}
-                  {lastHit.ifraStatus === 'invalid_cas' &&
-                    (nl
-                      ? 'Dit CAS-nummer klopt niet (controlecijfer). Controleer het, anders blijft de stof niet gecontroleerd.'
-                      : 'This CAS number fails its check digit. Fix it, or the material stays not verified.')}
-                  {lastHit.ifraStatus === 'missing_cert' &&
-                    (nl
-                      ? 'Dit SDS bevat geen IFRA-tabel. Upload ook het IFRA-certificaat van deze parfumolie voor max. % per categorie.'
-                      : 'This SDS has no IFRA table. Upload the fragrance oil IFRA certificate too for category limits.')}
-                </span>
-              </div>
-            )}
-
-            {lastHit.constituents && lastHit.constituents.length > 0 && (
-              <div className="mt-2.5 border-t border-line pt-2.5">
-                <p className="m-0 mb-1.5 text-xs font-medium text-muted">
-                  {nl
-                    ? `Rubriek 3 samenstelling (${lastHit.constituents.length}):`
-                    : `Section 3 composition (${lastHit.constituents.length}):`}
-                </p>
-                <div className="grid gap-1 sm:grid-cols-2">
-                  {lastHit.constituents.map((c) => (
-                    <div
-                      key={c.cas}
-                      className="flex items-center justify-between gap-2 rounded-control border border-line/70 bg-surface px-2.5 py-1 text-xs"
-                    >
-                      <span className="truncate text-ink" title={c.name}>
-                        {c.name}{' '}
-                        <span className="font-mono text-2xs text-muted">{c.cas}</span>
-                      </span>
-                      <span className="shrink-0 font-mono text-muted tabular-nums">
-                        {c.pct}% · {c.isAllergen ? (nl ? 'EU-allergeen' : 'EU allergen') : nl ? 'Bestanddeel' : 'Constituent'}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
-        )}
-      </section>
-
-      {/* Type grondstof */}
-      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4" role="radiogroup" aria-label={nl ? 'Type grondstof' : 'Material type'}>
-        {KIND_OPTIONS.map((opt) => {
-          const active = kind === opt.value;
-          return (
-            <button
-              key={opt.value}
-              type="button"
-              role="radio"
-              aria-checked={active}
-              onClick={() => {
-                setKind(opt.value);
-                if (opt.value === 'fragrance_oil' && !inci.trim()) setInci('PARFUM');
-                setDirty(true);
-              }}
-              className={cx(
-                'rounded-card border px-3.5 py-2.5 text-left transition-all',
-                active
-                  ? 'border-accent bg-tint/55 shadow-soft'
-                  : 'border-line bg-surface hover:bg-fill/40',
-              )}
-            >
-              <span className="block text-sm font-semibold text-ink">{nl ? opt.nl : opt.en}</span>
-              <span className="mt-0.5 block text-2xs text-muted">{nl ? opt.descNl : opt.descEn}</span>
-            </button>
-          );
-        })}
-      </div>
-
-      {/* 2-Koloms formulier */}
-      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.3fr)_minmax(290px,1fr)]">
-        {/* Linkerkolom: Identiteit, geurprofiel & IFRA/allergenen */}
-        <div className="space-y-5">
+      <div className="space-y-3">
           <section className="card rounded-card p-5">
-            <h2 className="mb-4 text-md font-semibold">{nl ? 'Identiteit & geurprofiel' : 'Identity & scent profile'}</h2>
+            <h2 className="mb-4 text-md font-semibold">{k.kMatBasics}</h2>
 
             <div className="grid gap-x-4 sm:grid-cols-2">
               <Field label={L.mName} htmlFor="m-name" error={allErrors.name} className="sm:col-span-2">
@@ -882,6 +907,34 @@ export default function MaterialForm({
                   autoComplete="off"
                 />
               </Field>
+
+              <div className="sm:col-span-2">
+            <div className="mb-4 grid grid-cols-2 gap-2 sm:grid-cols-4" role="radiogroup" aria-label={nl ? 'Type grondstof' : 'Material type'}>
+              {KIND_OPTIONS.map((opt) => {
+                const active = kind === opt.value;
+                return (
+                  <button
+                    key={opt.value}
+                    title={nl ? opt.descNl : opt.descEn}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    onClick={() => {
+                      setKind(opt.value);
+                      if (opt.value === 'fragrance_oil' && !inci.trim()) setInci('PARFUM');
+                      setDirty(true);
+                    }}
+                    className={cx(
+                      'min-h-9 rounded-control border px-3 text-sm font-medium transition-colors max-sm:min-h-11',
+                      active ? 'border-accent bg-tint/55 text-accent-ink' : 'border-line text-ink hover:bg-fill/40',
+                    )}
+                  >
+                    {nl ? opt.nl : opt.en}
+                  </button>
+                );
+              })}
+            </div>
+              </div>
 
               {kind !== 'solvent' && (
                 <>
@@ -1004,7 +1057,7 @@ export default function MaterialForm({
                     </Field>
                   )}
 
-                  <Field label={L.mOdor} htmlFor="m-odor_desc">
+                  <Field label={L.mOdor} htmlFor="m-odor_desc" className="mb-0 sm:col-span-2">
                     <Input
                       id="m-odor_desc"
                       name="odor_desc"
@@ -1025,25 +1078,7 @@ export default function MaterialForm({
 
           {/* Blok 2: Veiligheid, IFRA & Allergenen */}
           {kind !== 'solvent' && (
-            <section id="m-ifra" className="card scroll-mt-20 rounded-card p-5">
-              <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <ShieldCheck className="size-4 text-accent-ink" aria-hidden="true" />
-                  <h2 className="m-0 text-md font-semibold">{nl ? 'Veiligheid, IFRA & Allergenen' : 'Safety, IFRA & Allergens'}</h2>
-                </div>
-                <span className="text-xs text-muted tabular-nums">
-                  {ifraCount
-                    ? `${ifraCount} / ${IFRA_CATS.length} IFRA`
-                    : ifraAmendment === 'none'
-                      ? nl
-                        ? 'Geen IFRA-limiet (IFRA 51)'
-                        : 'No IFRA limit (IFRA 51)'
-                      : nl
-                        ? 'Geen IFRA-limiet ingevuld'
-                        : 'No IFRA limits yet'}
-                </span>
-              </div>
-
+            <FormGroup id="m-ifra" name="safety" title={k.kMatSafety} summary={safetySummary} warn={safetyWarn} {...group('safety')}>
               {/* Cat 4 spotlight + uitklapbare 18-categorieën grid */}
               <div className="rounded-control border border-line bg-solid/60 p-3.5">
                 <div className="flex flex-wrap items-end justify-between gap-3">
@@ -1215,18 +1250,10 @@ export default function MaterialForm({
                   </Button>
                 </div>
               </div>
-            </section>
+            </FormGroup>
           )}
-        </div>
 
-        {/* Rechterkolom: Verdunning, Prijs & Technische chemie */}
-        <div className="space-y-5">
-          <section className="card rounded-card p-5">
-            <div className="mb-3 flex items-center gap-2">
-              <FlaskConical className="size-4 text-accent-ink" aria-hidden="true" />
-              <h2 className="m-0 text-md font-semibold">{nl ? 'Concentratie & kosten' : 'Concentration & cost'}</h2>
-            </div>
-
+          <FormGroup id="m-cost" name="cost" title={k.kMatCost} summary={costSummary} {...group('cost')}>
             {kind !== 'solvent' && (
               <>
                 <div className="mb-2 flex flex-wrap gap-1.5">
@@ -1359,26 +1386,9 @@ export default function MaterialForm({
                 className="font-mono tabular-nums"
               />
             </Field>
-          </section>
+          </FormGroup>
 
-          {/* Inklapbare technische chemie */}
-          <section className="card rounded-card">
-            <button
-              type="button"
-              onClick={() => setShowTech((v) => !v)}
-              aria-expanded={showTech}
-              className="flex w-full items-center justify-between px-5 py-3.5 text-left"
-            >
-              <span className="text-base font-semibold text-ink">
-                {nl ? 'Technische chemie & leverancier' : 'Technical chemistry & supplier'}
-              </span>
-              <span className="flex items-center gap-2 text-xs text-muted">
-                {cas ? <span className="font-mono">{cas}</span> : null}
-                <ChevronDown className={cx('size-4 transition-transform', showTech && 'rotate-180')} aria-hidden="true" />
-              </span>
-            </button>
-
-            <div className={cx('border-t border-line px-5 pt-4 pb-2', !showTech && 'hidden')}>
+          <FormGroup id="m-tech" name="tech" title={k.kMatTech} summary={techSummary} {...group('tech')}>
               <div className="grid gap-x-3 sm:grid-cols-2">
                 <Field label={L.mCas} htmlFor="m-cas" error={allErrors.cas}>
                   <Input
@@ -1464,9 +1474,7 @@ export default function MaterialForm({
                   />
                 </Field>
               </div>
-            </div>
-          </section>
-        </div>
+          </FormGroup>
       </div>
 
       {/* Opslaan / Annuleren — zweeft pas mee zodra je iets aanpast */}

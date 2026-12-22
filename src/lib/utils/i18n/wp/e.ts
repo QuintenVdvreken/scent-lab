@@ -2,7 +2,7 @@
 export const nl = {
   /* AI-melding (eenmalig, eerste keer Lumen) */
   eAiNoticeTitle: 'Voor je Lumen gebruikt',
-  eAiNoticeBody: 'Lumen stuurt het idee of de formule waaraan je werkt naar een AI-dienst om je te antwoorden. Met de gratis standaard (Google Gemini) mag die dienst je vragen gebruiken om zijn modellen te verbeteren.',
+  eAiNoticeBody: 'Lumen stuurt wat op de pagina staat die je bekijkt, ook tekst die je nog niet bewaard hebt, naar een AI-dienst om je te antwoorden. Met de gratis standaard (Google Gemini) mag die dienst je vragen gebruiken om zijn modellen te verbeteren.',
   eAiNoticeNever: 'Je e-mailadres en naam gaan nooit mee.',
   eAiNoticeLink: 'Lees de privacypagina',
   eAiNoticeOff: 'Lumen uitzetten',
@@ -96,6 +96,8 @@ export const nl = {
   ePrivSendH: 'Wat elke functie meestuurt',
   ePrivSendColFeature: 'Functie',
   ePrivSendColData: 'Wat er meegaat',
+  ePrivSendPage: 'Lumen op elke pagina',
+  ePrivSendPageData: 'Je vraag en de laatste 12 berichten, de bewaarde gegevens van de pagina die je bekijkt, je grondstoffen met voorraad en wat er op dat moment op het scherm staat, ook tekst die je nog niet bewaard hebt. Geen wachtwoorden, e-mailadressen of teksten van testers van buiten. Je kunt dit in het paneel uitzetten: dan gaat alleen je vraag mee.',
   ePrivSendBoard: 'Lumen op het ideeënbord en bij geurideeën',
   ePrivSendBoardData: 'De naam van je idee, wat je schreef, je antwoorden op de vragen, je huidige geurboom en een lijst van tot 160 eigen grondstoffen (naam, noot, familie, korte geurbeschrijving, voorraad).',
   ePrivSendLab: 'Lumen in het lab',
@@ -138,7 +140,7 @@ export const nl = {
 
 export const en: Record<keyof typeof nl, string> = {
   eAiNoticeTitle: 'Before you use Lumen',
-  eAiNoticeBody: 'Lumen sends the idea or formula you’re working on to an AI provider to answer you. With the free default (Google Gemini), the provider may use your prompts to improve its models.',
+  eAiNoticeBody: 'Lumen sends what’s on the page you’re viewing, including text you haven’t saved, to an AI provider to answer you. With the free default (Google Gemini), the provider may use your prompts to improve its models.',
   eAiNoticeNever: 'Your email address and name are never sent.',
   eAiNoticeLink: 'Read the privacy page',
   eAiNoticeOff: 'Turn off Lumen',
@@ -226,6 +228,8 @@ export const en: Record<keyof typeof nl, string> = {
   ePrivSendH: 'What each feature sends',
   ePrivSendColFeature: 'Feature',
   ePrivSendColData: 'What is sent',
+  ePrivSendPage: 'Lumen on every page',
+  ePrivSendPageData: 'Your question and the last 12 messages, the saved data of the page you’re viewing, your materials with stock, and what is on screen at that moment, including text you haven’t saved. No passwords, email addresses or texts from outside testers. You can turn this off in the panel: then only your question is sent.',
   ePrivSendBoard: 'Lumen on the idea board and in scent ideas',
   ePrivSendBoardData: 'Your idea’s name, what you wrote, your answers to the questions, your current scent tree and a list of up to 160 of your materials (name, note, family, short odour description, stock).',
   ePrivSendLab: 'Lumen in the lab',

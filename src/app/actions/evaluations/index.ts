@@ -82,18 +82,17 @@ export async function addDrydown(batchId: string, payload: z.input<typeof Drydow
   const items: Drydown['items'] = {};
   for (const [k, v] of Object.entries(p.data.items)) if (v.balance) items[k] = { balance: v.balance };
   const d: Drydown = { ...p.data, items };
-  const { data, error } = await s
-    .from('evaluations')
-    .insert({
-      batch_id: batchId,
-      formula_version_id: b.formula_version_id,
-      timepoint_min: d.day * 1440,
-      intensity: d.projection,
-      notes: drydownNotes(d),
-      drydown: d,
-    })
-    .select('id')
-    .single();
+  const row = {
+    batch_id: batchId,
+    formula_version_id: b.formula_version_id,
+    timepoint_min: d.day * 1440,
+    intensity: d.projection,
+    notes: drydownNotes(d),
+  };
+  const save = (values: object) => s.from('evaluations').insert(values).select('id').single();
+  let { data, error } = await save({ ...row, drydown: d });
+  /* De kolom `drydown` (migratie 0020) kan nog ontbreken: dan bewaren we de notitie als tekst in plaats van niets. */
+  if (error && ['42703', 'PGRST204'].includes(error.code)) ({ data, error } = await save(row));
   revalidatePath(`/app/batches/${batchId}`);
   revalidatePath('/app');
   return error || !data ? { ok: false } : { ok: true, id: String(data.id) };

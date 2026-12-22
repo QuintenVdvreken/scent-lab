@@ -6,7 +6,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
  * van de ingelogde gebruiker mee. Ontbreekt de RPC nog (migratie niet uitgevoerd), dan laten we de oproep door.
  */
 
-export type AiRoute = 'atelier' | 'jarvis_lab' | 'jarvis' | 'lookup';
+export type AiRoute = 'atelier' | 'jarvis_lab' | 'jarvis' | 'lookup' | 'lumen_page';
 
 /** [per minuut, per dag]. Daarbovenop geldt in de database 200 oproepen per dag over alle functies samen. */
 export const AI_LIMITS: Record<AiRoute, readonly [perMin: number, perDay: number]> = {
@@ -14,6 +14,7 @@ export const AI_LIMITS: Record<AiRoute, readonly [perMin: number, perDay: number
   jarvis_lab: [10, 120],
   jarvis: [10, 100],
   lookup: [10, 50],
+  lumen_page: [10, 120],
 };
 
 export type AiTake = { ok: true } | { ok: false; scope: 'minute' | 'day'; retryAfter: number };

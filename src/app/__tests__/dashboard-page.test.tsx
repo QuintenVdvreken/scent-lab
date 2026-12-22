@@ -126,7 +126,7 @@ describe('dashboard', () => {
       ],
       items: [
         { batch_id: 'b1', material_id: 'm3', planned_g: 5, actual_g: 1 },
-        { batch_id: 'b1', material_id: 'm1', planned_g: 1, actual_g: null },
+        { batch_id: 'b1', material_id: 'm1', planned_g: 1.5, actual_g: null },
       ],
       evals: [
         { id: 'e1', batch_id: 'b1', timepoint_min: 0, intensity: 3, notes: 'Bright', created_at: day(-1), batches: { id: 'b1', number: 'B1', product_name: 'Rose' } },
@@ -183,8 +183,9 @@ describe('dashboard', () => {
     expect(textOf(b.stock)).toContain(dict.en.dIfraNotVerified.replace('{n}', '1'));
     expect(findAll(b.stock, 'li').map((li) => textOf(li))).toEqual([
       `m20 g, ${dict.en.stockAlertOut}`,
-      `m33 g, ${dict.en.stockAlertShort}`,
-      `m11 g, ${dict.en.stockAlertLow}`,
+      `m11 g, ${dict.en.stockAlertShort}`,
+      /* m3 is already weighed for the planned batch: nothing is short any more. */
+      `m33 g, ${dict.en.stockAlertLow}`,
     ]);
     expect(findAll(b.activity, 'li').length).toBe(5);
   });

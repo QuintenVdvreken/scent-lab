@@ -24,6 +24,7 @@ export default function WeighLines({
   onClose,
   title,
   lines,
+  mixed = null,
   current,
   showLots,
   L,
@@ -37,6 +38,8 @@ export default function WeighLines({
   onClose: () => void;
   title: string;
   lines: SheetLine[];
+  /** Wat al in het mengsel zit, alleen om te lezen. */
+  mixed?: { title: string; rows: { id: string; name: string; g: string }[] } | null;
   current: string;
   showLots: boolean;
   L: Record<string, string>;
@@ -48,6 +51,19 @@ export default function WeighLines({
 }) {
   return (
     <Drawer open={open} onClose={onClose} title={title} size="md" bodyClassName="p-0">
+      {mixed && (
+        <div className="border-b border-line bg-fill/40 px-5 py-3 text-sm text-muted">
+          <p className="m-0 mb-1 font-medium">{mixed.title}</p>
+          <ul className="m-0 list-none p-0">
+            {mixed.rows.map((row) => (
+              <li key={row.id} className="flex justify-between gap-3">
+                <span className="truncate">{row.name}</span>
+                <span className="font-mono tabular-nums">{row.g}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       <ul className="m-0 list-none p-0">
         {lines.map((line) => (
           <li key={line.id} className={cx('border-b border-line px-5 py-3 last:border-0', line.id === current && 'bg-tint')}>

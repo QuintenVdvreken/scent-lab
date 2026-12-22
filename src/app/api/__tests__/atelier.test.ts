@@ -143,12 +143,12 @@ describe('brief and new_concept', () => {
   test('brief with board context in English', async () => {
     db.on('profiles', 'select', { data: { locale: 'en' } });
     db.on('materials', 'select', { data: [{ name: 'Rose', family: 'floral', note_position: 'heart' }] });
-    h.out = { model: 'm', data: { say: ' ok ', reasoning: ' words ', brief: ` ${'b'.repeat(300)} ` } };
+    h.out = { model: 'm', data: { say: ' ok ', reasoning: ' words ', brief: ` ${'b'.repeat(700)} ` } };
     const { body } = await json({ task: 'brief', formulaName: 'Sun', brief: 'warm', moodboardNotes: ['sand'], currentTree: [{ name: 'Rose', position: 'heart' }], instruction: ' shorter ' });
-    expect(body).toEqual({ say: 'ok', reasoning: 'words', brief: 'b'.repeat(240), model: 'm', contextUsed: ['Title', 'Existing draft', 'Scent tree (1)', 'Questions (1)', 'Collection (1)'] });
+    expect(body).toEqual({ say: 'ok', reasoning: 'words', brief: 'b'.repeat(600), model: 'm', contextUsed: ['Title', 'Existing draft', 'Scent tree (1)', 'Questions (1)', 'Collection (1)'] });
     expect(h.args[0].prompt).toContain('Extra richting: shorter');
     expect(h.args[0].prompt).toContain('Geurpiramide tot nu toe');
-    expect(h.args[0].systemInstruction).toContain('in één zin');
+    expect(h.args[0].systemInstruction).toContain('2 tot 5 korte regels');
   });
 
   test('brief with only answers, Dutch defaults', async () => {

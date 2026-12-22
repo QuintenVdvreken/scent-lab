@@ -1,3 +1,5 @@
+import { baseIds } from '@/lib/batches/add';
+import { stillToWeigh } from '@/lib/batches/mix';
 import Link from 'next/link';
 import { getT } from '@/lib/i18n';
 import { createClient } from '@/lib/db/server';
@@ -27,14 +29,14 @@ export default async function StockPage() {
   const [{ data: materials }, { data: lots }, { data: planned }, { data: profile }] = await Promise.all([
     supabase.from('materials').select('id,name,cas,price,pack_g,low_stock_g').order('name'),
     supabase.from('material_lots').select('material_id,qty_g'),
-    supabase.from('batches').select('id').eq('status', 'planned'),
+    supabase.from('batches').select('id,base:snapshot->base').eq('status', 'planned'),
     supabase.from('profiles').select('currency,low_stock_g').single(),
   ]);
 
   const plannedIds = (planned ?? []).map((batch) => batch.id as string);
   const { data: items } = plannedIds.length
-    ? await supabase.from('batch_items').select('material_id,planned_g').in('batch_id', plannedIds)
-    : { data: [] as { material_id: string; planned_g: number }[] };
+    ? await supabase.from('batch_items').select('id,material_id,planned_g,actual_g').in('batch_id', plannedIds)
+    : { data: [] };
 
   const stock: Record<string, number> = {};
   for (const lot of lots ?? []) stock[lot.material_id as string] = (stock[lot.material_id as string] ?? 0) + Number(lot.qty_g ?? 0);
@@ -50,7 +52,7 @@ export default async function StockPage() {
   const overview = stockOverview(
     lines,
     stock,
-    (items ?? []).map((item) => ({ material_id: item.material_id as string, grams: Number(item.planned_g) })),
+    stillToWeigh(items ?? [], baseIds(planned ?? [])),
     profile?.low_stock_g != null ? Number(profile.low_stock_g) : undefined,
   );
   const f = makeFormat(l);

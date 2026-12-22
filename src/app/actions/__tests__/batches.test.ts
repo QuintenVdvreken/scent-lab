@@ -19,12 +19,14 @@ const m = vi.hoisted(() => ({
   rows: new Map<string, { inci?: string | null }>(),
   rebuilt: null as unknown,
   throwCtx: null as unknown,
+  parts: [] as unknown[],
 }));
+vi.mock('@/lib/batches/parts', () => ({ loadParts: async () => m.parts }));
 vi.mock('@/lib/batches/schema', () => ({ batchSchema: async () => m.schema }));
 vi.mock('@/lib/batches/snapshotServer', () => ({
   loadMaterialContext: async () => { if (m.throwCtx) throw m.throwCtx; return { rows: m.rows, refs: [] }; },
   serverPreflight: () => m.checks,
-  snapItem: (_c: unknown, i: { material_id: string }) => ({ material_id: i.material_id }),
+  snapItem: (_c: unknown, i: { material_id: string; item_id?: string }) => ({ material_id: i.material_id, ...(i.item_id ? { item_id: i.item_id } : {}) }),
   refsFor: () => [],
   finishSnapshot: (snap: Record<string, unknown>, opts: Record<string, unknown>) => ({ ...snap, finished: opts }),
   reconstructSnapshot: async () => m.rebuilt,
@@ -52,6 +54,7 @@ beforeEach(() => {
   m.rows = new Map();
   m.rebuilt = null;
   m.throwCtx = null;
+  m.parts = [];
 });
 afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 
@@ -164,6 +167,8 @@ describe('createBatch', () => {
     m.rows.set(C, { inci: 'Alcohol' });
     expect(await createBatch(V, 10, undefined, { kind: 'spray', pct: 20, carrierId: C })).toEqual({ ok: true, id: B });
     expect(db.find('formula_versions', 'update')[0].payload).toEqual({ product_kind: 'spray', target_concentrate_pct: 20, solvent: C });
+    /* Elke regel van de batch is terug te vinden in de snapshot. */
+    expect(inserted().snapshot.items.map((i: { item_id: string }) => i.item_id)).toEqual(itemRows().map((r) => r.id));
     expect(inserted().snapshot.product).toEqual({ kind: 'spray', pct: 20, carrier_id: C, carrier_inci: 'Alcohol' });
     expect(itemRows().map((r) => [r.material_id, r.planned_g])).toEqual([[UUID, 1.5], [UUID2, 0.5], [C, 8]]);
   });
@@ -493,6 +498,38 @@ describe('createVersionFromBatchReview', () => {
     expect((await createVersionFromBatchReview(B, { items: [{ material_id: UUID, grams: 1 }] })).ok).toBe(true);
     expect(db.find('formula_items', 'insert')).toHaveLength(0);
     expect(db.find('formula_versions', 'update')).toHaveLength(1);
+  });
+});
+
+describe('a batch that comes from, or went into, another one', () => {
+  const base = (poured_at: string | null) => ({ base: { batch_id: 'p', number: 'N', taken_g: 1, poured_at, item_ids: [I1] } });
+  const part = { taken_g: 1, status: 'planned', poured_at: null, poured_g: 0 };
+  test('weights: not before pouring, not after splitting, and never what is already mixed', async () => {
+    db.on('batches', 'select', { data: { status: 'planned', snapshot: base(null) } });
+    expect(await saveWeights(B, { items: [] })).toEqual({ ok: false, detail: 'split' });
+    m.parts = [part];
+    db.on('batches', 'select', { data: { status: 'weighed' } });
+    expect(await saveWeights(B, { items: [] })).toEqual({ ok: false, detail: 'split' });
+    m.parts = [];
+    db.on('batches', 'select', { data: { status: 'planned', snapshot: { adds: [{ id: 'a', done_at: null, item_ids: [I2], mixed_ids: [I1], before: { status: 'weighed' } }] } } });
+    db.on('batch_items', 'select', { data: [{ id: I1, material_id: 'm1', actual_g: 2 }, { id: I2, material_id: 'm2', actual_g: null }] }, { data: [{ id: I1, actual_g: 2, planned_g: 2 }, { id: I2, actual_g: 1, planned_g: 1 }] });
+    expect(await saveWeights(B, { items: [{ id: I1, actual_g: 9 }, { id: I2, actual_g: 1 }] })).toMatchObject({ ok: true, status: 'weighed' });
+    expect(db.find('batch_items', 'update').map((q) => eqOf(q, 'id'))).toEqual([I2]);
+    const saved = (db.find('batches', 'update')[0].payload as any).snapshot.adds[0];
+    expect(saved.done_at).toBeTypeOf('string');
+    expect(saved).not.toHaveProperty('before');
+  });
+  test('moving: pour first, no way back after splitting, and moving on closes an addition', async () => {
+    db.on('batches', 'select', { data: { status: 'planned', snapshot: base(null) } });
+    expect(await moveBatch(B, 'weighed')).toEqual({ ok: false, reason: 'unpoured' });
+    m.parts = [part];
+    db.on('batches', 'select', { data: { status: 'weighed' } });
+    expect(await moveBatch(B, 'planned')).toEqual({ ok: false, reason: 'split' });
+    m.parts = [];
+    db.on('batches', 'select', { data: { status: 'planned', snapshot: { adds: [{ id: 'a', done_at: null, item_ids: [I2], mixed_ids: [I1] }] } } });
+    db.on('batch_items', 'select', { data: [{ id: I2, material_id: 'm2', planned_g: 1, actual_g: 1 }] });
+    expect(await moveBatch(B, 'weighed')).toMatchObject({ ok: true });
+    expect((db.find('batches', 'update')[0].payload as any).snapshot.adds[0].done_at).toBeTypeOf('string');
   });
 });
 

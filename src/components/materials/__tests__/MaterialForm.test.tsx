@@ -22,13 +22,14 @@ vi.mock('@/app/actions/lookup', () => look);
 const ai = vi.hoisted(() => ({ requestAiNotice: vi.fn(async () => true) }));
 vi.mock('@/components/ai/AiNotice', () => ai);
 
+import { kText } from '@/lib/i18n/wp/k';
 import MaterialForm from '@/components/materials/MaterialForm';
 
 type Lang = 'en' | 'nl';
 const Ls = { en: dict.en as Record<string, string>, nl: dict.nl as Record<string, string> };
 const S = {
-  en: { desc: 'Paste extra product description (optional)', extract: 'Extract info', self: 'Self is allergen (100%)', free: '100% (no limit)', allCats: /All 18 IFRA categories/, hideCats: /Hide all 18 categories/, tech: /^Technical chemistry & supplier/, allergen: 'Allergen (e.g. Linalool)', fo: 'Fragrance oil', solvent: 'Solvent', aroma: 'Aroma chemical', save: 'Save changes', choosePdf: 'Choose PDF file(s)' },
-  nl: { desc: 'Extra productomschrijving plakken (optioneel)', extract: 'Haal info eruit', self: 'Zelf EU-allergeen (100%)', free: '100% (vrij)', allCats: /Alle 18 IFRA-categorieën/, hideCats: /Verberg alle 18 categorieën/, tech: /^Technische chemie & leverancier/, allergen: 'Allergeen (bijv. Linalool)', fo: 'Parfumolie', solvent: 'Oplosmiddel', aroma: 'Aromachemical', save: 'Wijzigingen opslaan', choosePdf: 'Kies PDF-bestand(en)' },
+  en: { desc: 'Paste extra product description (optional)', extract: 'Extract info', self: 'Self is allergen (100%)', free: '100% (no limit)', allCats: /All 18 IFRA categories/, hideCats: /Hide all 18 categories/, tech: /^Technical/, allergen: 'Allergen (e.g. Linalool)', fo: 'Fragrance oil', solvent: 'Solvent', aroma: 'Aroma chemical', save: 'Save changes', choosePdf: 'Choose PDF file(s)' },
+  nl: { desc: 'Extra productomschrijving plakken (optioneel)', extract: 'Haal info eruit', self: 'Zelf EU-allergeen (100%)', free: '100% (vrij)', allCats: /Alle 18 IFRA-categorieën/, hideCats: /Verberg alle 18 categorieën/, tech: /^Technisch/, allergen: 'Allergeen (bijv. Linalool)', fo: 'Parfumolie', solvent: 'Oplosmiddel', aroma: 'Aromachemical', save: 'Wijzigingen opslaan', choosePdf: 'Kies PDF-bestand(en)' },
 };
 
 const hit = (over: Partial<MaterialLookupHit> = {}): MaterialLookupHit => ({
@@ -109,6 +110,15 @@ function setup(props: Partial<React.ComponentProps<typeof MaterialForm>> = {}, l
   const view = render(<MaterialForm L={Ls[lang]} initial={null} parents={[]} locale={lang} {...props} />);
   return { user, c: view.container, ...view };
 }
+type User = ReturnType<typeof userEvent.setup>;
+const body = () => document.body.textContent!;
+/** Opens the groups that are still closed (the fields are mounted, but hidden). */
+const openGroups = async (user: User) => {
+  for (const b of document.querySelectorAll<HTMLButtonElement>('[data-group] > h2 > button[aria-expanded=false]')) await user.click(b);
+};
+/** On an existing material the fill-in card lives in a drawer. */
+const openIntake = async (user: User, lang: Lang = 'en') => user.click(screen.getByRole('button', { name: kText(lang === 'nl').kMatFill }));
+const summaryOf = (group: string) => document.querySelector(`[data-group=${group}] > h2`)!.textContent;
 
 describe('MaterialForm: kind guess and initial values', () => {
   test.each([
@@ -131,7 +141,7 @@ describe('MaterialForm: kind guess and initial values', () => {
     expect(q(c, '#m-name')).toHaveValue('Old name');
     expect(q(c, '#m-family')).toHaveValue('Sweet');
     expect(q(c, '#m-cas')).toHaveValue('91-64-5');
-    expect(screen.getByRole('button', { name: S.en.tech })).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('button', { name: S.en.tech })).toHaveAttribute('aria-expanded', 'false');
     expect(q(c, '#m-parent_id')).toBeInTheDocument();
     expect(screen.getByText(/Price per gram: 1.2 \/ g/)).toBeInTheDocument();
     expect(hidden(c, 'ifra')).toBe('4=1.5');
@@ -141,7 +151,9 @@ describe('MaterialForm: kind guess and initial values', () => {
     expect(hidden(c, 'id')).toBe('11111111-1111-4111-8111-111111111111');
     expect(hidden(c, 'new_id')).toBe('');
     expect(screen.getByRole('button', { name: S.en.save })).toBeInTheDocument();
-    expect(screen.getByText('1 / 18 IFRA')).toBeInTheDocument();
+    expect(summaryOf('safety')).toBe('SafetyCat. 4: 1.5% · 1 allergen');
+    expect(summaryOf('cost')).toBe('Concentration and cost10% in Ethanol · 1.2 / g');
+    expect(summaryOf('tech')).toBe('Technical91-64-5 · Shop');
     expect(screen.getByRole('button', { name: /Remove tag fav/ })).toBeInTheDocument();
   });
 
@@ -154,9 +166,53 @@ describe('MaterialForm: kind guess and initial values', () => {
     expect(q(c, '#m-family')).toHaveValue('Houtig');
     expect(hidden(c, 'note_position')).toBe('base');
     expect(screen.getByRole('button', { name: dict.nl.mSave })).toBeInTheDocument();
-    expect(screen.getByText('Geen IFRA-limiet ingevuld')).toBeInTheDocument();
+    expect(summaryOf('safety')).toBe('VeiligheidIFRA ontbreekt nog');
+    expect(summaryOf('tech')).toBe('TechnischCAS, INCI, leverancier, dichtheid');
     expect(screen.getByRole('link', { name: dict.nl.cancel })).toHaveAttribute('href', '/app/atelier');
     expect(screen.getByRole('button', { name: S.nl.tech })).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  test('the closed safety group says what IFRA 51 already knows, and counts what you filled in', () => {
+    const none = { ifra: null, allergens: null, ifra_amendment: null };
+    const { unmount } = setup({ initial: material(none), knownIfra: { cat4: 0.4 } });
+    expect(summaryOf('safety')).toBe('SafetyCat. 4: 0.4%');
+    unmount();
+    const second = setup({ initial: material({ ...none, ifra: { '1': 2, '2': 3 } }), knownIfra: { cat4: 0.4 } });
+    expect(summaryOf('safety')).toBe('Safety2 / 18 IFRA');
+    second.unmount();
+    const third = setup({ initial: material({ ...none, solvent: null, price: 100 }), knownIfra: { cat4: null } });
+    expect(summaryOf('safety')).toBe('Safety');
+    expect(summaryOf('cost')).toBe('Concentration and cost10% · 10 / g');
+    third.unmount();
+    setup({ initial: material({ is_solvent: true, price: null }) });
+    expect(summaryOf('cost')).toBe('Concentration and cost');
+  });
+
+  test('a link to a field opens its group; other anchors do nothing', async () => {
+    const scroll = vi.spyOn(Element.prototype, 'scrollIntoView');
+    window.history.replaceState(null, '', '#m-allergens');
+    const { user } = setup({ initial: material() });
+    expect(screen.getByRole('button', { name: /^Safety/ })).toHaveAttribute('aria-expanded', 'true');
+    await waitFor(() => expect(scroll).toHaveBeenCalled());
+    await user.click(screen.getByRole('button', { name: /^Safety/ }));
+    expect(screen.getByRole('button', { name: /^Safety/ })).toHaveAttribute('aria-expanded', 'false');
+    window.history.replaceState(null, '', '#m-inci');
+    act(() => void window.dispatchEvent(new Event('hashchange')));
+    expect(screen.getByRole('button', { name: S.en.tech })).toHaveAttribute('aria-expanded', 'true');
+    window.history.replaceState(null, '', '#m-name');
+    act(() => void window.dispatchEvent(new Event('hashchange')));
+    expect(screen.getByRole('button', { name: /^Concentration/ })).toHaveAttribute('aria-expanded', 'false');
+    window.history.replaceState(null, '', '/');
+  });
+
+  test('saving with every group closed sends everything that was filled in', async () => {
+    const { user } = setup({ initial: material() });
+    await user.click(screen.getByRole('button', { name: S.en.save }));
+    await waitFor(() => expect(acts.saveMaterial).toHaveBeenCalled());
+    const fd = acts.saveMaterial.mock.calls[0][1];
+    expect(Object.fromEntries(['cas', 'inci', 'supplier_name', 'density', 'tenacity_hours', 'price', 'pack_g', 'low_stock_g', 'solvent', 'dilution_pct', 'ifra'].map((key) => [key, fd.get(key)]))).toEqual({
+      cas: '91-64-5', inci: 'OLD INCI', supplier_name: 'Shop', density: '0.9', tenacity_hours: '100', price: '12', pack_g: '10', low_stock_g: '5', solvent: 'Ethanol', dilution_pct: '10', ifra: '4=1.5',
+    });
   });
 });
 
@@ -175,6 +231,8 @@ describe('MaterialForm: validation and saving', () => {
     fireEvent.blur(q(c, '#m-cas'));
     expect(screen.getByRole('alert')).toHaveTextContent(dict.en.errCas);
     await user.click(screen.getByRole('button', { name: S.en.tech }));
+    expect(screen.getByRole('button', { name: S.en.tech })).toHaveAttribute('aria-expanded', 'true');
+    await openGroups(user);
     await user.clear(q(c, '#m-dilution_pct'));
     await user.type(q(c, '#m-dilution_pct'), '0');
     await user.click(screen.getByRole('button', { name: dict.en.mSave }));
@@ -255,7 +313,8 @@ describe('MaterialForm: validation and saving', () => {
   });
 
   test('changing one allergen percentage leaves the others alone', async () => {
-    const { c } = setup({ initial: material({ allergens: [{ name: 'Linalool', cas: '78-70-6', pct: 10 }, { name: 'Coumarin', cas: '91-64-5', pct: 20 }] }) });
+    const { user, c } = setup({ initial: material({ allergens: [{ name: 'Linalool', cas: '78-70-6', pct: 10 }, { name: 'Coumarin', cas: '91-64-5', pct: 20 }] }) });
+    await openGroups(user);
     fireEvent.change(screen.getByLabelText('Linalool %'), { target: { value: '5' } });
     expect(hidden(c, 'allergens')).toMatch(/78-70-6\D+5\D/);
     expect(hidden(c, 'allergens')).toMatch(/91-64-5\D+20/);
@@ -317,7 +376,7 @@ describe('MaterialForm: lookup', () => {
     expect(hidden(c, 'ifra')).toBe('4=10, 5A=2');
     expect(hidden(c, 'ifra_amendment')).toBe('IFRA 51');
     expect(screen.getByText(/Sources:/)).toHaveTextContent('Sources: CATALOG · IFRA');
-    expect(screen.getByRole('button', { name: S.en.tech })).toHaveAttribute('aria-expanded', 'true');
+    expect(summaryOf('tech')).toBe('Technical78-70-6 · BASF');
 
     look.lookupMaterial.mockResolvedValueOnce({ ok: true, hit: hit({ ifra_amendment: 'none' }) });
     await user.click(btn);
@@ -330,7 +389,7 @@ describe('MaterialForm: lookup', () => {
     expect(hidden(c, 'ifra')).toBe('');
     expect(hidden(c, 'ifra_amendment')).toBe('none');
     expect(hidden(c, 'allergens')).toBe('');
-    expect(screen.getByText('No IFRA limit (IFRA 51)')).toBeInTheDocument();
+    expect(summaryOf('safety')).toBe('SafetyNo IFRA limit');
     expect(q(c, '#m-ifra-cat4')).toHaveAttribute('placeholder', 'No limit');
 
     look.lookupMaterial.mockResolvedValueOnce({ ok: true, hit: hit() });
@@ -351,7 +410,8 @@ describe('MaterialForm: lookup', () => {
 
   test('editing: a lookup keeps what is filled and merges IFRA and allergens', async () => {
     const { user, c } = setup({ initial: material() });
-    await user.type(q(c, '#m-lookup'), 'coumarin');
+    await openIntake(user);
+    await user.type(screen.getByLabelText(/Single material or oil/), 'coumarin');
     look.lookupMaterial.mockResolvedValueOnce({
       ok: true,
       hit: { ...full, ifra: { '4': 9, '1': 0.5 }, allergens: [{ name: 'Coumarin', cas: '91-64-5', pct: 50 }, { name: 'Linalool', cas: '78-70-6', pct: 1 }] },
@@ -361,11 +421,13 @@ describe('MaterialForm: lookup', () => {
     expect(lastToast().message).toBe(dict.en.lookupDone.replace('{what}', `IFRA (2), ${dict.en.allergens} (2)`));
     expect(q(c, '#m-name')).toHaveValue('Old name');
     expect(q(c, '#m-dilution_pct')).toHaveValue('10');
-    expect(screen.getByRole('radio', { name: /^Aroma chemical/ })).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByRole('radio', { name: /^Aroma chemical/, hidden: true })).toHaveAttribute('aria-checked', 'true');
     expect(hidden(c, 'ifra')).toBe('1=0.5, 4=1.5');
     expect(hidden(c, 'ifra_amendment')).toBe('IFRA 51');
     expect(hidden(c, 'allergens')).toContain('78-70-6');
     expect(hidden(c, 'allergens')).toMatch(/91-64-5\D+100/);
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 
   test('auto lookup from a prefill runs once on mount (Dutch)', async () => {
@@ -477,11 +539,12 @@ describe.each(['en', 'nl'] as const)('MaterialForm: PDF and description (%s)', (
 
   test('description: open, extract with every outcome, close', async () => {
     const { user, c } = setup({ initial: material({ name: '', odor_desc: null, family: null, note_position: null, strength: null, tenacity_hours: null, inci: null, cas: null, supplier_name: null, density: null, solvent: null, dilution_pct: 100, ifra: null, ifra_amendment: null, allergens: null }) }, lang);
+    await openIntake(user, lang);
     const toggle = screen.getByRole('button', { name: S[lang].desc });
-    expect(c.textContent).toContain(lang === 'en' ? 'Extracts scent notes' : 'Haalt geurnoten');
+    expect(body()).toContain(lang === 'en' ? 'Extracts scent notes' : 'Haalt geurnoten');
     await user.click(toggle);
     expect(toggle).toHaveAttribute('aria-expanded', 'true');
-    const area = c.querySelector('textarea')!;
+    const area = document.querySelector('textarea')!;
     const extract = screen.getByRole('button', { name: S[lang].extract });
     await user.type(area, 'abc');
     expect(extract).toBeDisabled();
@@ -504,7 +567,7 @@ describe.each(['en', 'nl'] as const)('MaterialForm: PDF and description (%s)', (
     await waitFor(() => expect(lastToast().tone).toBe('ok'));
     expect(q(c, '#m-name')).toHaveValue('Linalool');
     expect(q(c, '#m-tenacity_hours')).toHaveValue('4');
-    expect(screen.getByRole('radio', { name: lang === 'en' ? /^Aroma chemical/ : /^Aromachemical/ })).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByRole('radio', { name: lang === 'en' ? /^Aroma chemical/ : /^Aromachemical/, hidden: true })).toHaveAttribute('aria-checked', 'true');
     expect(hidden(c, 'ifra_amendment')).toBe('51-annex');
 
     await user.type(q(c, '#m-name'), ' 2');
@@ -518,15 +581,16 @@ describe.each(['en', 'nl'] as const)('MaterialForm: PDF and description (%s)', (
     expect(hidden(c, 'allergens')).toContain('106-24-1');
 
     await user.click(toggle);
-    expect(c.querySelector('textarea')).toBeNull();
+    expect(document.querySelector('textarea')).toBeNull();
   });
 });
 
 describe('MaterialForm: IFRA amendment rules from a hit', () => {
   test('description keeps a direct amendment, replaces "none", and sets "none" only without limits', async () => {
     const { user, c } = setup({ initial: material({ ifra: null, ifra_amendment: 'none', allergens: [] }) });
+    await openIntake(user);
     await user.click(screen.getByRole('button', { name: S.en.desc }));
-    await user.type(c.querySelector('textarea')!, 'some text');
+    await user.type(document.querySelector('textarea')!, 'some text');
     const extract = screen.getByRole('button', { name: S.en.extract });
     look.analyzeMaterialDescription.mockResolvedValueOnce({ ok: true, hit: hit({ ifra: { '4': 2 }, ifra_amendment: 'IFRA 50' }) });
     await user.click(extract);
@@ -543,7 +607,7 @@ describe('MaterialForm: IFRA amendment rules from a hit', () => {
     await user.click(extract);
     await waitFor(() => expect(toast.pushToast).toHaveBeenCalledTimes(4));
     expect(hidden(c, 'ifra_amendment')).toBe('IFRA 50');
-    await user.clear(q(c, '#m-ifra-cat4'));
+    fireEvent.change(q(c, '#m-ifra-cat4'), { target: { value: '' } });
     look.analyzeMaterialDescription.mockResolvedValueOnce({ ok: true, hit: hit({ ifra_amendment: 'none', allergens: [] }) });
     await user.click(extract);
     await waitFor(() => expect(hidden(c, 'ifra_amendment')).toBe('none'));
@@ -555,6 +619,7 @@ describe('MaterialForm: IFRA amendment rules from a hit', () => {
       ok: true,
       hit: hit({ name: 'From PDF', ifra: { '4': 0.5 }, ifra_amendment: 'IFRA 51 cert', allergens: [{ name: 'Coumarin', cas: '91-64-5', pct: 2 }, { name: 'Linalool', cas: '78-70-6', pct: 1 }] }),
     });
+    await openIntake(user);
     await user.upload(screen.getByLabelText(D.en.dSdsUpload), pdf());
     await waitFor(() => expect(hidden(c, 'ifra')).toBe('1=2, 4=0.5'));
     expect(q(c, '#m-name')).toHaveValue('Old name');
@@ -566,6 +631,7 @@ describe('MaterialForm: IFRA amendment rules from a hit', () => {
 describe.each(['en', 'nl'] as const)('MaterialForm: allergens, IFRA grid, kinds and families (%s)', (lang) => {
   test('allergen rows: validation, autofill CAS, replace, edit, delete, self', async () => {
     const { user, c } = setup({ initial: material({ allergens: null, cas: null, inci: null, ifra: null }) }, lang);
+    await user.click(screen.getByRole('button', { name: lang === 'en' ? /^Safety/ : /^Veiligheid/ }));
     const nameBox = screen.getByPlaceholderText(S[lang].allergen);
     const casBox = screen.getByPlaceholderText('CAS');
     const pctBox = screen.getByPlaceholderText('%');
@@ -617,14 +683,14 @@ describe.each(['en', 'nl'] as const)('MaterialForm: allergens, IFRA grid, kinds 
 
   test('IFRA cat 4, no-limit button, all categories and the header count', async () => {
     const { user, c } = setup({ initial: material({ ifra: null, ifra_amendment: 'none' }) }, lang);
-    expect(c.textContent).toContain(lang === 'en' ? 'No IFRA limit (IFRA 51)' : 'Geen IFRA-limiet (IFRA 51)');
+    expect(summaryOf('safety')).toContain(lang === 'en' ? 'No IFRA limit' : 'Geen IFRA-limiet');
+    await openGroups(user);
     const cat4 = q(c, '#m-ifra-cat4');
     expect(cat4).toHaveAttribute('placeholder', lang === 'en' ? 'No limit' : 'Geen limiet');
     await user.click(screen.getByRole('button', { name: S[lang].free }));
     expect(cat4).toHaveValue('100');
     expect(hidden(c, 'ifra_amendment')).toBe('IFRA 51');
     await user.click(screen.getByRole('button', { name: S[lang].free }));
-    expect(c.textContent).toContain('1 / 18 IFRA');
     await user.click(screen.getByRole('button', { name: S[lang].allCats }));
     const cat1 = q(c, '#ifra-c-1');
     await user.type(cat1, '2');
@@ -636,6 +702,7 @@ describe.each(['en', 'nl'] as const)('MaterialForm: allergens, IFRA grid, kinds 
 
   test('typing a limit clears "none"; categories grid also clears it', async () => {
     const { user, c } = setup({ initial: material({ ifra: null, ifra_amendment: 'none' }) }, lang);
+    await openGroups(user);
     await user.type(q(c, '#m-ifra-cat4'), ' ');
     expect(hidden(c, 'ifra_amendment')).toBe('none');
     await user.type(q(c, '#m-ifra-cat4'), '5');
@@ -647,6 +714,7 @@ describe.each(['en', 'nl'] as const)('MaterialForm: allergens, IFRA grid, kinds 
 
   test('grid input clears "none"', async () => {
     const { user, c } = setup({ initial: material({ ifra: null, ifra_amendment: 'none' }) }, lang);
+    await openGroups(user);
     await user.click(screen.getByRole('button', { name: S[lang].allCats }));
     await user.type(q(c, '#ifra-c-2'), ' ');
     expect(hidden(c, 'ifra_amendment')).toBe('none');
@@ -657,6 +725,7 @@ describe.each(['en', 'nl'] as const)('MaterialForm: allergens, IFRA grid, kinds 
   test('kinds: fragrance oil sets PARFUM, solvent hides sections; tiers, families, parents', async () => {
     const own = [{ key: 'smoky', label: 'Smoky', color: '#333' }];
     const { user, c } = setup({ ownFamilies: own, parents: [{ id: 'p1', name: 'Parent' }] }, lang);
+    await openGroups(user);
     expect(c.querySelector('#m-parent_id')).toBeNull();
     await user.click(screen.getByRole('button', { name: '10%' }));
     await user.selectOptions(q(c, '#m-parent_id'), 'p1');
@@ -686,6 +755,7 @@ describe.each(['en', 'nl'] as const)('MaterialForm: allergens, IFRA grid, kinds 
     expect(hidden(c, 'is_solvent')).toBe('on');
 
     await user.click(screen.getByRole('radio', { name: new RegExp(`^${S[lang].aroma}`) }));
+    await openGroups(user);
     await user.click(screen.getByRole('button', { name: Ls[lang].fHeart }));
     await user.click(screen.getByRole('button', { name: Ls[lang].fBase }));
     await user.click(screen.getByRole('button', { name: '—' }));
@@ -697,8 +767,6 @@ describe.each(['en', 'nl'] as const)('MaterialForm: allergens, IFRA grid, kinds 
     await user.type(q(c, '#m-solvent'), 'DPG');
     await user.type(q(c, '#m-low_stock_g'), '3');
     expect(q(c, '#m-low_stock_g')).toHaveValue('3');
-    await user.click(screen.getByRole('button', { name: S[lang].tech }));
-    expect(c.textContent).toContain(lang === 'en' ? 'Technical chemistry & supplier' : 'Technische chemie');
   });
 });
 

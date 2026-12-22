@@ -7,7 +7,10 @@ import { useRouter } from 'next/navigation';
 import { MoreHorizontal, Search, X } from 'lucide-react';
 import { useToast } from '@/components/common/useToast';
 import StarterLoad from '@/components/materials/StarterLoad';
-import { deleteMaterial, makeDilution, mergeMaterials, restoreMaterial } from '@/app/actions/formulas';
+import { deleteMaterial, mergeMaterials, restoreMaterial } from '@/app/actions/formulas';
+import MakeDilution from '@/components/materials/MakeDilution';
+import { kText } from '@/lib/i18n/wp/k';
+import { dilutionFor } from '@/lib/stock/dilutionFor';
 import { tagCounts, type OwnFamily } from '@/lib/materials/tags';
 import { SCENT_FAMILIES, scentKey, scentLabel } from '@/lib/materials/families';
 import { hasIfraLimits } from '@/lib/materials/duplicates';
@@ -64,7 +67,10 @@ export default function MaterialsTable({
   locale,
   tags = {},
   ownFamilies = [],
+  solvent = 'ethanol',
 }: {
+  /** Je gewone oplosmiddel uit de instellingen. */
+  solvent?: string;
   /** Tags per grondstof-id (leeg als de database nog geen tags kent). */
   tags?: Record<string, string[]>;
   ownFamilies?: OwnFamily[];
@@ -91,7 +97,9 @@ export default function MaterialsTable({
   const [sort, setSort] = useState<SortKey>(initial.sort);
   const [dir, setDir] = useState(initial.dir);
   const [hidden, setHidden] = useState<Set<string>>(new Set());
-  const [dilution, setDilution] = useState<Record<string, string>>({});
+  /* Welke grondstof je verdunt; ze blijft staan terwijl het paneel dichtschuift. */
+  const [dilute, setDilute] = useState<MaterialRow | null>(null);
+  const [diluteOpen, setDiluteOpen] = useState(false);
 
   // Handmatig samenvoegen via overflow-menu (ook als spelling verschilt en CAS nog ontbreekt)
   const [mergeSource, setMergeSource] = useState<MaterialRow | null>(null);
@@ -342,17 +350,6 @@ export default function MaterialsTable({
         unhide(row.id);
       },
     });
-  };
-
-  const dilute = async (row: MaterialRow) => {
-    const pct = Number((dilution[row.id] ?? '').replace(',', '.'));
-    const result = await makeDilution(row.id, pct);
-    if (result.ok) {
-      setDilution((cur) => ({ ...cur, [row.id]: '' }));
-      setMenuRowId(null);
-      router.refresh();
-    }
-    flash(result.ok ? L.dilDone.replace('{name}', result.name ?? '') : L.errMatPct);
   };
 
   const mergeCandidates = useMemo(() => {
@@ -930,6 +927,8 @@ export default function MaterialsTable({
         )}
       </Dialog>
 
+      {dilute && <MakeDilution key={dilute.id} open={diluteOpen} onClose={() => setDiluteOpen(false)} {...dilutionFor(dilute, rows, stock, solvent)} start={{ pct: 10 }} nl={nl} />}
+
       {menuRow &&
         menuBox &&
         createPortal(
@@ -948,28 +947,19 @@ export default function MaterialsTable({
             <Link role="menuitem" href={`/app/materials/edit/${menuRow.id}`} className={cx(menuLink, 'text-ink hover:no-underline')}>
               {L.edit}
             </Link>
-            {!menuRow.parent_id && (
-              <div className="border-b border-line pb-2.5">
-                <label htmlFor={`d${menuRow.id}`} className="mb-1.5 block text-xs font-medium text-muted">
-                  {L.makeDilution}
-                </label>
-                <div className="flex gap-1.5">
-                  <Input
-                    id={`d${menuRow.id}`}
-                    type="number"
-                    min={1}
-                    max={99}
-                    step="any"
-                    placeholder="10%"
-                    value={dilution[menuRow.id] ?? ''}
-                    onChange={(event) => setDilution({ ...dilution, [menuRow.id]: event.target.value })}
-                    className="h-8 w-[84px] font-mono text-xs tabular-nums"
-                  />
-                  <Button size="sm" onClick={() => dilute(menuRow)} className="h-8">
-                    {L.dilCreate}
-                  </Button>
-                </div>
-              </div>
+            {!menuRow.parent_id && !menuRow.is_solvent && (
+              <button
+                type="button"
+                role="menuitem"
+                className={cx(menuLink, 'text-ink')}
+                onClick={() => {
+                  setMenuRowId(null);
+                  setDilute(menuRow);
+                  setDiluteOpen(true);
+                }}
+              >
+                {kText(nl).kDilAction}
+              </button>
             )}
             {!menuRow.parent_id && visible.length > 1 && (
               <button

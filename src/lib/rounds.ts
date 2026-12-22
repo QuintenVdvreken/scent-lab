@@ -9,8 +9,8 @@
 import { makeFormat } from '@/lib/utils/format';
 
 export type Tier = 'top' | 'heart' | 'base';
-export type Mod = 'A' | 'B' | 'C';
-export const MODS: Mod[] = ['A', 'B', 'C'];
+export type Mod = 'A' | 'B' | 'C' | 'D';
+export const MODS: Mod[] = ['A', 'B', 'C', 'D'];
 
 export type Change =
   | { kind: 'scale'; material_id: string; factor: number }
@@ -36,6 +36,10 @@ export interface RoundInfo {
   dipped_at?: string | null;
   /** Batch-id van de winnaar, zodra je gekozen hebt. */
   winner?: string | null;
+  /** Afgesplitst van een gemengde batch: je giet over in plaats van alles opnieuw te wegen. */
+  split?: true;
+  /** Splitsen in één: geen strips, ruiken of kiezen. */
+  solo?: true;
 }
 
 /** De vaste ruikmomenten op een strip: wat je meteen ruikt, het hart, en wat er de volgende dag nog is. */
@@ -156,6 +160,8 @@ export function readRound(snapshot: unknown): RoundInfo | null {
     started_at: typeof r.started_at === 'string' ? r.started_at : '',
     dipped_at: typeof r.dipped_at === 'string' ? r.dipped_at : null,
     winner: typeof r.winner === 'string' ? r.winner : null,
+    ...(r.split === true ? { split: true as const } : {}),
+    ...(r.solo === true ? { solo: true as const } : {}),
   };
 }
 

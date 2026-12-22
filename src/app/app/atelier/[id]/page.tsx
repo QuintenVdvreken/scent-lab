@@ -21,6 +21,7 @@ import type { BoardItem } from '@/components/batches/BatchBoard';
 import IterationList from '@/components/atelier/IterationList';
 import IdeaJourney from '@/components/atelier/IdeaJourney';
 import LabEditor from '@/components/formulas/LabEditor';
+import { asSnapshot } from '@/lib/batches/snapshot';
 import IdeaSettingsPanel from '@/components/atelier/IdeaSettingsPanel';
 import IdeaWorkspace, { type FinishMode } from '@/components/atelier/IdeaWorkspace';
 import { readRound } from '@/lib/rounds';
@@ -210,6 +211,11 @@ export default async function IdeaPage({ params, searchParams }: { params: Promi
     </InspirationProvider>
   );
 
+  /* Zat er in je nieuwste batch alcohol, dan begint een nieuwe batch met dezelfde sterkte. */
+  const newest = (batchRows ?? []).find((batch) => batch.status !== 'rejected');
+  const made = newest ? asSnapshot(newest.snapshot).product : undefined;
+  const lastProduct = made ? { kind: made.kind, pct: made.pct, carrierId: made.carrier_id } : null;
+
   const labPanel = (
     <LabEditor
       key={version.id}
@@ -217,6 +223,7 @@ export default async function IdeaPage({ params, searchParams }: { params: Promi
       version={{ id: version.id, version: version.version, notes: version.notes, ifra_category: version.ifra_category, created_at: version.created_at, target_concentrate_pct: version.target_concentrate_pct ?? null, product_kind: version.product_kind ?? null, solvent: version.solvent ?? null }}
       versions={versions.map((item) => ({ id: item.id, version: item.version }))}
       history={history}
+      lastBatch={lastProduct}
       items={(items ?? []) as { material_id: string; grams: number; flag: 'strong' | 'weak' | null }[]}
       materials={materialRows}
       scentIdeas={((formula.scent_ideas as ScentIdeaData | null)?.items ?? [])}
@@ -287,15 +294,15 @@ export default async function IdeaPage({ params, searchParams }: { params: Promi
   const journeyNext: Parameters<typeof IdeaJourney>[0]['next'] = (() => {
     switch (nextKey) {
       case 'idea':
-        return { text: nl ? 'Beschrijf in een zin wat je wilt maken, of zet het doel op je bord.' : 'Describe in one sentence what you want to make, or pin the purpose on your board.', cta: nl ? 'Naar inspiratie' : 'To inspiration', action: { kind: 'tab', tab: 'inspiration' } };
+        return { text: nl ? 'Beschrijf wat je wilt maken, of zet het doel op je bord.' : 'Describe what you want to make, or pin the purpose on your board.', cta: nl ? 'Naar inspiratie' : 'To inspiration', action: { kind: 'tab', tab: 'inspiration' } };
       case 'notes':
         return { text: nl ? 'Kies minstens drie geuren voor top, hart en basis.' : 'Pick at least three scents for top, heart and base.', cta: nl ? 'Geuren kiezen' : 'Pick scents', action: { kind: 'tab', tab: 'inspiration' } };
       case 'formula':
-        return { text: nl ? 'Zet je noten in gram op de weegschaal in The Lab.' : 'Put your notes on the scale in grams in The Lab.', cta: nl ? 'Naar The Lab' : 'Open The Lab', action: { kind: 'tab', tab: 'lab' } };
+        return { text: nl ? 'Laat Lumen een eerste versie maken, of kies zelf je grondstoffen.' : 'Let Lumen make a first version, or pick materials yourself.', cta: nl ? 'Begin de formule' : 'Start the formula', action: { kind: 'tab', tab: 'lab' } };
       case 'batch':
         return firstBatch
           ? { text: nl ? 'Weeg je proefbatch af.' : 'Weigh your test batch.', cta: nl ? 'Afwegen' : 'Weigh', action: { kind: 'href', href: `/app/batches/${firstBatch.id}` } }
-          : { text: nl ? 'Maak een kleine proefbatch van 10 g.' : 'Make a small 10 g test batch.', cta: t('batchNew'), action: { kind: 'batch' } };
+          : { text: nl ? 'Maak een kleine proefbatch.' : 'Make a small test batch.', cta: t('batchNew'), action: { kind: 'batch' } };
       case 'mature':
         return { text: nl ? 'Laat je batch twee tot vier weken rijpen in het donker.' : 'Let your batch mature for two to four weeks in the dark.', cta: nl ? 'Open batch' : 'Open batch', action: { kind: 'href', href: `/app/batches/${(weighedBatch ?? firstBatch)!.id}` } };
       case 'evaluate':
@@ -308,7 +315,9 @@ export default async function IdeaPage({ params, searchParams }: { params: Promi
     }
   })();
   /* Een proefronde zonder winnaar loopt nog: dan is de weg terug naar de ruiksessie de volgende stap. */
-  const openRound = batches.map((batch) => readRound(batch.snapshot)).find((round) => round && !round.winner) ?? null;
+  const openRound = batches.map((batch) => readRound(batch.snapshot)).find((round) => round && !round.winner && !round.solo) ?? null;
+  /* Regels met gram in de open versie: zonder valt er niets af te wegen of af te ronden. */
+  const openLines = ((items ?? []) as { grams: number }[]).filter((line) => Number(line.grams) > 0).length;
   const journey = (
     <IdeaJourney
       formulaId={formula.id as string}
@@ -328,6 +337,7 @@ export default async function IdeaPage({ params, searchParams }: { params: Promi
       celebrate={accountPrefs.playful}
       skippedLabel={t('cStepSkipped')}
       errorLabel={t('errSave')}
+      quietOn={openLines ? undefined : 'lab'}
     />
   );
 
@@ -337,8 +347,6 @@ export default async function IdeaPage({ params, searchParams }: { params: Promi
     sp.tab === 'inspiration' || sp.tab === 'lab' || sp.tab === 'iterations' || sp.tab === 'settings'
       ? sp.tab
       : openingTab(formula.status as string, nextKey === 'all' ? null : (nextKey as IdeaStep));
-  /* Regels met gram in de open versie: zonder valt er niets af te wegen of af te ronden. */
-  const openLines = ((items ?? []) as { grams: number }[]).filter((line) => Number(line.grams) > 0).length;
   /* Afronden: vóór Beoordelen onder Meer (met bevestiging), bij Beoordelen als knop, daarna via de reis. */
   const finishMode: FinishMode =
     closed || nextKey === 'all' ? 'hidden' : nextKey === 'done' ? (openRound ? 'direct' : 'hidden') : nextKey === 'evaluate' ? 'direct' : 'more';

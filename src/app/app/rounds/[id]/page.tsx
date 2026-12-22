@@ -3,6 +3,14 @@ import { notFound } from 'next/navigation';
 import { getT } from '@/lib/i18n';
 import { createClient } from '@/lib/db/server';
 import { readRound, type RoundInfo } from '@/lib/rounds';
+import { readBase } from '@/lib/batches/add';
+import { glassOf, leftOf, round3 } from '@/lib/batches/mix';
+import { loadParts } from '@/lib/batches/parts';
+import { asSnapshot } from '@/lib/batches/snapshot';
+import { dict } from '@/lib/i18n/dict';
+import { fill, kText } from '@/lib/i18n/wp/k';
+import { parseAccountPrefs } from '@/lib/prefs';
+import type { SplitStrip } from '@/components/rounds/SplitWeigh';
 import RoundSession, { type Strip, type RoundEval } from '@/components/rounds/RoundSession';
 import { PageHeader } from '@/components/ui';
 
@@ -29,14 +37,14 @@ export default async function RoundPage({ params }: { params: Promise<{ id: stri
   const batchIds = batches.map((b) => b.id);
   const [{ data: versionRows }, { data: itemRows }, { data: evalRows }] = await Promise.all([
     supabase.from('formula_versions').select('id,formula_id,version').in('id', versionIds),
-    supabase.from('batch_items').select('batch_id,material_id,planned_g,actual_g,materials(name,note_position,is_solvent)').in('batch_id', batchIds),
+    supabase.from('batch_items').select('id,batch_id,material_id,planned_g,actual_g,materials(name,note_position,is_solvent)').in('batch_id', batchIds),
     supabase.from('evaluations').select('batch_id,timepoint_min,intensity,notes,created_at').in('batch_id', batchIds).order('created_at'),
   ]);
   const versions = new Map(((versionRows ?? []) as { id: string; formula_id: string; version: number }[]).map((v) => [v.id, v]));
   const formulaId = versions.get(batches[0].formula_version_id ?? '')?.formula_id ?? null;
   const { data: formula } = formulaId ? await supabase.from('formulas').select('id,name,code').eq('id', formulaId).single() : { data: null };
 
-  const items = (itemRows ?? []) as unknown as { batch_id: string; material_id: string; planned_g: number; actual_g: number | null; materials: { name: string; note_position: string | null; is_solvent: boolean } | null }[];
+  const items = (itemRows ?? []) as unknown as { id: string; batch_id: string; material_id: string; planned_g: number; actual_g: number | null; materials: { name: string; note_position: string | null; is_solvent: boolean } | null }[];
   const strips: Strip[] = batches.map((b) => {
     const mine = items.filter((item) => item.batch_id === b.id);
     return {
@@ -52,17 +60,21 @@ export default async function RoundPage({ params }: { params: Promise<{ id: stri
   });
   const round = batches[0].round;
   const baseVersion = strips[0]?.version;
+  const split = round.split ? await loadSplit(supabase, batches, items, Boolean(round.solo), l) : null;
+  const k = kText(nl);
 
   return (
     <>
       <PageHeader
-        title={nl ? 'Proefronde' : 'Trial round'}
+        title={split ? k.kVariants : nl ? 'Proefronde' : 'Trial round'}
         sub={
-          formula
-            ? nl
-              ? `${formula.name}, vanaf versie ${baseVersion}`
-              : `${formula.name}, from version ${baseVersion}`
-            : undefined
+          split
+            ? fill(k.kSwFrom, { number: split.parent.number })
+            : formula
+              ? nl
+                ? `${formula.name}, vanaf versie ${baseVersion}`
+                : `${formula.name}, from version ${baseVersion}`
+              : undefined
         }
       >
         {formula && (
@@ -70,6 +82,12 @@ export default async function RoundPage({ params }: { params: Promise<{ id: stri
             <Link href="/app/atelier">Atelier</Link>
             {' / '}
             <Link href={`/app/atelier/${formula.id}?tab=lab`}>{formula.name}</Link>
+            {split && (
+              <>
+                {' / '}
+                <Link href={`/app/batches/${split.parent.id}`}>{split.parent.number}</Link>
+              </>
+            )}
           </p>
         )}
       </PageHeader>
@@ -80,8 +98,52 @@ export default async function RoundPage({ params }: { params: Promise<{ id: stri
         dippedAt={round.dipped_at ?? null}
         winner={round.winner ?? null}
         evaluations={(evalRows ?? []) as RoundEval[]}
+        split={split}
         nl={nl}
       />
     </>
   );
+}
+
+type Row = { id: string; batch_id: string; material_id: string; planned_g: number; actual_g: number | null; materials: { name: string } | null };
+
+/** Het weegblad van een splitsing: per variant wat je overgiet en wat erbij komt, en wat er in het glas overblijft. */
+async function loadSplit(s: Awaited<ReturnType<typeof createClient>>, batches: { id: string; snapshot: unknown; round: RoundInfo }[], items: Row[], solo: boolean, l: 'nl' | 'en') {
+  const base = readBase(batches[0].snapshot);
+  if (!base) return null;
+  const [{ data: parent }, { data: parentItems }, parts, { data: profile }] = await Promise.all([
+    s.from('batches').select('snapshot').eq('id', base.batch_id).maybeSingle(),
+    s.from('batch_items').select('id,material_id,planned_g,actual_g').eq('batch_id', base.batch_id),
+    loadParts(s, base.batch_id),
+    s.from('profiles').select('weigh_mode,layout').single(),
+  ]);
+  const glass = glassOf((parentItems ?? []) as Omit<Row, 'batch_id' | 'materials'>[], asSnapshot(parent?.snapshot));
+  const strips: SplitStrip[] = batches.map((batch) => {
+    const snap = asSnapshot(batch.snapshot);
+    const mine = readBase(snap)!;
+    const from = new Set(mine.item_ids);
+    const carriers = new Set((snap.items ?? []).flatMap((item) => (item.carrier && item.item_id ? [item.item_id] : [])));
+    const rows = items.filter((item) => item.batch_id === batch.id);
+    const poured = rows.filter((row) => from.has(row.id));
+    const sum = (list: Row[], key: 'planned_g' | 'actual_g') => round3(list.reduce((a, row) => a + Number(row[key]), 0));
+    return {
+      batchId: batch.id,
+      mod: batch.round.mod,
+      change: batch.round.change,
+      pour: { planned: sum(poured, 'planned_g'), actual: mine.poured_at ? sum(poured, 'actual_g') : null, oil: sum(poured.filter((row) => !carriers.has(row.id)), 'planned_g') },
+      pct: snap.product?.pct ?? null,
+      lines: rows
+        .filter((row) => !from.has(row.id))
+        .map((row) => ({ id: row.id, material_id: row.material_id, name: row.materials?.name ?? '?', planned_g: Number(row.planned_g), actual_g: row.actual_g == null ? null : Number(row.actual_g), carrier: carriers.has(row.id) })),
+    };
+  });
+  return {
+    parent: { id: base.batch_id, number: base.number },
+    strips,
+    left: leftOf(glass.total, parts),
+    tolerance: parseAccountPrefs(profile?.layout).tolerancePct ?? 1,
+    step: profile?.weigh_mode === 'g2' ? 0.01 : 0.001,
+    solo,
+    L: { ok: dict[l].devOk, warn: dict[l].devWarn, over: dict[l].devOver },
+  };
 }

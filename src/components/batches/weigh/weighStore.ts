@@ -232,6 +232,20 @@ export function weighStore(batchId: string) {
   const s = store;
   return {
     get: () => s.state,
+    /** Bewaart alles wat nog openstaat en wacht erop. false: het lukte niet. */
+    async settle(): Promise<boolean> {
+      await flush(batchId, s);
+      while (s.inFlight) {
+        await new Promise<void>((done) => {
+          const listener = () => {
+            s.listeners.delete(listener);
+            done();
+          };
+          s.listeners.add(listener);
+        });
+      }
+      return s.state.save !== 'error';
+    },
     seed: (server: ServerWeigh) => seed(s, server),
     setLine(id: string, patch: { actual?: string; lot?: string }) {
       const lines = s.state.lines.map((line) => {
@@ -302,5 +316,10 @@ export function useWeighStore(batchId: string, server: ServerWeigh, onSaved?: (r
       if (store.onSaved === handler) store.onSaved = null;
     };
   }, [batchId]);
-  return state;
+  /* Er kwam net een regel bij (of ging eruit) en de winkel weet dat nog niet: toon de regels van de server, met wat je al typte. */
+  return useMemo(() => {
+    const known = new Map(state.lines.map((line) => [line.id, line]));
+    if (known.size === fallback.lines.length && fallback.lines.every((line) => known.has(line.id))) return state;
+    return { ...state, lines: fallback.lines.map((line) => known.get(line.id) ?? line) };
+  }, [state, fallback]);
 }

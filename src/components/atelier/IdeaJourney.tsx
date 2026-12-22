@@ -38,6 +38,7 @@ export default function IdeaJourney({
   celebrate = true,
   skippedLabel,
   errorLabel,
+  quietOn,
 }: {
   formulaId: string;
   /** Uit te zetten in de instellingen (speelse elementen). */
@@ -49,6 +50,8 @@ export default function IdeaJourney({
   skippedLabel?: string;
   /** Tekst bij een mislukte opslag. */
   errorLabel: string;
+  /** Dit tabblad toont zelf al de hoofdactie; daar blijft alleen de uitleg staan. */
+  quietOn?: 'lab';
 }) {
   const router = useRouter();
   const activeTab = useContext(AtelierTabContext);
@@ -111,7 +114,7 @@ export default function IdeaJourney({
       {next.cta &&
         next.action.kind !== 'none' &&
         /* Een knop naar het tabblad waar je al bent, helpt niet: dan staat alleen de uitleg er. */
-        !(next.action.kind === 'tab' && next.action.tab === activeTab) &&
+        !(next.action.kind === 'tab' && (next.action.tab === activeTab || (quietOn && quietOn === activeTab))) &&
         (next.action.kind === 'href' ? (
           <Link href={next.action.href} className={ctaClass}>
             {next.cta}

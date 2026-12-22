@@ -10,7 +10,8 @@ import { useToast } from '@/components/common/useToast';
 import { saveMix, deleteMix, patchPerfume, type PerfumePatch } from '@/app/actions/perfumes';
 import type { JarvisAction } from '@/lib/ai/jarvis';
 import type { PerfumeRow } from '@/lib/types';
-import { LumenEmblem } from '@/components/formulas/LabJarvisDrawer';
+import { LumenEmblem } from '@/components/ai/LumenEmblem';
+import { HidePageLumen } from '@/components/ai/LumenContext';
 import { Button, ButtonLink, Empty, Input, Segmented, cx } from '@/components/ui';
 import { requestAiNotice } from '@/components/ai/AiNotice'; // WP-E
 
@@ -361,6 +362,7 @@ export default function MixLab({
 
   return (
     <>
+      <HidePageLumen />
       <div className="card rounded-shell px-5 pt-4 pb-2 shadow-lift">
         <div className="mb-2 flex flex-wrap items-center justify-between gap-3">
           <Segmented

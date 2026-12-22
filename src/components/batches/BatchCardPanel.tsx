@@ -210,7 +210,7 @@ export function BatchCardPanel({ batchId, publicPath, story, maker, feedbackOpen
             {feedback.length === 0 ? (
               <p className="m-0 mt-3 text-sm text-muted">{L.hCardEmpty}</p>
             ) : (
-              <ul id="card-feedback" className="m-0 mt-3 list-none space-y-2 p-0">
+              <ul id="card-feedback" data-ai-skip="" className="m-0 mt-3 list-none space-y-2 p-0">
                 {feedback.map((item) => (
                   <li key={item.id} className="rounded-control border border-line bg-fill/40 px-3.5 py-2.5">
                     <div className="flex items-center justify-between gap-2">

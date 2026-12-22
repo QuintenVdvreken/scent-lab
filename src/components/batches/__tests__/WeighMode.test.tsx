@@ -85,6 +85,35 @@ const weighLine = async (user: ReturnType<typeof setup>, text: string) => {
   await user.keyboard(`${text}{Enter}`);
 };
 
+describe('WeighMode: adding to a mixed batch', () => {
+  test('only the new lines; nothing can scale along, and what is in the mix is listed', async () => {
+    const user = setup();
+    ui({ items: [{ ...ITEMS[0], actual: 2 }, ITEMS[2], ITEMS[4]], mixed: ['a'] });
+    await open();
+    expect(line()).toBe('Musk');
+    await weighLine(user, '0.9');
+    expect(screen.getByText(/already in the mix can/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Rescale/ })).toBeNull();
+    await user.keyboard('r');
+    expect(screen.getByText(/already in the mix can/)).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    await open({ view: 'lines' });
+    const sheet = await screen.findByRole('dialog', { name: L.hAllLines });
+    expect(within(sheet).getByText('In the mix').parentElement).toHaveTextContent('Iso E Super2.000 g');
+  });
+  test('the shortcuts leave rescaling out; everything mixed shows nothing', async () => {
+    const user = setup();
+    const { unmount } = ui({ items: [{ ...ITEMS[0], actual: 2 }, ITEMS[4]], mixed: ['a'] });
+    await open();
+    await user.keyboard('?');
+    expect(await screen.findByText(L.hKeySkip)).toBeInTheDocument();
+    expect(screen.queryByText(L.hKeyRescale)).toBeNull();
+    unmount();
+    const { container } = ui({ items: [ITEMS[0]], mixed: ['a'] });
+    expect(container).toBeEmptyDOMElement();
+  });
+});
+
 describe('WeighMode: opening', () => {
   test('nothing without planned lines; opens on the event at the first open line, Next names the next open line', async () => {
     const { container, unmount } = render(<WeighMode {...props({ items: [ITEMS[3]] })} />);

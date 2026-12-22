@@ -1,14 +1,21 @@
 'use client';
 
 import { useEffect, useState, type ReactNode } from 'react';
+import { usePathname } from 'next/navigation';
 import NewFormulaForm from '@/components/formulas/NewFormulaForm';
 import { Dialog } from '@/components/ui';
 
 const EVENT = 'scent:new-idea';
 
+/** Vooraf ingevulde velden, bv. uit een voorstel van Lumen. */
+export interface IdeaStart {
+  name: string;
+  notes: string;
+}
+
 /** Opent de dialoog voor een nieuw idee, waar je ook bent in de app. */
-export function openNewIdea() {
-  window.dispatchEvent(new Event(EVENT));
+export function openNewIdea(start?: IdeaStart) {
+  window.dispatchEvent(new CustomEvent(EVENT, { detail: start }));
 }
 
 /** Een link naar een nieuw idee: opent de dialoog, en werkt zonder JavaScript gewoon als link. */
@@ -30,13 +37,14 @@ export function NewIdeaLink({ className, children, onOpen }: { className?: strin
 }
 
 /** Eén keer in de app-layout: luistert naar openNewIdea(). */
-export default function NewIdeaDialog({ L, locale }: { L: Record<string, string>; locale: string }) {
+export default function NewIdeaDialog({ L }: { L: Record<string, string> }) {
   const [open, setOpen] = useState(false);
   const [round, setRound] = useState(0);
-  const nl = locale === 'nl';
+  const [start, setStart] = useState<IdeaStart>();
 
   useEffect(() => {
-    const show = () => {
+    const show = (e: Event) => {
+      setStart((e as CustomEvent<IdeaStart | undefined>).detail);
       setRound((r) => r + 1);
       setOpen(true);
     };
@@ -44,10 +52,14 @@ export default function NewIdeaDialog({ L, locale }: { L: Record<string, string>
     return () => window.removeEventListener(EVENT, show);
   }, []);
 
+  /* Het venster blijft staan tot de nieuwe pagina er is, en gaat dan dicht. */
+  const pathname = usePathname();
+  useEffect(() => setOpen(false), [pathname]);
+
   return (
-    <Dialog open={open} onClose={() => setOpen(false)} title={nl ? 'Nieuw idee' : 'New idea'} size="sm">
+    <Dialog open={open} onClose={() => setOpen(false)} title={L.newIdeaTitle} size="md">
       {/* NewFormulaForm zet zijn knoppen in DrawerActions: Annuleren links, Idee maken rechts. */}
-      <NewFormulaForm key={round} L={L} locale={locale} bare onCancel={() => setOpen(false)} />
+      <NewFormulaForm key={round} L={L} start={start} bare onCancel={() => setOpen(false)} />
     </Dialog>
   );
 }

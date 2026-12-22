@@ -1,13 +1,16 @@
 // @vitest-environment jsdom
 import { describe, expect, test, vi } from 'vitest';
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { dict } from '@/lib/i18n/dict';
 import type { EvaporationMilestone, EvaporationPoint } from '@/lib/formulas/knowledge';
 import type { SavedAccord } from '@/lib/formulas/accords';
 
-const acts = vi.hoisted(() => ({ createFormula: vi.fn(async (_s: unknown, _fd: FormData): Promise<{ error?: string; errors?: { name?: string } }> => ({})) }));
+const acts = vi.hoisted(() => ({ createFormula: vi.fn(async (_s: unknown, _fd: FormData): Promise<{ ok?: boolean; id?: string; error?: string; errors?: { name?: string } }> => ({})) }));
 vi.mock('@/app/actions/formulas', () => acts);
+vi.mock('next/navigation', async () => (await import('@/test/nav')).navigation);
+
+import { nav } from '@/test/nav';
 
 import BatchDialogButton from '@/components/formulas/BatchDialogButton';
 import NewIdeaDialog, { NewIdeaLink, openNewIdea } from '@/components/formulas/NewIdeaDialog';
@@ -32,7 +35,7 @@ describe('BatchDialogButton', () => {
 describe('NewIdeaDialog', () => {
   test('opens from anywhere, a fresh form each time; cancel closes; Dutch title', async () => {
     const user = userEvent.setup();
-    const view = render(<NewIdeaDialog L={L} locale="en" />);
+    const view = render(<NewIdeaDialog L={L} />);
     expect(screen.queryByRole('dialog')).toBeNull();
     act(() => openNewIdea());
     expect(screen.getByRole('dialog', { name: 'New idea' })).toBeInTheDocument();
@@ -45,9 +48,27 @@ describe('NewIdeaDialog', () => {
     await user.keyboard('{Escape}');
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     view.unmount();
-    render(<NewIdeaDialog L={N} locale="nl" />);
+    render(<NewIdeaDialog L={N} />);
     act(() => openNewIdea());
     expect(screen.getByRole('dialog', { name: 'Nieuw idee' })).toBeInTheDocument();
+  });
+
+  test('opens with what Lumen suggested', () => {
+    render(<NewIdeaDialog L={L} />);
+    act(() => openNewIdea({ name: 'Fig', notes: 'green\nmilky' }));
+    expect(screen.getByRole('textbox', { name: /Name of your idea/ })).toHaveValue('Fig');
+    expect(screen.getByRole('textbox', { name: /What do you want/ })).toHaveValue('green\nmilky');
+  });
+
+  test('closes once the new page is there', async () => {
+    nav.reset();
+    const view = render(<NewIdeaDialog L={L} />);
+    act(() => openNewIdea());
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    nav.pathname = '/app/atelier/f1';
+    view.rerender(<NewIdeaDialog L={L} />);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    nav.reset();
   });
 
   test('the link opens the dialog on a plain click and stays a link otherwise', async () => {
@@ -81,19 +102,21 @@ describe('NewIdeaDialog', () => {
 });
 
 describe('NewFormulaForm', () => {
-  test('requires a name, focuses the summary, clears the error while typing', async () => {
+  const name = () => screen.getByRole('textbox', { name: /Name of your idea/ });
+  const text = () => screen.getByRole('textbox', { name: 'What do you want to make?' });
+
+  test('only when both fields are empty it asks for something; typing clears that', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout'] });
     render(<NewFormulaForm L={L} />);
     expect(screen.getByRole('heading', { name: L.newIdeaTitle })).toBeInTheDocument();
     act(() => screen.getByRole('button', { name: L.cCreateIdea }).click());
-    expect(screen.getAllByText(L.errFName).length).toBeGreaterThan(0);
-    expect(screen.getByRole('textbox', { name: /Name of your idea/ })).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getAllByText(L.kIdeaEmpty).length).toBeGreaterThan(0);
+    expect(name()).toHaveAttribute('aria-invalid', 'true');
     act(() => vi.runAllTimers());
     vi.useRealTimers();
     const user = userEvent.setup();
-    await user.type(screen.getByRole('textbox', { name: /Name of your idea/ }), 'S');
-    expect(screen.getByRole('textbox', { name: /Name of your idea/ })).toHaveAttribute('aria-invalid', 'false');
-    await user.type(screen.getByRole('textbox', { name: /Name of your idea/ }), 'e');
+    await user.type(name(), 'S');
+    expect(name()).toHaveAttribute('aria-invalid', 'false');
     expect(acts.createFormula).not.toHaveBeenCalled();
   });
 
@@ -106,19 +129,39 @@ describe('NewFormulaForm', () => {
     vi.useRealTimers();
   });
 
-  test('submits the name and line; shows a general server error', async () => {
+  test('several lines without a name are enough; a server error keeps both fields', async () => {
     acts.createFormula.mockResolvedValueOnce({ error: 'Server said no' });
     const user = userEvent.setup();
     render(<NewFormulaForm L={L} bare />);
     expect(screen.queryByRole('heading', { name: L.newIdeaTitle })).toBeNull();
     expect(screen.queryByRole('button', { name: L.cancel })).toBeNull();
-    await user.type(screen.getByRole('textbox', { name: /Name of your idea/ }), 'Sea');
-    await user.type(screen.getByRole('textbox', { name: /In one line/ }), 'salt and skin');
-    await user.click(screen.getByRole('button', { name: L.cCreateIdea }));
+    await user.type(text(), 'salt and skin{Enter}driftwood');
+    expect(acts.createFormula).not.toHaveBeenCalled();
+    await user.keyboard('{Control>}{Enter}{/Control}');
     expect(await screen.findByRole('alert')).toHaveTextContent('Server said no');
     const fd = acts.createFormula.mock.calls[0][1];
-    expect(fd.get('name')).toBe('Sea');
-    expect(fd.get('inspiration')).toBe('salt and skin');
+    expect(fd.get('name')).toBe('');
+    expect(String(fd.get('inspiration')).replace(/\r/g, '')).toBe('salt and skin\ndriftwood');
+    expect(text()).toHaveValue('salt and skin\ndriftwood');
+  });
+
+  test('a counter near the limit', async () => {
+    render(<NewFormulaForm L={L} bare />);
+    fireEvent.change(text(), { target: { value: 'a'.repeat(1800) } });
+    expect(screen.getByText('1800 / 2000')).toBeInTheDocument();
+  });
+
+  test('goes to the new idea and stays busy until that page is there', async () => {
+    nav.reset();
+    acts.createFormula.mockResolvedValueOnce({ ok: true, id: 'f1' });
+    const user = userEvent.setup();
+    render(<NewFormulaForm L={L} bare onCancel={() => {}} />);
+    await user.type(name(), 'Sea');
+    await user.click(screen.getByRole('button', { name: L.cCreateIdea }));
+    await waitFor(() => expect(nav.router.push).toHaveBeenCalledWith('/app/atelier/f1'));
+    expect(nav.router.push).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('button', { name: L.kIdeaCreating })).toBeDisabled();
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   test('field errors from the server go to the field; pending state; Dutch copy and cancel', async () => {
@@ -126,19 +169,15 @@ describe('NewFormulaForm', () => {
     acts.createFormula.mockImplementationOnce(() => new Promise((r) => (done = r)));
     const onCancel = vi.fn();
     const user = userEvent.setup();
-    render(<NewFormulaForm L={N} locale="nl" bare onCancel={onCancel} />);
-    expect(screen.getByRole('textbox', { name: /Naam van je idee/ })).toHaveAttribute('placeholder', 'bv. Zomeravond aan zee');
-    expect(screen.getByRole('textbox', { name: /In één zin/ })).toHaveAttribute('placeholder', 'Wat wil je maken?');
-    expect(screen.getByText(/Een werktitel is genoeg/)).toBeInTheDocument();
+    render(<NewFormulaForm L={N} bare onCancel={onCancel} />);
+    expect(screen.getByRole('textbox', { name: 'Wat wil je maken?' })).toHaveAttribute('placeholder', N.kIdeaWhatPh);
     await user.click(screen.getByRole('button', { name: N.cancel }));
     expect(onCancel).toHaveBeenCalled();
     await user.type(screen.getByRole('textbox', { name: /Naam van je idee/ }), 'Zee');
     await user.click(screen.getByRole('button', { name: N.cCreateIdea }));
-    expect(screen.getByRole('button', { name: N.loading })).toHaveAttribute('aria-busy', 'true');
-    await act(async () => done({ error: 'Fout', errors: { name: 'Bestaat al' } }));
+    expect(screen.getByRole('button', { name: N.kIdeaCreating })).toHaveAttribute('aria-busy', 'true');
+    await act(async () => done({ errors: { name: 'Bestaat al' } }));
     expect(screen.getAllByText('Bestaat al').length).toBeGreaterThan(0);
-    expect(screen.queryByRole('alert', { name: 'Fout' })).toBeNull();
-    expect(screen.getByText('Fout')).toBeInTheDocument();
   });
 });
 

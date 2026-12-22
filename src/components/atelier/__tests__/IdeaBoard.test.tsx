@@ -218,7 +218,7 @@ describe('IdeaSentence', () => {
   test('autosaves after typing, on blur, failure then retry; sum up with undo and errors', async () => {
     const user = userEvent.setup();
     render(wrap(<IdeaBoard formulaId="f" versionId="v1" initialBrief="Rain" initial={{ notes: [] }} L={L} />, { notes: [note('a', { text: 'wet stone' })] }));
-    const box = screen.getByLabelText('In one line');
+    const box = screen.getByLabelText('The idea');
     expect(box).toHaveValue('Rain');
     fireEvent.blur(box);
     expect(acts.saveVersionNotes).not.toHaveBeenCalled();
@@ -260,7 +260,7 @@ describe('IdeaSentence', () => {
   test('without a provider and in Dutch; no sum-up without board words', async () => {
     const user = userEvent.setup();
     const { unmount } = render(<IdeaBoard formulaId="f" versionId="v2" initial={{ notes: [] }} L={N} locale="nl" />);
-    expect(screen.getByLabelText('In één zin')).toHaveValue('');
+    expect(screen.getByLabelText('Het idee')).toHaveValue('');
     expect(screen.queryByRole('button', { name: 'Vat samen' })).toBeNull();
     unmount();
     render(wrap(<IdeaBoard formulaId="f" versionId="v3" initial={{ notes: [] }} L={N} locale="nl" />, { notes: [note('a', { text: 'x' })] }, [], '', true, 'nl'));

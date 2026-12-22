@@ -46,21 +46,21 @@ describe('createFormula', () => {
   });
 
   test('validation', async () => {
-    expect(await createFormula({}, fd({}))).toEqual({ errors: { name: t('errFName') } });
+    expect(await createFormula({}, fd({}))).toEqual({ errors: { name: t('kIdeaEmpty') } });
     expect(await createFormula({}, fd({ code: 'x', name: 'Rose' }))).toEqual({ errors: { code: t('errFCode') } });
   });
 
   test('auto code from the name, profile defaults, inspiration', async () => {
     db.on('profiles', 'select', { data: { ifra_category: '5A', solvent: 'eth' } });
     db.on('formulas', 'insert', { data: { id: 'f1' } });
-    expect(await redirectOf(createFormula({}, fd({ scent: 'Rosé noir', inspiration: ' sea ' })))).toBe('/app/atelier/f1');
+    expect(await createFormula({}, fd({ scent: 'Rosé noir', inspiration: ' sea ' }))).toEqual({ ok: true, id: 'f1' });
     expect(db.find('formulas', 'insert')[0].payload).toEqual({ code: 'ROSEN', name: 'Rosé noir' });
     expect(db.find('formula_versions', 'insert')[0].payload).toEqual({ formula_id: 'f1', version: 1, ifra_category: '5A', solvent: 'eth', notes: 'sea' });
   });
 
   test('auto code retries on collisions, defaults without profile', async () => {
     db.on('formulas', 'insert', { error: { code: '23505' } }, { data: { id: 'f2' } });
-    expect(await redirectOf(createFormula({}, fd({ name: '!!' })))).toBe('/app/atelier/f2');
+    expect(await createFormula({}, fd({ name: '!!' }))).toEqual({ ok: true, id: 'f2' });
     expect(db.find('formulas', 'insert').map((q) => (q.payload as any).code)).toEqual(['FORM', 'FORM2']);
     expect(db.find('formula_versions', 'insert')[0].payload).toMatchObject({ ifra_category: '4', solvent: null, notes: null });
   });
@@ -71,10 +71,24 @@ describe('createFormula', () => {
     expect(await createFormula({}, fd({ name: 'Rose' }))).toEqual({ errors: { code: t('errFExists') } });
     expect(db.find('formulas', 'insert')).toHaveLength(9);
     db.on('formulas', 'insert', { error: { code: '1' } }, { data: null }, { data: { id: 'f' } });
-    expect(await createFormula({}, fd({ name: 'Rose' }))).toEqual({ error: t('errSave') });
-    expect(await createFormula({}, fd({ name: 'Rose' }))).toEqual({ error: t('errSave') });
+    expect(await createFormula({}, fd({ name: 'Rose' }))).toEqual({ error: t('kIdeaError') });
+    expect(await createFormula({}, fd({ name: 'Rose' }))).toEqual({ error: t('kIdeaError') });
     db.on('formula_versions', 'insert', { error: { code: '1' } });
-    expect(await createFormula({}, fd({ name: 'Rose' }))).toEqual({ error: t('errSave') });
+    expect(await createFormula({}, fd({ name: 'Rose' }))).toEqual({ error: t('kIdeaError') });
+  });
+
+  test('without a name the first words of the text become the name', async () => {
+    db.on('formulas', 'insert', { data: { id: 'f3' } });
+    expect(await createFormula({}, fd({ inspiration: '\n  Salt on warm skin\nDriftwood' }))).toEqual({ ok: true, id: 'f3' });
+    expect(db.find('formulas', 'insert')[0].payload).toEqual({ code: 'SALTO', name: 'Salt on warm skin' });
+    expect(db.find('formula_versions', 'insert')[0].payload).toMatchObject({ notes: 'Salt on warm skin\nDriftwood' });
+  });
+
+  test('no half idea stays behind when the version fails', async () => {
+    db.on('formulas', 'insert', { data: { id: 'f4' } });
+    db.on('formula_versions', 'insert', { error: { code: '1' } });
+    expect(await createFormula({}, fd({ name: 'Rose' }))).toEqual({ error: t('kIdeaError') });
+    expect(db.find('formulas', 'delete')).toHaveLength(1);
   });
 });
 
@@ -106,20 +120,12 @@ describe('saveVersion and version state', () => {
   });
 
   test('labVersionState', async () => {
-    expect(await labVersionState('bad')).toEqual({ lockedAt: null, reason: null, firstBatch: false });
-    db.on('formula_versions', 'select', { data: { locked_at: 'l', locked_reason: 'approved' } }, { data: null });
-    expect(await labVersionState(UUID)).toEqual({ lockedAt: 'l', reason: 'approved', firstBatch: false });
-    db.on('formula_versions', 'select', { data: { locked_at: 'l', locked_reason: 'batch' } }, { data: { formula_id: 'f' } }, { data: [{ id: 'v1' }] });
-    db.on('batches', 'select', { count: 0 });
-    expect(await labVersionState(UUID)).toEqual({ lockedAt: 'l', reason: 'batch', firstBatch: true });
-    db.on('formula_versions', 'select', { data: { locked_at: null, locked_reason: 'weird' } }, { data: { formula_id: 'f' } }, { data: null });
-    expect(await labVersionState(UUID)).toEqual({ lockedAt: null, reason: null, firstBatch: true });
-    db.on('formula_versions', 'select', { data: { locked_at: null } }, { data: { formula_id: 'f' } }, { data: [{ id: 'v1' }] });
-    db.on('batches', 'select', { count: 2 });
-    expect((await labVersionState(UUID)).firstBatch).toBe(false);
-    db.on('formula_versions', 'select', { data: { locked_at: null } }, { data: { formula_id: 'f' } }, { data: [{ id: 'v1' }] });
-    db.on('batches', 'select', { count: null });
-    expect((await labVersionState(UUID)).firstBatch).toBe(true);
+    expect(await labVersionState('bad')).toEqual({ lockedAt: null, reason: null });
+    db.on('formula_versions', 'select', { data: { locked_at: 'l', locked_reason: 'approved' } }, { data: { locked_at: 'l', locked_reason: 'batch' } }, { data: { locked_at: null, locked_reason: 'weird' } }, { data: null });
+    expect(await labVersionState(UUID)).toEqual({ lockedAt: 'l', reason: 'approved' });
+    expect(await labVersionState(UUID)).toEqual({ lockedAt: 'l', reason: 'batch' });
+    expect(await labVersionState(UUID)).toEqual({ lockedAt: null, reason: null });
+    expect(await labVersionState(UUID)).toEqual({ lockedAt: null, reason: null });
   });
 
   test('newVersion and setFormulaStatus', async () => {

@@ -3,6 +3,7 @@ import { redirect } from 'next/navigation';
 import { HEX_RE, NOTE_KINDS, NOTE_SOURCES, QUESTION_KEYS, cleanUrl } from '@/lib/formulas/ideaBoard';
 import { PCT_RANGE, PRODUCT_KINDS, carrierKind } from '@/lib/formulas/product';
 import { MAX_MEDIA_BYTES, MEDIA_BUCKET, MEDIA_TYPES, mediaPath, ownsMediaPath } from '@/lib/media/paths';
+import { ideaName } from '@/lib/formulas/ideaName';
 import { cleanTags, materialsHaveTags } from '@/lib/materials/tags';
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
@@ -370,14 +371,6 @@ export async function mergeMaterials(keepId: string, dropId: string): Promise<{ 
   refresh();
   return { ok: true };
 }
-export async function makeDilution(id: string, pct: number): Promise<{ ok: boolean; name?: string }> {
-  const s = await auth(); if (!(pct > 0 && pct < 100)) return { ok: false };
-  const { data } = await s.from('materials').select(MATERIAL_COLS).eq('id', id).single();
-  const m = data as unknown as MaterialRow | null; if (!m || m.parent_id) return { ok: false };
-  const solvent = m.solvent || 'ethanol', name = `${m.name} ${pct}% in ${solvent}`.slice(0, 160);
-  const { error } = await s.from('materials').insert({ name, parent_id: m.id, dilution_pct: pct, solvent, supplier_name: m.supplier_name });
-  refresh(); return { ok: !error, name };
-}
 export async function importMaterials(
   text: string,
   options?: { mapping?: CsvTargetField[]; skipDuplicates?: boolean; autoEnrich?: boolean },
@@ -479,7 +472,7 @@ export async function importAllergens(text: string): Promise<{ n: number } | { e
   refresh(); return { n: rows.length };
 }
 
-export interface FormulaState { errors?: { code?: string; name?: string }; error?: string }
+export type FormulaState = { ok: true; id: string } | { ok?: false; errors?: { code?: string; name?: string }; error?: string };
 /** Korte code uit de naam, zodat je er zelf geen hoeft te verzinnen. */
 const autoCode = (name: string) => {
   const s = name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9]/g, '');
@@ -489,10 +482,11 @@ export async function createFormula(_: FormulaState, fd: FormData): Promise<Form
   const { t } = await getT(); const s = await auth();
   const rawCode = String(fd.get('code') ?? '').trim().toUpperCase();
   const scent = String(fd.get('scent') ?? '').trim();
-  const name = String(fd.get('name') ?? '').trim() || scent;
   const inspiration = String(fd.get('inspiration') ?? '').trim().slice(0, 2000);
-  const errors: FormulaState['errors'] = {};
-  if (rawCode && !/^[A-Z0-9]{2,8}$/.test(rawCode)) errors.code = t('errFCode'); if (!name) errors.name = t('errFName');
+  /* Zonder naam nemen we de eerste woorden van je tekst: een idee mag nooit stranden op een titel. */
+  const name = String(fd.get('name') ?? '').trim() || scent || ideaName(inspiration);
+  const errors: { code?: string; name?: string } = {};
+  if (rawCode && !/^[A-Z0-9]{2,8}$/.test(rawCode)) errors.code = t('errFCode'); if (!name) errors.name = t('kIdeaEmpty');
   if (errors.code || errors.name) return { errors };
   const { data: prof } = await s.from('profiles').select('ifra_category,solvent').single();
   const base = rawCode || autoCode(name);
@@ -501,12 +495,16 @@ export async function createFormula(_: FormulaState, fd: FormData): Promise<Form
     const code = attempt === 0 ? base : `${base.slice(0, 6)}${attempt + 1}`.slice(0, 8);
     const { data: f, error } = await s.from('formulas').insert({ code, name: name.slice(0, 120) }).select('id').single();
     if (error?.code === '23505') { if (rawCode) return { errors: { code: t('errFExists') } }; continue; }
-    if (error || !f) return { error: t('errSave') };
+    if (error || !f) return { error: t('kIdeaError') };
     const { error: e2 } = await s.from('formula_versions').insert({ formula_id: f.id, version: 1, ifra_category: prof?.ifra_category ?? '4', solvent: prof?.solvent ?? null, notes: inspiration || null });
-    if (e2) return { error: t('errSave') };
+    if (e2) {
+      /* Geen half idee laten staan: anders krijg je er bij opnieuw proberen twee. */
+      await s.from('formulas').delete().eq('id', f.id);
+      return { error: t('kIdeaError') };
+    }
     refresh();
-    /* Een idee is een werkplek, geen editor: je landt op het overzicht met je inspiratie en bord. */
-    redirect(`/app/atelier/${f.id}`);
+    /* Het scherm navigeert zelf: zo weet het wanneer het venster dicht mag. */
+    return { ok: true, id: String(f.id) };
   }
   return { errors: { code: t('errFExists') } };
 }
@@ -549,22 +547,11 @@ async function versionLock(s: Awaited<ReturnType<typeof auth>>, versionId: strin
   return { lockedAt: row.locked_at, reason: row.locked_reason === 'approved' || row.locked_reason === 'batch' ? row.locked_reason : null };
 }
 
-/** Voor de editor: is deze versie vergrendeld, en is dit de eerste batch van het idee? */
-export async function labVersionState(versionId: string): Promise<{ lockedAt: string | null; reason: 'approved' | 'batch' | null; firstBatch: boolean }> {
+/** Voor de editor: is deze versie vergrendeld? */
+export async function labVersionState(versionId: string): Promise<{ lockedAt: string | null; reason: 'approved' | 'batch' | null }> {
   const s = await auth();
-  if (!z.string().uuid().safeParse(versionId).success) return { lockedAt: null, reason: null, firstBatch: false };
-  const lock = await versionLock(s, versionId);
-  const { data: v } = await s.from('formula_versions').select('formula_id').eq('id', versionId).maybeSingle();
-  let firstBatch = false;
-  if (v?.formula_id) {
-    const { data: vers } = await s.from('formula_versions').select('id').eq('formula_id', v.formula_id);
-    const ids = (vers ?? []).map((x) => String(x.id));
-    const { count } = ids.length
-      ? await s.from('batches').select('id', { count: 'exact', head: true }).in('formula_version_id', ids).neq('status', 'rejected')
-      : { count: 0 };
-    firstBatch = (count ?? 0) === 0;
-  }
-  return { ...lock, firstBatch };
+  if (!z.string().uuid().safeParse(versionId).success) return { lockedAt: null, reason: null };
+  return versionLock(s, versionId);
 }
 
 export async function newVersion(fromVersionId: string): Promise<{ ok: boolean; id?: string; version?: number }> {

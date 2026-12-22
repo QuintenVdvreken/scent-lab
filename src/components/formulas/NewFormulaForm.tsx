@@ -1,39 +1,52 @@
 'use client';
 
-import { useActionState, useRef, useState } from 'react';
+import { useActionState, useEffect, useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { createFormula, type FormulaState } from '@/app/actions/formulas';
-import { Actions, Button, Card, ErrorSummary, Field, Input, cx, describedBy } from '@/components/ui';
+import { Actions, AutoTextarea, Button, CONTROL, Card, ErrorSummary, Field, Input, cx, describedBy } from '@/components/ui';
+
+const MAX = 2000;
 
 /**
- * Een idee begin je met een naam, meer niet. Eén zin over wat je wil maken mag, maar hoeft niet:
- * het bord helpt je daarna verder. Geen AI hier: het idee komt van jou.
+ * Een idee begin je met een naam, met een paar regels tekst, of met allebei. Zonder naam nemen we
+ * je eerste woorden. Geen AI hier: het idee komt van jou.
  */
 export default function NewFormulaForm({
   L,
-  locale = 'en',
+  start,
   bare = false,
   onCancel,
 }: {
   L: Record<string, string>;
-  locale?: string;
+  /** Vooraf ingevuld, bv. uit een voorstel van Lumen. */
+  start?: { name: string; notes: string };
   /** In een dialoog: zonder kaartkader. */
   bare?: boolean;
   /** In een paneel: Annuleren links van de hoofdknop. */
   onCancel?: () => void;
 }) {
+  const router = useRouter();
   const [state, action, pending] = useActionState<FormulaState, FormData>(createFormula, {});
-  const [name, setName] = useState('');
-  const [errors, setErrors] = useState<{ name?: string }>({});
+  const [name, setName] = useState(start?.name ?? '');
+  const [text, setText] = useState(start?.notes ?? '');
+  const [empty, setEmpty] = useState(false);
+  const form = useRef<HTMLFormElement>(null);
   const summary = useRef<HTMLDivElement>(null);
-  const allErrors = { ...errors, ...state.errors };
-  const nl = locale === 'nl';
-  const nameHelp = nl ? 'Een werktitel is genoeg. Je kan hem later nog wijzigen.' : 'A working title is enough. You can change it later.';
-  const sentenceHelp = nl ? 'Mag leeg blijven: op het bord kan je kaartjes trekken of dit-of-dat spelen.' : 'Can stay empty: on the board you can draw cards or play this or that.';
+  const created = state.ok ? state.id : null;
+  const failed = state.ok ? {} : state;
+  /* Bezig tot de nieuwe pagina er staat: het formulier verdwijnt dan samen met deze pagina of het venster. */
+  const busy = pending || created !== null;
+  const errors = { ...failed.errors, ...(empty && { name: L.kIdeaEmpty }) };
+
+  useEffect(() => {
+    /* Een idee is een werkplek, geen editor: je landt op het overzicht met je inspiratie en bord. */
+    if (created) router.push(`/app/atelier/${created}`);
+  }, [created, router]);
 
   const submit = (event: React.FormEvent<HTMLFormElement>) => {
-    const next = { name: name.trim() ? undefined : L.errFName };
-    setErrors(next);
-    if (next.name) {
+    const missing = !name.trim() && !text.trim();
+    setEmpty(missing);
+    if (missing) {
       event.preventDefault();
       setTimeout(() => summary.current?.focus(), 0);
     }
@@ -41,60 +54,74 @@ export default function NewFormulaForm({
 
   const fields = (
     <>
-      <ErrorSummary ref={summary} title={state.error ?? L.summaryTitle} errors={allErrors} prefix="nf-" />
+      <ErrorSummary ref={summary} title={L.summaryTitle} errors={errors} prefix="nf-" />
 
-      <Field label={nl ? 'Naam van je idee' : 'Name of your idea'} htmlFor="nf-name" help={nameHelp} error={allErrors.name}>
+      <Field label={L.kIdeaName} htmlFor="nf-name" help={L.kIdeaNameHelp} error={errors.name}>
         <Input
           id="nf-name"
           name="name"
           type="text"
           value={name}
           maxLength={120}
-          placeholder={nl ? 'bv. Zomeravond aan zee' : 'e.g. Summer evening by the sea'}
+          placeholder={L.kIdeaNamePh}
           autoComplete="off"
           autoFocus
-          aria-invalid={Boolean(allErrors.name)}
-          aria-describedby={describedBy('nf-name', nameHelp, allErrors.name)}
+          aria-invalid={Boolean(errors.name)}
+          aria-describedby={describedBy('nf-name', L.kIdeaNameHelp, errors.name)}
           onChange={(event) => {
             setName(event.target.value);
-            if (errors.name) setErrors((current) => ({ ...current, name: undefined }));
+            setEmpty(false);
           }}
         />
       </Field>
 
-      <Field label={nl ? 'In één zin (optioneel)' : 'In one line (optional)'} htmlFor="nf-inspiration" help={sentenceHelp}>
-        <Input
+      <Field
+        label={L.kIdeaWhat}
+        htmlFor="nf-inspiration"
+        action={text.length >= 1800 && <span className="text-xs tabular-nums text-muted">{`${text.length} / ${MAX}`}</span>}
+      >
+        <AutoTextarea
           id="nf-inspiration"
           name="inspiration"
-          type="text"
-          maxLength={240}
-          autoComplete="off"
-          placeholder={nl ? 'Wat wil je maken?' : 'What do you want to make?'}
-          aria-describedby={describedBy('nf-inspiration', sentenceHelp)}
+          minRows={4}
+          maxLength={MAX}
+          value={text}
+          placeholder={L.kIdeaWhatPh}
+          className={cx(CONTROL, 'py-2')}
+          onChange={(event) => {
+            setText(event.target.value);
+            setEmpty(false);
+          }}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
+              event.preventDefault();
+              form.current!.requestSubmit();
+            }
+          }}
         />
       </Field>
 
-      {state.error && !state.errors && (
+      {failed.error && (
         <p role="alert" className="mt-0 mb-3 rounded-control border border-danger/30 bg-danger/10 px-3 py-2 text-sm text-danger">
-          {state.error}
+          {failed.error}
         </p>
       )}
 
       <Actions inDrawer={Boolean(bare)}>
         {onCancel && (
-          <Button variant="secondary" onClick={onCancel} disabled={pending} className="mr-auto">
+          <Button variant="secondary" onClick={onCancel} disabled={busy} className="mr-auto">
             {L.cancel}
           </Button>
         )}
-        <Button type="submit" variant="primary" aria-busy={pending} disabled={pending} className={cx(pending && 'opacity-60')}>
-          {pending ? L.loading : L.cCreateIdea}
+        <Button type="submit" variant="primary" aria-busy={busy} disabled={busy}>
+          {busy ? L.kIdeaCreating : L.cCreateIdea}
         </Button>
       </Actions>
     </>
   );
 
   return (
-    <form action={action} onSubmit={submit} noValidate>
+    <form ref={form} action={action} onSubmit={submit} noValidate>
       {bare ? fields : <Card title={L.newIdeaTitle}>{fields}</Card>}
     </form>
   );

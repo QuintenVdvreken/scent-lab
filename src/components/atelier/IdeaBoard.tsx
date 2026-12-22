@@ -238,7 +238,7 @@ export default function IdeaBoard({
   );
 }
 
-/** Je idee in één zin. Lumen kan hem enkel samenvatten uit jouw eigen woorden op het bord. */
+/** Je idee in je eigen woorden, in zoveel regels als je wilt. Lumen kan hem enkel samenvatten uit jouw eigen woorden op het bord. */
 function IdeaSentence({ versionId, initial, nl, aiEnabled }: { versionId: string; initial: string; nl: boolean; aiEnabled: boolean }) {
   const ctx = useInspirationContext();
   const [text, setText] = useState(initial);
@@ -299,42 +299,44 @@ function IdeaSentence({ versionId, initial, nl, aiEnabled }: { versionId: string
 
   return (
     <div className="mb-4">
-      <div className="flex flex-wrap items-start gap-2 rounded-card border border-line bg-fill/40 px-3.5 py-2.5 focus-within:border-accent/50 focus-within:ring-3 focus-within:ring-accent/15">
-        <label htmlFor={`sentence-${versionId}`} className="shrink-0 pt-[3px] text-sm font-semibold text-muted">
-          {nl ? 'In één zin' : 'In one line'}
-        </label>
+      <div className="rounded-card border border-line bg-fill/40 px-3.5 py-2.5 focus-within:border-accent/50 focus-within:ring-3 focus-within:ring-accent/15">
+        <div className="flex min-h-7 flex-wrap items-center justify-between gap-2">
+          <label htmlFor={`sentence-${versionId}`} className="text-sm font-semibold text-muted">
+            {nl ? 'Het idee' : 'The idea'}
+          </label>
+          <span className="flex shrink-0 items-center gap-1.5">
+            <SaveIndicator state={status} nl={nl} onRetry={() => void persist(text)} />
+            {undo !== null && (
+              <Button
+                size="sm"
+                variant="quiet"
+                onClick={() => {
+                  setText(undo);
+                  setUndo(null);
+                }}
+              >
+                <RotateCcw className="size-3.5" aria-hidden="true" />
+                {nl ? 'Terug' : 'Undo'}
+              </Button>
+            )}
+            {aiEnabled && boardHasWords && (
+              <Button size="sm" variant="quiet" onClick={() => void summarise()} disabled={busy} aria-busy={busy} title={nl ? 'Vat samen met jouw woorden van het bord' : 'Sum up using your own words from the board'}>
+                <Sparkles className={cx('size-3.5', busy && 'animate-pulse')} aria-hidden="true" />
+                {busy ? (nl ? 'Even…' : 'One moment…') : nl ? 'Vat samen' : 'Sum up'}
+              </Button>
+            )}
+          </span>
+        </div>
         <AutoTextarea
           id={`sentence-${versionId}`}
           value={text}
-          minRows={1}
+          minRows={3}
           maxLength={2000}
           onChange={(event) => setText(event.target.value)}
           onBlur={() => void persist(text)}
-          placeholder={nl ? 'Wat wil je maken? Mag later, als het bord je op weg heeft geholpen.' : 'What do you want to make? Can wait until the board has helped you.'}
-          className="min-w-[200px] flex-1 bg-transparent p-0 text-base leading-relaxed text-ink placeholder:text-muted/70 focus:outline-none"
+          placeholder={nl ? 'Wat wil je maken? Meerdere regels mag, en het mag ook later.' : 'What do you want to make? Several lines are fine, and it can wait.'}
+          className="mt-1 bg-transparent p-0 text-base leading-relaxed text-ink placeholder:text-muted/70 focus:outline-none"
         />
-        <span className="flex shrink-0 items-center gap-1.5">
-          <SaveIndicator state={status} nl={nl} onRetry={() => void persist(text)} />
-          {undo !== null && (
-            <Button
-              size="sm"
-              variant="quiet"
-              onClick={() => {
-                setText(undo);
-                setUndo(null);
-              }}
-            >
-              <RotateCcw className="size-3.5" aria-hidden="true" />
-              {nl ? 'Terug' : 'Undo'}
-            </Button>
-          )}
-          {aiEnabled && boardHasWords && (
-            <Button size="sm" variant="quiet" onClick={() => void summarise()} disabled={busy} aria-busy={busy} title={nl ? 'Vat samen met jouw woorden van het bord' : 'Sum up using your own words from the board'}>
-              <Sparkles className={cx('size-3.5', busy && 'animate-pulse')} aria-hidden="true" />
-              {busy ? (nl ? 'Even…' : 'One moment…') : nl ? 'Vat samen' : 'Sum up'}
-            </Button>
-          )}
-        </span>
       </div>
       {error && (
         <p role="alert" className="mt-1.5 mb-0 text-sm text-danger">

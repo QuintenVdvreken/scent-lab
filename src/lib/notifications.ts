@@ -1,3 +1,5 @@
+import { baseIds } from '@/lib/batches/add';
+import { stillToWeigh } from '@/lib/batches/mix';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { stageOf } from '@/lib/batches/calc';
 import { LOW_STOCK_G, lowStock, type LowStockRow } from '@/lib/formulas/stock';
@@ -30,6 +32,7 @@ export interface NotifyBatch {
   label?: { finished_at?: string | null } | null;
   maturation_until: string | null;
   maturation_days?: number | null;
+  base?: unknown;
 }
 
 /** Een beoordeling, genoeg om te zien welk ruikpunt al gedaan is. */
@@ -164,10 +167,10 @@ export async function loadNotifications(s: SupabaseClient, { nl, userId }: { nl:
     uid ? profileQuery.eq('id', uid).single() : profileQuery.single(),
     uid ? matQuery.eq('user_id', uid) : matQuery,
     uid ? lotQuery.eq('user_id', uid) : lotQuery,
-    batchSelect('id,number,product_name,status,label,maturation_until,maturation_days'),
+    batchSelect('id,number,product_name,status,label,maturation_until,maturation_days,base:snapshot->base'),
   ]);
   /* Oudere databases zonder maturation_days: dan rekent het schema met de standaardduur. */
-  const { data: batches } = batchRes.error ? await batchSelect('id,number,product_name,status,label,maturation_until') : batchRes;
+  const { data: batches } = batchRes.error ? await batchSelect('id,number,product_name,status,label,maturation_until,base:snapshot->base') : batchRes;
   const accountPrefs = parseAccountPrefs(profile?.layout);
   const prefs = accountPrefs.notify;
   const smellOn = prefs.smell !== false;
@@ -192,7 +195,7 @@ export async function loadNotifications(s: SupabaseClient, { nl, userId }: { nl:
   }
   const plannedIds = rows.filter((b) => b.status === 'planned').map((b) => b.id);
   const { data: planned } =
-    prefs.stock && plannedIds.length ? await s.from('batch_items').select('material_id,planned_g').in('batch_id', plannedIds) : { data: [] };
+    prefs.stock && plannedIds.length ? await s.from('batch_items').select('id,material_id,planned_g,actual_g').in('batch_id', plannedIds) : { data: [] };
 
   const stock: Record<string, number> = {};
   for (const lot of lots ?? []) stock[String(lot.material_id)] = (stock[String(lot.material_id)] ?? 0) + Number(lot.qty_g ?? 0);
@@ -202,7 +205,7 @@ export async function loadNotifications(s: SupabaseClient, { nl, userId }: { nl:
     ? lowStock(
         (mats ?? []).map((m) => ({ id: String(m.id), name: String(m.name), pricePerG: null, limit: m.low_stock_g == null ? null : Number(m.low_stock_g) })),
         stock,
-        (planned ?? []).map((item) => ({ material_id: String(item.material_id), grams: Number(item.planned_g) })),
+        stillToWeigh(planned ?? [], baseIds(rows)),
         defaultLimit,
       )
     : [];

@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Check, Eye, EyeOff, Heart, Trophy } from 'lucide-react';
 import { dipRound, pickWinner, saveMoment, weighRound } from '@/app/actions/rounds';
+import SplitWeigh, { type SplitStrip } from '@/components/rounds/SplitWeigh';
 import { MOMENTS, momentState, type Mod } from '@/lib/rounds';
 import { pushToast } from '@/components/ui/ToastProvider';
 import { Button, ButtonLink, Input, chipClass, cx, segBar, segItem } from '@/components/ui';
@@ -32,6 +33,7 @@ const INK: Record<Mod, { dip: string; text: string }> = {
   A: { dip: '#c9a764', text: '#6b5220' },
   B: { dip: '#6f93cf', text: '#284a80' },
   C: { dip: '#cf7fae', text: '#7a2f5d' },
+  D: { dip: '#79b08a', text: '#2c5c3b' },
 };
 
 /* Letter op een gekleurd bolletje: mengt met de tekstkleur, zodat hij in licht en donker leesbaar blijft. */
@@ -86,6 +88,7 @@ export default function RoundSession({
   dippedAt,
   winner,
   evaluations,
+  split = null,
   nl,
 }: {
   roundId: string;
@@ -94,6 +97,8 @@ export default function RoundSession({
   dippedAt: string | null;
   winner: string | null;
   evaluations: RoundEval[];
+  /** Varianten uit een gemengde batch: overgieten en aanvullen in plaats van alles afwegen. */
+  split?: { parent: { id: string; number: string }; strips: SplitStrip[]; left: number; tolerance: number; step: number; solo: boolean; L: { ok: string; warn: string; over: string } } | null;
   nl: boolean;
 }) {
   const router = useRouter();
@@ -114,7 +119,9 @@ export default function RoundSession({
     return () => window.clearInterval(timer);
   }, [roundId]);
 
-  const revealed = !blind || Boolean(winner);
+  /* Een splitsing weeg je op letter: blind kan pas als alles gewogen is. */
+  const canBlind = !split || allWeighed;
+  const revealed = !blind || !canBlind || Boolean(winner);
   const order = useMemo(() => (revealed ? strips : [...strips].sort((a, b) => codeOf(a.batchId).localeCompare(codeOf(b.batchId)))), [strips, revealed]);
   const labelOf = (strip: Strip) => (revealed ? strip.mod : codeOf(strip.batchId));
   const moment = momentState(dippedAt, now);
@@ -149,11 +156,14 @@ export default function RoundSession({
   ];
   const reachable = (n: number) => n === 1 || (n === 2 && allWeighed) || (n >= 3 && Boolean(dippedAt));
 
+  const weighing = split && <SplitWeigh roundId={roundId} {...split} onDone={() => setStep(2)} nl={nl} />;
+  if (split?.solo) return weighing;
+
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-5">
       {/* De strips op tafel: altijd zichtbaar, ze tonen wat er al gebeurd is. */}
       <section className="card flex flex-wrap items-end justify-between gap-4 rounded-card px-5 py-4">
-        <div className="flex items-start gap-3 sm:gap-5">
+        <div className="flex flex-wrap items-start gap-3 sm:gap-5">
           {order.map((strip) => (
             <div key={strip.batchId} className="flex w-24 flex-col items-center gap-2">
               <Blotter strip={strip} label={labelOf(strip)} dipped={Boolean(dippedAt)} winner={winner === strip.batchId} fav={!winner && favAt(MOMENTS[momentIndex].min) === strip.batchId} />
@@ -171,7 +181,7 @@ export default function RoundSession({
               : `Dipped at ${makeFormat('en').time(dippedAt)}. ${moment.next ? `${MOMENTS.find((x) => x.min === moment.next!.min)!.en} is the next moment.` : 'All moments have passed.'}`}
           </p>
         )}
-        {!winner && (
+        {!winner && canBlind && (
           <Button size="sm" variant="secondary" className={blind ? 'border-accent text-accent-ink' : undefined} onClick={toggleBlind} aria-pressed={blind}>
             {blind ? <EyeOff className="size-4" aria-hidden="true" /> : <Eye className="size-4" aria-hidden="true" />}
             {blind ? (nl ? 'Blind: aan' : 'Blind: on') : nl ? 'Blind ruiken' : 'Smell blind'}
@@ -199,7 +209,8 @@ export default function RoundSession({
         ))}
       </ol>
 
-      {step === 1 && (
+      {step === 1 && weighing}
+      {step === 1 && !split && (
         <section className="card rounded-card p-5">
           <h2 className="m-0 text-lg">{nl ? 'Eén weegblad voor alle proefjes' : 'One weighing sheet for all samples'}</h2>
           <p className="mt-1 mb-4 max-w-[60ch] text-sm text-muted">
@@ -281,7 +292,7 @@ export default function RoundSession({
                 ? 'Hartjes zijn de momenten waarop een strip je favoriet was. De lijn toont hoe sterk hij bleef.'
                 : 'Hearts are the moments a blotter was your favourite. The line shows how strong it stayed.'}
           </p>
-          <ul className="m-0 grid list-none gap-3 p-0 sm:grid-cols-3">
+          <ul className="m-0 grid list-none gap-3 p-0 sm:grid-cols-2 lg:grid-cols-[repeat(auto-fit,minmax(200px,1fr))]">
             {order.map((strip) => {
               const isWinner = winner === strip.batchId;
               return (
@@ -517,7 +528,7 @@ function MomentPanel({
             : null}
       </p>
 
-      <ul className="m-0 grid list-none gap-3 p-0 md:grid-cols-3">
+      <ul className="m-0 grid list-none gap-3 p-0 md:grid-cols-[repeat(auto-fit,minmax(200px,1fr))]">
         {strips.map((strip) => {
           const saved = evalsAt(strip.batchId, m.min);
           const d = draft[strip.batchId] ?? { intensity: null, notes: '' };

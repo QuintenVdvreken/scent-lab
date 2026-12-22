@@ -1,4 +1,5 @@
 import { AiNoticeHost } from '@/components/ai/AiNotice';
+import LumenProvider from '@/components/ai/LumenProvider';
 import { redirect } from 'next/navigation';
 import { getT } from '@/lib/i18n';
 import { dict, AXES_NAMES } from '@/lib/i18n/dict';
@@ -12,10 +13,14 @@ import { loadNotifications } from '@/lib/notifications';
 import { loadModules } from '@/lib/modules-server';
 import { parseAccountPrefs, type AccountPrefs } from '@/lib/prefs';
 import LookSync from '@/components/layout/LookSync';
+import { getProviderStatuses } from '@/lib/ai/providers';
 import NavProgress from '@/components/ui/NavProgress';
 
 /** Uitstraling en glassterkte uit je profiel, voor LookSync. */
 const lookOf = ({ look, glass }: AccountPrefs) => ({ look, glass });
+
+/** Zonder sleutel op de server is er geen Lumen, dus ook geen knop. */
+const lumenReady = () => getProviderStatuses().some((p) => p.configured);
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const user = await getUser();
@@ -70,11 +75,13 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         searchLabel={t('searchOpen')}
         notifications={notifications}
       />
+      <LumenProvider aiEnabled={(profile?.ai_enabled ?? true) && lumenReady()} nl={l === 'nl'}>
       <CommandPalette L={dict[l]} />
-      <AiNoticeHost seen={Boolean((profile?.layout as { ai_notice_seen?: boolean } | null)?.ai_notice_seen)} aiEnabled={profile?.ai_enabled ?? true} />
-      <NewIdeaDialog L={dict[l]} locale={l} />
+      <AiNoticeHost seen={Boolean((profile?.layout as { ai_notice_v2?: boolean } | null)?.ai_notice_v2)} aiEnabled={profile?.ai_enabled ?? true} />
+      <NewIdeaDialog L={dict[l]} />
       <CreateDrawers L={dict[l]} locale={l} axes={AXES_NAMES[l]} ownFamilies={parseFamilies(profile?.layout)} />
       <main id="main" className="min-w-0 max-w-[1560px] px-[clamp(16px,3.5vw,32px)] pt-5 pb-[calc(var(--dock)+40px)] md:pt-7">{children}</main>
+      </LumenProvider>
     </div>
   );
 }

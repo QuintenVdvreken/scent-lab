@@ -1,7 +1,6 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { getT } from '@/lib/i18n';
-import { makeFormat } from '@/lib/utils/format';
 import { dict } from '@/lib/i18n/dict';
 import { createClient } from '@/lib/db/server';
 import { MATERIAL_COLS } from '@/lib/types/materials';
@@ -12,7 +11,8 @@ import { materialsHaveTags, parseFamilies, tagCounts } from '@/lib/materials/tag
 import MaterialStock, { type Lot } from '@/components/materials/MaterialStock';
 import MaterialDilutions from '@/components/materials/MaterialDilutions';
 import MaterialImpressions, { type Impression } from '@/components/materials/MaterialImpressions';
-import { PageHeader } from '@/components/ui';
+import { effectiveIfra } from '@/lib/ifra/effective';
+import { PageHeader, cx } from '@/components/ui';
 
 export default async function EditMaterial({
   params,
@@ -77,6 +77,9 @@ export default async function EditMaterial({
     .filter((row) => row.parent_id === rootId)
     .map((row) => ({ id: row.id, name: row.name, pct: Number(row.dilution_pct), solvent: row.solvent, stock: stockOf(row.id) }));
   const nl = l === 'nl';
+  /* Wat de app zelf al weet uit IFRA 51 (via het CAS-nummer, of via de pure grondstof): dan ontbreekt er niets. */
+  const eff = initial ? effectiveIfra(initial, null) : null;
+  const knownIfra = initial && eff && (initial.parent_id || eff.basis !== 'not_verified') ? { cat4: eff.limits?.['4'] ?? null } : null;
 
   const posPrefill: Tier | undefined =
     sp.pos === 'top' || sp.pos === 'heart' || sp.pos === 'base' ? sp.pos : undefined;
@@ -111,54 +114,55 @@ export default async function EditMaterial({
           )}
         </p>
       </PageHeader>
-      <MaterialForm
-        key={initial?.id ?? 'new'}
-        L={dict[l]}
-        locale={l}
-        initial={initial}
-        prefill={prefill}
-        returnTo={returnTo}
-        tags={ownTags}
-        tagSuggestions={tagSuggestions}
-        ownFamilies={parseFamilies(profile?.layout)}
-        parents={(parents ?? []).filter((parent) => parent.id !== initial?.id) as { id: string; name: string }[]}
-      />
-      {initial && (
-        /* #m-stock is het doel van "Voorraad bijwerken" (batchcontrole); #stock blijft werken voor oude links. */
-        <div id="m-stock" className="mt-6 max-w-[960px] scroll-mt-20">
-          <span id="stock" className="block scroll-mt-20" aria-hidden="true" />
-          <MaterialStock materialId={initial.id} lots={(lots ?? []) as unknown as Lot[]} L={dict[l]} locale={l} />
-        </div>
-      )}
-      {initial && rootRow && (
-        <div className="max-w-[960px] scroll-mt-20">
-          {initial.parent_id && (
-            <p className="mb-3 text-sm text-muted">
-              {nl ? 'Dit is een verdunning van ' : 'This is a dilution of '}
-              <Link href={`/app/materials/edit/${rootRow.id}#dilutions`} className="font-medium text-accent-ink">
-                {rootRow.name}
-              </Link>
-              {` (${makeFormat(l).pct(Number(initial.dilution_pct))}${initial.solvent ? ` in ${initial.solvent}` : ''}).`}
-            </p>
+      {/* Info links; voorraad en verdunningen rechts, op een smal scherm bovenaan. */}
+      <div className={cx('grid max-w-[1200px] grid-cols-[minmax(0,1fr)] items-start gap-6', initial ? 'min-[1100px]:grid-cols-[minmax(0,1fr)_360px]' : 'max-w-[960px]')}>
+        {initial && (
+          <aside className={cx('grid grid-cols-[minmax(0,1fr)] items-start gap-4 min-[1100px]:sticky min-[1100px]:top-6 min-[1100px]:col-start-2 min-[1100px]:row-start-1', rootRow && 'md:max-[1099px]:grid-cols-2')}>
+            {/* #m-stock is het doel van "Voorraad bijwerken" (batchcontrole); #stock blijft werken voor oude links. */}
+            <div id="m-stock" className="scroll-mt-20">
+              <span id="stock" className="block scroll-mt-20" aria-hidden="true" />
+              <MaterialStock materialId={initial.id} lots={(lots ?? []) as unknown as Lot[]} L={dict[l]} locale={l} />
+            </div>
+            {rootRow && (
+              <MaterialDilutions
+                root={{ id: rootRow.id, name: rootRow.name, stock: stockOf(rootRow.id) }}
+                dilutions={dilutions}
+                solvents={((solventRows ?? []) as { id: string; name: string }[]).map((row) => ({ id: row.id, name: row.name, stock: stockOf(row.id) }))}
+                defaultSolvent={String(profile?.solvent ?? 'ethanol')}
+                lockedPct={initial.parent_id ? Number(initial.dilution_pct) : undefined}
+                lockedSolvent={initial.parent_id ? initial.solvent : undefined}
+                nl={nl}
+              />
+            )}
+          </aside>
+        )}
+        <div className="min-w-0 min-[1100px]:col-start-1 min-[1100px]:row-start-1">
+          <MaterialForm
+            key={initial?.id ?? 'new'}
+            L={dict[l]}
+            locale={l}
+            initial={initial}
+            prefill={prefill}
+            returnTo={returnTo}
+            knownIfra={knownIfra}
+            tags={ownTags}
+            tagSuggestions={tagSuggestions}
+            ownFamilies={parseFamilies(profile?.layout)}
+            parents={(parents ?? []).filter((parent) => parent.id !== initial?.id) as { id: string; name: string }[]}
+          />
+          {rootRow && (
+            <div className="mt-6">
+              <MaterialImpressions
+                materialId={rootRow.id}
+                name={rootRow.name}
+                impressions={(impressionRows ?? []) as unknown as Impression[]}
+                levels={[100, ...dilutions.map((row) => row.pct)]}
+                nl={nl}
+              />
+            </div>
           )}
-          <MaterialDilutions
-            root={{ id: rootRow.id, name: rootRow.name, stock: stockOf(rootRow.id) }}
-            dilutions={dilutions}
-            solvents={((solventRows ?? []) as { id: string; name: string }[]).map((row) => ({ id: row.id, name: row.name, stock: stockOf(row.id) }))}
-            defaultSolvent={String(profile?.solvent ?? 'ethanol')}
-            lockedPct={initial.parent_id ? Number(initial.dilution_pct) : undefined}
-            lockedSolvent={initial.parent_id ? initial.solvent : undefined}
-            nl={nl}
-          />
-          <MaterialImpressions
-            materialId={rootRow.id}
-            name={rootRow.name}
-            impressions={(impressionRows ?? []) as unknown as Impression[]}
-            levels={[100, ...dilutions.map((row) => row.pct)]}
-            nl={nl}
-          />
         </div>
-      )}
+      </div>
     </>
   );
 }

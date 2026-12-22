@@ -44,7 +44,7 @@ vi.mock('@/lib/materials', async (orig) => {
 
 import {
   applyIfraStandards, deleteMaterial, importAllergens, importMaterials, loadIfraTable, loadStarterAllergens, loadStarterMaterials,
-  makeDilution, mergeMaterials, previewCsvIfra, restoreMaterial, saveMaterial,
+  mergeMaterials, previewCsvIfra, restoreMaterial, saveMaterial,
 } from '@/app/actions/formulas';
 import { getT } from '@/lib/utils/i18n';
 import { STARTER } from '@/lib/materials/starter';
@@ -299,18 +299,6 @@ describe('small material actions', () => {
     expect(await restoreMaterial({ id: UUID } as any)).toEqual({ ok: true });
     db.on('materials', 'insert', { error: { message: 'x' } });
     expect(await restoreMaterial({ id: UUID } as any)).toEqual({ ok: false });
-  });
-
-  test('makeDilution', async () => {
-    expect(await makeDilution(UUID, 0)).toEqual({ ok: false });
-    expect(await makeDilution(UUID, 100)).toEqual({ ok: false });
-    db.on('materials', 'select', { data: null }, { data: { id: UUID, parent_id: UUID2 } }, { data: { id: UUID, name: 'Iso E', solvent: null, supplier_name: 'S' } }, { data: { id: UUID, name: 'Vanillin', solvent: 'DPG' } });
-    expect(await makeDilution(UUID, 10)).toEqual({ ok: false });
-    expect(await makeDilution(UUID, 10)).toEqual({ ok: false });
-    expect(await makeDilution(UUID, 10)).toEqual({ ok: true, name: 'Iso E 10% in ethanol' });
-    expect(db.find('materials', 'insert')[0].payload).toEqual({ name: 'Iso E 10% in ethanol', parent_id: UUID, dilution_pct: 10, solvent: 'ethanol', supplier_name: 'S' });
-    db.on('materials', 'insert', { error: { message: 'x' } });
-    expect(await makeDilution(UUID, 10)).toEqual({ ok: false, name: 'Vanillin 10% in DPG' });
   });
 
   test('allergen references', async () => {

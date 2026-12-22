@@ -4,6 +4,7 @@
  */
 import { stageOf, type BatchStageLabelHint, type Stage } from '@/lib/batches/calc';
 import { primaryFor, type PrimaryAction } from '@/lib/batches/primary';
+import { plural } from '@/lib/utils/i18n/plural';
 import { daysBetween, maturationStart, nextSmell, smellSchedule, type Drydown } from '@/lib/smell';
 
 /** De weegstand zoals de batchpagina hem telt: alleen regels met een geplande hoeveelheid, in de volgorde van de batch. */
@@ -61,7 +62,7 @@ export function batchNext(b: { status: string; label?: BatchStageLabelHint | nul
 export function primaryText(p: Exclude<PrimaryAction, null>, L: Record<string, string>): string {
   switch (p.kind) {
     case 'weigh':
-      if (p.done === 0) return L.hWeighLines.replace('{n}', String(p.total));
+      if (p.done === 0) return plural(L, 'hWeighLines', p.total);
       return p.next != null ? L.hResumeLine.replace('{n}', String(p.next)).replace('{total}', String(p.total)) : L.bWeighN.replace('{done}', String(p.done)).replace('{total}', String(p.total));
     case 'bottle':
       return L.actBottle;

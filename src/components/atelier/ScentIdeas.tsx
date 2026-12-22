@@ -21,7 +21,7 @@ import { AiNote, type AiNoteData } from '@/components/ai/AiNote';
 import { usePresence } from '@/lib/utils/presence';
 import { scentLabel } from '@/lib/materials/families';
 import type { Locale } from '@/lib/utils/i18n/dict';
-import { Button, SaveIndicator, buttonClass, cx, type SaveState } from '@/components/ui';
+import { AutoTextarea, Button, SaveIndicator, buttonClass, cx, type SaveState } from '@/components/ui';
 import ScentIdeasDialog from './ScentIdeasDialog';
 import { MenuButton } from './MenuButton';
 import {
@@ -717,12 +717,13 @@ export default function ScentIdeas({
           <div className="rounded-card border border-line bg-fill/30 p-2.5">
             <div className="flex flex-wrap items-center gap-2">
               <div className="relative min-w-[180px] flex-1">
-                <Sparkles className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-accent-ink" aria-hidden="true" />
-                <input
+                <Sparkles className="pointer-events-none absolute top-2.5 left-2.5 size-3.5 text-accent-ink" aria-hidden="true" />
+                <AutoTextarea
+                  minRows={2}
                   value={aiInstruction}
                   onChange={(event) => setAiInstruction(event.target.value)}
                   onKeyDown={(event) => {
-                    if (event.key === 'Enter') {
+                    if (event.key === 'Enter' && !event.shiftKey) {
                       event.preventDefault();
                       if (own) void runAi(items.length ? 'suggest' : 'build');
                     }
@@ -730,7 +731,7 @@ export default function ScentIdeas({
                   maxLength={350}
                   placeholder={own ? (nl ? 'Richting voor Lumen (optioneel)…' : 'Direction for Lumen (optional)…') : nl ? 'Of typ zelf een richting, bv. zout en hout…' : 'Or type a direction yourself, e.g. salt and wood…'}
                   aria-label={nl ? 'Richting voor Lumen' : 'Direction for Lumen'}
-                  className="h-8 w-full rounded-control border border-transparent bg-solid pr-2 pl-8 text-sm focus:border-accent focus:ring-3 focus:ring-accent/25 focus:outline-none"
+                  className="rounded-control border border-transparent bg-solid py-1.5 pr-2 pl-8 text-sm focus:border-accent focus:ring-3 focus:ring-accent/25 focus:outline-none"
                 />
               </div>
               <Button size="sm" variant="quiet" disabled={aiBusy !== null || owned.length === 0 || !own} aria-busy={aiBusy === 'suggest'} onClick={() => void runAi('suggest')}>

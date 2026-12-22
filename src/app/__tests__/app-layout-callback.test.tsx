@@ -29,6 +29,7 @@ vi.mock('@/lib/modules-server', () => ({ loadModules: async () => h.modules }));
 import AppLayout from '@/app/app/layout';
 import { GET } from '@/app/auth/callback/route';
 import AppSidebar from '@/components/AppSidebar';
+import LumenProvider from '@/components/ai/LumenProvider';
 import LookSync from '@/components/layout/LookSync';
 import { AiNoticeHost } from '@/components/ai/AiNotice';
 import CreateDrawers from '@/components/common/CreateDrawers';
@@ -47,7 +48,7 @@ describe('app layout', () => {
   });
 
   test('builds the sidebar from your profile, modules and notifications', async () => {
-    h.db.on('profiles', 'select', { data: { display_name: 'Quinn', ai_enabled: false, layout: { prefs: { look: 'liquid' }, ai_notice_seen: true, families: ['Rose'] } } });
+    h.db.on('profiles', 'select', { data: { display_name: 'Quinn', ai_enabled: false, layout: { prefs: { look: 'liquid' }, ai_notice_v2: true, families: ['Rose'] } } });
     h.notifications.mockResolvedValue([{ id: 'n1' }]);
     const tree = await AppLayout({ children: <p>page</p> });
     const side = propsOf(tree, AppSidebar);
@@ -71,6 +72,17 @@ describe('app layout', () => {
     const upd = h.db.queries.find((q: Any) => q.op === 'update');
     expect(upd.payload).toEqual({ display_name: 'N'.repeat(80) });
     expect(propsOf(tree, AiNoticeHost)).toEqual({ seen: false, aiEnabled: true });
+  });
+
+  test('Lumen is there with a key on the server and AI on', async () => {
+    const enabled = async () => propsOf(await AppLayout({ children: null }), LumenProvider).aiEnabled;
+    for (const key of ['GEMINI_API_KEY', 'GROQ_API_KEY', 'OPENROUTER_API_KEY', 'OPENAI_API_KEY', 'ANTHROPIC_API_KEY']) vi.stubEnv(key, '');
+    expect(await enabled()).toBe(false);
+    vi.stubEnv('GROQ_API_KEY', 'k');
+    expect(await enabled()).toBe(true);
+    h.db.on('profiles', 'select', { data: { ai_enabled: false } });
+    expect(await enabled()).toBe(false);
+    vi.unstubAllEnvs();
   });
 
   test('without a name anywhere the name stays empty', async () => {

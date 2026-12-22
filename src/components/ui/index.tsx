@@ -80,7 +80,8 @@ export function ButtonLink({ href, children, variant, size, className, ...rest }
   );
 }
 
-const CONTROL =
+/** Het uiterlijk van een invoerveld, ook voor een AutoTextarea in een formulier. */
+export const CONTROL =
   'field w-full rounded-control border border-transparent bg-fill px-3 transition-[background,border-color,box-shadow] duration-200 ' +
   'focus:border-accent focus:bg-solid focus:outline-none focus-visible:outline-none focus:ring-3 focus:ring-accent/25 ' +
   'aria-invalid:border-danger aria-invalid:ring-3 aria-invalid:ring-danger/20 disabled:opacity-60';

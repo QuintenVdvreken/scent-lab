@@ -9,6 +9,8 @@ import { createClient } from '@/lib/db/server';
 import { stageOf } from '@/lib/batches/calc';
 import { batchNext, primaryText, weighCounts } from '@/lib/batches/overview';
 import { todayIso } from '@/lib/batches/primary';
+import { baseIds } from '@/lib/batches/add';
+import { foldBase, stillToWeigh } from '@/lib/batches/mix';
 import { batchSchema } from '@/lib/batches/schema';
 import { loadSmellMany, parseDrydown, type Drydown } from '@/lib/smell';
 import { milestones, nextMilestone } from '@/lib/milestones';
@@ -30,6 +32,7 @@ interface Batch {
   created_at: string;
   released_at?: string | null;
   label?: { finished_at?: string | null } | null;
+  base?: unknown;
 }
 
 interface Formula {
@@ -102,7 +105,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
       .order('created_at', { ascending: false }),
     supabase
       .from('batches')
-      .select('id,number,product_name,status,target_g,maturation_until,created_at,released_at,label,formula_version_id')
+      .select('id,number,product_name,status,target_g,maturation_until,created_at,released_at,label,formula_version_id,base:snapshot->base')
       .order('created_at', { ascending: false }),
     supabase
       .from('evaluations')
@@ -143,18 +146,20 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   /* Voorraad & geplande batch-regels */
   const plannedOrActiveIds = rows.filter((b) => b.status === 'planned').map((b) => b.id);
   /* In de volgorde van de batch, zodat "Verder · regel 4 van 8" dezelfde regel noemt als de batchpagina (B6). */
-  const itemQuery = () => supabase.from('batch_items').select('batch_id,material_id,planned_g,actual_g').in('batch_id', plannedOrActiveIds);
+  const itemQuery = () => supabase.from('batch_items').select('id,batch_id,material_id,planned_g,actual_g').in('batch_id', plannedOrActiveIds);
   const { data: plannedItems } = plannedOrActiveIds.length
     ? (await batchSchema(supabase)).position
       ? await itemQuery().order('position')
       : await itemQuery()
     : { data: [] as { batch_id: string; material_id: string; planned_g: number; actual_g: number | null }[] };
 
+  /* Varianten uit een gemengde batch: hun olie is al van de voorraad af. */
+  const fromBase = baseIds(rows);
   const itemsPer = new Map<string, { planned_g: number | null; actual_g: number | null }[]>();
   for (const item of (plannedItems ?? []) as { batch_id: string; planned_g: number | null; actual_g: number | null }[]) {
     itemsPer.set(item.batch_id, [...(itemsPer.get(item.batch_id) ?? []), item]);
   }
-  const weighProgress = new Map([...itemsPer].map(([id, list]) => [id, weighCounts(list)]));
+  const weighProgress = new Map([...itemsPer].map(([id, list]) => [id, weighCounts(foldBase(list, fromBase))]));
   /* Ruikschema en beoordelingen van rijpende batches en batches in beoordeling: dezelfde hoofdactie als de batchpagina. */
   const smellIds = rows.filter((b) => b.status === 'maturing' || b.status === 'released').map((b) => b.id);
   const smellData = await loadSmellMany(supabase, smellIds);
@@ -178,7 +183,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const alerts = lowStock(
     materials.map((m) => ({ id: m.id, name: m.name, pricePerG: null, limit: m.low_stock_g == null ? null : Number(m.low_stock_g) })),
     stockByMaterial,
-    (plannedItems ?? []).map((item) => ({ material_id: String(item.material_id), grams: Number(item.planned_g) })),
+    stillToWeigh(plannedItems ?? [], fromBase),
     profile?.low_stock_g != null ? Number(profile.low_stock_g) : undefined,
   );
 
