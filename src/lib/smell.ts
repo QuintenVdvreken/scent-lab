@@ -227,19 +227,22 @@ export async function loadSmellMany(
   const evals: Record<string, { created_at: string; drydown: Drydown | null }[]> = {};
   if (!ids.length) return { maturationDays, evals };
   const evalSelect = (cols: string) => s.from('evaluations').select(cols).in('batch_id', ids);
-  const [days, first] = await Promise.all([s.from('batches').select('id,maturation_days').in('id', ids), evalSelect('batch_id,created_at,drydown')]);
-  const ev = first.error ? await evalSelect('batch_id,created_at') : first;
+  const [days, first] = await Promise.all([s.from('batches').select('id,maturation_days').in('id', ids), evalSelect('batch_id,timepoint_min,created_at,drydown')]);
+  const ev = first.error ? await evalSelect('batch_id,timepoint_min,created_at') : first;
   if (!days.error) {
     for (const row of (days.data ?? []) as unknown as { id: string; maturation_days?: unknown }[]) {
       maturationDays[String(row.id)] = row.maturation_days == null ? null : Number(row.maturation_days);
     }
   }
-  for (const row of (ev.data ?? []) as unknown as { batch_id: string | null; created_at: string; drydown?: unknown }[]) {
-    if (!row.batch_id) continue;
+  for (const row of (ev.data ?? []) as unknown as { batch_id: string | null; timepoint_min?: number; created_at: string; drydown?: unknown }[]) {
+    if (!row.batch_id || isFreshNote(row.timepoint_min, row.drydown)) continue;
     (evals[row.batch_id] ??= []).push({ created_at: row.created_at, drydown: parseDrydown(row.drydown) });
   }
   return { maturationDays, evals };
 }
+
+/** Wat je rook voor de batch ging rijpen, bij het bijsturen. Telt niet als beoordeling van de rijpe batch. */
+export const isFreshNote = (minutes: unknown, drydown: unknown) => Number(minutes) === 0 && !drydown;
 
 /** Opent het drydown-paneel op de batchpagina (bv. vanuit "Evaluate"). */
 export const LOG_SMELL_EVENT = 'scentlab:log-smell';

@@ -65,6 +65,11 @@ test('needs a login', async () => {
   await expect(addToBatch(BATCH, add())).rejects.toBeInstanceOf(RedirectError);
 });
 
+test('why you added it stays with the addition', async () => {
+  expect(await addToBatch(BATCH, add({ lines: [{ materialId: BERG, g: 0.1 }], why: 'fresher' }))).toMatchObject({ ok: true });
+  expect(batch().snapshot.adds[0].why).toBe('fresher');
+});
+
 test('materials for the panels', async () => {
   const { materials, byCas } = await loadMixMaterials();
   expect(materials.map((m) => [m.name, m.stock, m.isSolvent])).toEqual([['Alcohol', 500, true], ['Bergamot', 10, false], ['Hedione', null, false], ['Iso', null, false]]);

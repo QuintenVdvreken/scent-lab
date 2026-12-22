@@ -114,12 +114,20 @@ describe('going on with a mixed batch', () => {
     expect(at('planned', mix({ adding: { started: true } }), { done: 1 })).toMatchObject({ vars: { add: 1 }, secondaries: ['print'] });
   });
   test('weighed: split first; with alcohol bottling stays the main action', () => {
-    expect(at('weighed', mix())).toMatchObject({ primary: { kind: 'split' }, secondaries: ['addAlcohol', 'addMaterial', 'editWeights'] });
-    expect(at('weighed', mix({ carrier: true, editable: false }))).toMatchObject({ primary: { kind: 'bottle' }, secondaries: ['split', 'addMaterial'] });
+    expect(at('weighed', mix())).toMatchObject({ primary: { kind: 'split' }, secondaries: ['addAlcohol', 'editWeights'] });
+    expect(at('weighed', mix(), { canRest: true }).secondaries).toEqual(['macerate', 'addAlcohol', 'editWeights']);
+    expect(at('weighed', mix({ carrier: true, editable: false }))).toMatchObject({ primary: { kind: 'bottle' }, secondaries: ['split'] });
     expect(at('weighed', mix({ variants: { roundId: 'r' }, left: 0.27 }))).toMatchObject({ primary: { kind: 'variants', roundId: 'r', weigh: false }, secondaries: ['useLast'] });
     expect(at('weighed', mix({ variants: { roundId: 'r' }, left: 0.05 })).secondaries).toEqual([]);
     expect(at('weighed', null).secondaries).toEqual(['editWeights']);
     expect(at('weighed', mix(), { locked: true }).secondaries).toEqual([]);
+  });
+  test('a poured variant macerates on its own; without that step it is bottled', () => {
+    const variantOf = { roundId: 'r' };
+    expect(at('weighed', mix({ variantOf, editable: false }), { canRest: true })).toMatchObject({ primary: { kind: 'macerate' }, secondaries: ['addAlcohol', 'allVariants'] });
+    expect(at('weighed', mix({ variantOf, carrier: true, editable: false }))).toMatchObject({ primary: { kind: 'bottle' }, secondaries: ['allVariants'] });
+    expect(mixMenu('weighed', { rejected: false, locked: false, mix: mix({ variantOf }) })).toEqual(['split', 'bottleAsIs']);
+    expect(mixMenu('weighed', { rejected: false, locked: false, mix: mix({ variantOf, carrier: true, left: 0 }) })).toEqual(['addAlcohol', 'bottleAsIs']);
   });
   test('the More menu has what the panel does not show', () => {
     const menu = (stage: Parameters<typeof mixMenu>[0], m: NowMix | null, o = {}) => mixMenu(stage, { rejected: false, locked: false, mix: m, ...o });

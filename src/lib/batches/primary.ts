@@ -18,6 +18,8 @@ export type PrimaryAction =
   /** Verder met een gemengde batch: splitsen, of naar de varianten die er al zijn. */
   | { kind: 'split' }
   | { kind: 'variants'; roundId: string; weigh: boolean }
+  /** Een variant laten macereren zonder eerst te bottelen. */
+  | { kind: 'macerate' }
   | null;
 
 export interface PrimaryCtx {

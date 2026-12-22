@@ -695,7 +695,7 @@ describe('going on with a mixed batch', () => {
     setup({ batch: { snapshot: { ...card, base, round } }, items: [line('a', null)] });
     let tree = await open();
     expect(nowOf(tree).now).toMatchObject({ kind: 'part', primary: { kind: 'variants', roundId: 'r1', weigh: true } });
-    expect(nowOf(tree).mix.part).toEqual({ number: 'B-000', mod: 'B' });
+    expect(nowOf(tree).mix.part).toEqual({ number: 'B-000', mod: 'B', roundId: 'r1' });
     expect(propsOf<Any>(tree, BatchWeigh)).toMatchObject({ locked: true, lockedNote: 'Weigh this on the variants sheet' });
     expect(has(tree, WeighMode)).toBe(false);
     expect(has(tree, MixPanels)).toBe(false);
@@ -703,6 +703,21 @@ describe('going on with a mixed batch', () => {
     setup({ batch: { snapshot: { ...card, base, round: { ...round, solo: true } } }, items: [line('a', null)] });
     tree = await open();
     expect(textOf(propsOf<Any>(tree, PageHeader).sub)).not.toContain('Variant B');
+  });
+
+  test('a poured variant: its wish, what was added when splitting, and macerating as the next step', async () => {
+    const base = { batch_id: 'p', number: 'B-000', taken_g: 2, poured_at: 'now', item_ids: ['a'] };
+    const items = [{ item_id: 'a', material_id: 'm-a', name: 'a', planned_g: 2 }, { item_id: 'c', material_id: 'm-c', name: 'c', planned_g: 8, carrier: true }];
+    setup({ batch: { status: 'weighed', snapshot: { ...card, base, items, round: { id: 'r1', mod: 'B', change: 'sweeter', split: true } } }, items: [line('a', 2), line('b', 0.05), line('c', 8)], evals: [
+      { id: 'e1', timepoint_min: 0, intensity: null, notes: 'a bit sharp', created_at: '2026-12-22T10:00:00Z' },
+      { id: 'e2', timepoint_min: 0, intensity: null, notes: null, created_at: '2026-12-22T11:00:00Z' },
+    ] });
+    const now = nowOf(await open());
+    expect(now.now.primary).toEqual({ kind: 'macerate' });
+    expect(now.now.secondaries).toContain('allVariants');
+    expect(now.tune).toEqual({ wish: 'sweeter', log: ['0.05 g b', 'a bit sharp'] });
+    /* What you smelled while adjusting is not a review of the matured batch. */
+    expect(now.evalCount).toBe(0);
   });
 
   test('an addition: only the new lines count, the rest is in the mix', async () => {

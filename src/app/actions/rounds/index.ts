@@ -146,7 +146,8 @@ export async function saveMoment(roundId: string, payload: z.input<typeof Moment
 
 /**
  * De winnaar wordt een nieuwe versie bovenaan, met de verandering in de notitie.
- * De andere proefjes gaan naar afgekeurd; hun versies en beoordelingen blijven staan.
+ * De andere proefjes gaan naar afgekeurd; hun versies en beoordelingen blijven staan. Bij varianten uit een gemengde
+ * batch is kiezen alleen een markering: die leven elk verder.
  */
 export async function pickWinner(roundId: string, batchId: string, nl: boolean): Promise<{ ok: boolean; formulaId?: string; version?: number }> {
   const s = await auth();
@@ -169,7 +170,7 @@ export async function pickWinner(roundId: string, batchId: string, nl: boolean):
     await s.from('formula_versions').update({ notes: note }).eq('id', cloned as string);
   }
   await patchRound(s, roundId, { winner: batchId });
-  for (const row of batches) {
+  for (const row of win.round!.split ? [] : batches) {
     if (row.id !== batchId && row.status !== 'rejected') await s.from('batches').update({ status: 'rejected' }).eq('id', row.id);
   }
   revalidatePath('/app', 'layout');

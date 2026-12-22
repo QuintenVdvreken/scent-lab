@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { addText, readAdds } from '@/lib/batches/add';
 import { fitLines } from '@/lib/ai/pageSnapshot';
 import type { RefKind, Refs } from '@/lib/ai/offers';
 
@@ -117,7 +118,7 @@ async function atelier(s: SupabaseClient, id: string, version: string | null, re
 
 const STEP: Record<string, string> = {
   planned: 'weigh the open lines',
-  weighed: 'bottle it, or first add alcohol, add a material or split it into variants',
+  weighed: 'smell it and adjust it by adding something, divide it into variants that each get their own change, or let it macerate (bottling can come later)',
   bottled: 'let it mature',
   maturing: 'let it mature, then smell and evaluate',
   released: 'done; smell again when you like',
@@ -128,7 +129,7 @@ async function batch(s: SupabaseClient, id: string, ref: Ref): Promise<Loaded> {
   const { data: b } = await s.from('batches').select('*').eq('id', id).single();
   if (!b) return null;
   const [items, evals, parts, own] = await Promise.all([
-    s.from('batch_items').select('material_id,planned_g,actual_g,materials(name,note_position,is_solvent)').eq('batch_id', id).order('position'),
+    s.from('batch_items').select('id,material_id,planned_g,actual_g,materials(name,note_position,is_solvent)').eq('batch_id', id).order('position'),
     /* Alleen je eigen notities. Namen en teksten van testers van buiten staan in een andere tabel en gaan nooit mee. */
     s.from('evaluations').select('timepoint_min,intensity,notes').eq('batch_id', id).order('timepoint_min'),
     s.from('batches').select('id,number,status').contains('snapshot', { base: { batch_id: id } }),
@@ -137,6 +138,8 @@ async function batch(s: SupabaseClient, id: string, ref: Ref): Promise<Loaded> {
   const snap = (b.snapshot ?? {}) as { product?: { pct?: number; kind?: string }; base?: { number?: string; taken_g?: number } };
   const rows = rowsOf(items);
   const open = rows.filter((r) => r.actual_g == null).length;
+  const nameOf = new Map(rows.map((r) => [String(r.material_id), ((r.materials ?? {}) as Row).name]));
+  const lineOf = new Map(rows.map((r) => [String(r.id), { material_id: String(r.material_id), planned_g: Number(r.planned_g), actual_g: r.actual_g == null ? null : Number(r.actual_g) }]));
   return {
     kind: 'batch',
     label: `Batch ${b.number}`,
@@ -152,6 +155,7 @@ async function batch(s: SupabaseClient, id: string, ref: Ref): Promise<Loaded> {
         const m = (r.materials ?? {}) as Row;
         return `[${ref('material', r.material_id)}] ${text(m.name, 80)}: ${g(r.planned_g)} / ${r.actual_g == null ? 'open' : g(r.actual_g)}${m.is_solvent ? ', solvent' : ''}`;
       }),
+      ...readAdds(b.snapshot).map((add) => `Added later: ${text(addText(add, lineOf, (id) => String(nameOf.get(id)), 'en'), 200)}`),
       `Notes: ${text(b.notes, 1000) || '(none)'}`,
       ...rowsOf(evals).map((e) => `Smelled after ${Math.round(Number(e.timepoint_min) / 60)} h, intensity ${e.intensity ?? '?'}: ${text(e.notes)}`),
       ...rowsOf(parts).map((p) => `Variant made from this batch: [${ref('batch', p.id)}] ${p.number}, ${p.status}`),

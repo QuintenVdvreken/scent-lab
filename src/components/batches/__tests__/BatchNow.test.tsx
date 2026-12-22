@@ -71,6 +71,9 @@ interface Opts {
   L?: Record<string, string>;
   nowMix?: Any;
   mix?: Any;
+  canRest?: boolean;
+  tune?: Any;
+  aiEnabled?: boolean;
 }
 const props = (o: Opts = {}) => {
   const b = batch(o.batch);
@@ -96,6 +99,7 @@ const props = (o: Opts = {}) => {
     notesOn: o.notes != null,
     fromActuals: Boolean(o.fromActuals),
     mix: o.nowMix,
+    canRest: o.canRest,
   });
   return {
     batch: b,
@@ -116,6 +120,8 @@ const props = (o: Opts = {}) => {
     fromActuals: o.fromActuals,
     estimatedMl: o.estimatedMl,
     mix: o.mix,
+    tune: o.tune,
+    aiEnabled: o.aiEnabled,
     locale: o.locale,
     L: o.L ?? L,
   };
@@ -784,18 +790,45 @@ describe('BatchNow: going on with a mixed batch', () => {
   const mix = (o: Any = {}) => ({ left: 0.27, total: 4.02, split: false, part: null, ...o });
   const weighed = { batch: { status: 'weighed' }, weigh: { done: 4, total: 4 } };
 
-  test('weighed: split, add alcohol or a material', async () => {
+  test('weighed: smell and adjust, split, or add alcohol', async () => {
     const user = userEvent.setup();
     const seen: Any[] = [];
     const off = onMix((detail) => seen.push(detail));
     const { unmount } = ui({ ...weighed, nowMix: nowMix(), mix: mix() });
     expect(primaries().map((el) => el.textContent)).toEqual(['Split into variants']);
-    for (const name of ['Split into variants', 'Add alcohol', 'Add a material']) await user.click(screen.getByRole('button', { name }));
+    expect(screen.getByRole('heading', { name: 'Weighed. Now smell it.' })).toBeInTheDocument();
+    for (const name of ['Split into variants', 'Add alcohol']) await user.click(screen.getByRole('button', { name }));
     unmount();
-    ui({ ...weighed, nowMix: nowMix({ carrier: true }), mix: mix() });
+    ui({ ...weighed, nowMix: nowMix({ carrier: true }), mix: mix(), tune: { wish: 'sweeter', log: [] }, aiEnabled: true });
+    expect(screen.getByRole('button', { name: 'Ask Lumen what to add' })).toBeEnabled();
+    await user.click(screen.getByRole('button', { name: 'Pick a material yourself' }));
     await user.click(screen.getByRole('button', { name: 'Split into variants' }));
-    expect(seen).toEqual([{ panel: 'split' }, { panel: 'add', focus: 'alcohol' }, { panel: 'add', focus: 'material' }, { panel: 'split' }]);
+    expect(seen).toEqual([{ panel: 'split' }, { panel: 'add', focus: 'alcohol' }, { panel: 'add', focus: 'material', lines: [], why: 'sweeter' }, { panel: 'split' }]);
     off();
+  });
+
+  test('a variant starts macerating with its own days; a whole batch can too', async () => {
+    const user = userEvent.setup();
+    const { unmount } = ui({ ...weighed, canRest: true, nowMix: nowMix({ variantOf: { roundId: 'r1' } }), mix: mix({ part: { number: 'B-1', mod: 'B', roundId: 'r1' } }), tune: { wish: 'sweeter', log: ['0.05 g Vanillin'] } });
+    expect(primaries().map((el) => el.textContent)).toEqual(['Start macerating']);
+    expect(screen.getByRole('link', { name: 'All variants' })).toHaveAttribute('href', '/app/rounds/r1');
+    /* Something was added already: the wish is done. */
+    expect(screen.getByRole('textbox', { name: /What do you smell/ })).toHaveValue('');
+    await waitFor(() => expect(document.querySelector('[data-now-primary]')).toBeInTheDocument());
+    await user.click(screen.getByRole('button', { name: 'Start macerating' }));
+    const dialog = await screen.findByRole('dialog');
+    await user.click(within(dialog).getByRole('button', { name: '42 days' }));
+    acts.moveBatch.mockResolvedValueOnce({ ok: true });
+    await user.click(within(dialog).getByRole('button', { name: 'Start macerating' }));
+    await waitFor(() => expect(acts.moveBatch).toHaveBeenCalledWith('b1', 'macerating', 42, { from: 'weighed' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    unmount();
+    ui({ ...weighed, canRest: true, nowMix: nowMix(), mix: mix(), defaultMaturationDays: 21, locale: 'nl' });
+    await user.click(screen.getByRole('button', { name: 'In één geheel macereren' }));
+    const nl = await screen.findByRole('dialog');
+    expect(within(nl).getByRole('textbox', { name: /^Dagen/ })).toHaveValue('21');
+    await user.click(within(nl).getByRole('button', { name: 'Annuleer' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 
   test('split already: to the variants, and what is left', async () => {

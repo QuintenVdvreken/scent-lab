@@ -165,6 +165,9 @@ export function readRound(snapshot: unknown): RoundInfo | null {
   };
 }
 
+/** De naam van een variant als eerste wens, tenzij die alleen zegt wat er al bij ging ("+0,05 g Vanilline"). */
+export const wishOf = (change: string) => (/^(\+|Unchanged$|Ongewijzigd$)/.test(change) ? '' : change);
+
 /** Welk ruikmoment is nu aan de beurt, en hoe lang nog tot het volgende. */
 export function momentState(dippedAt: string | null | undefined, now = Date.now()) {
   if (!dippedAt) return { due: 0, next: null as null | { min: number; inMs: number } };

@@ -88,11 +88,11 @@ describe('loadSmellMany', () => {
     const out = await loadSmellMany(
       client({ data: null, error: { message: 'no column' } }, (cols) => {
         asked.push(cols);
-        return cols.includes('drydown') ? { data: null, error: { message: 'no column' } } : { data: [{ batch_id: 'b1', created_at: '2026-12-02' }] };
+        return cols.includes('drydown') ? { data: null, error: { message: 'no column' } } : { data: [{ batch_id: 'b1', timepoint_min: 60, created_at: '2026-12-02' }, { batch_id: 'b1', timepoint_min: 0, created_at: '2026-12-01' }] };
       }),
       ['b1'],
     );
-    expect(asked).toEqual(['batch_id,created_at,drydown', 'batch_id,created_at']);
+    expect(asked).toEqual(['batch_id,timepoint_min,created_at,drydown', 'batch_id,timepoint_min,created_at']);
     /* No rows at all: nothing known, nothing to smell. */
     expect(await loadSmellMany(client({ data: null }, () => ({ data: null })), ['b1'])).toEqual({ maturationDays: {}, evals: {} });
     expect(out).toEqual({ maturationDays: {}, evals: { b1: [{ created_at: '2026-12-02', drydown: null }] } });

@@ -19,6 +19,7 @@ import { MixLoading, OnlyAdd } from './AddToBatch';
 import AlcoholChoice, { carrierOf, type AlcoholDraft } from './AlcoholChoice';
 import ExtraLines, { extraGrams, type ExtraDraft } from './ExtraLines';
 import type { MixInfo } from './mixInfo';
+import WishFill from '@/components/batches/tune/WishFill';
 import { useMixMaterials } from './useMixMaterials';
 
 export interface VariantStart {
@@ -41,7 +42,7 @@ type Reason = Extract<SplitBatchResult, { ok: false }>['reason'];
  * Een gemengde batch verdelen in varianten: hoeveel, hoeveel gram elk, en wat er per variant bij komt. De grammen
  * staan al ingevuld, met een beetje over.
  */
-export default function SplitBatch({ open, onClose, info, last, start, nl, L }: { open: boolean; onClose: () => void; info: MixInfo; last: boolean; start: VariantStart[] | null; nl: boolean; L: Record<string, string> }) {
+export default function SplitBatch({ open, onClose, info, last, start, aiEnabled = false, nl, L }: { open: boolean; onClose: () => void; info: MixInfo; last: boolean; start: VariantStart[] | null; aiEnabled?: boolean; nl: boolean; L: Record<string, string> }) {
   const router = useRouter();
   const k = kText(nl);
   const f = makeFormat(nl ? 'nl' : 'en');
@@ -210,6 +211,7 @@ export default function SplitBatch({ open, onClose, info, last, start, nl, L }: 
               {same && <AlcoholChoice value={{ ...shared, carrierId: plans[0]?.carrier?.id ?? shared.carrierId }} onChange={setShared} solvents={solvents} onAdded={load.retry} presets={info.presets} label={k.kMakeAlcohol} noLabel={k.kNotYet} k={k} f={f} />}
             </section>
           )}
+          {!last && <p className="m-0 max-w-[65ch] text-sm text-muted">{k.kSplitFree}</p>}
           <ul className={cx('m-0 grid list-none gap-4 p-0', variants.length > 1 && 'md:grid-cols-2')}>
             {plans.map((plan, i) => {
               const { variant } = plan;
@@ -252,10 +254,20 @@ export default function SplitBatch({ open, onClose, info, last, start, nl, L }: 
                       <Field label={k.kSwGrams} htmlFor={`${field}-g`} className="mb-0!">
                         <Input id={`${field}-g`} type="text" inputMode="decimal" value={variant.g} onChange={(e) => patch(variant.key, { g: e.target.value })} aria-label={`${k.kSplitFrom}, ${title}`} className="text-right tabular-nums" />
                       </Field>
-                      <Field label={k.kSplitLabel} htmlFor={`${field}-l`} className="mb-0!">
-                        <Input id={`${field}-l`} type="text" maxLength={60} value={variant.label ?? plan.label} placeholder={plan.label} onChange={(e) => patch(variant.key, { label: e.target.value })} aria-label={`${k.kSplitLabel}, ${title}`} />
+                      <Field label={k.kSplitWant} htmlFor={`${field}-l`} className="mb-0!">
+                        <Input id={`${field}-l`} type="text" maxLength={60} value={variant.label ?? (plan.extra.length ? plan.label : '')} placeholder={plan.extra.length ? plan.label : k.kSplitWantPh} onChange={(e) => patch(variant.key, { label: e.target.value })} aria-label={`${k.kSplitWant}, ${title}`} />
                       </Field>
                     </div>
+                    {aiEnabled && (
+                      <WishFill
+                        batchId={info.batchId}
+                        g={plan.g}
+                        wish={variant.label?.trim() ?? ''}
+                        name={title}
+                        onFill={(lines) => patch(variant.key, { add: lines.map((line) => ({ materialId: line.materialId, g: String(line.g) })) })}
+                        nl={nl}
+                      />
+                    )}
                     <ExtraLines
                       lines={variant.add}
                       onChange={(add) => patch(variant.key, { add })}

@@ -8,9 +8,12 @@ type Any = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 vi.mock('next/headers', async () => (await import('@/test/pages')).headersMock);
 vi.mock('next/navigation', async () => (await import('@/test/pages')).navigationMock);
 vi.mock('@/lib/db/server', async () => (await import('@/test/pages')).dbMock);
-const h = vi.hoisted(() => ({ parts: [] as unknown[] }));
+const h = vi.hoisted(() => ({ parts: [] as unknown[], days: true }));
+vi.mock('@/lib/batches/schema', () => ({ batchSchema: async () => ({ maturationDays: h.days }) }));
 vi.mock('@/lib/batches/parts', () => ({ loadParts: async () => h.parts }));
 
+import { addText } from '@/lib/batches/add';
+import { wishOf } from '@/lib/rounds';
 import RoundSession from '@/components/rounds/RoundSession';
 import { PageHeader } from '@/components/ui';
 
@@ -36,7 +39,7 @@ function setup(rows: Any[], o: { parent?: Any; parentItems?: Any; profile?: Any 
   page.db.on('profiles', 'select', { data: o.profile ?? null });
 }
 const open = async () => (await import('@/app/app/rounds/[id]/page')).default({ params: sp({ id: ID }) });
-beforeEach(() => { resetPage(); h.parts = []; });
+beforeEach(() => { resetPage(); h.parts = []; h.days = true; });
 
 describe('a round of variants from one batch', () => {
   test('per variant what you pour and what you add, and what is left', async () => {
@@ -62,6 +65,46 @@ describe('a round of variants from one batch', () => {
     page.locale = 'nl';
     setup(batches());
     expect(propsOf<Any>(await open(), PageHeader).title).toBe('Varianten');
+  });
+  describe('the board, once everything is weighed', () => {
+    const settled = (over: Any = {}) => {
+      const [b, a] = batches({ items: [{ item_id: 'a2', carrier: true }, { item_id: 'a4', carrier: true }], adds: [{ id: 'x', at: '2026-12-22T10:00:00Z', why: 'fresher', item_ids: ['a3'], mixed_ids: [] }] });
+      return [{ ...b, status: 'weighed', ifra_category: '4', label: null, ...over }, { ...a, ifra_category: '4', label: null }];
+    };
+    const boardOf = async () => propsOf<Any>(await open(), RoundSession).split.board;
+    test('each variant: what it is, where it is, and what you did', async () => {
+      setup(settled(), { profile: { weigh_mode: 'g3', ai_enabled: false, layout: { prefs: { defaultMaturationDays: 21 } } } });
+      page.db.on('evaluations', 'select', { data: [{ batch_id: 'b', timepoint_min: 0, notes: 'soft', created_at: '2026-12-22T11:00:00Z' }, { batch_id: 'b', timepoint_min: 0, notes: 'greener', created_at: '2026-12-22T09:00:00Z' }, { batch_id: 'b', timepoint_min: 60, notes: 'later', created_at: '2026-12-22T12:00:00Z' }] });
+      const board = await boardOf();
+      expect(board).toMatchObject({ defaultDays: 21, aiEnabled: false });
+      expect(board.cards).toEqual([
+        expect.objectContaining({ batchId: 'a', state: 'weigh', stage: 'Planned', made: '1.32 g · 81.1%', log: ['fresher: 0.05 g M a3'], day: null, picked: false }),
+        expect.objectContaining({ batchId: 'b', state: 'ready', stage: 'Weighed', made: '0 g · only oil', log: ['0.1 g ?', 'greener', 'soft'] }),
+      ]);
+      expect(board.cards[1].info).toMatchObject({ batchId: 'b', items: 2, canAdd: true, labHref: '/app/atelier/f?tab=lab&v=2' });
+    });
+    test('a wish is not what was already added; a line that is gone is skipped', () => {
+      expect(['+0.05 g Bergamot', 'Unchanged', 'sweeter'].map(wishOf)).toEqual(['', '', 'sweeter']);
+      expect(addText({ item_ids: ['gone'], why: 'fresher' }, new Map(), String, 'en')).toBe('fresher');
+    });
+    test('macerating, rejected, locked and split again', async () => {
+      const at = async (over: Any) => { setup(settled(over)); return (await boardOf()).cards[1]; };
+      const until = new Date(Date.now() + 10 * 864e5).toISOString().slice(0, 10);
+      expect(await at({ status: 'maturing', maturation_until: until, maturation_days: 14 })).toMatchObject({ state: 'later', stage: 'Maturing', day: { total: 14 } });
+      h.days = false;
+      expect((await at({ status: 'maturing', maturation_until: until })).day).toMatchObject({ total: 28 });
+      expect((await at({ status: 'maturing', maturation_until: null })).day).toBeNull();
+      expect(await at({ status: 'rejected' })).toMatchObject({ state: 'later', stage: 'Rejected' });
+      expect(await at({ locked: true })).toMatchObject({ state: 'later' });
+      h.parts = [{ status: 'planned', taken_g: 1, poured_at: null, poured_g: 0 }];
+      const again = await at({ formula_version_id: null });
+      expect(again.info).toMatchObject({ canAdd: false, labHref: null });
+    });
+    test('the last bit on its own has no board', async () => {
+      const [b] = settled();
+      setup([{ ...b, snapshot: { ...b.snapshot, round: { ...b.snapshot.round, solo: true } } }]);
+      expect(await boardOf()).toBeNull();
+    });
   });
   test('a split round without an origin is an ordinary round', async () => {
     setup([{ ...batches()[1], snapshot: { round: round('A') } }]);

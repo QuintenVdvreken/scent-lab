@@ -46,6 +46,8 @@ export function MixLoading({ failed, retry, k }: { failed: boolean; retry: () =>
 export interface AddStart {
   focus: 'material' | 'alcohol';
   lines?: ExtraDraft[];
+  /** Wat je rook of wilde. */
+  why?: string;
 }
 
 /**
@@ -113,6 +115,7 @@ export default function AddToBatch({ open, onClose, info, start, nl, L }: { open
           alcohol: alcohol.on ? { kind: fixed?.kind ?? alcohol.kind, pct: alcohol.pct, carrierId: carrier!.id } : null,
           override: warnings.length > 0,
           specConfirmed: specs,
+          ...(start.why ? { why: start.why.slice(0, 200) } : {}),
           expect: { status: info.status, items: info.items },
         }).catch(() => ({ ok: false, reason: 'db' }) as const);
     setBusy(false);
@@ -149,6 +152,7 @@ export default function AddToBatch({ open, onClose, info, start, nl, L }: { open
         {now == null
           ? fill(k.kInMixNow, { g: f.g(glass.oil, { dp: 3 }) })
           : fill(k.kInMixNowAlc, { g: f.g(glass.oil, { dp: 3 }), c: f.g(glass.carrier, { dp: 3 }), name: glass.lines.find((line) => line.carrier)!.name, pct: f.pct(now, 1) })}
+        {start.why && <span className="mt-1 block text-muted">{fill(k.kTuneFor, { why: start.why })}</span>}
         {info.status !== 'weighed' && <span className="mt-1 block text-muted">{k.kMixGoesBack}</span>}
       </p>
       {!load.data ? (

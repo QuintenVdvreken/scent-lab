@@ -57,11 +57,11 @@ describe('batch', () => {
   test('lines, next step, notes, evaluations and parts, but no outside testers', async () => {
     own();
     db.on('batches', 'select',
-      { data: { id: ID, number: 'B-1', product_name: 'Fig', status: 'planned', locked: true, created_at: '2026-12-01T00:00:00Z', maturation_until: '2027-01-01', bottles: 2, bottle_ml: 30, notes: 'Smells green', snapshot: { product: { kind: 'spray', pct: 18 }, base: { number: 'B-0', taken_g: 1.25 } } } },
+      { data: { id: ID, number: 'B-1', product_name: 'Fig', status: 'planned', locked: true, created_at: '2026-12-01T00:00:00Z', maturation_until: '2027-01-01', bottles: 2, bottle_ml: 30, notes: 'Smells green', snapshot: { product: { kind: 'spray', pct: 18 }, base: { number: 'B-0', taken_g: 1.25 }, adds: [{ id: 'x', why: 'fresher', item_ids: ['i1', 'i2'] }] } } },
       { data: [{ id: 'bp', number: 'B-2', status: 'weighed' }] });
     db.on('batch_items', 'select', { data: [
-      { material_id: 'mb', planned_g: 1, actual_g: 1.01, materials: { name: 'Bergamot' } },
-      { material_id: 'me', planned_g: 9, actual_g: null, materials: { name: 'Ethanol', is_solvent: true } },
+      { id: 'i1', material_id: 'mb', planned_g: 1, actual_g: 1.01, materials: { name: 'Bergamot' } },
+      { id: 'i2', material_id: 'me', planned_g: 9, actual_g: null, materials: { name: 'Ethanol', is_solvent: true } },
       { material_id: 'x', planned_g: 1, actual_g: null, materials: null },
     ] });
     db.on('evaluations', 'select', { data: [{ timepoint_min: 120, intensity: 3, notes: 'soft' }, { timepoint_min: 60, notes: null }] });
@@ -72,6 +72,7 @@ describe('batch', () => {
     expect(f.text).toContain('Product: spray, 18% oil');
     expect(f.text).toContain('Poured from batch B-0: 1.25 g');
     expect(f.text).toContain('Bergamot: 1 g / 1.01 g');
+    expect(f.text).toContain('Added later: fresher: 1.01 g Bergamot, 9 g Ethanol');
     expect(f.text).toContain('Ethanol: 9 g / open, solvent');
     expect(f.text).toContain('Smelled after 2 h, intensity 3: soft');
     expect(f.text).toContain('Smelled after 1 h, intensity ?:');

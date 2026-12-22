@@ -83,7 +83,7 @@ export default function SplitWeigh({
   left: number;
   tolerance: number;
   step: number;
-  /** Eén deel: na de laatste cel naar die batch, zonder strips en ruiken. */
+  /** Eén deel: na de laatste cel naar die batch, zonder overzicht van varianten. */
   solo: boolean;
   onDone: () => void;
   nl: boolean;
@@ -229,7 +229,7 @@ export default function SplitWeigh({
             </ButtonLink>
           ) : (
             <Button variant="primary" onClick={onDone}>
-              {k.kSwDip}
+              {k.kBoardToIt}
             </Button>
           )}
         </div>

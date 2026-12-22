@@ -3,9 +3,11 @@
 import { makeFormat } from '@/lib/utils/format';
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Check, Eye, EyeOff, Heart, Trophy } from 'lucide-react';
+import { ArrowLeft, Check, Eye, EyeOff, Heart, Trophy } from 'lucide-react';
 import { dipRound, pickWinner, saveMoment, weighRound } from '@/app/actions/rounds';
 import SplitWeigh, { type SplitStrip } from '@/components/rounds/SplitWeigh';
+import VariantBoard, { type BoardCard } from '@/components/rounds/VariantBoard';
+import { kText } from '@/lib/i18n/wp/k';
 import { MOMENTS, momentState, type Mod } from '@/lib/rounds';
 import { pushToast } from '@/components/ui/ToastProvider';
 import { Button, ButtonLink, Input, chipClass, cx, segBar, segItem } from '@/components/ui';
@@ -98,14 +100,16 @@ export default function RoundSession({
   winner: string | null;
   evaluations: RoundEval[];
   /** Varianten uit een gemengde batch: overgieten en aanvullen in plaats van alles afwegen. */
-  split?: { parent: { id: string; number: string }; strips: SplitStrip[]; left: number; tolerance: number; step: number; solo: boolean; L: { ok: string; warn: string; over: string } } | null;
+  split?: { parent: { id: string; number: string }; strips: SplitStrip[]; left: number; tolerance: number; step: number; solo: boolean; L: { ok: string; warn: string; over: string }; board: { cards: BoardCard[]; defaultDays: number; aiEnabled: boolean; L: Record<string, string> } | null } | null;
   nl: boolean;
 }) {
   const router = useRouter();
   const lang = nl ? 'nl' : 'en';
   const allWeighed = strips.every((strip) => strip.weighed);
-  const initialStep = winner ? 4 : !allWeighed ? 1 : !dippedAt ? 2 : 3;
+  const initialStep = winner ? 4 : !allWeighed && !split ? 1 : !dippedAt ? 2 : 3;
   const [step, setStep] = useState(initialStep);
+  /* Varianten uit een mengsel leven elk verder; vergelijken op strips is een zijstap. */
+  const [comparing, setComparing] = useState(false);
   const [blind, setBlind] = useState(false);
   const [busy, setBusy] = useState(false);
   const [now, setNow] = useState(() => Date.now());
@@ -148,19 +152,26 @@ export default function RoundSession({
     return result.ok;
   };
 
-  const steps = [
+  const allSteps = [
     { n: 1, label: nl ? 'Afwegen' : 'Weigh', done: allWeighed },
     { n: 2, label: nl ? 'Strips dopen' : 'Dip blotters', done: Boolean(dippedAt) },
     { n: 3, label: nl ? 'Ruiken' : 'Smell', done: MOMENTS.some((m) => momentDone(m.min)) },
     { n: 4, label: nl ? 'Kiezen' : 'Choose', done: Boolean(winner) },
   ];
+  const steps = split ? allSteps.slice(1) : allSteps;
   const reachable = (n: number) => n === 1 || (n === 2 && allWeighed) || (n >= 3 && Boolean(dippedAt));
 
-  const weighing = split && <SplitWeigh roundId={roundId} {...split} onDone={() => setStep(2)} nl={nl} />;
-  if (split?.solo) return weighing;
+  if (split && !split.board) return <SplitWeigh roundId={roundId} parent={split.parent} strips={split.strips} left={split.left} tolerance={split.tolerance} step={split.step} solo={split.solo} L={split.L} onDone={() => router.refresh()} nl={nl} />;
+  if (split?.board && !comparing) return <VariantBoard {...split.board} onCompare={allWeighed || dippedAt ? () => setComparing(true) : null} nl={nl} />;
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-5">
+      {split && (
+        <Button variant="quiet" onClick={() => setComparing(false)} className="justify-self-start">
+          <ArrowLeft aria-hidden="true" />
+          {kText(nl).kBoardBack}
+        </Button>
+      )}
       {/* De strips op tafel: altijd zichtbaar, ze tonen wat er al gebeurd is. */}
       <section className="card flex flex-wrap items-end justify-between gap-4 rounded-card px-5 py-4">
         <div className="flex flex-wrap items-start gap-3 sm:gap-5">
@@ -191,7 +202,7 @@ export default function RoundSession({
       </section>
 
       <ol className={cx(segBar, 'm-0 list-none')} aria-label={nl ? 'Stappen' : 'Steps'}>
-        {steps.map((item) => (
+        {steps.map((item, i) => (
           <li key={item.n}>
             <button
               type="button"
@@ -201,7 +212,7 @@ export default function RoundSession({
               className={cx(segItem(step === item.n), 'pl-1.5 disabled:opacity-40')}
             >
               <span className={cx('grid size-5 place-items-center rounded-full text-2xs', step === item.n ? 'bg-accent text-on-accent' : item.done ? 'bg-success/15 text-success-ink' : 'bg-fill')}>
-                {item.done && step !== item.n ? <Check className="size-3" aria-hidden="true" /> : item.n}
+                {item.done && step !== item.n ? <Check className="size-3" aria-hidden="true" /> : i + 1}
               </span>
               {item.label}
             </button>
@@ -209,8 +220,7 @@ export default function RoundSession({
         ))}
       </ol>
 
-      {step === 1 && weighing}
-      {step === 1 && !split && (
+      {step === 1 && (
         <section className="card rounded-card p-5">
           <h2 className="m-0 text-lg">{nl ? 'Eén weegblad voor alle proefjes' : 'One weighing sheet for all samples'}</h2>
           <p className="mt-1 mb-4 max-w-[60ch] text-sm text-muted">
@@ -282,10 +292,12 @@ export default function RoundSession({
 
       {step === 4 && (
         <section className="card rounded-card p-5">
-          <h2 className="m-0 text-lg">{winner ? (nl ? 'De winnaar' : 'The winner') : nl ? 'Welke wordt je volgende versie?' : 'Which becomes your next version?'}</h2>
+          <h2 className="m-0 text-lg">{winner ? (nl ? 'De winnaar' : 'The winner') : split ? kText(nl).kPickWhich : nl ? 'Welke wordt je volgende versie?' : 'Which becomes your next version?'}</h2>
           <p className="mt-1 mb-4 max-w-[60ch] text-sm text-muted">
             {winner
-              ? nl
+              ? split
+                ? kText(nl).kPickedSplit
+                : nl
                 ? 'De winnaar staat als nieuwe versie bovenaan in The Lab. De andere proefjes staan op afgekeurd; hun notities blijven bewaard.'
                 : 'The winner is the newest version in The Lab. The other samples are marked rejected; their notes are kept.'
               : nl

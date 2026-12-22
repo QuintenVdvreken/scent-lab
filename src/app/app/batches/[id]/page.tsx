@@ -4,16 +4,17 @@ import { resolveTab } from '@/lib/batches/tabs';
 import BatchNow from '@/components/batches/now/BatchNow';
 import BatchLabelPanel from '@/components/batches/BatchLabelPanel';
 import { PageHeader } from '@/components/ui';
-import { brusselsDay, daysBetween, loadSmellData, maturationStart, nextSmell, smellSchedule } from '@/lib/smell'; // WP-F
+import { brusselsDay, daysBetween, isFreshNote, loadSmellData, maturationStart, nextSmell, smellSchedule } from '@/lib/smell'; // WP-F
 import { devStatus, firstOpen, lastEventTime, parseWeighLabel, pendingTopUps, plannedShare, ratioTargets, rescaleFactor, storedTare, weighTotals } from '@/lib/batches/weigh';
 import { nextActiveStage, parseIdeaConfig, resolveBatchWorkflow, stageIndex, stageOf, weighRes } from '@/lib/batches/calc';
 import { mixedIds, openAdd, readBase } from '@/lib/batches/add';
-import { LEFT_MIN, glassOf, leftOf } from '@/lib/batches/mix';
+import { glassOf, leftOf } from '@/lib/batches/mix';
 import { loadParts } from '@/lib/batches/parts';
 import MixPanels from '@/components/batches/mix/MixPanels';
 import VariantList from '@/components/batches/mix/VariantList';
 import { fill, kText } from '@/lib/i18n/wp/k';
-import { DEFAULT_PCT } from '@/lib/formulas/product';
+import { mixInfoOf, tuneLog } from '@/lib/batches/mixInfo';
+import { wishOf } from '@/lib/rounds';
 import { batchSteps, mixMenu, nowFor, stageLabel, type NowMix } from '@/lib/batches/now';
 import { todayIso } from '@/lib/batches/primary';
 import Link from 'next/link';
@@ -262,7 +263,9 @@ export default async function BatchPage({ params, searchParams }: { params: Prom
   const showPackaging = activeModules.includes('packagingQr');
   const showEvaluations = activeModules.includes('evaluations');
   const rejected = batch.status === 'rejected';
-  const evalCount = (evals ?? []).length;
+  /* Wat je rook bij het bijsturen is nog geen beoordeling van de gerijpte batch. */
+  const freshNotes = (evals ?? []).filter((e) => isFreshNote(e.timepoint_min, smell.drydowns[e.id as string]));
+  const evalCount = (evals ?? []).length - freshNotes.length;
 
   /* Het Nu-paneel: voortgang van het wegen (met herschaalde doelen), de afwijkingen en het ruikschema. */
   /* Tijdens een toevoeging telt het Nu-paneel alleen wat er nog bij moet. */
@@ -309,7 +312,7 @@ export default async function BatchPage({ params, searchParams }: { params: Prom
   const defaultDays = ideaConfig.prefs.defaultMaturationDays ?? undefined;
   const smellPoints = smellSchedule(
     { maturation_until: batch.maturation_until, maturation_days: smell.maturationDays },
-    (evals ?? []).map((e) => ({ created_at: e.created_at as string, drydown: smell.drydowns[e.id as string] ?? null })),
+    (evals ?? []).filter((e) => !freshNotes.includes(e)).map((e) => ({ created_at: e.created_at as string, drydown: smell.drydowns[e.id as string] ?? null })),
     new Date(),
     defaultDays,
   );
@@ -357,6 +360,7 @@ export default async function BatchPage({ params, searchParams }: { params: Prom
       ? null
       : {
           part: unpoured ? { roundId: roundOf!.id } : null,
+          variantOf: base && roundOf && !roundOf.solo ? { roundId: roundOf.id } : null,
           adding: adding ? { started: totals.done > 0 } : null,
           carrier: glass.carrier > 0,
           variants: lastRound ? { roundId: lastRound.id } : null,
@@ -368,8 +372,12 @@ export default async function BatchPage({ params, searchParams }: { params: Prom
   const names = new Map(allItems.map((item) => [item.material_id, item.materials.name]));
   const k = kText(l === 'nl');
 
+  const rowOf = new Map(allItems.map((item) => [item.id, item]));
+  const adjusted = tuneLog(snap, rowOf, freshNotes.map((e) => ({ created_at: e.created_at as string, notes: e.notes as string | null })), (materialId) => names.get(materialId)!, l);
+
   const now = nowFor(stage, {
     mix,
+    canRest: board.some((step) => step.key === 'macerating' && !step.hidden),
     rejected,
     locked: Boolean(batch.locked),
     done: totals.done,
@@ -649,7 +657,9 @@ export default async function BatchPage({ params, searchParams }: { params: Prom
         notes={notesOn ? (batch.notes ?? '') : null}
         testerNotes={feedbackCount}
         fromActuals={fromActuals}
-        mix={{ left, total: glass.total, split: parts.length > 0, part: base && roundOf ? { number: base.number, mod: roundOf.mod } : null }}
+        mix={{ left, total: glass.total, split: parts.length > 0, part: base && roundOf ? { number: base.number, mod: roundOf.mod, roundId: roundOf.id } : null }}
+        tune={stage === 'weighed' && mixable && !parts.length ? { wish: roundOf ? wishOf(roundOf.change) : '', log: adjusted } : null}
+        aiEnabled={profile?.ai_enabled ?? true}
         locale={l}
         L={dict[l]}
       />
@@ -670,24 +680,20 @@ export default async function BatchPage({ params, searchParams }: { params: Prom
       )}
       {mixable && (
         <MixPanels
-          info={{
-            batchId: batch.id,
-            number: batch.number,
-            status: batch.status,
+          info={mixInfoOf({
+            batch,
             items: allItems.length,
-            glass: { ...glass, lines: glass.lines.map((line) => ({ material_id: line.material_id, name: names.get(line.material_id)!, grams: line.grams, carrier: line.carrier })) },
+            glass,
+            snap,
             left,
-            product: glass.carrier > 0 ? { kind: snap.product?.kind ?? 'spray', carrierId: glass.lines.find((line) => line.carrier)!.material_id } : null,
-            category: String(batch.ifra_category),
-            purpose: snap.purpose ?? 'me',
-            specConfirmed: snap.preflight?.specConfirmed ?? [],
+            split: parts.length > 0,
+            nameOf: (materialId) => names.get(materialId)!,
             presets: accountPrefs.concentrations,
-            defaultPct: accountPrefs.concentrations.find((c) => /edp/i.test(c.label))?.pct ?? DEFAULT_PCT.spray,
-            labHref: ideaHref ? `${ideaHref}?tab=lab${formulaVersion?.version ? `&v=${formulaVersion.version}` : ''}` : null,
-            step: weighModeKey === 'g2' ? 0.01 : 0.001,
-            canAdd: parts.length === 0,
-            canSplit: left >= LEFT_MIN,
-          }}
+            formulaId: formulaVersion?.formula_id ?? null,
+            version: formulaVersion?.version ?? null,
+            weighMode: weighModeKey,
+          })}
+          aiEnabled={profile?.ai_enabled ?? true}
           nl={l === 'nl'}
           L={dict[l]}
         />

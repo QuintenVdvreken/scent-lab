@@ -3,6 +3,7 @@
  * het label is via de publieke kaart te lezen.
  */
 import type { BatchSnapshot } from '@/lib/batches/snapshot';
+import { makeFormat } from '@/lib/utils/format';
 
 /** Hoe de batch was voor de toevoeging, om te annuleren. Weg zodra ze gewogen is. */
 export interface AddBefore {
@@ -28,6 +29,8 @@ export interface BatchAdd {
   mixed_ids: string[];
   /** De formuleversie die voor deze toevoeging gemaakt is. */
   version_id: string | null;
+  /** Waarom: wat je rook of wilde. */
+  why?: string;
   before?: AddBefore;
 }
 export const MAX_ADDS = 10;
@@ -41,8 +44,18 @@ export function readAdds(snapshot: unknown): BatchAdd[] {
   return raw.flatMap((entry: Record<string, unknown> | null) => {
     if (!entry || typeof entry !== 'object' || typeof entry.id !== 'string') return [];
     const before = entry.before && typeof entry.before === 'object' ? (entry.before as AddBefore) : undefined;
-    return [{ id: entry.id, at: text(entry.at) ?? '', done_at: text(entry.done_at), item_ids: ids(entry.item_ids), mixed_ids: ids(entry.mixed_ids), version_id: text(entry.version_id), ...(before ? { before } : {}) }];
+    return [{ id: entry.id, at: text(entry.at) ?? '', done_at: text(entry.done_at), item_ids: ids(entry.item_ids), mixed_ids: ids(entry.mixed_ids), version_id: text(entry.version_id), ...(text(entry.why) ? { why: text(entry.why)! } : {}), ...(before ? { before } : {}) }];
   });
+}
+
+/** Een toevoeging in één regel: "Zoeter: 0,05 g Vanilline". */
+export function addText(add: Pick<BatchAdd, 'item_ids' | 'why'>, rows: ReadonlyMap<string, { material_id: string; planned_g: number; actual_g: number | null }>, nameOf: (materialId: string) => string, locale: 'nl' | 'en') {
+  const f = makeFormat(locale);
+  const what = add.item_ids.flatMap((id) => {
+    const row = rows.get(id);
+    return row ? [`${f.g(Number(row.actual_g ?? row.planned_g), { dp: 3 })} ${nameOf(row.material_id)}`] : [];
+  });
+  return [add.why, what.join(', ')].filter(Boolean).join(': ');
 }
 
 /** De toevoeging die nog gewogen moet worden. */

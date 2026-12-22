@@ -71,7 +71,8 @@ export type NowSecondary =
   | 'fromActuals'
   | 'split'
   | 'addAlcohol'
-  | 'addMaterial'
+  | 'macerate'
+  | 'allVariants'
   | 'useLast'
   | 'cancelAdd';
 
@@ -82,6 +83,8 @@ export type MixMenuItem = 'bottleAsIs' | 'bottleLast' | 'addAlcohol' | 'split' |
 export interface NowMix {
   /** Deze batch is zelf een variant die nog overgegoten moet worden. */
   part: { roundId: string } | null;
+  /** Deze batch is een overgegoten variant (niet het laatste restje): daar wil je terug naartoe. */
+  variantOf?: { roundId: string } | null;
   /** Er loopt een toevoeging; `started`: er is al iets van gewogen. */
   adding: { started: boolean } | null;
   carrier: boolean;
@@ -105,6 +108,8 @@ export interface NowCtx extends PrimaryCtx {
   /** Er is een formule en een volledige snapshot: "Maak v{n} van de gewogen gewichten" (F9). */
   fromActuals?: boolean;
   mix?: NowMix | null;
+  /** Rijpen zit in het proces: dan kan een gewogen batch meteen gaan macereren. */
+  canRest?: boolean;
 }
 
 export interface NowView {
@@ -122,14 +127,13 @@ export function nowFor(stage: Stage | null, ctx: NowCtx): NowView {
   const open = !ctx.locked;
   /* De hoofdactie zoals ze zonder vergrendeling zou zijn: de kop volgt de fase, niet het slot. */
   const mix = ctx.mix ?? null;
+  const weighedNext = (m: NowMix): PrimaryAction => {
+    if (m.variants) return { kind: 'variants', roundId: m.variants.roundId, weigh: false };
+    if (m.variantOf) return ctx.canRest ? { kind: 'macerate' } : primaryFor(stage, ctx);
+    return m.carrier ? primaryFor(stage, ctx) : { kind: 'split' };
+  };
   const action: PrimaryAction =
-    mix && stage === 'planned' && mix.part
-      ? { kind: 'variants', roundId: mix.part.roundId, weigh: true }
-      : mix && stage === 'weighed' && mix.variants
-        ? { kind: 'variants', roundId: mix.variants.roundId, weigh: false }
-        : mix && stage === 'weighed' && !mix.carrier
-          ? { kind: 'split' }
-          : primaryFor(stage, ctx);
+    mix?.part && stage === 'planned' ? { kind: 'variants', roundId: mix.part.roundId, weigh: true } : mix && stage === 'weighed' ? weighedNext(mix) : primaryFor(stage, ctx);
   const view = (kind: NowKind, headline: string, secondaries: NowSecondary[], vars: Record<string, string | number> = {}, count?: number): NowView => ({
     kind,
     headline,
@@ -156,7 +160,14 @@ export function nowFor(stage: Stage | null, ctx: NowCtx): NowView {
     case 'weighed':
       if (!mix) return view('concentrate', 'hWeighDone', when(open, ['editWeights']));
       if (mix.variants) return view('concentrate', 'hWeighDone', when(open && mix.left >= LEFT_MIN, ['useLast']));
-      return view('concentrate', 'hWeighDone', when(open, [...(mix.carrier ? (['split', 'addMaterial'] as const) : (['addAlcohol', 'addMaterial'] as const)), ...when(mix.editable, ['editWeights'])]));
+      /* Ruiken en bijsturen staat in het paneel zelf; hier wat er daarna kan. Een variant splits je nog via Meer. */
+      return view('concentrate', '', when(open, [
+        ...when(action?.kind === 'bottle' && !mix.variantOf, ['split']),
+        ...when(Boolean(ctx.canRest) && action?.kind !== 'macerate', ['macerate']),
+        ...when(!mix.carrier, ['addAlcohol']),
+        ...when(Boolean(mix.variantOf), ['allVariants']),
+        ...when(mix.editable, ['editWeights']),
+      ]));
     case 'bottled':
       return view('bottle', 'hBottledTitle', ['makeLabel', ...note]);
     case 'macerating':
@@ -181,6 +192,7 @@ export function mixMenu(stage: Stage | null, ctx: { rejected: boolean; locked: b
   if (ctx.rejected || ctx.locked || !mix || !stage || stage === 'planned') return [];
   if (stage === 'weighed') {
     if (mix.variants) return mix.left >= LEFT_MIN ? ['bottleLast'] : [];
+    if (mix.variantOf) return [...(mix.left >= LEFT_MIN ? (['split'] as const) : []), ...(mix.carrier ? (['addAlcohol'] as const) : []), 'bottleAsIs'];
     return mix.carrier ? ['addAlcohol'] : ['bottleAsIs'];
   }
   return [...(mix.left >= LEFT_MIN ? (['split'] as const) : []), ...(mix.variants ? [] : (['addSomething'] as const))];
