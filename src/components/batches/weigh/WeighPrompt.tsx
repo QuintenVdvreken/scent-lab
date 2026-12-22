@@ -27,7 +27,8 @@ export default function WeighPrompt({
   /** Telefoon (E4): wat meeschalen meebrengt, als tweede regel op de knop (zoals bij Ongedaan maken). */
   rescaleDetail?: string;
   reenterLabel: string;
-  onRescale: () => void;
+  /** Ontbreekt als meeschalen niet kan (er zit al iets in het glas). */
+  onRescale?: () => void;
   onReenter: () => void;
   coarse: boolean;
   /** Telefoon: de vraag staat op de plek van het doel; de twee knoppen naast elkaar. */
@@ -48,7 +49,7 @@ export default function WeighPrompt({
   const buttons = (
     /* Telefoon met een tweede regel op Meeschalen (E4): die knop krijgt de breedte, zodat de regel niet afbreekt. */
     <div className={cx('mt-3 gap-2', compact ? (rescaleDetail ? 'grid grid-cols-[1fr_auto]' : 'grid grid-cols-2') : 'flex flex-wrap')}>
-      {kind === 'over' && (
+      {kind === 'over' && onRescale && (
         <Button
           variant="secondary"
           className={rescaleDetail ? '!h-auto min-h-12 py-1.5' : tall}

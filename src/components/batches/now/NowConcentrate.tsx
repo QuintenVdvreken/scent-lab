@@ -32,7 +32,7 @@ export interface NowConcentrateInfo {
 }
 
 /** Gewogen: het concentraat is klaar. Het totaal, de afwijkingen en wat buiten de marge viel. */
-export function NowConcentrate({ headline, actions, info, decimals, L, f }: { headline: ReactNode; actions: ReactNode; info: NowConcentrateInfo; decimals: number; L: Record<string, string>; f: Fmt }) {
+export function NowConcentrate({ headline, actions, info, decimals, left = null, L, f }: { headline: ReactNode; actions: ReactNode; info: NowConcentrateInfo; decimals: number; left?: string | null; L: Record<string, string>; f: Fmt }) {
   const over = info.out.filter((d) => d.dg > 0).length;
   const under = info.out.length - over;
   const g = (v: number) => f.g(v, { dp: decimals, fixed: true });
@@ -52,6 +52,8 @@ export function NowConcentrate({ headline, actions, info, decimals, L, f }: { he
               {L.hOfTarget.replace('{target}', g(info.target))} · {f.dev(info.deltaPct)}
             </span>
           </p>
+          {/* Al varianten uit genomen: wat er nog in het glas zit. */}
+          {left && <p className="m-0 mt-1 text-sm font-medium text-ink tabular-nums">{left}</p>}
           {/* Met draagstof: wat concentraat is en wat draagstof, en de sterkte die je echt maakte (B8). */}
           {carrier && (
             <p className="m-0 mt-1 text-sm text-muted tabular-nums" data-testid="now-conc-split">

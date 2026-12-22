@@ -315,7 +315,7 @@ export default async function IdeaPage({ params, searchParams }: { params: Promi
     }
   })();
   /* Een proefronde zonder winnaar loopt nog: dan is de weg terug naar de ruiksessie de volgende stap. */
-  const openRound = batches.map((batch) => readRound(batch.snapshot)).find((round) => round && !round.winner) ?? null;
+  const openRound = batches.map((batch) => readRound(batch.snapshot)).find((round) => round && !round.winner && !round.solo) ?? null;
   const journey = (
     <IdeaJourney
       formulaId={formula.id as string}

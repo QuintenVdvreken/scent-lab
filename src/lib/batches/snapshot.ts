@@ -8,6 +8,7 @@ import type { AllergenRef } from '@/lib/formulas/allergens';
 import type { IfraBasis } from '@/lib/ifra/effectiveTypes';
 import { suggestLabel } from '@/lib/batches/calc';
 import { buildBatchLabelSummary, concentrationFor, type BatchLabelPayload, type SnapProductKind } from '@/lib/batches/label';
+import type { BatchAdd, SnapBase } from '@/lib/batches/add';
 import type { BatchPurpose, PreflightCheck, PreflightCode } from '@/lib/batches/preflight';
 
 export interface SnapIfra {
@@ -23,6 +24,8 @@ export interface SnapIfra {
 export interface SnapItem {
   /** De regel van de batch (batch_items.id). Ontbreekt bij batches van voor eind 2026. */
   item_id?: string;
+  /** Overgegoten uit een andere batch (splitsen). */
+  from_base?: true;
   material_id: string;
   name: string;
   inci: string | null;
@@ -84,6 +87,10 @@ export interface BatchSnapshot {
   product?: { kind: 'spray' | 'oil' | 'home'; pct: number; carrier_id: string; carrier_inci?: string | null };
   trial?: boolean;
   round?: unknown;
+  /** Afgesplitst van een andere batch. */
+  base?: SnapBase;
+  /** Wat er na het mengen bij kwam. */
+  adds?: BatchAdd[];
   items?: SnapItem[];
   /** De allergenendrempels die golden bij het maken (alleen de CAS-nummers die voorkomen). */
   refs?: AllergenRef[];

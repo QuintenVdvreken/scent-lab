@@ -17,6 +17,8 @@ const acts = vi.hoisted(() => ({
   createVersionFromBatchReview: vi.fn(async (..._a: unknown[]): Promise<{ ok: boolean; formulaId?: string; version?: number }> => ({ ok: true, formulaId: 'f1', version: 5 })),
 }));
 vi.mock('@/app/actions/batches', () => acts);
+const mixActs = vi.hoisted(() => ({ cancelAddition: vi.fn(async (..._a: unknown[]): Promise<{ ok: boolean; reason?: string }> => ({ ok: true })) }));
+vi.mock('@/app/actions/mix', () => mixActs);
 const formulas = vi.hoisted(() => ({ setFormulaStatus: vi.fn(async (..._a: unknown[]) => ({ ok: true })) }));
 vi.mock('@/app/actions/formulas', () => formulas);
 const toast = vi.hoisted(() => ({ flash: vi.fn(), push: vi.fn() }));
@@ -33,6 +35,7 @@ vi.mock('@/components/batches/BottleLabelStudio', () => ({
 }));
 
 import BatchNow, { STAGE_GUARD_MS } from '@/components/batches/now/BatchNow';
+import { onMix, openMix } from '@/components/batches/mix/mixInfo';
 import { packStore } from '@/components/batches/packStore';
 import { resetReviewStores } from '@/components/batches/reviewStore';
 import { resetNotesStores } from '@/components/batches/notesStore';
@@ -66,6 +69,8 @@ interface Opts {
   fromActuals?: Any;
   estimatedMl?: number;
   L?: Record<string, string>;
+  nowMix?: Any;
+  mix?: Any;
 }
 const props = (o: Opts = {}) => {
   const b = batch(o.batch);
@@ -90,6 +95,7 @@ const props = (o: Opts = {}) => {
     dayOf,
     notesOn: o.notes != null,
     fromActuals: Boolean(o.fromActuals),
+    mix: o.nowMix,
   });
   return {
     batch: b,
@@ -109,6 +115,7 @@ const props = (o: Opts = {}) => {
     testerNotes: o.testerNotes,
     fromActuals: o.fromActuals,
     estimatedMl: o.estimatedMl,
+    mix: o.mix,
     locale: o.locale,
     L: o.L ?? L,
   };
@@ -769,5 +776,79 @@ describe('BatchNow: round 2 (review fixes)', () => {
     await user.click(screen.getByRole('button', { name: L.reopenBatch }));
     await waitFor(() => expect(acts.reopenBatch).toHaveBeenCalledWith('b1', { from: 'finished' }));
     await waitFor(() => expect(lastToast().message).toBe(L.hAlreadyChanged));
+  });
+});
+
+describe('BatchNow: going on with a mixed batch', () => {
+  const nowMix = (o: Any = {}) => ({ part: null, adding: null, carrier: false, variants: null, left: 0.27, editable: true, ...o });
+  const mix = (o: Any = {}) => ({ left: 0.27, total: 4.02, split: false, part: null, ...o });
+  const weighed = { batch: { status: 'weighed' }, weigh: { done: 4, total: 4 } };
+
+  test('weighed: split, add alcohol or a material', async () => {
+    const user = userEvent.setup();
+    const seen: Any[] = [];
+    const off = onMix((detail) => seen.push(detail));
+    const { unmount } = ui({ ...weighed, nowMix: nowMix(), mix: mix() });
+    expect(primaries().map((el) => el.textContent)).toEqual(['Split into variants']);
+    for (const name of ['Split into variants', 'Add alcohol', 'Add a material']) await user.click(screen.getByRole('button', { name }));
+    unmount();
+    ui({ ...weighed, nowMix: nowMix({ carrier: true }), mix: mix() });
+    await user.click(screen.getByRole('button', { name: 'Split into variants' }));
+    expect(seen).toEqual([{ panel: 'split' }, { panel: 'add', focus: 'alcohol' }, { panel: 'add', focus: 'material' }, { panel: 'split' }]);
+    off();
+  });
+
+  test('split already: to the variants, and what is left', async () => {
+    const seen: Any[] = [];
+    const off = onMix((detail) => seen.push(detail));
+    const { unmount } = ui({ ...weighed, nowMix: nowMix({ variants: { roundId: 'r1' } }), mix: mix({ split: true }) });
+    expect(screen.getByRole('link', { name: 'Open the variants' })).toHaveAttribute('href', '/app/rounds/r1');
+    expect(screen.getByText('0.27 g left of 4.02 g')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Use the last 0.27 g' }));
+    expect(seen).toEqual([{ panel: 'split', last: true }]);
+    off();
+    unmount();
+    ui({ ...weighed, nowMix: nowMix({ variants: { roundId: 'r1' }, left: 0 }), mix: mix({ split: true, left: 0 }), locale: 'nl' });
+    expect(screen.queryByText(/0,27/)).toBeNull();
+  });
+
+  test('a variant that still has to be poured goes to the shared sheet', () => {
+    ui({ nowMix: nowMix({ part: { roundId: 'r1' } }), mix: mix({ part: { number: 'B-1', mod: 'B' } }) });
+    expect(screen.getByRole('link', { name: /Weigh.*together|variants/i })).toHaveAttribute('href', '/app/rounds/r1');
+    expect(screen.getByRole('heading', { name: /B-1/ })).toBeInTheDocument();
+  });
+
+  test('an addition: only the new lines, and a way back', async () => {
+    const user = userEvent.setup();
+    const { unmount } = ui({ weigh: { done: 0, total: 2 }, nowMix: nowMix({ adding: { started: false } }), mix: mix() });
+    expect(screen.getByRole('heading', { name: 'Weigh 2 more lines' })).toBeInTheDocument();
+    unmount();
+    ui({ weigh: { done: 0, total: 1 }, nowMix: nowMix({ adding: { started: false } }), mix: mix() });
+    expect(screen.getByRole('heading', { name: 'Weigh 1 more line' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Weigh · 1 line' })).toBeInTheDocument();
+    const cancel = () => user.click(screen.getByRole('button', { name: 'Cancel addition' }));
+    await cancel();
+    expect(mixActs.cancelAddition).toHaveBeenCalledWith('b1');
+    expect(toast.flash).not.toHaveBeenCalled();
+    mixActs.cancelAddition.mockResolvedValueOnce({ ok: false, reason: 'started' });
+    await cancel();
+    expect(toast.flash).toHaveBeenLastCalledWith('You’ve already weighed part of it.');
+    mixActs.cancelAddition.mockRejectedValueOnce(new Error('x'));
+    await cancel();
+    expect(toast.flash).toHaveBeenLastCalledWith('Couldn’t cancel the addition. Try again.');
+  });
+
+  test('bottling from the More menu', async () => {
+    ui({ ...weighed, nowMix: nowMix(), mix: mix() });
+    act(() => openMix({ panel: 'split' }));
+    expect(acts.moveBatch).not.toHaveBeenCalled();
+    act(() => openMix({ panel: 'bottle' }));
+    await waitFor(() => expect(acts.moveBatch).toHaveBeenCalledWith('b1', 'bottled', undefined, expect.anything()));
+  });
+
+  test('bottling when the own process ends here', async () => {
+    ui({ ...weighed, board: [{ key: 'planned' }, { key: 'weighed' }], nowMix: nowMix(), mix: mix() });
+    act(() => openMix({ panel: 'bottle' }));
+    await waitFor(() => expect(acts.moveBatch).toHaveBeenCalledWith('b1', 'bottled', undefined, expect.anything()));
   });
 });

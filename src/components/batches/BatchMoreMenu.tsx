@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { ArrowUpRight, Ban, MoreHorizontal, Printer, QrCode, SlidersHorizontal, Undo2 } from 'lucide-react';
+import { ArrowUpRight, Ban, Droplets, FlaskConical, GitFork, MoreHorizontal, Printer, QrCode, SlidersHorizontal, Undo2 } from 'lucide-react';
 import { moveBatch, rejectBatch } from '@/app/actions/batches';
 import type { BoardStage, Stage, StageModules } from '@/lib/batches/calc';
 import { stageLabel } from '@/lib/batches/now';
@@ -16,6 +16,9 @@ import type { BottleLabelStudioProps } from '@/components/batches/BottleLabelStu
 import { usePack } from '@/components/batches/packStore';
 import { noteStage, pushChanged, pushMoveToast } from '@/components/batches/now/moveToast';
 import { createFromActuals, type FromActualsInfo } from '@/components/batches/now/fromActuals';
+import type { MixMenuItem } from '@/lib/batches/now';
+import { openMix } from '@/components/batches/mix/mixInfo';
+import { fill, kText } from '@/lib/i18n/wp/k';
 import { makeFormat } from '@/lib/utils/format';
 
 /**
@@ -29,6 +32,8 @@ export default function BatchMoreMenu({
   status = 'planned',
   locked = false,
   fromActuals = null,
+  mix = [],
+  left = 0,
   locale = 'en',
   L,
 }: {
@@ -40,6 +45,10 @@ export default function BatchMoreMenu({
   locked?: boolean;
   /** Met een keuze "uit alle gewogen gewichten" (B15): het plan met `all`. */
   fromActuals?: FromActualsInfo | null;
+  /** Verder werken met het glas: wat het Nu-paneel niet al toont. */
+  mix?: MixMenuItem[];
+  /** Gram die er nog in het glas zit. */
+  left?: number;
   locale?: string;
   L: Record<string, string>;
 }) {
@@ -106,7 +115,15 @@ export default function BatchMoreMenu({
   };
 
   const icon = (Icon: typeof Printer) => <Icon className="size-4 text-muted" aria-hidden="true" />;
-  const items: MenuEntry[] = [{ key: 'print', label: printLabel, icon: icon(Printer), onSelect: () => window.print() }];
+  const k = kText(locale === 'nl');
+  const mixEntry: Record<MixMenuItem, Omit<MenuEntry, 'key'>> = {
+    bottleAsIs: { label: k.kBottleAsIs, icon: icon(FlaskConical), onSelect: () => openMix({ panel: 'bottle' }) },
+    bottleLast: { label: fill(k.kBottleLast, { g: makeFormat(locale === 'nl' ? 'nl' : 'en').g(left, { dp: 3 }) }), icon: icon(FlaskConical), onSelect: () => openMix({ panel: 'bottle' }) },
+    addAlcohol: { label: k.kAddAlcohol, icon: icon(Droplets), onSelect: () => openMix({ panel: 'add', focus: 'alcohol' }) },
+    split: { label: k.kSplitVariants, icon: icon(GitFork), onSelect: () => openMix({ panel: 'split' }) },
+    addSomething: { label: k.kAddSomething, icon: icon(Droplets), onSelect: () => openMix({ panel: 'add', focus: 'material' }) },
+  };
+  const items: MenuEntry[] = [...mix.map((key) => ({ key, ...mixEntry[key] })), { key: 'print', label: printLabel, icon: icon(Printer), onSelect: () => window.print(), separator: mix.length > 0 }];
   if (label) items.push({ key: 'label', label: label.text, icon: icon(QrCode), onSelect: () => setLabelOpen(true) });
   items.push({ key: 'process', label: L.wfCustomize, icon: icon(SlidersHorizontal), onSelect: () => setWfOpen(true) });
   const all = fromActuals?.all;

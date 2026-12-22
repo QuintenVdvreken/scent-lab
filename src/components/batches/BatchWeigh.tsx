@@ -7,6 +7,7 @@ import { CheckCheck, Lock, Scale } from 'lucide-react';
 import { deviationPct, devBand, weighRes } from '@/lib/batches/calc';
 import { emptyWeigh, pendingTopUps, ratioTargets, type WeighLabel } from '@/lib/batches/weigh';
 import { num } from '@/lib/materials';
+import { kText } from '@/lib/i18n/wp/k';
 import { makeFormat } from '@/lib/utils/format';
 import { Button, Input, SaveIndicator, cx, table, td, th } from '@/components/ui';
 import { confirmAction } from '@/components/ui/Confirm';
@@ -54,6 +55,8 @@ export default function BatchWeigh({
   dropsPerMl = 20,
   unmeasured = NO_UNMEASURED,
   weigh = NO_WEIGH,
+  lockedNote,
+  mixed = NO_UNMEASURED,
 }: {
   batchId: string;
   initialStatus: string;
@@ -72,6 +75,10 @@ export default function BatchWeigh({
   unmeasured?: string[];
   /** De weegsessie uit batches.label.weigh (herschalingen, overgeslagen regels). */
   weigh?: WeighLabel;
+  /** Waarom de gewichten vaststaan, als dat niet door het bottelen komt. */
+  lockedNote?: string;
+  /** Regels die al in het mengsel zitten: die zijn klaar en alleen om te lezen. */
+  mixed?: string[];
 }) {
   const router = useRouter();
   const server = useMemo(
@@ -206,7 +213,7 @@ export default function BatchWeigh({
             {weightsLocked && (
               <span className="inline-flex items-center gap-1 rounded-full bg-fill px-2.5 py-1 text-2xs font-medium text-muted">
                 <Lock className="size-3" aria-hidden="true" />
-                {L.hLockedWeights}
+                {lockedNote ?? L.hLockedWeights}
               </span>
             )}
           </div>
@@ -233,7 +240,8 @@ export default function BatchWeigh({
                 const deviation = skipped ? null : deviationPct(target, actual);
                 const level = actual == null || deviation == null ? null : devBand(target, actual, tolerance, resOf(item));
                 const notMeasured = unmeasuredIds.includes(item.id) && actual != null;
-                const checkLocked = weightsLocked || (stageNum >= 1 && (item.actual != null || actual != null));
+                const done = mixed.includes(item.id);
+                const checkLocked = weightsLocked || done || (stageNum >= 1 && (item.actual != null || actual != null));
                 return (
                   <tr key={item.id} className={cx('transition-colors hover:bg-fill/30', actual != null && 'bg-success/[0.03]')}>
                     <td className={td}>
@@ -256,6 +264,7 @@ export default function BatchWeigh({
                       {item.dilution < 100 && (
                         <small className="block font-mono text-2xs text-muted tabular-nums">{F.pct(item.dilution, 1)}</small>
                       )}
+                      {done && <small className="block text-2xs text-muted">{kText(locale === 'nl').kInMix}</small>}
                       {notMeasured && <small className="block text-2xs font-medium text-warn-ink">{L.bNotMeasured}</small>}
                       {pending[item.id] != null && <small className="block text-2xs font-medium text-warn-ink">{L.r2NotToppedUp}</small>}
                       {skipped && (
@@ -282,7 +291,7 @@ export default function BatchWeigh({
                           type="text"
                           inputMode="decimal"
                           value={shown(item.id, row.actual)}
-                          disabled={weightsLocked}
+                          disabled={weightsLocked || done}
                           placeholder={fmt(target)}
                           aria-invalid={Boolean(errors[item.id])}
                           aria-describedby={errors[item.id] ? `e-${item.id}` : undefined}

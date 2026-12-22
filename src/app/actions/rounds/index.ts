@@ -88,7 +88,10 @@ async function patchRound(s: Db, roundId: string, patch: Partial<RoundInfo>) {
 export async function weighRound(roundId: string, batchIds: string[]): Promise<{ ok: boolean }> {
   const s = await auth();
   if (!uuid.safeParse(roundId).success || !z.array(z.string().uuid()).max(3).safeParse(batchIds).success) return { ok: false };
-  const mine = new Set((await roundBatches(s, roundId)).map((row) => row.id));
+  const rows = await roundBatches(s, roundId);
+  /* Varianten uit een gemengde batch giet je over, cel per cel (saveSplitCell). */
+  if (rows.some((row) => row.round!.split)) return { ok: false };
+  const mine = new Set(rows.map((row) => row.id));
   for (const id of batchIds) {
     if (!mine.has(id)) return { ok: false };
     const { data: items } = await s.from('batch_items').select('id,planned_g,actual_g').eq('batch_id', id);
@@ -111,7 +114,7 @@ export async function dipRound(roundId: string): Promise<{ ok: boolean }> {
 
 const MomentZ = z.object({
   minutes: z.number().int().min(0).max(60 * 24 * 14),
-  strips: z.array(z.object({ batchId: z.string().uuid(), intensity: z.number().int().min(1).max(5).nullable(), notes: z.string().trim().max(500) })).max(3),
+  strips: z.array(z.object({ batchId: z.string().uuid(), intensity: z.number().int().min(1).max(5).nullable(), notes: z.string().trim().max(500) })).max(4),
   favourite: z.string().uuid().nullable(),
 });
 
@@ -151,16 +154,24 @@ export async function pickWinner(roundId: string, batchId: string, nl: boolean):
   const batches = await roundBatches(s, roundId);
   const win = batches.find((row) => row.id === batchId);
   if (!win?.formula_version_id) return { ok: false };
-  const { data: cloned, error } = await s.rpc('clone_formula_version', { p_from: win.formula_version_id });
-  if (error || !cloned) return { ok: false };
-  const { data: v } = await s.from('formula_versions').select('formula_id,version,notes').eq('id', cloned as string).single();
-  const label = win.round!.change || (nl ? 'de formule zoals ze was' : 'the formula as it was');
-  const note = nl ? `Winnaar van de proefronde: ${win.round!.mod}, ${label}.` : `Winner of the trial round: ${win.round!.mod}, ${label}.`;
-  await s.from('formula_versions').update({ notes: note }).eq('id', cloned as string);
+  const { data: own } = await s.from('formula_versions').select('formula_id,version').eq('id', win.formula_version_id).single();
+  if (!own) return { ok: false };
+  const { data: top } = await s.from('formula_versions').select('version').eq('formula_id', own.formula_id).order('version', { ascending: false }).limit(1).maybeSingle();
+  let v = own as { formula_id: string; version: number };
+  /* Staat de winnaar al bovenaan, dan is een kopie overbodig. */
+  if (Number(top?.version ?? 0) > Number(own.version)) {
+    const { data: cloned, error } = await s.rpc('clone_formula_version', { p_from: win.formula_version_id });
+    if (error || !cloned) return { ok: false };
+    const { data: next } = await s.from('formula_versions').select('formula_id,version').eq('id', cloned as string).single();
+    if (next) v = next as typeof v;
+    const label = win.round!.change || (nl ? 'de formule zoals ze was' : 'the formula as it was');
+    const note = nl ? `Winnaar van de proefronde: ${win.round!.mod}, ${label}.` : `Winner of the trial round: ${win.round!.mod}, ${label}.`;
+    await s.from('formula_versions').update({ notes: note }).eq('id', cloned as string);
+  }
   await patchRound(s, roundId, { winner: batchId });
   for (const row of batches) {
     if (row.id !== batchId && row.status !== 'rejected') await s.from('batches').update({ status: 'rejected' }).eq('id', row.id);
   }
   revalidatePath('/app', 'layout');
-  return { ok: true, formulaId: v?.formula_id as string | undefined, version: v?.version as number | undefined };
+  return { ok: true, formulaId: v.formula_id, version: v.version };
 }

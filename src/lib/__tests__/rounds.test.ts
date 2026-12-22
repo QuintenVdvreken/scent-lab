@@ -47,8 +47,10 @@ test('suggestions come from the formula itself', () => {
 
 test('readRound ignores junk and momentState walks the moments', () => {
   assert.equal(readRound({}), null);
-  assert.equal(readRound({ round: { id: 'x', mod: 'D' } }), null);
+  assert.equal(readRound({ round: { id: 'x', mod: 'E' } }), null);
+  assert.equal(readRound({ round: { id: 'x', mod: 'D', change: '' } })?.mod, 'D');
   assert.equal(readRound({ round: { id: 'x', mod: 'B', change: 'Iso +25%' } })?.mod, 'B');
+  assert.deepEqual({ split: readRound({ round: { id: 'x', mod: 'A', split: true, solo: true } })?.split, solo: readRound({ round: { id: 'x', mod: 'A', solo: true } })?.solo }, { split: true, solo: true });
   const t0 = Date.parse('2026-01-01T10:00:00Z');
   assert.equal(momentState(null, t0).due, 0);
   const after90 = momentState('2026-01-01T10:00:00Z', t0 + 90 * 60000);

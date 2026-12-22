@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { batchSteps, nowFor, stageLabel, type NowCtx } from '@/lib/batches/now';
+import { batchSteps, mixMenu, nowFor, stageLabel, type NowCtx, type NowMix } from '@/lib/batches/now';
 import type { BoardStage } from '@/lib/batches/calc';
 
 const L: Record<string, string> = { bsPlanned: 'Planned', bsWeighed: 'Weighed', bsBottled: 'Bottled', bsMacerating: 'Macerating', bsReview: 'Review', bsFinished: 'Finished' };
@@ -100,5 +100,39 @@ describe('nowFor', () => {
     expect(nowFor('finished', ctx({ locked: true, hasFormula: false })).secondaries).toEqual([]);
     expect(nowFor(null, ctx({ rejected: true }))).toMatchObject({ kind: 'rejected', headline: 'hRejected', primary: { kind: 'openEditor' } });
     expect(nowFor(null, ctx())).toMatchObject({ kind: 'none', headline: 'bsPlanned', primary: null });
+  });
+});
+
+describe('going on with a mixed batch', () => {
+  const mix = (o: Partial<NowMix> = {}): NowMix => ({ part: null, adding: null, carrier: false, variants: null, left: 4, editable: true, ...o });
+  const at = (stage: Parameters<typeof nowFor>[0], m: NowMix | null, o: Partial<NowCtx> = {}) =>
+    nowFor(stage, { rejected: false, locked: false, done: 0, total: 2, next: 1, maturationUntil: null, today: '2026-12-22', evalCount: 0, collectionOn: false, hasFormula: true, smellDue: null, nextFlow: 'bottled', checksOpen: 0, dayOf: null, mix: m, ...o });
+
+  test('planned: pour the variant together, or weigh what was added', () => {
+    expect(at('planned', mix({ part: { roundId: 'r' } }))).toMatchObject({ kind: 'part', primary: { kind: 'variants', roundId: 'r', weigh: true }, secondaries: ['print'] });
+    expect(at('planned', mix({ adding: { started: false } }))).toMatchObject({ kind: 'weigh', vars: { add: 2 }, secondaries: ['cancelAdd', 'print'] });
+    expect(at('planned', mix({ adding: { started: true } }), { done: 1 })).toMatchObject({ vars: { add: 1 }, secondaries: ['print'] });
+  });
+  test('weighed: split first; with alcohol bottling stays the main action', () => {
+    expect(at('weighed', mix())).toMatchObject({ primary: { kind: 'split' }, secondaries: ['addAlcohol', 'addMaterial', 'editWeights'] });
+    expect(at('weighed', mix({ carrier: true, editable: false }))).toMatchObject({ primary: { kind: 'bottle' }, secondaries: ['split', 'addMaterial'] });
+    expect(at('weighed', mix({ variants: { roundId: 'r' }, left: 0.27 }))).toMatchObject({ primary: { kind: 'variants', roundId: 'r', weigh: false }, secondaries: ['useLast'] });
+    expect(at('weighed', mix({ variants: { roundId: 'r' }, left: 0.05 })).secondaries).toEqual([]);
+    expect(at('weighed', null).secondaries).toEqual(['editWeights']);
+    expect(at('weighed', mix(), { locked: true }).secondaries).toEqual([]);
+  });
+  test('the More menu has what the panel does not show', () => {
+    const menu = (stage: Parameters<typeof mixMenu>[0], m: NowMix | null, o = {}) => mixMenu(stage, { rejected: false, locked: false, mix: m, ...o });
+    expect(menu('planned', mix())).toEqual([]);
+    expect(menu(null, mix())).toEqual([]);
+    expect(menu('weighed', null)).toEqual([]);
+    expect(menu('weighed', mix(), { locked: true })).toEqual([]);
+    expect(menu('weighed', mix(), { rejected: true })).toEqual([]);
+    expect(menu('weighed', mix())).toEqual(['bottleAsIs']);
+    expect(menu('weighed', mix({ carrier: true }))).toEqual(['addAlcohol']);
+    expect(menu('weighed', mix({ variants: { roundId: 'r' } }))).toEqual(['bottleLast']);
+    expect(menu('weighed', mix({ variants: { roundId: 'r' }, left: 0 }))).toEqual([]);
+    expect(menu('macerating', mix())).toEqual(['split', 'addSomething']);
+    expect(menu('macerating', mix({ variants: { roundId: 'r' }, left: 0 }))).toEqual([]);
   });
 });

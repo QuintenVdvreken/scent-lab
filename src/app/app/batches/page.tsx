@@ -8,6 +8,8 @@ import { BatchWorkflowButton } from '@/components/batches/BatchWorkflowDialog';
 import { parseBoard, parseStageModules, type BatchStageLabelHint } from '@/lib/batches/calc';
 import { batchNext, weighCounts } from '@/lib/batches/overview';
 import { todayIso } from '@/lib/batches/primary';
+import { baseIds } from '@/lib/batches/add';
+import { foldBase } from '@/lib/batches/mix';
 import { batchSchema } from '@/lib/batches/schema';
 import { parseAccountPrefs } from '@/lib/prefs';
 import { loadSmellMany } from '@/lib/smell';
@@ -61,18 +63,19 @@ export default async function BatchesPage() {
   const rows = (data ?? []) as unknown as Batch[];
   const ids = rows.map((batch) => batch.id);
   /* Dezelfde telling als de batchpagina: regels met een geplande hoeveelheid, in de volgorde van de batch (B6). */
-  const lineQuery = () => supabase.from('batch_items').select('batch_id,planned_g,actual_g').in('batch_id', ids);
+  const lineQuery = () => supabase.from('batch_items').select('id,batch_id,planned_g,actual_g').in('batch_id', ids);
   const { data: lineData } = ids.length
     ? (await batchSchema(supabase)).position
       ? await lineQuery().order('position')
       : await lineQuery()
     : { data: [] as { batch_id: string; planned_g: number | null; actual_g: number | null }[] };
 
+  const fromBase = baseIds(rows);
   const linesPerBatch = new Map<string, { planned_g: number | null; actual_g: number | null }[]>();
   for (const line of (lineData ?? []) as unknown as { batch_id: string; planned_g: number | null; actual_g: number | null }[]) {
     linesPerBatch.set(line.batch_id, [...(linesPerBatch.get(line.batch_id) ?? []), line]);
   }
-  const progress = new Map([...linesPerBatch].map(([id, list]) => [id, weighCounts(list)]));
+  const progress = new Map([...linesPerBatch].map(([id, list]) => [id, weighCounts(foldBase(list, fromBase))]));
   /* Rijpende batches: dezelfde dagtelling en hetzelfde ruikmoment als het Nu-paneel. */
   const smell = await loadSmellMany(
     supabase,

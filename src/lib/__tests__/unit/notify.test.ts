@@ -76,7 +76,7 @@ describe('loadNotifications', () => {
     db.on('batch_items', 'select', { data: [{ material_id: 'm2', planned_g: 3 }] });
     const items = await loadNotifications(db.client, { nl: false });
     expect(items.map((i) => i.id)).toEqual(expect.arrayContaining(['stock-m2-short', 'stock-m1-low']));
-    expect(db.find('batches')[1].columns).toBe('id,number,product_name,status,label,maturation_until');
+    expect(db.find('batches')[1].columns).toBe('id,number,product_name,status,label,maturation_until,base:snapshot->base');
     expect(db.find('evaluations')).toHaveLength(2);
   });
   test('service mode filters on the user id', async () => {

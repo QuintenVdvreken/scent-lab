@@ -45,6 +45,7 @@ vi.mock('@/app/actions/perfumes', () => perf);
 import BottleLabelDialog from '@/components/batches/BottleLabelDialog';
 import BatchScentProfile from '@/components/batches/BatchScentProfile';
 import BatchMoreMenu from '@/components/batches/BatchMoreMenu';
+import { onMix } from '@/components/batches/mix/mixInfo';
 import { packStore } from '@/components/batches/packStore';
 import { noteStage } from '@/components/batches/now/moveToast';
 import { dict } from '@/lib/i18n/dict';
@@ -123,6 +124,19 @@ describe('BatchMoreMenu', () => {
   const L = { ...dict.en, bMore: 'More', wfCustomize: 'Customize process' };
   const workflow = (activeStage: Any = 'planned') => ({ stages: [], modules: {} as Any, activeStage, batchId: 'b1', hasOverride: false });
   const names = () => screen.getAllByRole('menuitem').map((item) => item.textContent);
+
+  test('going on with the glass comes first', async () => {
+    const user = userEvent.setup();
+    const seen: Any[] = [];
+    const off = onMix((detail) => seen.push(detail));
+    render(<BatchMoreMenu printLabel="Print" workflow={workflow('weighed')} mix={['bottleAsIs', 'bottleLast', 'addAlcohol', 'split', 'addSomething']} left={0.27} L={L} />);
+    for (const name of ['Bottle as is', 'Bottle the last 0.27 g', 'Add alcohol', 'Split into variants', 'Add something to this batch']) {
+      await user.click(screen.getByRole('button', { name: 'More' }));
+      await user.click(screen.getByRole('menuitem', { name }));
+    }
+    expect(seen).toEqual([{ panel: 'bottle' }, { panel: 'bottle' }, { panel: 'add', focus: 'alcohol' }, { panel: 'split' }, { panel: 'add', focus: 'material' }]);
+    off();
+  });
 
   test('print, customize and label; outside click and Escape close it', async () => {
     const user = userEvent.setup();

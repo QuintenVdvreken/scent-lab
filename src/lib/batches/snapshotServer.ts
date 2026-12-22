@@ -11,7 +11,7 @@ import { effectiveComposition, withEffectiveIfra } from '@/lib/ifra/effective';
 import type { EffectiveIfra } from '@/lib/ifra/effectiveTypes';
 import { buildFormulaIfraMaps } from '@/lib/ifra';
 import { withDefaultAllergenRefs } from '@/lib/materials/catalog';
-import { buildPreflight, type BatchPurpose, type PreflightCheck, type PreflightLine } from '@/lib/batches/preflight';
+import { buildPreflight, type BatchPurpose, type PreflightCheck, type PreflightInput, type PreflightLine } from '@/lib/batches/preflight';
 import { actualByMaterial, asSnapshot, mergePublic, publicFromSnapshot, type BatchSnapshot, type SnapItem } from '@/lib/batches/snapshot';
 
 type Db = Awaited<ReturnType<typeof createClient>>;
@@ -27,14 +27,16 @@ export interface MaterialContext {
   refs: AllergenRef[];
 }
 
-/** Grondstoffen (en hun moeders) met effectieve IFRA, samenstelling, voorraad en allergenendrempels. */
-export async function loadMaterialContext(s: Db, ids: string[], opts?: { userId?: string }): Promise<MaterialContext> {
-  const unique = [...new Set(ids)];
+/** Grondstoffen (en hun moeders; `null` = al je grondstoffen) met effectieve IFRA, samenstelling, voorraad en allergenendrempels. */
+export async function loadMaterialContext(s: Db, ids: string[] | null, opts?: { userId?: string }): Promise<MaterialContext> {
+  const unique = [...new Set(ids ?? [])];
+  /* Zonder lijst: geen filter. Een lege lijst: niets. */
+  const only = <Q,>(q: Q, col: string): Q => (ids ? (q as unknown as { in: (col: string, v: string[]) => Q }).in(col, unique.length ? unique : ['00000000-0000-0000-0000-000000000000']) : q);
   /* Met de service-rol (eenmalige backfill) altijd binnen de eigenaar blijven. */
   const own = <Q,>(q: Q): Q => (opts?.userId ? (q as unknown as { eq: (col: string, v: string) => Q }).eq('user_id', opts.userId) : q);
-  const { data: first } = await own(s.from('materials').select(MATERIAL_COLS).in('id', unique.length ? unique : ['00000000-0000-0000-0000-000000000000']));
+  const { data: first } = await only(own(s.from('materials').select(MATERIAL_COLS)), 'id');
   const rows = (first ?? []) as unknown as MaterialRow[];
-  const parentIds = [...new Set(rows.map((r) => r.parent_id).filter((p): p is string => Boolean(p) && !unique.includes(p as string)))];
+  const parentIds = ids === null ? [] : [...new Set(rows.map((r) => r.parent_id).filter((p): p is string => Boolean(p) && !unique.includes(p as string)))];
   if (parentIds.length) {
     const { data: parents } = await own(s.from('materials').select(MATERIAL_COLS).in('id', parentIds));
     rows.push(...((parents ?? []) as unknown as MaterialRow[]));
@@ -52,7 +54,7 @@ export async function loadMaterialContext(s: Db, ids: string[], opts?: { userId?
     cumulative.set(r.id, comp == null && !annexByMaterial[r.id]?.length ? null : mergeComposition(comp, annexByMaterial[r.id] ?? null) ?? []);
   }
   const [{ data: lots }, { data: refRows }] = await Promise.all([
-    own(s.from('material_lots').select('material_id,qty_g').in('material_id', unique.length ? unique : ['00000000-0000-0000-0000-000000000000'])),
+    only(own(s.from('material_lots').select('material_id,qty_g')), 'material_id'),
     own(s.from('allergen_refs').select('inci,cas,threshold_leave_on,threshold_rinse_off')),
   ]);
   const stock = new Map<string, number>();
@@ -107,6 +109,25 @@ export function snapItem(ctx: MaterialContext, i: SnapLineInput, category: strin
   };
 }
 
+/** Eén regel voor de controles, met de grondstof van nu. */
+export function preflightLine(ctx: MaterialContext, materialId: string, grams: number): PreflightLine {
+  const m = ctx.rows.get(materialId);
+  return {
+    materialId,
+    name: m?.name ?? '',
+    grams,
+    dilutionPct: Number(m?.dilution_pct ?? 100),
+    isSolvent: Boolean(m?.is_solvent),
+    stock: ctx.stock.get(materialId) ?? null,
+    eff: m?.eff_ifra ?? null,
+    composition: ctx.cumulative.get(materialId) ?? null,
+  };
+}
+export function preflightCarrier(ctx: MaterialContext, id: string | null): PreflightInput['carrier'] {
+  const c = id ? ctx.rows.get(id) : null;
+  return c ? { materialId: c.id, name: c.name, stock: ctx.stock.get(c.id) ?? null, inci: c.inci } : null;
+}
+
 /** De pre-flight op de server, met dezelfde regels als de batchdialoog. */
 export function serverPreflight(
   ctx: MaterialContext,
@@ -121,28 +142,10 @@ export function serverPreflight(
     trial: boolean;
   },
 ): PreflightCheck[] {
-  const lines: PreflightLine[] = input.items
-    .filter((i) => !i.carrier)
-    .map((i) => {
-      const m = ctx.rows.get(i.material_id);
-      return {
-        materialId: i.material_id,
-        name: m?.name ?? '',
-        grams: i.grams,
-        dilutionPct: Number(m?.dilution_pct ?? 100),
-        isSolvent: Boolean(m?.is_solvent),
-        stock: ctx.stock.has(i.material_id) ? (ctx.stock.get(i.material_id) as number) : null,
-        eff: m?.eff_ifra ?? null,
-        composition: ctx.cumulative.get(i.material_id) ?? null,
-      };
-    });
-  const carrierId = input.carrierId;
-  const c = carrierId ? ctx.rows.get(carrierId) : null;
+  const lines = input.items.filter((i) => !i.carrier).map((i) => preflightLine(ctx, i.material_id, i.grams));
   return buildPreflight({
     lines,
-    carrier: c
-      ? { materialId: c.id, name: c.name, stock: ctx.stock.has(c.id) ? (ctx.stock.get(c.id) as number) : null, inci: c.inci }
-      : null,
+    carrier: preflightCarrier(ctx, input.carrierId),
     weighFormula: input.weighFormula,
     weighCarrier: input.weighCarrier,
     category: input.category,

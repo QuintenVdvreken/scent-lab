@@ -4,6 +4,7 @@
  * zonder te renderen, en de componenten vertalen.
  */
 import { DEFAULT_BOARD, stageOf, type BatchStageLabelHint, type BoardStage, type Stage } from '@/lib/batches/calc';
+import { LEFT_MIN } from '@/lib/batches/mix';
 import { primaryFor, type PrimaryAction, type PrimaryCtx } from '@/lib/batches/primary';
 import type { StepperStep } from '@/components/ui/Stepper';
 
@@ -52,7 +53,7 @@ export function batchSteps(status: string, label: BatchStageLabelHint | null | u
   }));
 }
 
-export type NowKind = 'none' | 'empty' | 'weigh' | 'concentrate' | 'bottle' | 'maturing' | 'evaluate' | 'finished' | 'rejected';
+export type NowKind = 'none' | 'empty' | 'part' | 'weigh' | 'concentrate' | 'bottle' | 'maturing' | 'evaluate' | 'finished' | 'rejected';
 export type NowSecondary =
   | 'markWeighed'
   | 'print'
@@ -67,7 +68,29 @@ export type NowSecondary =
   | 'toggleIdea'
   | 'quickNote'
   | 'calendar'
-  | 'fromActuals';
+  | 'fromActuals'
+  | 'split'
+  | 'addAlcohol'
+  | 'addMaterial'
+  | 'useLast'
+  | 'cancelAdd';
+
+/** Verder werken met een gemengde batch: acties in "Meer". */
+export type MixMenuItem = 'bottleAsIs' | 'bottleLast' | 'addAlcohol' | 'split' | 'addSomething';
+
+/** Wat er met het glas kan. Ontbreekt als er niets te mengen valt (geen regels, afgekeurd). */
+export interface NowMix {
+  /** Deze batch is zelf een variant die nog overgegoten moet worden. */
+  part: { roundId: string } | null;
+  /** Er loopt een toevoeging; `started`: er is al iets van gewogen. */
+  adding: { started: boolean } | null;
+  carrier: boolean;
+  /** De laatste ronde van varianten uit deze batch. */
+  variants: { roundId: string } | null;
+  left: number;
+  /** Er zijn eigen regels waarvan je het gewicht nog kunt aanpassen. */
+  editable: boolean;
+}
 
 export interface NowCtx extends PrimaryCtx {
   locked: boolean;
@@ -81,6 +104,7 @@ export interface NowCtx extends PrimaryCtx {
   notesOn?: boolean;
   /** Er is een formule en een volledige snapshot: "Maak v{n} van de gewogen gewichten" (F9). */
   fromActuals?: boolean;
+  mix?: NowMix | null;
 }
 
 export interface NowView {
@@ -97,7 +121,15 @@ export interface NowView {
 export function nowFor(stage: Stage | null, ctx: NowCtx): NowView {
   const open = !ctx.locked;
   /* De hoofdactie zoals ze zonder vergrendeling zou zijn: de kop volgt de fase, niet het slot. */
-  const action = primaryFor(stage, ctx);
+  const mix = ctx.mix ?? null;
+  const action: PrimaryAction =
+    mix && stage === 'planned' && mix.part
+      ? { kind: 'variants', roundId: mix.part.roundId, weigh: true }
+      : mix && stage === 'weighed' && mix.variants
+        ? { kind: 'variants', roundId: mix.variants.roundId, weigh: false }
+        : mix && stage === 'weighed' && !mix.carrier
+          ? { kind: 'split' }
+          : primaryFor(stage, ctx);
   const view = (kind: NowKind, headline: string, secondaries: NowSecondary[], vars: Record<string, string | number> = {}, count?: number): NowView => ({
     kind,
     headline,
@@ -115,12 +147,16 @@ export function nowFor(stage: Stage | null, ctx: NowCtx): NowView {
   switch (stage) {
     case 'planned':
       if (ctx.total === 0) return view('empty', 'hNoLines', []);
+      if (mix?.part) return view('part', '', ['print']);
+      if (mix?.adding) return view('weigh', '', [...when(open && !mix.adding.started, ['cancelAdd']), 'print'], { add: ctx.total - ctx.done });
       if (ctx.done > 0) return view('weigh', 'hResume', [...when(open && ctx.nextFlow != null, ['markWeighed']), 'print']);
       return ctx.checksOpen > 0
         ? view('weigh', 'hChecksOpen', [...when(open && ctx.nextFlow != null, ['markWeighed']), 'print'], {}, ctx.checksOpen)
         : view('weigh', 'hReady', [...when(open && ctx.nextFlow != null, ['markWeighed']), 'print']);
     case 'weighed':
-      return view('concentrate', 'hWeighDone', when(open, ['editWeights']));
+      if (!mix) return view('concentrate', 'hWeighDone', when(open, ['editWeights']));
+      if (mix.variants) return view('concentrate', 'hWeighDone', when(open && mix.left >= LEFT_MIN, ['useLast']));
+      return view('concentrate', 'hWeighDone', when(open, [...(mix.carrier ? (['split', 'addMaterial'] as const) : (['addAlcohol', 'addMaterial'] as const)), ...when(mix.editable, ['editWeights'])]));
     case 'bottled':
       return view('bottle', 'hBottledTitle', ['makeLabel', ...note]);
     case 'macerating':
@@ -137,4 +173,15 @@ export function nowFor(stage: Stage | null, ctx: NowCtx): NowView {
     default:
       return view('none', 'bsPlanned', []);
   }
+}
+
+/** Wat er in "Meer" staat om met het glas verder te werken; het Nu-paneel toont de rest al. */
+export function mixMenu(stage: Stage | null, ctx: { rejected: boolean; locked: boolean; mix: NowMix | null }): MixMenuItem[] {
+  const { mix } = ctx;
+  if (ctx.rejected || ctx.locked || !mix || !stage || stage === 'planned') return [];
+  if (stage === 'weighed') {
+    if (mix.variants) return mix.left >= LEFT_MIN ? ['bottleLast'] : [];
+    return mix.carrier ? ['addAlcohol'] : ['bottleAsIs'];
+  }
+  return [...(mix.left >= LEFT_MIN ? (['split'] as const) : []), ...(mix.variants ? [] : (['addSomething'] as const))];
 }

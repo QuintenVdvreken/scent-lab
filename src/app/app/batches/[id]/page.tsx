@@ -7,7 +7,14 @@ import { PageHeader } from '@/components/ui';
 import { brusselsDay, daysBetween, loadSmellData, maturationStart, nextSmell, smellSchedule } from '@/lib/smell'; // WP-F
 import { devStatus, firstOpen, lastEventTime, parseWeighLabel, pendingTopUps, plannedShare, ratioTargets, rescaleFactor, storedTare, weighTotals } from '@/lib/batches/weigh';
 import { nextActiveStage, parseIdeaConfig, resolveBatchWorkflow, stageIndex, stageOf, weighRes } from '@/lib/batches/calc';
-import { batchSteps, nowFor } from '@/lib/batches/now';
+import { mixedIds, openAdd, readBase } from '@/lib/batches/add';
+import { LEFT_MIN, glassOf, leftOf } from '@/lib/batches/mix';
+import { loadParts } from '@/lib/batches/parts';
+import MixPanels from '@/components/batches/mix/MixPanels';
+import VariantList from '@/components/batches/mix/VariantList';
+import { fill, kText } from '@/lib/i18n/wp/k';
+import { DEFAULT_PCT } from '@/lib/formulas/product';
+import { batchSteps, mixMenu, nowFor, stageLabel, type NowMix } from '@/lib/batches/now';
 import { todayIso } from '@/lib/batches/primary';
 import Link from 'next/link';
 import { readRound } from '@/lib/rounds';
@@ -94,7 +101,7 @@ export default async function BatchPage({ params, searchParams }: { params: Prom
     supabase.from('profiles').select('weigh_mode,layout,ai_enabled,drops_per_ml').single(),
     supabase.from('evaluations').select('id,timepoint_min,intensity,notes,created_at').eq('batch_id', id).order('timepoint_min'),
   ]);
-  const smell = await loadSmellData(supabase, id); // WP-F
+  const [smell, parts] = await Promise.all([loadSmellData(supabase, id), loadParts(supabase, id)]); // WP-F
 
   const allItems = (itemRows ?? []) as unknown as Item[];
   /* Regels van 0 g staan niet op de weeglijst (oudere batches konden ze nog hebben). */
@@ -103,12 +110,16 @@ export default async function BatchPage({ params, searchParams }: { params: Prom
   /* Etiket, kaart en geurprofiel komen alleen uit de snapshot. Een oudere batch: één keer reconstrueren. */
   let snap = asSnapshot(batch.snapshot);
   if (!hasFullSnapshot(snap)) snap = (await reconstructSnapshot(supabase, id)) ?? snap;
+  /* Wat al in het glas zat voor een toevoeging of een splitsing: die regels zijn het plan geworden en veranderen niet meer. */
+  const base = readBase(snap);
+  const adding = openAdd(snap);
+  const mixed = mixedIds(snap);
   const weigh: WeighItem[] = items.map((item) => ({
     id: item.id,
     name: item.materials.name,
     dilution: item.materials.dilution_pct,
     isSolvent: item.materials.is_solvent,
-    planned: Number(item.planned_g),
+    planned: mixed.has(item.id) && item.actual_g != null ? Number(item.actual_g) : Number(item.planned_g),
     actual: item.actual_g == null ? null : Number(item.actual_g),
     lot: item.lot_code ?? null,
     density: item.materials.density == null ? null : Number(item.materials.density),
@@ -137,7 +148,8 @@ export default async function BatchPage({ params, searchParams }: { params: Prom
   const board = workflow.stages;
   const stageModules = workflow.modules;
   const ideaRaw = parseIdeaConfig(formulaRow?.board_stages);
-  const ideaConfig = { ...ideaRaw, prefs: withAccountDefaults(ideaRaw.prefs, parseAccountPrefs(profile?.layout)) };
+  const accountPrefs = parseAccountPrefs(profile?.layout);
+  const ideaConfig = { ...ideaRaw, prefs: withAccountDefaults(ideaRaw.prefs, accountPrefs) };
   const activeModules = stage ? stageModules[stage] : stageModules.review;
   const hasQr = stageNum >= 2 || Boolean(batch.label?.ingredients?.length);
 
@@ -153,7 +165,7 @@ export default async function BatchPage({ params, searchParams }: { params: Prom
 
   const ideaHref = formulaVersion?.formula_id ? `/app/atelier/${formulaVersion.formula_id as string}` : null;
   /* planned_g is altijd een getal (en Number(null) is toch 0), dus geen extra `?? 0`. */
-  const totalGrams = items.reduce((sum, item) => sum + Number(item.actual_g ?? item.planned_g), 0);
+  const totalGrams = leftOf(items.reduce((sum, item) => sum + Number(item.actual_g ?? item.planned_g), 0), parts);
   const estimatedMl = estimatedMlFromGrams(totalGrams);
   const decimals = profile?.weigh_mode === 'g2' ? 2 : 3;
 
@@ -253,8 +265,10 @@ export default async function BatchPage({ params, searchParams }: { params: Prom
   const evalCount = (evals ?? []).length;
 
   /* Het Nu-paneel: voortgang van het wegen (met herschaalde doelen), de afwijkingen en het ruikschema. */
-  const lines = weigh.map((item) => ({ id: item.id, planned: item.planned, res: weighRes(weighModeKey, item.density ?? null, dropsPerMl), isSolvent: item.isSolvent }));
-  const values = Object.fromEntries(weigh.map((item) => [item.id, item.actual]));
+  /* Tijdens een toevoeging telt het Nu-paneel alleen wat er nog bij moet. */
+  const nowItems = adding ? weigh.filter((item) => !mixed.has(item.id)) : weigh;
+  const lines = nowItems.map((item) => ({ id: item.id, planned: item.planned, res: weighRes(weighModeKey, item.density ?? null, dropsPerMl), isSolvent: item.isSolvent }));
+  const values = Object.fromEntries(nowItems.map((item) => [item.id, item.actual]));
   /* Doelen die de verhouding houden (C1); een regel die na een herschaling niet bijgevuld werd, valt zo op. */
   const targets = ratioTargets(lines, values, weighLabel);
   const notTopped = pendingTopUps(lines, values, weighLabel);
@@ -273,7 +287,7 @@ export default async function BatchPage({ params, searchParams }: { params: Prom
     grams: totals.grams,
     target: totals.target,
     deltaPct: totals.deltaPct,
-    out: weigh.flatMap((item, i) => {
+    out: nowItems.flatMap((item, i) => {
       if (item.actual == null || weighLabel.skips[item.id] || unmeasured.includes(item.id)) return [];
       const status = devStatus(targets[item.id], item.actual, weighLabel.tol[item.id] ?? tolerance, lines[i].res);
       return status.band === 'ok' ? [] : [{ id: item.id, name: item.name, dg: status.dg, dpct: status.dpct, ...(notTopped[item.id] ? { topup: true } : {}) }];
@@ -282,7 +296,7 @@ export default async function BatchPage({ params, searchParams }: { params: Prom
     unmeasured: unmeasured.length,
     skipped: Object.keys(weighLabel.skips).length,
     /* Concentraat + draagstof apart (B8): "Concentraat 9,241 g + ethanol 41,020 g = 50,261 g · 18,4 %". */
-    carrier: weigh.some((item) => item.isSolvent)
+    carrier: !adding && weigh.some((item) => item.isSolvent)
       ? {
           grams: weigh.filter((item) => item.isSolvent).reduce((sum, item) => sum + (item.actual ?? 0), 0),
           name: weigh.filter((item) => item.isSolvent).length === 1 ? weigh.find((item) => item.isSolvent)!.name : null,
@@ -333,7 +347,29 @@ export default async function BatchPage({ params, searchParams }: { params: Prom
   const notesOn = schema.notes && !batch.locked;
   const feedbackCount = (feedbackRows ?? []).length;
 
+  /* Verder werken met het glas: toevoegen, splitsen, of naar de varianten. */
+  const glass = glassOf(allItems.map((item) => ({ id: item.id, material_id: item.material_id, planned_g: Number(item.planned_g), actual_g: item.actual_g == null ? null : Number(item.actual_g) })), snap);
+  const left = leftOf(glass.total, parts);
+  const lastRound = parts.filter((part) => part.round && part.status !== 'rejected').at(-1)?.round ?? parts.at(-1)?.round ?? null;
+  const unpoured = Boolean(base && roundOf && !adding && stage === 'planned');
+  const mix: NowMix | null =
+    rejected || !items.length
+      ? null
+      : {
+          part: unpoured ? { roundId: roundOf!.id } : null,
+          adding: adding ? { started: totals.done > 0 } : null,
+          carrier: glass.carrier > 0,
+          variants: lastRound ? { roundId: lastRound.id } : null,
+          left,
+          editable: weigh.some((item) => !mixed.has(item.id)),
+        };
+  const menu = mixMenu(stage, { rejected, locked: Boolean(batch.locked), mix });
+  const mixable = stageNum >= 1 && !rejected && !batch.locked;
+  const names = new Map(allItems.map((item) => [item.material_id, item.materials.name]));
+  const k = kText(l === 'nl');
+
   const now = nowFor(stage, {
+    mix,
     rejected,
     locked: Boolean(batch.locked),
     done: totals.done,
@@ -367,7 +403,9 @@ export default async function BatchPage({ params, searchParams }: { params: Prom
               initialStatus={batch.status}
               stageNum={stageNum}
               items={weigh}
-              locked={Boolean(batch.locked)}
+              locked={Boolean(batch.locked) || unpoured || parts.length > 0}
+              lockedNote={batch.locked || stageNum >= 2 ? undefined : unpoured ? k.kLockedUnpoured : parts.length ? k.kLockedPoured : undefined}
+              mixed={[...mixed]}
               showLotNumbers={showLots}
               tolerance={tolerance}
               L={dict[l]}
@@ -553,7 +591,19 @@ export default async function BatchPage({ params, searchParams }: { params: Prom
             {roundOf && (
               <>
                 {' · '}
-                <Link href={`/app/rounds/${roundOf.id}`}>{t('hTrialRound').replace('{mod}', String(roundOf.mod))}</Link>
+                {base ? (
+                  <>
+                    <Link href={`/app/batches/${base.batch_id}`}>{fill(k.kSwFrom, { number: base.number })}</Link>
+                    {!roundOf.solo && (
+                      <>
+                        {' · '}
+                        <Link href={`/app/rounds/${roundOf.id}`}>{fill(k.kSplitVariant, { mod: roundOf.mod })}</Link>
+                      </>
+                    )}
+                  </>
+                ) : (
+                  <Link href={`/app/rounds/${roundOf.id}`}>{t('hTrialRound').replace('{mod}', String(roundOf.mod))}</Link>
+                )}
               </>
             )}
           </>
@@ -567,6 +617,8 @@ export default async function BatchPage({ params, searchParams }: { params: Prom
             status={batch.status}
             locked={Boolean(batch.locked)}
             fromActuals={fromActuals?.all || fromActuals?.made ? fromActuals : null}
+            mix={menu}
+            left={left}
             locale={l}
             L={dict[l]}
           />
@@ -597,15 +649,57 @@ export default async function BatchPage({ params, searchParams }: { params: Prom
         notes={notesOn ? (batch.notes ?? '') : null}
         testerNotes={feedbackCount}
         fromActuals={fromActuals}
+        mix={{ left, total: glass.total, split: parts.length > 0, part: base && roundOf ? { number: base.number, mod: roundOf.mod } : null }}
         locale={l}
         L={dict[l]}
       />
 
+      {parts.length > 0 && (
+        <VariantList
+          rows={parts.map((part) => ({
+            id: part.id,
+            number: part.number,
+            mod: part.round?.mod ?? '',
+            change: part.round?.change ?? '',
+            status: part.status === 'rejected' ? t('bsRejected') : stageLabel(stageOf(part.status, null)!, board, dict[l]),
+            grams: f.g(part.poured_at ? part.poured_g : part.taken_g, { dp: 3 }),
+          }))}
+          left={f.g(left, { dp: 3 })}
+          k={k}
+        />
+      )}
+      {mixable && (
+        <MixPanels
+          info={{
+            batchId: batch.id,
+            number: batch.number,
+            status: batch.status,
+            items: allItems.length,
+            glass: { ...glass, lines: glass.lines.map((line) => ({ material_id: line.material_id, name: names.get(line.material_id)!, grams: line.grams, carrier: line.carrier })) },
+            left,
+            product: glass.carrier > 0 ? { kind: snap.product?.kind ?? 'spray', carrierId: glass.lines.find((line) => line.carrier)!.material_id } : null,
+            category: String(batch.ifra_category),
+            purpose: snap.purpose ?? 'me',
+            specConfirmed: snap.preflight?.specConfirmed ?? [],
+            presets: accountPrefs.concentrations,
+            defaultPct: accountPrefs.concentrations.find((c) => /edp/i.test(c.label))?.pct ?? DEFAULT_PCT.spray,
+            labHref: ideaHref ? `${ideaHref}?tab=lab${formulaVersion?.version ? `&v=${formulaVersion.version}` : ''}` : null,
+            step: weighModeKey === 'g2' ? 0.01 : 0.001,
+            canAdd: parts.length === 0,
+            canSplit: left >= LEFT_MIN,
+          }}
+          nl={l === 'nl'}
+          L={dict[l]}
+        />
+      )}
+
       <BatchRecord label={t('hRecordLabel')} notSaved={t('hNotSavedTab')} initial={initialTab} tabs={tabs} />
 
       {/* De weegmodus: één keer gemonteerd zolang er gewogen kan worden, ook als hij dicht is (wachtrij). */}
-      {showWeighTable && stageNum < 2 && !batch.locked && (
+      {showWeighTable && stageNum < 2 && !batch.locked && !unpoured && parts.length === 0 && (
         <WeighMode
+          key={adding?.id ?? 'batch'}
+          mixed={[...mixed]}
           batchId={batch.id}
           number={batch.number}
           status={batch.status}

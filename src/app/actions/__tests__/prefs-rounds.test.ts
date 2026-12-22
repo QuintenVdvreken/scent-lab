@@ -281,6 +281,12 @@ describe('trial rounds', () => {
     expect(await weighRound(R, [B1])).toEqual({ ok: true });
   });
 
+  test('variants from a mixed batch are poured one by one, not weighed at once', async () => {
+    db.on('batches', 'select', { data: batchRows().map((row) => ({ ...row, snapshot: { round: { ...(row.snapshot as any).round, split: true } } })) });
+    expect(await weighRound(R, [B1])).toEqual({ ok: false });
+    expect(ext.saveWeights).not.toHaveBeenCalled();
+  });
+
   test('dip', async () => {
     expect(await dipRound('bad')).toEqual({ ok: false });
     db.setUser(null);
@@ -313,14 +319,24 @@ describe('trial rounds', () => {
     expect(await pickWinner('bad', B1, nl)).toEqual({ ok: false });
     db.on('batches', 'select', { data: batchRows() });
     expect(await pickWinner(R, B3, nl)).toEqual({ ok: false });
+    const ver = (own: unknown, top: unknown, cloned?: unknown) => (q: { chain: unknown[][] }) =>
+      q.chain.some((c) => c[0] === 'order') ? { data: top } : q.chain.some((c) => c[2] === 'win') ? { data: cloned } : { data: own };
+    expect(await pickWinner(R, B1, nl)).toEqual({ ok: false });
+    /* A newer version exists: the winner is copied to the top. */
+    db.on('formula_versions', 'select', ver({ formula_id: 'f', version: 2 }, { version: 3 }, { formula_id: 'f', version: 4 }) as any);
     db.on('rpc:clone_formula_version', 'rpc', { data: null, error: null }, { data: 'win', error: null });
     expect(await pickWinner(R, B1, nl)).toEqual({ ok: false });
-    db.on('formula_versions', 'select', { data: { formula_id: 'f', version: 4 } });
     expect(await pickWinner(R, B1, nl)).toEqual({ ok: true, formulaId: 'f', version: 4 });
     expect((db.find('formula_versions', 'update')[0].payload as any).notes).toBe(nl ? 'Winnaar van de proefronde: A, de formule zoals ze was.' : 'Winner of the trial round: A, the formula as it was.');
     expect(db.find('batches', 'update').filter((q) => (q.payload as any).status === 'rejected')).toHaveLength(1);
-    db.on('formula_versions', 'select', { data: null });
-    expect(await pickWinner(R, B2, nl)).toEqual({ ok: true, formulaId: undefined, version: undefined });
+    /* The copy cannot be read back: the original version is reported. */
+    db.on('formula_versions', 'select', ver({ formula_id: 'f', version: 2 }, { version: 3 }, null) as any);
+    expect(await pickWinner(R, B2, nl)).toEqual({ ok: true, formulaId: 'f', version: 2 });
     expect((db.find('formula_versions', 'update')[1].payload as any).notes).toContain('Iso +25%');
+    /* Already the newest version: no copy. */
+    const copies = db.find('rpc:clone_formula_version').length;
+    db.on('formula_versions', 'select', ver({ formula_id: 'f', version: 5 }, null) as any);
+    expect(await pickWinner(R, B2, nl)).toEqual({ ok: true, formulaId: 'f', version: 5 });
+    expect(db.find('rpc:clone_formula_version')).toHaveLength(copies);
   });
 });

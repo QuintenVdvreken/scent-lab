@@ -11,6 +11,7 @@ const h = vi.hoisted(() => ({
   schema: { notes: false, position: false, lotCode: false, maturationDays: false },
   smell: { drydowns: {} as Record<string, unknown>, maturationDays: null as number | null },
   reconstructed: null as unknown,
+  parts: [] as unknown[],
 }));
 
 vi.mock('next/headers', async () => (await import('@/test/pages')).headersMock);
@@ -19,6 +20,7 @@ vi.mock('@/lib/db/server', async () => (await import('@/test/pages')).dbMock);
 vi.mock('@/lib/modules-server', () => ({ loadModules: async () => h.modules }));
 vi.mock('@/lib/batches/schema', () => ({ batchSchema: async () => h.schema }));
 vi.mock('@/lib/batches/snapshotServer', () => ({ reconstructSnapshot: async () => h.reconstructed }));
+vi.mock('@/lib/batches/parts', () => ({ loadParts: async () => h.parts }));
 vi.mock('@/lib/smell', async (orig) => ({ ...(await orig<typeof import('@/lib/smell')>()), loadSmellData: async () => h.smell }));
 
 import Link from 'next/link';
@@ -37,6 +39,8 @@ import BatchEvaluations from '@/components/batches/BatchEvaluations';
 import EvaluationDrawer from '@/components/batches/EvaluationDrawer';
 import BatchMoreMenu from '@/components/batches/BatchMoreMenu';
 import BatchRecord from '@/components/batches/BatchRecord';
+import MixPanels from '@/components/batches/mix/MixPanels';
+import VariantList from '@/components/batches/mix/VariantList';
 import BatchNow from '@/components/batches/now/BatchNow';
 import BatchLabelPanel from '@/components/batches/BatchLabelPanel';
 import { PageHeader } from '@/components/ui';
@@ -116,6 +120,7 @@ beforeEach(() => {
   h.schema = { notes: false, position: false, lotCode: false, maturationDays: false };
   h.smell = { drydowns: {}, maturationDays: null };
   h.reconstructed = null;
+  h.parts = [];
 });
 
 describe('batch page', () => {
@@ -638,3 +643,76 @@ describe('batch page', () => {
   });
 });
 
+
+describe('going on with a mixed batch', () => {
+  const card = { inci_list: ['A'], public: CARD };
+  const line = (id: string, actual_g: number | null, o: Any = {}) => ({ id, material_id: `m-${id}`, planned_g: 2, actual_g, materials: mat({ name: id }), ...o });
+  const part = (o: Any = {}) => ({ id: 'v1', number: 'B-002', status: 'planned', taken_g: 1, poured_at: null, poured_g: 0, round: { id: 'r1', mod: 'A', change: 'Fresher' }, ...o });
+  const version = { version: { formula_id: 'f1', version: 2 }, formula: { id: 'f1', status: 'testing', board_stages: null } };
+
+  test('a mixed batch: split, add, and what the panels need', async () => {
+    setup({ batch: { status: 'weighed', formula_version_id: 'v', snapshot: { ...card, trial: true } }, items: [line('a', 2.01), line('b', 2.01)], profile: { weigh_mode: 'g2', layout: null }, ...version });
+    const tree = await open();
+    expect(nowOf(tree).now.primary).toEqual({ kind: 'split' });
+    expect(propsOf(tree, BatchMoreMenu)).toMatchObject({ mix: ['bottleAsIs'], left: 4.02 });
+    expect(propsOf<Any>(tree, MixPanels).info).toMatchObject({
+      batchId: ID, items: 2, left: 4.02, product: null, purpose: 'me', specConfirmed: [], defaultPct: 18, labHref: '/app/atelier/f1?tab=lab&v=2', step: 0.01, canAdd: true, canSplit: true,
+      glass: { oil: 4.02, carrier: 0, lines: [{ name: 'a', grams: 2.01 }, { name: 'b' }] },
+    });
+    expect(has(tree, VariantList)).toBe(false);
+  });
+
+  test('alcohol in it; own strengths without an EdP; no formula', async () => {
+    const snapshot = { ...card, purpose: 'gift', preflight: { specConfirmed: ['m1'] }, product: { kind: 'oil', pct: 20, carrier_id: 'm-b' }, items: [{ item_id: 'a', material_id: 'm-a', name: 'a', planned_g: 2 }, { item_id: 'b', material_id: 'm-b', name: 'b', planned_g: 2, carrier: true }] };
+    setup({ batch: { status: 'weighed', snapshot }, items: [line('a', 2), line('b', 2)], profile: { layout: { prefs: { concentrations: [{ label: 'Mine', pct: 15 }] } } } });
+    const { info } = propsOf<Any>(await open(), MixPanels);
+    expect(info).toMatchObject({ product: { kind: 'oil', carrierId: 'm-b' }, purpose: 'gift', specConfirmed: ['m1'], labHref: null, step: 0.001, defaultPct: 18 });
+    /* An old spray has the alcohol as a formula line. */
+    setup({ batch: { status: 'weighed', snapshot: { ...card, items: [{ material_id: 'm-a', name: 'a', planned_g: 2 }, { material_id: 'm-b', name: 'b', planned_g: 8, is_solvent: true }] } }, items: [line('a', 2), line('b', 8)] });
+    expect(propsOf<Any>(await open(), MixPanels).info.product).toEqual({ kind: 'spray', carrierId: 'm-b' });
+  });
+
+  test('split already: the variants, what is left, and no more weighing here', async () => {
+    h.parts = [part(), part({ id: 'v2', status: 'rejected', poured_at: 'x', poured_g: 1.1, round: null })];
+    setup({ batch: { status: 'weighed', snapshot: card }, items: [line('a', 4)] });
+    const tree = await open();
+    expect(nowOf(tree).now.primary).toEqual({ kind: 'variants', roundId: 'r1', weigh: false });
+    expect(nowOf(tree).mix).toEqual({ left: 1.9, total: 4, split: true, part: null });
+    expect(propsOf<Any>(tree, VariantList)).toMatchObject({ left: '1.9 g', rows: [{ id: 'v1', mod: 'A', change: 'Fresher', status: 'Planned', grams: '1 g' }, { id: 'v2', mod: '', change: '', status: 'Rejected', grams: '1.1 g' }] });
+    expect(propsOf<Any>(tree, BatchWeigh)).toMatchObject({ locked: true, lockedNote: 'Already poured into variants' });
+    expect(propsOf<Any>(tree, MixPanels).info).toMatchObject({ canAdd: false, canSplit: true });
+    expect(has(tree, WeighMode)).toBe(false);
+    /* Only rejected variants: their round still opens; without any round there is nothing to open. */
+    h.parts = [part({ status: 'rejected' })];
+    expect(nowOf(await open()).now.primary).toMatchObject({ roundId: 'r1' });
+    h.parts = [part({ round: null })];
+    expect(nowOf(await open()).now.primary).toEqual({ kind: 'split' });
+  });
+
+  test('a variant that still has to be poured, and one on its own', async () => {
+    const base = { batch_id: 'p', number: 'B-000', taken_g: 2, poured_at: null, item_ids: ['a'] };
+    const round = { id: 'r1', mod: 'B', change: 'x', split: true };
+    setup({ batch: { snapshot: { ...card, base, round } }, items: [line('a', null)] });
+    let tree = await open();
+    expect(nowOf(tree).now).toMatchObject({ kind: 'part', primary: { kind: 'variants', roundId: 'r1', weigh: true } });
+    expect(nowOf(tree).mix.part).toEqual({ number: 'B-000', mod: 'B' });
+    expect(propsOf<Any>(tree, BatchWeigh)).toMatchObject({ locked: true, lockedNote: 'Weigh this on the variants sheet' });
+    expect(has(tree, WeighMode)).toBe(false);
+    expect(has(tree, MixPanels)).toBe(false);
+    expect(textOf(propsOf<Any>(tree, PageHeader).sub)).toContain('From B-000 · Variant B');
+    setup({ batch: { snapshot: { ...card, base, round: { ...round, solo: true } } }, items: [line('a', null)] });
+    tree = await open();
+    expect(textOf(propsOf<Any>(tree, PageHeader).sub)).not.toContain('Variant B');
+  });
+
+  test('an addition: only the new lines count, the rest is in the mix', async () => {
+    const adds = [{ id: 'add1', at: 't', done_at: null, item_ids: ['b'], mixed_ids: ['a'], version_id: null, before: { status: 'weighed' } }];
+    setup({ batch: { snapshot: { ...card, adds } }, items: [line('a', 2.1), line('b', null)] });
+    const tree = await open();
+    expect(nowOf(tree).now).toMatchObject({ kind: 'weigh', vars: { add: 1 }, secondaries: ['cancelAdd', 'print'] });
+    expect(propsOf<Any>(tree, BatchWeigh)).toMatchObject({ locked: false, mixed: ['a'], lockedNote: undefined });
+    /* What is in the mix is its own plan: a deviation does not count twice. */
+    expect(propsOf<Any>(tree, BatchWeigh).items[0]).toMatchObject({ planned: 2.1, actual: 2.1 });
+    expect(propsOf<Any>(tree, WeighMode).mixed).toEqual(['a']);
+  });
+});

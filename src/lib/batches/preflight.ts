@@ -70,6 +70,10 @@ export interface PreflightInput {
   specConfirmed: string[];
   /** Een proefje van alleen het concentraat: niet voor de huid, dus geen IFRA-toets op het eindproduct. */
   trial: boolean;
+  /** Alleen dit gaat nog van je voorraad af (gram per grondstof); de rest zit al in het glas. */
+  stockNeed?: ReadonlyMap<string, number>;
+  /** Idem voor de drager. */
+  carrierStockNeed?: number;
 }
 
 /** Verlies bij overgieten en filteren: we vragen ~5% extra van de drager. */
@@ -122,15 +126,18 @@ export function buildPreflight(input: PreflightInput): PreflightCheck[] {
     needBy.set(l.materialId, { line: l, need: (cur?.need ?? 0) + l.grams * factor });
   }
   let untracked = 0;
-  for (const { line, need } of needBy.values()) {
+  for (const { line, need: planned } of needBy.values()) {
+    const need = input.stockNeed ? (input.stockNeed.get(line.materialId) ?? 0) : planned;
+    if (need <= 0) continue;
     if (line.stock == null) {
       untracked++;
       continue;
     }
     if (need > line.stock + EPS) push({ code: 'stock', materialId: line.materialId, name: line.name, need, have: line.stock, fix: 'stock' });
   }
-  if (input.carrier && !input.trial && input.weighCarrier > 0) {
-    const need = input.weighCarrier * (1 + LOSS);
+  const pour = input.carrierStockNeed ?? input.weighCarrier;
+  if (input.carrier && !input.trial && pour > 0) {
+    const need = pour * (1 + LOSS);
     if (input.carrier.stock == null) untracked++;
     else if (need > input.carrier.stock + EPS)
       push({ code: 'carrier_stock', materialId: input.carrier.materialId, name: input.carrier.name, need, have: input.carrier.stock, fix: 'stock' });
@@ -196,6 +203,47 @@ export function buildPreflight(input: PreflightInput): PreflightCheck[] {
     push({ code: 'inci', materialId: input.carrier.materialId, name: input.carrier.name, fix: 'inci' });
   }
   return out;
+}
+
+export interface GlassInput {
+  /** Alles wat straks in het glas zit, per regel. */
+  lines: { material_id: string; grams: number; carrier: boolean }[];
+  carrierId: string | null;
+  /** Wat er nog van je voorraad af gaat, per regel; de rest is al gemengd. */
+  added: { material_id: string; grams: number; carrier: boolean }[];
+  category: string;
+  byCas: Record<string, ConstituentLimit>;
+  purpose: BatchPurpose;
+  specConfirmed: string[];
+}
+/** Hoe een grondstof opgezocht wordt: op de server uit de databank, in de browser uit wat het paneel kreeg. */
+export interface MaterialLookup {
+  line: (materialId: string, grams: number) => PreflightLine;
+  carrier: (materialId: string | null) => PreflightInput['carrier'];
+}
+
+/**
+ * De controle op een glas dat al gemengd is: IFRA en samenstelling over alles wat erin zit, voorraad alleen over
+ * wat erbij komt. Zonder drager is het een proefje van de olie.
+ */
+export function checkGlass(input: GlassInput, look: MaterialLookup): PreflightCheck[] {
+  const sum = (list: GlassInput['lines'], carrier: boolean) => list.reduce((a, line) => a + (line.carrier === carrier ? line.grams : 0), 0);
+  const stockNeed = new Map<string, number>();
+  for (const line of input.added) if (!line.carrier) stockNeed.set(line.material_id, (stockNeed.get(line.material_id) ?? 0) + line.grams);
+  const weighCarrier = sum(input.lines, true);
+  return buildPreflight({
+    lines: input.lines.filter((line) => !line.carrier).map((line) => look.line(line.material_id, line.grams)),
+    carrier: look.carrier(input.carrierId),
+    weighFormula: sum(input.lines, false),
+    weighCarrier,
+    category: input.category,
+    byCas: input.byCas,
+    purpose: input.purpose,
+    specConfirmed: input.specConfirmed,
+    trial: weighCarrier <= 0,
+    stockNeed,
+    carrierStockNeed: sum(input.added, true),
+  });
 }
 
 /** Open controles: alles wat geen info is. */

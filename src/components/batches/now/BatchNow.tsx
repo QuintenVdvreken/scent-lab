@@ -6,6 +6,7 @@ import { AnimatePresence, motion, useIsPresent } from 'motion/react';
 import { ArrowUpRight, BookOpen, CalendarPlus, CheckCircle2, Lock, Printer, RotateCcw, Scale, StickyNote } from 'lucide-react';
 import { moveBatch, reopenBatch } from '@/app/actions/batches';
 import { setFormulaStatus } from '@/app/actions/formulas';
+import { LEFT_MIN } from '@/lib/batches/mix';
 import { DEFAULT_BOARD, STAGES, nextActiveStage, stageIndex, stageOf, type BoardStage, type Stage } from '@/lib/batches/calc';
 import type { NowView } from '@/lib/batches/now';
 import { stageLabel } from '@/lib/batches/now';
@@ -29,6 +30,9 @@ import { packStore, usePack } from '@/components/batches/packStore';
 import { reviewStore, useReview } from '@/components/batches/reviewStore';
 import QuickNote from '@/components/batches/QuickNote';
 import { NowLayout } from './NowLayout';
+import { cancelAddition } from '@/app/actions/mix';
+import { onMix, openMix } from '@/components/batches/mix/mixInfo';
+import { fill, kText } from '@/lib/i18n/wp/k';
 import { focusLost, focusNow } from './focus';
 import { noteStage, pushChanged, pushMoveToast } from './moveToast';
 import { createFromActuals, type FromActualsInfo } from './fromActuals';
@@ -93,6 +97,7 @@ export default function BatchNow({
   testerNotes = 0,
   fromActuals = null,
   estimatedMl = 0,
+  mix = null,
   locale = 'en',
   L,
 }: {
@@ -125,12 +130,15 @@ export default function BatchNow({
   fromActuals?: FromActualsInfo | null;
   /** Het geschatte volume van de batch (ml), voor de waarschuwing bij te veel flessen. */
   estimatedMl?: number;
+  /** Wat er in het glas zit en waar de batch vandaan komt ("B-0412", "B"). */
+  mix?: { left: number; total: number; split: boolean; part: { number: string; mod: string } | null } | null;
   locale?: string;
   L: Record<string, string>;
 }) {
   const router = useRouter();
   const { flash } = useToast();
   const f = makeFormat(locale === 'nl' ? 'nl' : 'en');
+  const k = kText(locale === 'nl');
   const stage = stageOf(batch.status, batch.label);
   const index = stageIndex(batch.status, batch.label);
   const activeBoard = board?.length ? board : DEFAULT_BOARD;
@@ -218,6 +226,19 @@ export default function BatchNow({
       if (!ok) return;
     }
     await move(to);
+  }
+
+  /* "Zo bottelen" staat in Meer; dit paneel verplaatst de batch. */
+  const bottleRef = useRef<(() => void) | null>(null);
+  bottleRef.current = () => void moveConfirmed(nextStageInFlow ?? 'bottled');
+  useEffect(() => onMix((detail) => detail.panel === 'bottle' && bottleRef.current!()), []);
+
+  async function cancelAdd() {
+    setBusy(true);
+    const result = await cancelAddition(batch.id).catch(() => ({ ok: false, reason: 'db' }) as const);
+    setBusy(false);
+    if (!result.ok) flash(result.reason === 'started' ? k.kCancelAddStarted : k.kCancelAddFail);
+    router.refresh();
   }
 
   /** Terug naar de vorige fase; een afgeronde batch gaat via heropenen terug naar beoordelen. */
@@ -337,9 +358,11 @@ export default function BatchNow({
   /* Bij een eigen proces kan de volgende stap een andere zijn (bv. gewogen overslaan): dan telt die. */
   const flowLabel = (fallback: string) => (nextStageInFlow ? nextCustomLabel || L[ACTION_LABEL[nextStageInFlow]] || fallback : fallback);
   const maturingNext = nextStageInFlow === 'macerating' || !nextStageInFlow;
-  type ButtonAction = Exclude<PrimaryAction, null | { kind: 'openEditor' } | { kind: 'collection' }>;
+  type ButtonAction = Exclude<PrimaryAction, null | { kind: 'openEditor' } | { kind: 'collection' } | { kind: 'variants' }>;
   function primaryLabel(p: ButtonAction): string {
     switch (p.kind) {
+      case 'split':
+        return k.kSplitVariants;
       case 'bottle':
         return flowLabel(L.actBottle);
       case 'mature':
@@ -353,6 +376,9 @@ export default function BatchNow({
     switch (p.kind) {
       case 'weigh':
         window.dispatchEvent(new CustomEvent('scentlab:weigh-mode', { detail: {} }));
+        return;
+      case 'split':
+        openMix({ panel: 'split' });
         return;
       case 'bottle':
         return moveConfirmed(nextStageInFlow ?? 'bottled');
@@ -378,7 +404,9 @@ export default function BatchNow({
       ? { href: `/app/atelier/${formula!.id}?tab=lab`, icon: null, label: L.openEditor }
       : p?.kind === 'collection'
         ? { href: `/app/collection/edit/new?fromBatch=${batch.id}`, icon: <BookOpen className="size-4" aria-hidden="true" />, label: L.bSaveToCollection }
-        : null;
+        : p?.kind === 'variants'
+          ? { href: `/app/rounds/${p.roundId}`, icon: null, label: p.weigh ? k.kWeighTogether : k.kOpenVariants }
+          : null;
   /* De ene hoofdactie */
   const primary: ReactNode = !p ? null : link ? (
     <ButtonLink href={link.href} variant="primary" data-now-primary="" className={cx('max-sm:w-full', touch)}>
@@ -465,6 +493,26 @@ export default function BatchNow({
             <ArrowUpRight className="size-4" aria-hidden="true" />
           </Button>
         );
+      case 'split':
+      case 'addAlcohol':
+      case 'addMaterial':
+      case 'useLast':
+        return (
+          <Button
+            key={key}
+            variant="secondary"
+            onClick={() => openMix(key === 'split' ? { panel: 'split' } : key === 'useLast' ? { panel: 'split', last: true } : { panel: 'add', focus: key === 'addAlcohol' ? 'alcohol' : 'material' })}
+            className={touch}
+          >
+            {key === 'split' ? k.kSplitVariants : key === 'addAlcohol' ? k.kAddAlcohol : key === 'addMaterial' ? k.kAddMaterial : fill(k.kUseLast, { g: f.g(mix!.left, { dp: 3 }) })}
+          </Button>
+        );
+      case 'cancelAdd':
+        return (
+          <Button key={key} variant="quiet" onClick={() => void cancelAdd()} aria-busy={busy} className={touch}>
+            {k.kCancelAdd}
+          </Button>
+        );
       case 'finishNoEval':
         return (
           <Button key={key} variant="quiet" onClick={() => void finishWithoutEvaluating()} aria-busy={busy} className={touch}>
@@ -502,7 +550,8 @@ export default function BatchNow({
       {now.secondaries.map(secondary)}
     </>
   );
-  const headline = now.count != null ? plural(L, now.headline, now.count) : Object.entries(now.vars).reduce((text, [k, v]) => text.replace(`{${k}}`, String(v)), L[now.headline]);
+  const more = Number(now.vars.add);
+  const headline = now.kind === 'part' ? fill(k.kPartReady, mix!.part!) : now.vars.add != null ? (more === 1 ? k.kWeighMore : fill(k.kWeighMoreN, { n: more })) : now.count != null ? plural(L, now.headline, now.count) : Object.entries(now.vars).reduce((text, [k, v]) => text.replace(`{${k}}`, String(v)), L[now.headline]);
 
   let body: ReactNode;
   switch (now.kind) {
@@ -510,7 +559,10 @@ export default function BatchNow({
       body = <NowWeigh headline={headline} actions={actions} info={weigh} checks={checks} purpose={purpose} decimals={decimals} tolerance={tolerance} pack={pack} L={L} f={f} />;
       break;
     case 'concentrate':
-      body = <NowConcentrate headline={headline} actions={actions} info={concentrate!} decimals={decimals} L={L} f={f} />;
+      body = <NowConcentrate headline={headline} actions={actions} info={concentrate!} decimals={decimals} left={mix?.split ? (mix.left >= LEFT_MIN ? fill(k.kLeftOf, { left: f.g(mix.left, { dp: 3 }), total: f.g(mix.total, { dp: 3 }) }) : k.kAllUsed) : null} L={L} f={f} />;
+      break;
+    case 'part':
+      body = <NowLayout headline={headline} sentence={k.kPartSentence} actions={actions} />;
       break;
     case 'bottle':
       body = (

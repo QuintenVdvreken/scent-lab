@@ -55,6 +55,17 @@ describe('BatchWeigh', () => {
     expect(screen.queryByText(L.hLockedWeights)).not.toBeInTheDocument();
   });
 
+  test('what is already in the mix can only be read; a lock can say why', () => {
+    const { unmount } = ui({ mixed: ['b'], items: [...ITEMS] });
+    expect(actual('Rose')).toBeDisabled();
+    expect(added('Rose')).toBeDisabled();
+    expect(actual('Rose').closest('tr')).toHaveTextContent('In the mix');
+    expect(actual('Iso E Super')).toBeEnabled();
+    unmount();
+    ui({ locked: true, lockedNote: 'Already poured into variants' });
+    expect(screen.getByText('Already poured into variants')).toBeInTheDocument();
+  });
+
   test('typing autosaves after 0.6 s; a warn band; bad numbers block saving; blur saves now', async () => {
     const user = userEvent.setup();
     ui({ tolerance: 5 });
