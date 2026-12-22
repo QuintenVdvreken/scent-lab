@@ -124,6 +124,16 @@ describe('evaluations', () => {
     expect((db.find('evaluations', 'insert')[1].payload as any).notes).toBeNull();
   });
 
+  test('a drydown is kept as text while the database misses the drydown column', async () => {
+    db.on('batches', 'select', { data: { formula_version_id: 'v' } });
+    db.on('evaluations', 'insert', { data: null, error: { code: 'PGRST204' } }, { data: { id: 8 }, error: null });
+    expect(await addDrydown(UUID, dd({ offNotes: 'sour' }))).toEqual({ ok: true, id: '8' });
+    const [first, second] = db.find('evaluations', 'insert').map((q) => q.payload as any);
+    expect(first.drydown).toBeTruthy();
+    expect(second).toMatchObject({ notes: 'Off-notes: sour' });
+    expect(second).not.toHaveProperty('drydown');
+  });
+
   test('new version from a drydown', async () => {
     ext.review.mockReset();
     expect(await createVersionFromDrydown('bad')).toEqual({ ok: false });

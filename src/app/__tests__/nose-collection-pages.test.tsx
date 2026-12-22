@@ -30,7 +30,7 @@ const ID = '0b0e8c8e-5f6a-4c1e-9c39-6d1b7d8a9f10';
 
 test('new idea page', async () => {
   const tree = await (await import('@/app/app/atelier/new/page')).default();
-  expect(propsOf(tree, NewFormulaForm)).toEqual({ L: dict.en, locale: 'en' });
+  expect(propsOf(tree, NewFormulaForm)).toEqual({ L: dict.en });
   expect(propsOf(tree, PageHeader).title).toBe(dict.en.newIdeaTitle);
 });
 

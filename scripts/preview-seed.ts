@@ -146,7 +146,9 @@ async function main() {
     for (let n = 0; n < (spec.evals ?? 0); n++) {
       const day = n === 0 ? 7 : 28;
       const drydown = { day, medium: 'blotter', opening: ['green', 'citrus'], heart: ['floral'], drydown: ['woody', 'musky'], longevityH: 6 + n, projection: 3, rating: (3 + n) as 3 | 4, items: {}, offNotes: n ? '' : 'Slightly sharp top', verdict: null };
-      const { error: evError } = await s.from('evaluations').insert({ batch_id: b.id, formula_version_id: version.id, timepoint_min: day * 1440, intensity: 3, notes: drydown.offNotes, drydown, created_at: addDays(-(spec.maturation!.dayN - day)).toISOString() });
+      const row = { batch_id: b.id, formula_version_id: version.id, timepoint_min: day * 1440, intensity: 3, notes: drydown.offNotes, created_at: addDays(-(spec.maturation!.dayN - day)).toISOString() };
+      let { error: evError } = await s.from('evaluations').insert({ ...row, drydown });
+      if (evError?.code === 'PGRST204') ({ error: evError } = await s.from('evaluations').insert(row)); // database zonder migratie 0020
       if (evError) throw evError;
     }
   }

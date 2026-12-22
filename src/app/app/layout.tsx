@@ -72,7 +72,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       />
       <CommandPalette L={dict[l]} />
       <AiNoticeHost seen={Boolean((profile?.layout as { ai_notice_seen?: boolean } | null)?.ai_notice_seen)} aiEnabled={profile?.ai_enabled ?? true} />
-      <NewIdeaDialog L={dict[l]} locale={l} />
+      <NewIdeaDialog L={dict[l]} />
       <CreateDrawers L={dict[l]} locale={l} axes={AXES_NAMES[l]} ownFamilies={parseFamilies(profile?.layout)} />
       <main id="main" className="min-w-0 max-w-[1560px] px-[clamp(16px,3.5vw,32px)] pt-5 pb-[calc(var(--dock)+40px)] md:pt-7">{children}</main>
     </div>

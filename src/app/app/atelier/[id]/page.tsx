@@ -287,7 +287,7 @@ export default async function IdeaPage({ params, searchParams }: { params: Promi
   const journeyNext: Parameters<typeof IdeaJourney>[0]['next'] = (() => {
     switch (nextKey) {
       case 'idea':
-        return { text: nl ? 'Beschrijf in een zin wat je wilt maken, of zet het doel op je bord.' : 'Describe in one sentence what you want to make, or pin the purpose on your board.', cta: nl ? 'Naar inspiratie' : 'To inspiration', action: { kind: 'tab', tab: 'inspiration' } };
+        return { text: nl ? 'Beschrijf wat je wilt maken, of zet het doel op je bord.' : 'Describe what you want to make, or pin the purpose on your board.', cta: nl ? 'Naar inspiratie' : 'To inspiration', action: { kind: 'tab', tab: 'inspiration' } };
       case 'notes':
         return { text: nl ? 'Kies minstens drie geuren voor top, hart en basis.' : 'Pick at least three scents for top, heart and base.', cta: nl ? 'Geuren kiezen' : 'Pick scents', action: { kind: 'tab', tab: 'inspiration' } };
       case 'formula':

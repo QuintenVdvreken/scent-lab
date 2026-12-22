@@ -345,11 +345,11 @@ Eigen collectie van gebruiker ("cabinet", ${cabinet.length} items): ${JSON.strin
 
       const sys =
         data.task === 'brief'
-          ? `Je helpt een maker hun eigen idee in één zin te vatten, in het ${lang}.
+          ? `Je helpt een maker hun eigen idee helder op te schrijven, in het ${lang}.
 Regels:
-- Gebruik UITSLUITEND de woorden en beelden van de maker (hun bord, hun bestaande zin). Voeg geen nieuwe geuren, ingrediënten, plekken of gevoelens toe.
-- Eén zin, maximaal 160 tekens, in de ik-vorm of neutraal; geen opsomming, geen marketingtaal.
-- Staat er al een zin, maak hem dan alleen korter en helderder met wat er op het bord staat.
+- Gebruik UITSLUITEND de woorden en beelden van de maker (hun bord, hun bestaande tekst). Voeg geen nieuwe geuren, ingrediënten, plekken of gevoelens toe.
+- 2 tot 5 korte regels, elk op een eigen regel, samen maximaal 600 tekens; in de ik-vorm of neutraal, geen marketingtaal.
+- Staat er al tekst, behoud dan wat er staat en maak het alleen helderder met wat er op het bord staat.
 Geef JSON terug: {"say": "...", "reasoning": "welke woorden van de maker je gebruikte", "brief": "..."}.`
           : `Je bent een creatieve parfumeur. Schrijf of verfijn een heldere, zintuiglijke parfum-brief in het ${lang}.
 Houd de brief praktisch en concreet (3 tot 5 zinnen, max ~600 tekens):
@@ -374,7 +374,7 @@ ${data.task === 'brief' && data.instruction?.trim() ? `Extra richting: ${data.in
         preferredModel,
       });
 
-      const brief = String(out?.brief ?? '').trim().slice(0, data.task === 'brief' ? 240 : 1900);
+      const brief = String(out?.brief ?? '').trim().slice(0, data.task === 'brief' ? 600 : 1900);
       const contextUsed: string[] = [];
       if (data.formulaName.trim()) contextUsed.push(nl ? 'Titel' : 'Title');
       if (data.brief.trim()) contextUsed.push(nl ? 'Bestaande tekst' : 'Existing draft');

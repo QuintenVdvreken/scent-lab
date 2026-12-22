@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState, type ReactNode } from 'react';
+import { usePathname } from 'next/navigation';
 import NewFormulaForm from '@/components/formulas/NewFormulaForm';
 import { Dialog } from '@/components/ui';
 
@@ -30,10 +31,9 @@ export function NewIdeaLink({ className, children, onOpen }: { className?: strin
 }
 
 /** Eén keer in de app-layout: luistert naar openNewIdea(). */
-export default function NewIdeaDialog({ L, locale }: { L: Record<string, string>; locale: string }) {
+export default function NewIdeaDialog({ L }: { L: Record<string, string> }) {
   const [open, setOpen] = useState(false);
   const [round, setRound] = useState(0);
-  const nl = locale === 'nl';
 
   useEffect(() => {
     const show = () => {
@@ -44,10 +44,14 @@ export default function NewIdeaDialog({ L, locale }: { L: Record<string, string>
     return () => window.removeEventListener(EVENT, show);
   }, []);
 
+  /* Het venster blijft staan tot de nieuwe pagina er is, en gaat dan dicht. */
+  const pathname = usePathname();
+  useEffect(() => setOpen(false), [pathname]);
+
   return (
-    <Dialog open={open} onClose={() => setOpen(false)} title={nl ? 'Nieuw idee' : 'New idea'} size="sm">
+    <Dialog open={open} onClose={() => setOpen(false)} title={L.newIdeaTitle} size="md">
       {/* NewFormulaForm zet zijn knoppen in DrawerActions: Annuleren links, Idee maken rechts. */}
-      <NewFormulaForm key={round} L={L} locale={locale} bare onCancel={() => setOpen(false)} />
+      <NewFormulaForm key={round} L={L} bare onCancel={() => setOpen(false)} />
     </Dialog>
   );
 }
