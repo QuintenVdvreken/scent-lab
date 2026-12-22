@@ -27,7 +27,7 @@ export interface MixInfo {
   canSplit: boolean;
 }
 
-export type MixOpen = { panel: 'add'; focus: 'material' | 'alcohol' } | { panel: 'split'; last?: boolean } | { panel: 'bottle' };
+export type MixOpen = { panel: 'add'; focus: 'material' | 'alcohol'; lines?: { materialId: string; g: string }[]; why?: string } | { panel: 'split'; last?: boolean } | { panel: 'bottle' };
 const EVENT = 'scentlab:mix';
 
 /** Opent een van de panelen, vanuit het Nu-paneel of het Meer-menu. */

@@ -32,6 +32,8 @@ import QuickNote from '@/components/batches/QuickNote';
 import { NowLayout } from './NowLayout';
 import { cancelAddition } from '@/app/actions/mix';
 import { onMix, openMix } from '@/components/batches/mix/mixInfo';
+import MacerateDrawer from '@/components/batches/tune/MacerateDrawer';
+import TuneBox from '@/components/batches/tune/TuneBox';
 import { fill, kText } from '@/lib/i18n/wp/k';
 import { focusLost, focusNow } from './focus';
 import { noteStage, pushChanged, pushMoveToast } from './moveToast';
@@ -98,6 +100,8 @@ export default function BatchNow({
   fromActuals = null,
   estimatedMl = 0,
   mix = null,
+  tune = null,
+  aiEnabled = false,
   locale = 'en',
   L,
 }: {
@@ -131,7 +135,10 @@ export default function BatchNow({
   /** Het geschatte volume van de batch (ml), voor de waarschuwing bij te veel flessen. */
   estimatedMl?: number;
   /** Wat er in het glas zit en waar de batch vandaan komt ("B-0412", "B"). */
-  mix?: { left: number; total: number; split: boolean; part: { number: string; mod: string } | null } | null;
+  mix?: { left: number; total: number; split: boolean; part: { number: string; mod: string; roundId?: string } | null } | null;
+  /** Ruiken en bijsturen, zolang er nog iets bij kan: waar je naartoe wilde en wat je al deed. */
+  tune?: { wish: string; log: string[] } | null;
+  aiEnabled?: boolean;
   locale?: string;
   L: Record<string, string>;
 }) {
@@ -151,6 +158,7 @@ export default function BatchNow({
   const [closeIdeaOnFinish, setCloseIdeaOnFinish] = useState(false);
   const [studioOpen, setStudioOpen] = useState(false);
   const livePack = usePack(batch.id);
+  const [resting, setResting] = useState(false);
   const [noteOpen, setNoteOpen] = useState(false);
   const [verdictMissing, setVerdictMissing] = useState(false);
   const { review } = useReview(batch.id, batch.label?.review);
@@ -257,9 +265,9 @@ export default function BatchNow({
     if (focusLost()) focusNow(rootRef.current);
   }
 
-  async function move(to: Stage, opts?: { closeIdea?: boolean; evaluate?: boolean }) {
+  async function move(to: Stage, opts?: { closeIdea?: boolean; evaluate?: boolean; days?: number }) {
     setBusy(true);
-    const duration = num(days);
+    const duration = opts?.days ?? num(days);
     const from = stage!;
     const result = await moveBatch(batch.id, to, to === 'macerating' ? (duration ?? undefined) : undefined, { from });
     if (result.ok && opts?.closeIdea && formula && !ideaClosed) {
@@ -363,6 +371,8 @@ export default function BatchNow({
     switch (p.kind) {
       case 'split':
         return k.kSplitVariants;
+      case 'macerate':
+        return k.kBoardOne;
       case 'bottle':
         return flowLabel(L.actBottle);
       case 'mature':
@@ -379,6 +389,9 @@ export default function BatchNow({
         return;
       case 'split':
         openMix({ panel: 'split' });
+        return;
+      case 'macerate':
+        setResting(true);
         return;
       case 'bottle':
         return moveConfirmed(nextStageInFlow ?? 'bottled');
@@ -495,17 +508,28 @@ export default function BatchNow({
         );
       case 'split':
       case 'addAlcohol':
-      case 'addMaterial':
       case 'useLast':
         return (
           <Button
             key={key}
             variant="secondary"
-            onClick={() => openMix(key === 'split' ? { panel: 'split' } : key === 'useLast' ? { panel: 'split', last: true } : { panel: 'add', focus: key === 'addAlcohol' ? 'alcohol' : 'material' })}
+            onClick={() => openMix(key === 'split' ? { panel: 'split' } : key === 'useLast' ? { panel: 'split', last: true } : { panel: 'add', focus: 'alcohol' })}
             className={touch}
           >
-            {key === 'split' ? k.kSplitVariants : key === 'addAlcohol' ? k.kAddAlcohol : key === 'addMaterial' ? k.kAddMaterial : fill(k.kUseLast, { g: f.g(mix!.left, { dp: 3 }) })}
+            {key === 'split' ? k.kSplitVariants : key === 'addAlcohol' ? k.kAddAlcohol : fill(k.kUseLast, { g: f.g(mix!.left, { dp: 3 }) })}
           </Button>
+        );
+      case 'macerate':
+        return (
+          <Button key={key} variant="secondary" onClick={() => setResting(true)} className={touch}>
+            {k.kRestOne}
+          </Button>
+        );
+      case 'allVariants':
+        return (
+          <ButtonLink key={key} href={`/app/rounds/${mix!.part!.roundId}`} variant="secondary" className={touch}>
+            {k.kAllVariants}
+          </ButtonLink>
         );
       case 'cancelAdd':
         return (
@@ -551,7 +575,7 @@ export default function BatchNow({
     </>
   );
   const more = Number(now.vars.add);
-  const headline = now.kind === 'part' ? fill(k.kPartReady, mix!.part!) : now.vars.add != null ? (more === 1 ? k.kWeighMore : fill(k.kWeighMoreN, { n: more })) : now.count != null ? plural(L, now.headline, now.count) : Object.entries(now.vars).reduce((text, [k, v]) => text.replace(`{${k}}`, String(v)), L[now.headline]);
+  const headline = now.headline === '' && now.kind === 'concentrate' ? k.kWeighedNow : now.kind === 'part' ? fill(k.kPartReady, mix!.part!) : now.vars.add != null ? (more === 1 ? k.kWeighMore : fill(k.kWeighMoreN, { n: more })) : now.count != null ? plural(L, now.headline, now.count) : Object.entries(now.vars).reduce((text, [k, v]) => text.replace(`{${k}}`, String(v)), L[now.headline]);
 
   let body: ReactNode;
   switch (now.kind) {
@@ -559,7 +583,7 @@ export default function BatchNow({
       body = <NowWeigh headline={headline} actions={actions} info={weigh} checks={checks} purpose={purpose} decimals={decimals} tolerance={tolerance} pack={pack} L={L} f={f} />;
       break;
     case 'concentrate':
-      body = <NowConcentrate headline={headline} actions={actions} info={concentrate!} decimals={decimals} left={mix?.split ? (mix.left >= LEFT_MIN ? fill(k.kLeftOf, { left: f.g(mix.left, { dp: 3 }), total: f.g(mix.total, { dp: 3 }) }) : k.kAllUsed) : null} L={L} f={f} />;
+      body = <NowConcentrate headline={headline} actions={actions} info={concentrate!} decimals={decimals} left={mix?.split ? (mix.left >= LEFT_MIN ? fill(k.kLeftOf, { left: f.g(mix.left, { dp: 3 }), total: f.g(mix.total, { dp: 3 }) }) : k.kAllUsed) : null} extra={tune && <TuneBox key={tune.log.length} batchId={batch.id} aiEnabled={aiEnabled} start={tune.log.length ? '' : tune.wish} log={tune.log} onUse={(use) => openMix({ panel: 'add', focus: 'material', ...use })} nl={locale === 'nl'} />} L={L} f={f} />;
       break;
     case 'part':
       body = <NowLayout headline={headline} sentence={k.kPartSentence} actions={actions} />;
@@ -649,6 +673,20 @@ export default function BatchNow({
         {reached?.text ?? ''}
       </p>
       {notes != null && <QuickNote batchId={batch.id} notes={notes} open={noteOpen} onClose={() => setNoteOpen(false)} locale={locale} L={L} />}
+      {stage === 'weighed' && (
+        <MacerateDrawer
+          open={resting}
+          onClose={() => setResting(false)}
+          items={[{ id: batch.id, name: batch.number ?? '' }]}
+          defaultDays={defaultMaturationDays ?? 28}
+          aiEnabled={aiEnabled}
+          onStart={async (chosen) => {
+            await move('macerating', { days: chosen[batch.id] });
+            setResting(false);
+          }}
+          nl={locale === 'nl'}
+        />
+      )}
       {labelModal && (
         <BottleLabelDialog
           open={studioOpen}

@@ -9,7 +9,7 @@ import { onMix, type MixInfo } from './mixInfo';
 type Panel = { name: 'add'; start: AddStart } | { name: 'split'; last: boolean; start: VariantStart[] | null };
 
 /** De twee panelen om met een gemengde batch verder te werken. Openen gaat via openMix(), of via een voorstel van Lumen. */
-export default function MixPanels({ info, nl, L }: { info: MixInfo; nl: boolean; L: Record<string, string> }) {
+export default function MixPanels({ info, aiEnabled = false, nl, L }: { info: MixInfo; aiEnabled?: boolean; nl: boolean; L: Record<string, string> }) {
   const [panel, setPanel] = useState<Panel | null>(null);
   const [shown, setShown] = useState(false);
   /* Elke keer een vers paneel, ook als Lumen iets voorstelt terwijl er al een open staat. */
@@ -22,7 +22,7 @@ export default function MixPanels({ info, nl, L }: { info: MixInfo; nl: boolean;
   useEffect(
     () =>
       onMix((detail) => {
-        if (detail.panel === 'add') show({ name: 'add', start: { focus: detail.focus } });
+        if (detail.panel === 'add') show({ name: 'add', start: detail });
         else if (detail.panel === 'split') show({ name: 'split', last: Boolean(detail.last), start: null });
       }),
     [],
@@ -41,6 +41,6 @@ export default function MixPanels({ info, nl, L }: { info: MixInfo; nl: boolean;
   return panel?.name === 'add' ? (
     <AddToBatch key={turn} open={shown} onClose={close} info={info} start={panel.start} nl={nl} L={L} />
   ) : panel ? (
-    <SplitBatch key={turn} open={shown} onClose={close} info={info} last={panel.last} start={panel.start} nl={nl} L={L} />
+    <SplitBatch key={turn} open={shown} onClose={close} info={info} last={panel.last} start={panel.start} aiEnabled={aiEnabled} nl={nl} L={L} />
   ) : null;
 }

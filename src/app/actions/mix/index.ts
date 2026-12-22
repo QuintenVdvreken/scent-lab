@@ -52,6 +52,8 @@ const AddInput = z.object({
   alcohol: Alcohol,
   override: z.boolean(),
   specConfirmed: z.array(uuid).max(80),
+  /** Wat je rook of wilde; staat bij de toevoeging. */
+  why: z.string().trim().max(200).optional(),
   expect: z.object({ status: z.string().max(20), items: z.number().int() }),
 });
 export type AddToBatchResult = { ok: true; itemIds: string[] } | No<'locked' | 'open' | 'split' | 'changed' | 'carrier' | 'strength' | 'preflight'>;
@@ -141,6 +143,7 @@ export async function addToBatch(batchId: string, input: z.input<typeof AddInput
     item_ids: fresh.map((line) => line.id),
     mixed_ids: batch.rows.map((row) => row.id),
     version_id: version?.id ?? null,
+    ...(p.data.why ? { why: p.data.why } : {}),
     before: {
       status: batch.status,
       formula_version_id: batch.formula_version_id,

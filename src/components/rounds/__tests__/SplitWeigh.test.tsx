@@ -10,8 +10,11 @@ vi.mock('@/components/ui/ToastProvider', async (orig) => ({ ...(await orig<objec
 const acts = vi.hoisted(() => ({ saveSplitCell: vi.fn() }));
 vi.mock('@/app/actions/mix', () => acts);
 vi.mock('@/app/actions/rounds', () => ({}));
+vi.mock('@/app/actions/batches', () => ({}));
+vi.mock('@/app/actions/evaluations', () => ({}));
 
 import RoundSession from '@/components/rounds/RoundSession';
+import type { BoardCard } from '@/components/rounds/VariantBoard';
 import SplitWeigh, { type SplitStrip } from '@/components/rounds/SplitWeigh';
 
 const line = (id: string, name: string, planned_g: number, o: Partial<SplitStrip['lines'][number]> = {}) => ({ id, material_id: name, name, planned_g, actual_g: null, carrier: false, ...o });
@@ -49,7 +52,7 @@ describe('the weigh sheet of a split batch', () => {
     /* What is off is amber with the deviation, and never in the way. */
     expect(screen.getByRole('button', { name: 'Weigh again: B, From FIG-01, 1.300 g' })).toHaveTextContent('+4.0% off');
     await save();
-    await userEvent.click(screen.getByRole('button', { name: 'Dip the blotters' }));
+    await userEvent.click(screen.getByRole('button', { name: 'To your variants' }));
     expect(p.onDone).toHaveBeenCalled();
     expect(nav.router.push).not.toHaveBeenCalled();
   });
@@ -119,31 +122,45 @@ describe('the weigh sheet of a split batch', () => {
 });
 
 describe('in the round', () => {
-  const session = (o: Partial<React.ComponentProps<typeof RoundSession>> = {}, solo = false, weighed = false) => {
-    const { roundId, strips, onDone, nl, ...split } = props({ solo, ...(solo ? { strips: [strip('A')] } : {}) });
+  const card = (mod: 'A' | 'B'): BoardCard => ({ batchId: `b${mod}`, number: `N-${mod}`, mod, change: '', made: '1 g', stage: 'Weighed', state: 'later', day: null, log: [], picked: false, info: {} as BoardCard['info'] });
+  const board = { cards: [card('A'), card('B')], defaultDays: 28, aiEnabled: false, L: {} };
+  const session = (o: Partial<React.ComponentProps<typeof RoundSession>> = {}, over: { solo?: boolean; strips?: SplitStrip[]; board?: typeof board | null; weighed?: boolean } = {}) => {
+    const { roundId, strips, onDone, nl, ...split } = props({ solo: over.solo, strips: over.strips ?? (over.solo ? [strip('A')] : STRIPS) });
     void onDone;
     const items = [{ material_id: 'iso', name: 'Iso', planned_g: 1.25 }];
-    return render(<RoundSession roundId={roundId} formulaId="f" strips={strips.map((s) => ({ batchId: s.batchId, number: s.batchId, mod: s.mod, change: s.change, version: 1, status: 'planned', weighed, items }))} dippedAt={null} winner={null} evaluations={[]} split={{ ...split, strips }} nl={nl} {...o} />);
+    return render(<RoundSession roundId={roundId} formulaId="f" strips={strips.map((s) => ({ batchId: s.batchId, number: s.batchId, mod: s.mod, change: s.change, version: 1, status: 'planned', weighed: over.weighed ?? false, items }))} dippedAt={null} winner={null} evaluations={[]} split={{ ...split, solo: Boolean(over.solo), strips, board: over.board ?? null }} nl={nl} {...o} />);
   };
-  test('blind only once everything is weighed', () => {
-    localStorage.setItem('round-blind-r1', '1');
-    const { unmount } = session();
+  test('first the weigh sheet; after the last cell your variants', async () => {
+    session({}, { strips: [strip('A', { pour: { planned: 1.25, actual: 1.25, oil: 1.25 } })] });
     expect(screen.getByRole('heading', { name: 'Weigh the variants' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Blind|Smell blind/ })).toBeNull();
-    expect(screen.getAllByText('Unchanged').length).toBeGreaterThan(0);
-    unmount();
-    session({}, false, true);
-    expect(screen.getByRole('button', { name: 'Blind: on' })).toBeInTheDocument();
-    localStorage.clear();
+    await userEvent.click(screen.getByRole('button', { name: 'To your variants' }));
+    expect(nav.router.refresh).toHaveBeenCalled();
   });
-  test('after the last cell: on to the blotters', async () => {
-    const done = { planned: 1.25, actual: 1.25, oil: 1.25 };
-    session({ split: { ...props({ strips: [strip('A', { pour: done })] }) } });
-    await userEvent.click(screen.getByRole('button', { name: 'Dip the blotters' }));
+  test('comparing on blotters is a side step, without a weighing step', async () => {
+    session({}, { board, weighed: true });
+    expect(screen.queryByRole('list', { name: 'Steps' })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Compare on blotters' }));
     expect(screen.getByRole('heading', { name: 'Dip the blotters' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Weigh$/ })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Back to your variants' }));
+    expect(screen.getByRole('listitem', { name: 'Variant A' })).toBeInTheDocument();
+  });
+  test('not everything is weighed: no comparing yet, unless the blotters are dipped', async () => {
+    const { unmount } = session({}, { board });
+    expect(screen.queryByRole('button', { name: 'Compare on blotters' })).toBeNull();
+    unmount();
+    session({ dippedAt: '2026-12-22T10:00:00Z' }, { board });
+    await userEvent.click(screen.getByRole('button', { name: 'Compare on blotters' }));
+    await userEvent.click(screen.getByRole('button', { name: /Choose$/ }));
+    expect(screen.getByRole('heading', { name: 'Which one do you like best?' })).toBeInTheDocument();
+  });
+  test('a pick leaves the others alone, and says so', async () => {
+    session({ dippedAt: '2026-12-22T10:00:00Z', winner: 'bA' }, { board, weighed: true });
+    await userEvent.click(screen.getByRole('button', { name: 'Compare on blotters' }));
+    expect(screen.getByText(/The other variants stay as they are/)).toBeInTheDocument();
   });
   test('one part: no blotters, straight to the batch', async () => {
-    session({}, true);
+    session({}, { solo: true });
     expect(screen.queryByRole('list', { name: 'Steps' })).toBeNull();
     await save();
     await waitFor(() => expect(nav.router.push).toHaveBeenCalledWith('/app/batches/bA'));

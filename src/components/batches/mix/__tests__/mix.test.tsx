@@ -64,6 +64,13 @@ beforeEach(() => {
 });
 
 describe('adding to a batch', () => {
+  test('what you wanted stays with the addition', async () => {
+    const { user } = await show({ panel: 'add', focus: 'material', lines: [{ materialId: 'berg', g: '0.04' }], why: 'fresher' });
+    expect(await screen.findByText('For: fresher')).toBeInTheDocument();
+    await user.click(await screen.findByRole('button', { name: /^Add (and weigh|anyway)$/ }));
+    await waitFor(() => expect(acts.addToBatch).toHaveBeenCalledWith('b1', expect.objectContaining({ why: 'fresher', lines: [{ materialId: 'berg', g: 0.04 }] })));
+  });
+
   test('alcohol: how much, and only that is sent', async () => {
     const { user } = await show({ panel: 'add', focus: 'alcohol' });
     expect(await screen.findByText('In the glass: 4.02 g of oil')).toBeInTheDocument();
@@ -236,6 +243,37 @@ describe('adding to a batch', () => {
 });
 
 describe('splitting', () => {
+  test('Lumen fills in a variant from what you want', async () => {
+    const answer = { say: 'x', dropped: 0, options: [{ title: 'Fresher', why: 'Lifts the opening.', lines: [{ materialId: 'berg', name: 'Bergamot', g: 0.04 }] }] };
+    const fetched = vi.fn().mockResolvedValue(new Response(JSON.stringify(answer)));
+    vi.stubGlobal('fetch', fetched);
+    render(<MixPanels info={info()} aiEnabled nl={false} L={dict.en} />);
+    act(() => openMix({ panel: 'split' }));
+    const user = userEvent.setup();
+    const b = await screen.findByRole('listitem', { name: 'Variant B' });
+    const go = within(b).getByRole('button', { name: /^Let Lumen fill this in/ });
+    expect(go).toBeDisabled();
+    await user.type(within(b).getByLabelText('What should be different?, Variant B'), 'fresher');
+    await user.click(go);
+    expect(await within(b).findByText('Lifts the opening.')).toBeInTheDocument();
+    expect(JSON.parse(fetched.mock.calls[0][1].body)).toEqual({ batchId: 'b1', locale: 'en', ask: { kind: 'adjust', wish: 'fresher', g: 1.25 } });
+    expect(within(b).getByDisplayValue('0.04')).toBeInTheDocument();
+    /* A title is enough; no option at all says so and leaves your lines alone. */
+    for (const [options, text] of [[[{ ...answer.options[0], why: '' }], 'Fresher'], [[], /^No suggestion/]] as const) {
+      fetched.mockResolvedValueOnce(new Response(JSON.stringify({ ...answer, options })));
+      await user.click(go);
+      expect(await within(b).findByText(text)).toBeInTheDocument();
+    }
+    expect(within(b).getByDisplayValue('0.04')).toBeInTheDocument();
+    let answerNow!: (r: Response) => void;
+    fetched.mockReturnValueOnce(new Promise((ok) => (answerNow = ok)));
+    await user.click(go);
+    expect(await within(b).findByText('Lumen is thinking…')).toBeInTheDocument();
+    await act(async () => answerNow(new Response('{}', { status: 403 })));
+    expect(await within(b).findByRole('alert')).toHaveTextContent('AI is disabled');
+    vi.unstubAllGlobals();
+  });
+
   test('three equal parts with a bit left; each its own addition', async () => {
     const { user } = await show({ panel: 'split' });
     expect(await screen.findByText('0.27 g left of 4.02 g')).toBeInTheDocument();
@@ -244,7 +282,7 @@ describe('splitting', () => {
     await user.type(picker('Add a material, Variant B'), 'Berg');
     await user.click(within(await screen.findByRole('option', { name: /Bergamot/ })).getByRole('button'));
     await user.keyboard('0.05');
-    expect(within(cards[1]).getByLabelText('Name, Variant B')).toHaveValue('+0.05 g Bergamot');
+    expect(within(cards[1]).getByLabelText('What should be different?, Variant B')).toHaveValue('+0.05 g Bergamot');
     expect(screen.queryByText(/^Hard to weigh/)).toBeNull();
     await user.click(go(/^(Make|Use it and)/));
     expect(await screen.findByRole('button', { name: /…$/ })).toBeDisabled();
@@ -260,7 +298,7 @@ describe('splitting', () => {
     expect(screen.getAllByRole('listitem', { name: /Variant/ })).toHaveLength(4);
     expect(screen.queryByRole('button', { name: /Copy/ })).toBeNull();
     await user.click(screen.getByRole('button', { name: '2' }));
-    const name = screen.getByLabelText('Name, Variant A');
+    const name = screen.getByLabelText('What should be different?, Variant A');
     await user.clear(name);
     await user.type(name, 'Mine');
     expect(name).toHaveValue('Mine');
@@ -330,7 +368,7 @@ describe('splitting', () => {
     const { user } = await show({ panel: 'split' }, info({ step: 0.01 }));
     await screen.findByText('0.27 g left of 4.02 g');
     await pick(user, 'Bergamot', undefined, 'Add a material, Variant A');
-    expect(screen.getByLabelText('Name, Variant A')).toHaveValue('+Bergamot');
+    expect(screen.getByLabelText('What should be different?, Variant A')).toHaveValue('+Bergamot');
     expect(go(/^(Make|Use it and)/)).toBeDisabled();
     await user.keyboard('0.05');
     expect(screen.getByText(/^Hard to weigh/)).toBeInTheDocument();
@@ -391,8 +429,8 @@ describe('splitting', () => {
     const variants = [{ g: 1, label: 'Frisser', add: [{ materialId: 'berg', g: 0.1 }] }, { g: 1, label: '', add: [] }];
     expect(offers.take.split_batch({ batchId: 'other', variants })).toBe(false);
     act(() => void offers.take.split_batch({ batchId: 'b1', variants }));
-    expect(await screen.findByLabelText('Naam, Variant A')).toHaveValue('Frisser');
-    expect(screen.getByLabelText('Naam, Variant B')).toHaveValue('Ongewijzigd');
+    expect(await screen.findByLabelText('Wat moet er anders?, Variant A')).toHaveValue('Frisser');
+    expect(screen.getByLabelText('Wat moet er anders?, Variant B')).toHaveValue('');
   });
 });
 

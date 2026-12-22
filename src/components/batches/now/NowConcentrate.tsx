@@ -32,7 +32,7 @@ export interface NowConcentrateInfo {
 }
 
 /** Gewogen: het concentraat is klaar. Het totaal, de afwijkingen en wat buiten de marge viel. */
-export function NowConcentrate({ headline, actions, info, decimals, left = null, L, f }: { headline: ReactNode; actions: ReactNode; info: NowConcentrateInfo; decimals: number; left?: string | null; L: Record<string, string>; f: Fmt }) {
+export function NowConcentrate({ headline, actions, info, decimals, left = null, extra, L, f }: { headline: ReactNode; actions: ReactNode; info: NowConcentrateInfo; decimals: number; left?: string | null; extra?: ReactNode; L: Record<string, string>; f: Fmt }) {
   const over = info.out.filter((d) => d.dg > 0).length;
   const under = info.out.length - over;
   const g = (v: number) => f.g(v, { dp: decimals, fixed: true });
@@ -87,6 +87,7 @@ export function NowConcentrate({ headline, actions, info, decimals, left = null,
           </div>
         </>
       }
+      extra={extra && <div className="mt-5">{extra}</div>}
       actions={actions}
       details={{ summary: L.hOutOfTol }}
       context={

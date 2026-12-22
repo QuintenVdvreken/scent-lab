@@ -338,5 +338,11 @@ describe('trial rounds', () => {
     db.on('formula_versions', 'select', ver({ formula_id: 'f', version: 5 }, null) as any);
     expect(await pickWinner(R, B2, nl)).toEqual({ ok: true, formulaId: 'f', version: 5 });
     expect(db.find('rpc:clone_formula_version')).toHaveLength(copies);
+    /* Variants from one mixed batch: a pick is only a mark, the others go on. */
+    const rejected = () => db.find('batches', 'update').filter((q) => (q.payload as any).status === 'rejected').length;
+    const before = rejected();
+    db.on('batches', 'select', { data: batchRows().map((row: any) => ({ ...row, snapshot: { ...row.snapshot, round: { ...row.snapshot.round, split: true } } })) });
+    expect(await pickWinner(R, B2, nl)).toMatchObject({ ok: true });
+    expect(rejected()).toBe(before);
   });
 });
