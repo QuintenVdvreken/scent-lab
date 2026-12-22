@@ -71,6 +71,13 @@ Eén scherm per batch: een korte kop, het **Nu-paneel** met de ene hoofdactie en
 - **Dossier** (`BatchRecord`): vaste volgorde *Wegen/Samenstelling · Ruiken · Etiket & kaart · Notities*, WAI-ARIA-tabs (één tabstop, pijltjes, Home/End), `?tab=` leest de server zodat er niets verspringt, panelen blijven gemount. Een paneel met „Niet bewaard” zet een rood bolletje op zijn tabblad, met dezelfde tekst voor schermlezers (elke `SaveIndicator` meldt zich via `SaveErrorContext`). Bewaren gaat overal automatisch met `SaveIndicator` en Opnieuw; geen losse Bewaar-knoppen.
 - **Eén beoordelingspaneel** (`EvaluationDrawer`): elke ingang (Log smell, Evaluate, een rij in het schema, Beoordeling toevoegen) opent hetzelfde paneel, eerst kort (dag, drager, score, beschrijvers, één notitie), met *Meer details* voor de rest en een tijdmeting. De titel noemt de dag (*Ruiken · dag 7*); de dag staat als tekst met *Wijzigen* ernaast. Op een aanraakscherm zijn score (vijf vakken), chips, de keuze van de drager en de sluitknop 44–48 px, en gaat de focus niet naar een veld (geen toetsenbord dat opspringt). `#log-smell` in de link (dashboard, bord) opent het paneel op het ruikmoment. Het oordeel (*Houden / Aanpassen / Afkeuren*) is één waarde voor de hele batch: het Nu-paneel en de reviewkaart schrijven via dezelfde winkel (`reviewStore`). Ook notities (`notesStore`, met snelle notitie vanuit het Nu-paneel en de weegmodus) en de verpakking (`packStore`) hebben één winkel, zodat twee plekken elkaar nooit overschrijven.
 
+### Verder werken met een gemengde batch (`batches/mix/`)
+
+- **Toevoegen** (`AddPanel`): alcohol of een grondstof erbij in dezelfde batch. De regels komen in de batch zelf (`snapshot.adds`), de weegmodus toont alleen wat nieuw is en Annuleren zet de batch terug zoals hij was.
+- **Splitsen** (`SplitBatch`): 2 tot 4 varianten, elk een eigen batch met `snapshot.base` (uit welke batch, hoeveel). Wat over is, komt altijd uit `loadParts`; reken het nergens zelf uit. Het weegblad (`rounds/SplitWeigh`) gaat per variant: eerst overgieten, dan wat nieuw is.
+- **MixParts** zijn de gedeelde bouwstenen (alcoholkeuze, sterkte, weegregels, controlelijst) voor Batch maken, Toevoegen en Splitsen. Een vierde plek gebruikt ze ook.
+- Bij *Batch maken* is *Zoals geschreven* de standaard: de grammen van de formule, zonder omrekenen. Alcohol is een aparte vraag.
+
 ### Weegmodus (`weigh/WeighMode.tsx`)
 
 - Een paneel over het hele scherm (`Drawer size="full"`), het scherm blijft aan. Eén regel tegelijk: de naam, het doel in `text-display` (meer dan zes cijfers: `text-3xl`, vanaf een brede container weer groot), de marge en een tolerantiemeter. **Bevestigen is de ene `primary`** (64 px), Ongedaan maken en Overslaan staan er vast onder (48 px, 16 px ertussen) en zijn uitgeschakeld zolang er een vraag openstaat; alleen Bevestigen verandert van naam (*Houden +0,300 g*).
@@ -81,6 +88,12 @@ Eén scherm per batch: een korte kop, het **Nu-paneel** met de ene hoofdactie en
 - **Meeschalen houdt de verhouding**: na *Rest meeschalen* komen de bijvullingen van de al gewogen regels als stap meteen na de huidige regel (*Bijvullen · Hedione*, het doel is wat erbij moet; cumulatief: *Giet tot* het totaal plus de bijvulling), elk met *Bijvullen overslaan*. *De batch wordt* telt de bijvullingen mee. Wat niet bijgevuld is, staat in het dossier als *niet bijgevuld* met het echte tekort, en de sterkte staat naast het plan (*17,5 % · gepland 18 %*, waarschuwingskleur boven 0,2 procentpunt). Het doel van de draagstof volgt na een herschaling de geplande sterkte.
 - Tarra (per regel of cumulatief) kies je alleen in de bovenbalk (op een telefoon één chip *Tarra · Per regel* die wisselt), en ligt vast na de eerste regel. Bewaren staat altijd in woorden in de bovenbalk; wat nog niet bewaard is, wacht op dit apparaat.
 - Beweging blokkeert nooit: een nieuwe regel komt in 120 ms binnen, het invoerveld is meteen leeg. Bij sluiten gaat de focus terug naar de hoofdactie van het Nu-paneel.
+
+## Lumen en een lege formule
+
+- **Lumen** staat op elke pagina als zwevende knop en krijgt mee wat er op die pagina staat (`lib/ai/pageSnapshot.ts`, als tekst) plus de gegevens erachter (`lib/ai/pageContext.ts`, op de server). Het venster zweeft, is in hoogte versleepbaar en staat nergens vast naast de inhoud. In een `Drawer` opent de knop in de kop hetzelfde gesprek over dat paneel.
+- **Een lege formule** (`lab/LabStart`) toont twee wegen: Lumen een eerste versie laten maken, of zelf kiezen. Zolang dit scherm er staat, heeft de stappenbalk geen knop (`quietOn`). Kies je zelf iets terwijl Lumen bezig is, dan stopt Lumen.
+- Een **tekstvak** waar meer dan één zin in past, is een `AutoTextarea` met `CONTROL`: het groeit mee.
 
 ## Primitieven (`src/components/ui.tsx`)
 

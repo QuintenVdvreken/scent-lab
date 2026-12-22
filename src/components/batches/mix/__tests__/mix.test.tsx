@@ -336,6 +336,14 @@ describe('splitting', () => {
     expect(screen.getByText(/^Hard to weigh/)).toBeInTheDocument();
   });
 
+  test('more than you have in stock is allowed, and the button says so', async () => {
+    const { user } = await show({ panel: 'split' });
+    await screen.findByText('0.27 g left of 4.02 g');
+    await pick(user, 'Bergamot', '9', 'Add a material, Variant A');
+    await user.click(await screen.findByRole('button', { name: 'Make anyway' }));
+    await waitFor(() => expect(acts.splitBatch).toHaveBeenCalledWith('b1', expect.objectContaining({ override: true })));
+  });
+
   test('the last bit becomes one batch; the alcohol in it stays', async () => {
     const { user } = await show({ panel: 'split', last: true }, withAlcohol({ left: 0.5 }));
     expect(await screen.findByText('0 g left of 0.5 g')).toBeInTheDocument();
