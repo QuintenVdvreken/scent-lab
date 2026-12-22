@@ -895,25 +895,102 @@ describe('LabEditor: the analysis panel', () => {
     expect(screen.getByText(L.cumTitle).closest('details')).toHaveAttribute('open');
     expect(screen.getByRole('tab', { name: /Safety/ })).toHaveTextContent(/^Safety1$/);
     cleanup();
-    ui({ items: [] });
+    ui({ items: [], lock: { lockedAt: '2026-12-02', reason: 'batch' } });
     await user.click(screen.getByRole('tab', { name: /Safety/ }));
     expect(screen.getAllByText(L.ifraNone)).toHaveLength(2);
   });
 });
 
 describe('LabEditor: empty formula and Lumen', () => {
-  test('the empty state opens the organ or Lumen', async () => {
+  const start = () => screen.getByRole('button', { name: 'Make a first version' });
+
+  test('a locked empty version shows its empty scale, never the start screen', () => {
+    ui({ items: [], lock: { lockedAt: '2026-12-02', reason: 'batch' } });
+    expect(screen.getByText(L.emptyFormula)).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'How do you want to start?' })).not.toBeInTheDocument();
+  });
+
+  test('without AI you pick materials yourself; undo brings the start screen back', async () => {
     const user = userEvent.setup();
     ui({ items: [], aiEnabled: false, lumenInitiative: 'quiet' });
-    expect(screen.getByText(L.emptyFormula)).toBeInTheDocument();
-    expect(screen.getByText(/Your materials as you weigh them/)).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Build with Lumen' }));
-    expect(kids.jarvis.open).toBe(true);
-    expect(kids.jarvis).toMatchObject({ aiEnabled: false, initiative: 'quiet', hasFormulaRows: false, currentItems: [] });
-    act(() => kids.jarvis.onOpenChange(false));
-    await user.click(screen.getByRole('button', { name: 'Open scent organ' }));
+    expect(screen.queryByRole('button', { name: 'Make a first version' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Undo' })).not.toBeInTheDocument();
+    expect(kids.jarvis).toMatchObject({ aiEnabled: false, initiative: 'quiet', hasFormulaRows: false, currentItems: [], queuedPrompt: null });
+    await user.click(screen.getByRole('button', { name: 'Open the scent organ' }));
     expect(kids.jarvis.hidden).toBe(true);
     expect(kids.jarvis.nameOf('nope')).toBe('–');
+    act(() => kids.organ.onAdd('rose'));
+    act(() => kids.organ.onCollapse());
+    await waitFor(() => expect(grams('Rose absolute').value).toBe(''));
+    await user.click(undoBtn());
+    expect(screen.getByRole('heading', { name: 'How do you want to start?' })).toBeInTheDocument();
+    act(() => kids.pickers['start-pick'].onChange('rose'));
+    await user.click(screen.getByRole('button', { name: `${L.removeLine}: Rose absolute` }));
+    await user.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(grams('Rose absolute')).toBeInTheDocument();
+  });
+
+  test('chips follow your idea, otherwise what you own, without solvents', () => {
+    const chips = () => within(screen.getByRole('group', { name: /Fits your idea|From your materials/ })).getAllByRole('button').map((b) => b.textContent);
+    ui({ items: [], scentIdeas: [{ id: 'i1', name: 'rose absolute', position: 'heart' }, { id: 'i2', name: 'Bergamot', position: 'top' }] });
+    expect(screen.getByText('Fits your idea')).toBeInTheDocument();
+    expect(chips()).toEqual(['Bergamot', 'Rose absolute']);
+    cleanup();
+    ui({ items: [] });
+    expect(screen.getByText('From your materials')).toBeInTheDocument();
+    expect(chips().slice(0, 2)).toEqual(['Bergamot', 'Iso E Super']);
+    expect(chips()).not.toContain('DPG');
+  });
+
+  test('Lumen makes a first version: busy, failed, answered, applied and stopped', async () => {
+    const user = userEvent.setup();
+    ui({ items: [] });
+    const text = screen.getByRole('textbox', { name: 'What do you want to make?' });
+    expect(text).toHaveValue('Rainy day');
+    await user.type(text, ' in May');
+    await user.click(start());
+    const first = kids.jarvis.queuedPrompt;
+    expect(first.id).toBe(1);
+    expect(first.run.targetGrams).toBe(5);
+    expect(first.text).toContain('weigh 5 g of oil');
+    expect(first.text).toContain('Rainy day in May');
+    expect(screen.getByRole('status')).toHaveTextContent('Lumen is weighing up your materials');
+
+    await user.click(screen.getByRole('button', { name: 'Stop' }));
+    expect(first.run.signal.aborted).toBe(true);
+    act(() => first.run.onDone({ kind: 'stopped' }));
+    await user.click(start());
+    act(() => kids.jarvis.queuedPrompt.run.onDone({ kind: 'failed', message: 'Too busy' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('Too busy');
+    expect(screen.getByRole('textbox', { name: 'What do you want to make?' })).toHaveValue('Rainy day in May');
+
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(kids.jarvis.queuedPrompt.id).toBe(3);
+    act(() => kids.jarvis.queuedPrompt.run.onDone({ kind: 'answered' }));
+    expect(kids.jarvis.open).toBe(true);
+    act(() => kids.jarvis.onOpenChange(false));
+
+    await user.click(start());
+    const last = kids.jarvis.queuedPrompt.run;
+    await act(async () => void (await kids.jarvis.onApplyActions([{ t: 'set_formula', items: [{ material_id: 'rose', grams: 2 }] }])));
+    expect(grams('Rose absolute').value).toBe('2');
+    act(() => last.onDone({ kind: 'applied', count: 1 }));
+    expect(toast.flash).toHaveBeenLastCalledWith('Lumen put 1 material on the scale', expect.objectContaining({ label: 'Why these?' }));
+    act(() => last.onDone({ kind: 'applied', count: 3 }));
+    expect(toast.flash).toHaveBeenLastCalledWith('Lumen put 3 materials on the scale', expect.anything());
+    act(() => toast.flash.mock.lastCall![1].run());
+    expect(kids.jarvis.open).toBe(true);
+  });
+
+  test('picking a material yourself stops Lumen', async () => {
+    const user = userEvent.setup();
+    ui({ items: [], version: { ...VERSION, id: 'vNo', notes: null } });
+    expect(screen.getByRole('textbox', { name: 'What do you want to make?' })).toHaveValue('');
+    await user.click(start());
+    const { signal } = kids.jarvis.queuedPrompt.run;
+    act(() => kids.pickers['start-pick'].onChange('rose'));
+    expect(grams('Rose absolute')).toBeInTheDocument();
+    expect(signal.aborted).toBe(true);
   });
 
   test('a batch offer from Lumen opens Make a batch, only for this formula', () => {
@@ -1361,7 +1438,7 @@ describe('LabEditor: edge data', () => {
 
   test('an empty formula with constituent data; allergens listed as an empty array', async () => {
     const user = userEvent.setup();
-    ui({ items: [], constituents: CONSTITUENTS });
+    ui({ items: [], constituents: CONSTITUENTS, lock: { lockedAt: '2026-12-02', reason: 'batch' } });
     await user.click(screen.getByRole('tab', { name: /Safety/ }));
     expect(screen.queryByText(L.cumTitle)).not.toBeInTheDocument();
     cleanup();
@@ -1446,13 +1523,15 @@ describe('LabEditor: in Dutch', () => {
   test('an empty formula, an old formula with alcohol and saving', async () => {
     const user = userEvent.setup();
     nlui({ items: [], materials: MATS.filter((m) => m.id !== 'eth'), version: { ...VERSION, id: 'vE', solvent: null } });
-    expect(screen.getByText(/Je grondstoffen zoals je ze afweegt/)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Open geurenorgel' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Laat Lumen opzetten' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Open het geurenorgel' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Maak een eerste versie' })).toBeInTheDocument();
     expect(kids.batch.initial.carrierId).toBeNull();
     acts.ensureAlcohol.mockResolvedValueOnce({ ok: false });
     await act(async () => void (await kids.batch.onAddAlcohol()));
     expect(toast.flash).toHaveBeenLastCalledWith('Parfumalcohol toevoegen lukte niet. Probeer opnieuw.', undefined, 'bad');
+    cleanup();
+    nlui({ items: [], lock: { lockedAt: '2026-12-02', reason: 'batch' } });
+    expect(screen.getByText(/Je grondstoffen zoals je ze afweegt/)).toBeInTheDocument();
     cleanup();
     nlui({
       version: { ...VERSION, id: 'vOldNl', product_kind: null, target_concentrate_pct: null, solvent: null },

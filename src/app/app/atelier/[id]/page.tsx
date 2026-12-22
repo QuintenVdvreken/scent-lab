@@ -298,11 +298,11 @@ export default async function IdeaPage({ params, searchParams }: { params: Promi
       case 'notes':
         return { text: nl ? 'Kies minstens drie geuren voor top, hart en basis.' : 'Pick at least three scents for top, heart and base.', cta: nl ? 'Geuren kiezen' : 'Pick scents', action: { kind: 'tab', tab: 'inspiration' } };
       case 'formula':
-        return { text: nl ? 'Zet je noten in gram op de weegschaal in The Lab.' : 'Put your notes on the scale in grams in The Lab.', cta: nl ? 'Naar The Lab' : 'Open The Lab', action: { kind: 'tab', tab: 'lab' } };
+        return { text: nl ? 'Laat Lumen een eerste versie maken, of kies zelf je grondstoffen.' : 'Let Lumen make a first version, or pick materials yourself.', cta: nl ? 'Begin de formule' : 'Start the formula', action: { kind: 'tab', tab: 'lab' } };
       case 'batch':
         return firstBatch
           ? { text: nl ? 'Weeg je proefbatch af.' : 'Weigh your test batch.', cta: nl ? 'Afwegen' : 'Weigh', action: { kind: 'href', href: `/app/batches/${firstBatch.id}` } }
-          : { text: nl ? 'Maak een kleine proefbatch van 10 g.' : 'Make a small 10 g test batch.', cta: t('batchNew'), action: { kind: 'batch' } };
+          : { text: nl ? 'Maak een kleine proefbatch.' : 'Make a small test batch.', cta: t('batchNew'), action: { kind: 'batch' } };
       case 'mature':
         return { text: nl ? 'Laat je batch twee tot vier weken rijpen in het donker.' : 'Let your batch mature for two to four weeks in the dark.', cta: nl ? 'Open batch' : 'Open batch', action: { kind: 'href', href: `/app/batches/${(weighedBatch ?? firstBatch)!.id}` } };
       case 'evaluate':
@@ -316,6 +316,8 @@ export default async function IdeaPage({ params, searchParams }: { params: Promi
   })();
   /* Een proefronde zonder winnaar loopt nog: dan is de weg terug naar de ruiksessie de volgende stap. */
   const openRound = batches.map((batch) => readRound(batch.snapshot)).find((round) => round && !round.winner && !round.solo) ?? null;
+  /* Regels met gram in de open versie: zonder valt er niets af te wegen of af te ronden. */
+  const openLines = ((items ?? []) as { grams: number }[]).filter((line) => Number(line.grams) > 0).length;
   const journey = (
     <IdeaJourney
       formulaId={formula.id as string}
@@ -335,6 +337,7 @@ export default async function IdeaPage({ params, searchParams }: { params: Promi
       celebrate={accountPrefs.playful}
       skippedLabel={t('cStepSkipped')}
       errorLabel={t('errSave')}
+      quietOn={openLines ? undefined : 'lab'}
     />
   );
 
@@ -344,8 +347,6 @@ export default async function IdeaPage({ params, searchParams }: { params: Promi
     sp.tab === 'inspiration' || sp.tab === 'lab' || sp.tab === 'iterations' || sp.tab === 'settings'
       ? sp.tab
       : openingTab(formula.status as string, nextKey === 'all' ? null : (nextKey as IdeaStep));
-  /* Regels met gram in de open versie: zonder valt er niets af te wegen of af te ronden. */
-  const openLines = ((items ?? []) as { grams: number }[]).filter((line) => Number(line.grams) > 0).length;
   /* Afronden: vóór Beoordelen onder Meer (met bevestiging), bij Beoordelen als knop, daarna via de reis. */
   const finishMode: FinishMode =
     closed || nextKey === 'all' ? 'hidden' : nextKey === 'done' ? (openRound ? 'direct' : 'hidden') : nextKey === 'evaluate' ? 'direct' : 'more';

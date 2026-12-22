@@ -31,6 +31,31 @@ interface ChatMessage {
   error?: boolean;
 }
 
+/** Hoe een vraag afliep die het lab zelf stelde. */
+export type PromptOutcome =
+  | { kind: 'applied'; count: number }
+  /** Lumen antwoordde zonder iets op de weegschaal te zetten. */
+  | { kind: 'answered' }
+  | { kind: 'stopped' }
+  | { kind: 'failed'; message: string };
+
+/** Een vraag vanuit het lab. Met `run` blijft het paneel dicht en hoort het lab zelf hoe het afliep. */
+export interface QueuedPrompt {
+  id: number;
+  text: string;
+  run?: { targetGrams: number; signal: AbortSignal; onDone: (outcome: PromptOutcome) => void };
+}
+
+/** Hoeveel grondstoffen deze acties op de weegschaal zetten. */
+function placedCount(actions: LabJarvisAction[]): number {
+  const ids = new Set<string>();
+  for (const action of actions) {
+    if (action.t === 'set_formula') action.items.forEach((item) => ids.add(item.material_id));
+    if (action.t === 'upsert_line') ids.add(action.material_id);
+  }
+  return ids.size;
+}
+
 let msgSeq = 0;
 
 // Bewaart gesprekshistorie per formuleversie zodat het paneel sluiten niets wist.
@@ -64,7 +89,7 @@ export default function LabJarvisDrawer({
   open: boolean;
   onOpenChange: (open: boolean) => void;
   hidden?: boolean;
-  queuedPrompt?: { id: number; text: string } | null;
+  queuedPrompt?: QueuedPrompt | null;
   onConsumeQueuedPrompt?: () => void;
   aiEnabled: boolean;
   formulaId: string;
@@ -188,12 +213,19 @@ export default function LabJarvisDrawer({
   }, [hasFormulaRows, hasIfraIssues, nl, initiative]);
 
   const send = useCallback(
-    async (textOverride?: string, opts?: { echo?: boolean; history?: ChatMessage[] }) => {
+    async (textOverride?: string, opts?: { echo?: boolean; history?: ChatMessage[]; run?: QueuedPrompt['run'] }) => {
       const text = (textOverride ?? draft).trim();
-      if (!text || busy) return;
-      if (!open) onOpenChange(true);
+      const run = opts?.run;
+      if (!text || busy) {
+        run?.onDone({ kind: 'stopped' });
+        return;
+      }
+      if (!open && !run) onOpenChange(true);
       if (!aiEnabled) return;
-      if (!(await requestAiNotice())) return; // WP-E
+      if (!(await requestAiNotice()) || run?.signal.aborted) {
+        run?.onDone({ kind: 'stopped' });
+        return; // WP-E
+      }
       if (textOverride === undefined) setDraft('');
 
       const userMsg: ChatMessage = { id: `m${++msgSeq}`, role: 'user', content: text };
@@ -208,13 +240,14 @@ export default function LabJarvisDrawer({
         const res = await fetch('/api/jarvis/lab', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
+          signal: run?.signal,
           body: JSON.stringify({
             formulaId,
             versionId,
             message: text,
             category,
             model: selectedModel,
-            targetGrams,
+            targetGrams: run?.targetGrams ?? targetGrams,
             productPct,
             items: currentItems,
             history: nextHistory.slice(0, -1),
@@ -232,6 +265,7 @@ export default function LabJarvisDrawer({
           tried?: string[];
           retryAfterSec?: number;
         };
+        run?.signal.throwIfAborted();
 
         if (!res.ok) {
           const msg = formatAiErrorMessage(res.status, payload, nl);
@@ -240,10 +274,14 @@ export default function LabJarvisDrawer({
             { id: `m${++msgSeq}`, role: 'assistant', content: msg, error: true },
           ]);
           setBusy(false);
+          run?.onDone({ kind: 'failed', message: msg });
           return;
         }
 
-        const actions = Array.isArray(payload.actions) ? payload.actions : [];
+        const proposed = Array.isArray(payload.actions) ? payload.actions : [];
+        const placed = placedCount(proposed);
+        /* Je koos zelf hoeveel olie: de verhoudingen zijn van Lumen, het totaal rekent de app. */
+        const actions: LabJarvisAction[] = run && placed ? [...proposed, { t: 'scale_target', target_g: run.targetGrams }] : proposed;
         const actionsList: ActionEntry[] = actions.map((a) => ({
           kind: a.t,
           text: describeLabAction(a, nameOf, fmt, decimals, nl),
@@ -269,18 +307,19 @@ export default function LabJarvisDrawer({
         if (payload.reasoning?.trim()) {
           setExpandedWhy((cur) => ({ ...cur, [msgId]: true }));
         }
+        run?.onDone(placed ? { kind: 'applied', count: placed } : { kind: 'answered' });
       } catch {
-        updateMessages((cur) => [
-          ...cur,
-          {
-            id: `m${++msgSeq}`,
-            role: 'assistant',
-            content: nl
-              ? 'Verbinding mislukt. Controleer je internet en probeer opnieuw.'
-              : 'Connection failed. Check your connection and try again.',
-            error: true,
-          },
-        ]);
+        if (run?.signal.aborted) {
+          /* Gestopt: de vraag verdwijnt ook uit het gesprek. */
+          updateMessages((cur) => cur.filter((m) => m.id !== userMsg.id));
+          run.onDone({ kind: 'stopped' });
+          return;
+        }
+        const msg = nl
+          ? 'Verbinding mislukt. Controleer je internet en probeer opnieuw.'
+          : 'Connection failed. Check your connection and try again.';
+        updateMessages((cur) => [...cur, { id: `m${++msgSeq}`, role: 'assistant', content: msg, error: true }]);
+        run?.onDone({ kind: 'failed', message: msg });
       } finally {
         setBusy(false);
       }
@@ -347,10 +386,10 @@ export default function LabJarvisDrawer({
     if (!queuedPrompt || !queuedPrompt.text.trim()) return;
     if (handledPromptId.current === queuedPrompt.id) return;
     handledPromptId.current = queuedPrompt.id;
-    const text = queuedPrompt.text;
+    const { text, run } = queuedPrompt;
     onConsumeQueuedPrompt?.();
-    if (!open) onOpenChange(true);
-    void send(text);
+    if (!open && !run) onOpenChange(true);
+    void send(text, { run });
   }, [open, onOpenChange, queuedPrompt, onConsumeQueuedPrompt, send]);
 
   const handleUndo = async (msg: ChatMessage) => {

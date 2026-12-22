@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { AlertTriangle, Check, Loader2 } from 'lucide-react';
+import { AlertTriangle, Check } from 'lucide-react';
 import { saveSplitCell, type SaveSplitCellResult } from '@/app/actions/mix';
 import { pushToast } from '@/components/ui/ToastProvider';
 import { Button, ButtonLink, Input, cx, segBar, segItem } from '@/components/ui';
@@ -203,8 +203,7 @@ export default function SplitWeigh({
               />
             </div>
             <Button type="submit" variant="primary" disabled={busy || (text.trim() !== '' && !isNumber)} aria-busy={busy} className="pointer-coarse:h-12">
-              {busy && <Loader2 className="size-4 animate-spin" aria-hidden="true" />}
-              {text.trim() === '' ? k.kSwAsPlanned : k.kSwSave}
+              {busy ? k.kMakeBusy : text.trim() === '' ? k.kSwAsPlanned : k.kSwSave}
             </Button>
             {again && (
               <Button variant="quiet" onClick={() => open(null)}>

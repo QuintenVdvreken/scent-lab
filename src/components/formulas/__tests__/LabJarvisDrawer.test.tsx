@@ -270,6 +270,64 @@ describe('LabJarvisDrawer: chatting', () => {
   });
 });
 
+describe('LabJarvisDrawer: a question from the lab itself', () => {
+  const ask = (id: number, over: Partial<{ signal: AbortSignal }> = {}) => {
+    const onDone = vi.fn();
+    return { onDone, prompt: { id, text: 'First version', run: { targetGrams: 5, signal: new AbortController().signal, onDone, ...over } } };
+  };
+
+  test('stays closed, scales to the chosen oil and reports what it placed', async () => {
+    const onApplyActions = vi.fn(async (_a: LabJarvisAction[]) => undefined);
+    fetchMock.mockReturnValueOnce(reply(200, { say: 'Done', actions: [{ t: 'set_formula', items: [{ material_id: 'm1', grams: 3 }, { material_id: 'm2', grams: 1 }] }, { t: 'upsert_line', material_id: 'm1', grams: 2 }] }));
+    const { onDone, prompt } = ask(1);
+    const view = ui({ startOpen: false, queuedPrompt: prompt, onApplyActions });
+    await waitFor(() => expect(onDone).toHaveBeenCalledWith({ kind: 'applied', count: 2 }));
+    expect(onApplyActions.mock.calls[0][0].at(-1)).toEqual({ t: 'scale_target', target_g: 5 });
+    expect(JSON.parse(fetchMock.mock.lastCall![1].body)).toMatchObject({ message: 'First version', targetGrams: 5 });
+    expect(screen.queryByRole('heading', { name: 'Lumen' })).not.toBeInTheDocument();
+
+    fetchMock.mockReturnValueOnce(reply(200, { say: 'Which mood?' }));
+    const second = ask(2);
+    view.rerender(<Harness startOpen={false} queuedPrompt={second.prompt} />);
+    await waitFor(() => expect(second.onDone).toHaveBeenCalledWith({ kind: 'answered' }));
+  });
+
+  test('reports a refusal and a lost connection', async () => {
+    fetchMock.mockReturnValueOnce(reply(503, { error: 'x' }));
+    const first = ask(1);
+    const view = ui({ startOpen: false, queuedPrompt: first.prompt });
+    await waitFor(() => expect(first.onDone).toHaveBeenCalledWith({ kind: 'failed', message: expect.any(String) }));
+    fetchMock.mockRejectedValueOnce(new Error('offline'));
+    const second = ask(2);
+    view.rerender(<Harness startOpen={false} queuedPrompt={second.prompt} />);
+    await waitFor(() => expect(second.onDone).toHaveBeenCalledWith({ kind: 'failed', message: 'Connection failed. Check your connection and try again.' }));
+  });
+
+  test('stopping drops the question; a second one while busy never starts', async () => {
+    const stop = new AbortController();
+    let answer: (r: Response) => void = () => {};
+    fetchMock.mockReturnValueOnce(new Promise((r) => (answer = r)));
+    const onApplyActions = vi.fn(async () => undefined);
+    const first = ask(1, { signal: stop.signal });
+    const view = ui({ queuedPrompt: first.prompt, onApplyActions });
+    expect(await screen.findByText('First version')).toBeInTheDocument();
+    const second = ask(2);
+    view.rerender(<Harness queuedPrompt={second.prompt} onApplyActions={onApplyActions} />);
+    expect(second.onDone).toHaveBeenCalledWith({ kind: 'stopped' });
+    stop.abort();
+    answer(await reply(200, { actions: [{ t: 'upsert_line', material_id: 'm1', grams: 2 }] }));
+    await waitFor(() => expect(first.onDone).toHaveBeenCalledWith({ kind: 'stopped' }));
+    expect(onApplyActions).not.toHaveBeenCalled();
+    expect(screen.queryByText('First version')).not.toBeInTheDocument();
+
+    fetchMock.mockClear();
+    const late = ask(3, { signal: AbortSignal.abort() });
+    view.rerender(<Harness queuedPrompt={late.prompt} />);
+    await waitFor(() => expect(late.onDone).toHaveBeenCalledWith({ kind: 'stopped' }));
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
 describe('LabJarvisDrawer: voice', () => {
   test('mic buttons start and stop; interim text, placeholder and errors', async () => {
     const user = userEvent.setup();

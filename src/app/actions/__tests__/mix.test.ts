@@ -401,7 +401,11 @@ test('parts without readable lines count as not poured yet', async () => {
   t.tables.batches.push({ id: U(12), number: 'N', status: 'planned', created_at: '1', snapshot: { base: { batch_id: BATCH, item_ids: ['q'], taken_g: 1 } } });
   /* A row that only looks like a part is left out. */
   t.tables.batches.push({ id: U(13), number: 'M', status: 'planned', created_at: '2', snapshot: { base: { batch_id: BATCH } } });
-  db.on('batches', 'select', { data: [t.tables.batches[1], { id: U(14), snapshot: { base: { batch_id: 'else' } } }] });
   t.fail('batch_items:select');
   expect((await loadParts(db.client, BATCH))[0]).toMatchObject({ poured_g: 0, round: null });
+
+  /* The database filter is not trusted blindly: a part of another batch stays out. */
+  const other = createDb();
+  other.on('batches', 'select', { data: [{ id: U(14), snapshot: { base: { batch_id: U(99), item_ids: ['q'], taken_g: 1 } } }] });
+  expect(await loadParts(other.client, BATCH)).toEqual([]);
 });

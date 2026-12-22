@@ -122,7 +122,8 @@ describe('idea page', () => {
       profile: { drops_per_ml: 0 },
     });
     tree = await open();
-    expect(next(tree).cta).toBe('Open The Lab');
+    expect(next(tree).cta).toBe('Start the formula');
+    expect(propsOf(ws(tree).journey, IdeaJourney).quietOn).toBe('lab');
     expect(propsOf(ws(tree).labPanel, LabEditor).dropsPerMl).toBe(20);
 
     setup({ formula: { id: ID, code: 'R', name: 'Rose', status: 'draft', board: { notes: [{ q: 'why' }] }, scent_ideas: { items: [1, 2, 3] } }, allItems: lines('v1', 2), items: [{ grams: 1 }, { grams: 0 }] });
@@ -228,8 +229,8 @@ describe('idea page', () => {
     await run({ batches: [{ id: 'b1', number: 'B-1', status: 'planned', snapshot: { round: { ...round.round, dipped_at: past } } }] });
     expect(texts).toEqual(
       expect.arrayContaining([
-        dict.nl.ideaCloseBtn, 'Naar inspiratie', 'Geuren kiezen', 'Naar The Lab', 'Afwegen', 'Open batch', 'Beoordelen', 'Naar de proefronde',
-        'Maak een kleine proefbatch van 10 g.',
+        dict.nl.ideaCloseBtn, 'Naar inspiratie', 'Geuren kiezen', 'Begin de formule', 'Afwegen', 'Open batch', 'Beoordelen', 'Naar de proefronde',
+        'Maak een kleine proefbatch.',
         'Deze geur is afgerond. Wil je verder schaven, open dan het idee opnieuw.',
         'Er loopt een proefronde. Je strips liggen klaar om te ruiken.',
       ]),

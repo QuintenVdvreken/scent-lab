@@ -75,7 +75,7 @@ import { useToast } from '@/components/common/useToast';
 import MaterialPicker from '@/components/materials/MaterialPicker';
 import MakeDilution from '@/components/materials/MakeDilution';
 import { dilutionFor } from '@/lib/stock/dilutionFor';
-import { kText } from '@/lib/i18n/wp/k';
+import { fill, kText } from '@/lib/i18n/wp/k';
 import MaterialOrgan, {
   StrengthBars,
   TIER_TEXT_CLS,
@@ -84,8 +84,7 @@ import MaterialOrgan, {
 } from '@/components/formulas/MaterialOrgan';
 import EvaporationTimeline from '@/components/formulas/EvaporationTimeline';
 import AccordsDialog from '@/components/formulas/AccordsDialog';
-import LabJarvisDrawer, { type JarvisUndoToken } from '@/components/formulas/LabJarvisDrawer';
-import { LumenEmblem } from '@/components/ai/LumenEmblem';
+import LabJarvisDrawer, { type JarvisUndoToken, type PromptOutcome, type QueuedPrompt } from '@/components/formulas/LabJarvisDrawer';
 import { useOffer } from '@/components/ai/useOffer';
 import { Button, Drawer, Input, Notice, Select, cx } from '@/components/ui';
 
@@ -136,6 +135,7 @@ function effOf(m: Mat): EffectiveIfra {
 import NotesPyramid from '@/components/formulas/lab/NotesPyramid';
 import TelemetryBar, { IFRA_STATUS_CLS, IFRA_STATUS_ICON } from '@/components/formulas/lab/TelemetryBar';
 import BatchDialog, { type LastBatch } from '@/components/formulas/lab/BatchDialog';
+import LabStart from '@/components/formulas/lab/LabStart';
 import RoundDialog from '@/components/rounds/RoundDialog';
 import { parseVoice, type VoiceUnit } from '@/lib/lab/voice';
 
@@ -261,6 +261,12 @@ export default function LabEditor({
   const [organOpen, setOrganOpen] = useState(false);
   const [ideaStripOpen, setIdeaStripOpen] = useState(false);
   const [jarvisOpen, setJarvisOpen] = useState(false);
+  /* Het beginscherm van een lege formule. De tekst blijft hier, zodat hij er na Ongedaan maken nog staat. */
+  const [startText, setStartText] = useState(version.notes ?? '');
+  const [startBusy, setStartBusy] = useState(false);
+  const [startError, setStartError] = useState<string | null>(null);
+  const [startAsk, setStartAsk] = useState<QueuedPrompt | null>(null);
+  const startStop = useRef<AbortController | null>(null);
   const [dilute, setDilute] = useState<MaterialRow | null>(null);
   const [diluteOpen, setDiluteOpen] = useState(false);
   const [accordsOpen, setAccordsOpen] = useState(false);
@@ -693,6 +699,46 @@ export default function LabEditor({
     }
     return { ready, missing };
   }, [scentIdeas, materialByName, usedMaterialIds]);
+
+  /* Een lege formule begint met twee wegen in plaats van een lege weegschaal. */
+  const starting = rows.length === 0 && !locked;
+
+  useEffect(() => {
+    /* Koos je intussen zelf iets, dan mag een laat antwoord van Lumen dat niet overschrijven. */
+    if (!starting) startStop.current?.abort();
+    return () => startStop.current?.abort();
+  }, [starting]);
+
+  /** Eerst wat bij je idee past; anders wat je in huis hebt, om de beurt uit top, hart en basis. */
+  const startChips = useMemo(() => {
+    if (pyramidMatches.ready.length) return pyramidMatches.ready.slice(0, 8).map(({ material }) => material);
+    const pool = materialsById
+      .filter((m) => !m.isSolvent)
+      .sort((a, b) => Number((stock[b.id] ?? 0) > 0) - Number((stock[a.id] ?? 0) > 0) || a.name.localeCompare(b.name));
+    const seen = { top: 0, heart: 0, base: 0, none: 0 };
+    return pool
+      .map((material) => ({ material, turn: seen[material.notePosition ?? 'none']++, own: (stock[material.id] ?? 0) > 0 }))
+      .sort((a, b) => Number(b.own) - Number(a.own) || a.turn - b.turn)
+      .slice(0, 8)
+      .map(({ material }) => material);
+  }, [pyramidMatches, materialsById, stock]);
+
+  const startWithLumen = (text: string, targetGrams: number) => {
+    const k = kText(nl);
+    const stop = new AbortController();
+    startStop.current = stop;
+    setStartError(null);
+    setStartBusy(true);
+    const onDone = (outcome: PromptOutcome) => {
+      setStartBusy(false);
+      if (outcome.kind === 'failed') setStartError(outcome.message);
+      /* Een antwoord zonder regels is een vraag of uitleg: die lees je in het gesprek. */
+      if (outcome.kind === 'answered') setJarvisOpen(true);
+      if (outcome.kind === 'applied')
+        flash(outcome.count === 1 ? k.kStartDone1 : fill(k.kStartDone, { n: outcome.count }), { label: k.kStartWhy, run: () => setJarvisOpen(true) });
+    };
+    setStartAsk((last) => ({ id: (last?.id ?? 0) + 1, text, run: { targetGrams, signal: stop.signal, onDone } }));
+  };
 
   /* De knoppen tonen alleen grondstoffen die nog niet in je formule staan, dus er komt altijd iets bij. */
   const loadPyramidItems = (list: (typeof materialsById)[number][]) => {
@@ -1825,17 +1871,22 @@ export default function LabEditor({
       <div className="card mb-5 rounded-card px-3.5 py-2.5 sm:px-4">
         <div className="flex flex-wrap items-center justify-between gap-2.5">
           <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => openOrganForTier('all')}
-              className="inline-flex h-8 items-center gap-1.5 rounded-control border border-line bg-fill/40 px-2.5 text-sm font-medium text-ink whitespace-nowrap transition-colors hover:bg-fill"
-            >
-              <PanelLeftOpen className="size-3.5 text-muted" aria-hidden="true" />
-              <span>{nl ? 'Geurenorgel' : 'Scent organ'}</span>
-              <span className="font-mono text-2xs text-muted tabular-nums">{materialsById.length}</span>
-            </button>
+            {/* Het beginscherm heeft zijn eigen knop naar het geurenorgel. */}
+            {!starting && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => openOrganForTier('all')}
+                  className="inline-flex h-8 items-center gap-1.5 rounded-control border border-line bg-fill/40 px-2.5 text-sm font-medium text-ink whitespace-nowrap transition-colors hover:bg-fill"
+                >
+                  <PanelLeftOpen className="size-3.5 text-muted" aria-hidden="true" />
+                  <span>{nl ? 'Geurenorgel' : 'Scent organ'}</span>
+                  <span className="font-mono text-2xs text-muted tabular-nums">{materialsById.length}</span>
+                </button>
 
-            <span className="hidden h-4 w-px bg-line sm:inline-block" aria-hidden="true" />
+                <span className="hidden h-4 w-px bg-line sm:inline-block" aria-hidden="true" />
+              </>
+            )}
 
             {versions.length > 1 ? (
               <div className="inline-flex items-center gap-1.5">
@@ -2043,7 +2094,27 @@ export default function LabEditor({
         )}
       </div>
 
-      {/* Focused 2-Column Perfumer Studio: [Formula Scale | Unified Studio Monitor] */}
+      {starting ? (
+        <LabStart
+          nl={nl}
+          aiEnabled={aiEnabled}
+          text={startText}
+          onText={setStartText}
+          hasStock={Object.values(stock).some((grams) => grams > 0)}
+          busy={startBusy}
+          error={startError}
+          onStart={startWithLumen}
+          onStop={() => startStop.current?.abort()}
+          chips={startChips}
+          chipsFit={pyramidMatches.ready.length > 0}
+          options={pickerOptions}
+          tierLabels={pickerTierLabels}
+          onPick={addMaterial}
+          onOpenOrgan={() => openOrganForTier('all')}
+          onUndo={undoStack.length ? undo : undefined}
+        />
+      ) : (
+      /* Focused 2-Column Perfumer Studio: [Formula Scale | Unified Studio Monitor] */
       <div
         className={cx(
           'grid items-start gap-6 transition-opacity duration-150 lg:grid-cols-[minmax(0,1fr)_356px] xl:grid-cols-[minmax(0,1fr)_380px]',
@@ -2330,25 +2401,9 @@ export default function LabEditor({
               </div>
             )}
 
-            {/* Formula Rows OR Friendly Empty State */}
+            {/* Formula Rows OR een lege, vergrendelde versie */}
             {rows.length === 0 ? (
-              <div className="px-6 py-10 text-center">
-                <p className="mx-auto mb-4 max-w-md text-sm text-muted">{L.emptyFormula}</p>
-                <div className="flex flex-wrap items-center justify-center gap-2">
-                  <Button variant="secondary" size="sm" onClick={() => openOrganForTier('all')}>
-                    <PanelLeftOpen className="size-3.5" aria-hidden="true" />
-                    {nl ? 'Open geurenorgel' : 'Open scent organ'}
-                  </Button>
-                  <button
-                    type="button"
-                    onClick={() => setJarvisOpen(true)}
-                    className="inline-flex h-8 items-center gap-1.5 rounded-control border border-accent/30 bg-tint px-3 text-xs font-semibold text-accent-ink transition-colors hover:brightness-95"
-                  >
-                    <LumenEmblem size="sm" />
-                    <span>{nl ? 'Laat Lumen opzetten' : 'Build with Lumen'}</span>
-                  </button>
-                </div>
-              </div>
+              <p className="m-0 px-6 py-10 text-center text-sm text-muted">{L.emptyFormula}</p>
             ) : scaleView === 'pyramid' ? (
               <div>
                 {TIERS.map((tier) => {
@@ -2879,6 +2934,7 @@ export default function LabEditor({
           </section>
         </aside>
       </div>
+      )}
 
       {/* Geurenorgel: schuift in van links (op een telefoon van onder) */}
       <Drawer
@@ -2913,6 +2969,7 @@ export default function LabEditor({
       <LabJarvisDrawer
         open={jarvisOpen}
         onOpenChange={setJarvisOpen}
+        queuedPrompt={startAsk}
         hidden={organOpen}
         aiEnabled={aiEnabled}
         initiative={lumenInitiative}

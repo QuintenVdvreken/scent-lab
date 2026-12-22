@@ -292,8 +292,12 @@ describe('splitting', () => {
     await user.click(screen.getByRole('checkbox', { name: 'Same strength for all' }));
     const b = screen.getByRole('listitem', { name: 'Variant B' });
     await user.click(within(b).getByRole('button', { name: 'Not yet' }));
+    let done: (r: Any) => void = () => {};
+    acts.splitBatch.mockReturnValueOnce(new Promise((r) => (done = r)));
     await user.click(go(/^(Make|Use it and)/));
     await waitFor(() => expect(acts.splitBatch).toHaveBeenCalled());
+    expect(await screen.findByRole('button', { name: 'One moment…' })).toBeDisabled();
+    await act(async () => done({ ok: true, roundId: 'r9', batchIds: [] }));
     expect(acts.splitBatch.mock.calls[0][1].variants.map((v: Any) => v.alcohol?.pct ?? null)).toEqual([18, null, 18]);
   });
 

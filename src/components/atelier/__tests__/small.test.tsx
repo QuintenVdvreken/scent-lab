@@ -292,6 +292,12 @@ describe('IdeaJourney', () => {
       expect(screen.queryByRole('button', { name: 'Go' })).toBeNull();
       rerender(journey({ kind: 'none' }));
       expect(screen.queryByRole('button', { name: 'Go' })).toBeNull();
+      /* Een leeg lab heeft zijn eigen hoofdknop: daar staat ook geen knop naar een ander tabblad. */
+      const quiet = <IdeaJourney formulaId="f" steps={steps} next={{ text: 'Notes', cta: 'Go', action: { kind: 'tab', tab: 'inspiration' } }} nl={false} errorLabel="x" quietOn="lab" />;
+      rerender(<AtelierTabContext.Provider value="lab">{quiet}</AtelierTabContext.Provider>);
+      expect(screen.queryByRole('button', { name: 'Go' })).toBeNull();
+      rerender(<AtelierTabContext.Provider value="iterations">{quiet}</AtelierTabContext.Provider>);
+      expect(screen.getByRole('button', { name: 'Go' })).toBeInTheDocument();
       rerender(<IdeaJourney formulaId="f" steps={steps} next={{ text: 'No cta', action: { kind: 'batch' } }} nl errorLabel="x" />);
       expect(screen.queryByRole('button')).toBeNull();
       expect(screen.getByRole('region', { name: 'Voortgang van dit idee' })).toBeInTheDocument();
