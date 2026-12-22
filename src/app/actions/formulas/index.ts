@@ -371,14 +371,6 @@ export async function mergeMaterials(keepId: string, dropId: string): Promise<{ 
   refresh();
   return { ok: true };
 }
-export async function makeDilution(id: string, pct: number): Promise<{ ok: boolean; name?: string }> {
-  const s = await auth(); if (!(pct > 0 && pct < 100)) return { ok: false };
-  const { data } = await s.from('materials').select(MATERIAL_COLS).eq('id', id).single();
-  const m = data as unknown as MaterialRow | null; if (!m || m.parent_id) return { ok: false };
-  const solvent = m.solvent || 'ethanol', name = `${m.name} ${pct}% in ${solvent}`.slice(0, 160);
-  const { error } = await s.from('materials').insert({ name, parent_id: m.id, dilution_pct: pct, solvent, supplier_name: m.supplier_name });
-  refresh(); return { ok: !error, name };
-}
 export async function importMaterials(
   text: string,
   options?: { mapping?: CsvTargetField[]; skipDuplicates?: boolean; autoEnrich?: boolean },

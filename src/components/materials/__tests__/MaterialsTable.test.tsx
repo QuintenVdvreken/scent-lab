@@ -14,11 +14,11 @@ type Any = Record<string, unknown>;
 const acts = vi.hoisted(() => ({
   deleteMaterial: vi.fn(async (_id: string): Promise<Any> => ({ ok: true })),
   restoreMaterial: vi.fn(async (_r: unknown): Promise<Any> => ({ ok: true })),
-  makeDilution: vi.fn(async (_id: string, _p: number): Promise<Any> => ({ ok: true, name: 'Ambroxan 10%' })),
   mergeMaterials: vi.fn(async (_k: string, _d: string): Promise<Any> => ({ ok: true })),
   loadStarterMaterials: vi.fn(async (): Promise<Any> => ({ ok: true, n: 1, s: 0 })),
 }));
 vi.mock('@/app/actions/formulas', () => acts);
+vi.mock('@/app/actions/materials', () => ({ prepareDilution: vi.fn() }));
 
 import MaterialsTable from '@/components/materials/MaterialsTable';
 
@@ -330,29 +330,39 @@ describe('MaterialsTable', () => {
     expect(screen.queryByRole('menu')).toBeNull();
   });
 
+  test('the dilution drawer knows your solvents, your own solvent and what you already made', async () => {
+    const user = userEvent.setup();
+    renderTable({
+      rows: [
+        row('b', 'Bergamot', { solvent: 'DPG' }),
+        row('c', 'Bergamot 10%', { parent_id: 'b', dilution_pct: 10, solvent: 'DPG' }),
+        row('k', 'Bergamot 5%', { parent_id: 'b', dilution_pct: 5, solvent: 'DPG' }),
+        row('s', 'DPG', { is_solvent: true }),
+        row('t', 'Ethanol', { is_solvent: true }),
+      ],
+      stock: { c: 3, s: 100 },
+    });
+    await user.click(screen.getByRole('button', { name: `${L.moreActions}: Bergamot` }));
+    await user.click(screen.getByRole('menuitem', { name: 'Make a dilution…' }));
+    const drawer = screen.getByRole('dialog', { name: 'Dilute Bergamot' });
+    expect(within(drawer).getByLabelText('Solvent')).toHaveValue('s');
+    expect(within(drawer).getByText(/You have this one, 3 g left/)).toBeInTheDocument();
+  });
+
   test('menu actions: dilution, delete with undo, delete failures', async () => {
     const user = userEvent.setup();
     renderTable();
     await user.click(screen.getByRole('button', { name: `${L.moreActions}: Ambroxan` }));
     expect(screen.getByRole('menuitem', { name: L.edit })).toHaveAttribute('href', '/app/materials/edit/a');
-    acts.makeDilution.mockResolvedValueOnce({ ok: false });
-    await user.click(screen.getByRole('button', { name: L.dilCreate }));
-    await waitFor(() => expect(toast.pushToast).toHaveBeenLastCalledWith({ message: L.errMatPct, action: undefined, tone: 'ok' }));
-    expect(acts.makeDilution).toHaveBeenCalledWith('a', 0);
-    await user.type(screen.getByLabelText(L.makeDilution), '12.5');
-    await user.click(screen.getByRole('button', { name: L.dilCreate }));
-    await waitFor(() => expect(toast.pushToast).toHaveBeenLastCalledWith({ message: L.dilDone.replace('{name}', 'Ambroxan 10%'), action: undefined, tone: 'ok' }));
-    expect(acts.makeDilution).toHaveBeenLastCalledWith('a', 12.5);
+    await user.click(screen.getByRole('menuitem', { name: 'Make a dilution…' }));
     expect(screen.queryByRole('menu')).toBeNull();
-    expect(nav.router.refresh).toHaveBeenCalled();
-    await user.click(screen.getByRole('button', { name: `${L.moreActions}: Ambroxan` }));
-    expect(screen.getByLabelText(L.makeDilution)).toHaveValue(null);
-    acts.makeDilution.mockResolvedValueOnce({ ok: true });
-    await user.click(screen.getByRole('button', { name: L.dilCreate }));
-    await waitFor(() => expect(toast.pushToast).toHaveBeenLastCalledWith({ message: L.dilDone.replace('{name}', ''), action: undefined, tone: 'ok' }));
+    const drawer = screen.getByRole('dialog', { name: 'Dilute Ambroxan' });
+    expect(within(drawer).getByTestId('dilution-plan')).toHaveTextContent('1 g Ambroxan + 9 g');
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 
     await user.click(screen.getByRole('button', { name: `${L.moreActions}: Bergamot 10%` }));
-    expect(screen.queryByLabelText(L.makeDilution)).toBeNull();
+    expect(screen.queryByRole('menuitem', { name: 'Make a dilution…' })).toBeNull();
     expect(screen.queryByRole('menuitem', { name: 'Merge into…' })).toBeNull();
     acts.deleteMaterial.mockResolvedValueOnce({ ok: false, inUse: true });
     await user.click(screen.getByRole('menuitem', { name: L.del }));

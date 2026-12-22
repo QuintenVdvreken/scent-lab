@@ -36,15 +36,17 @@ const Prepare = z.object({
   solventName: z.string().trim().min(1).max(60),
 });
 
-export interface PrepareResult {
-  ok: boolean;
-  id?: string;
-  name?: string;
-  created?: boolean;
-  /** Tekort aan pure grondstof of oplosmiddel, als die voorraad bijgehouden wordt. */
-  shortPure?: number;
-  shortSolvent?: number;
-}
+export type PrepareResult =
+  | { ok: false }
+  | {
+      ok: true;
+      id: string;
+      name: string;
+      created: boolean;
+      /** Tekort aan pure grondstof of oplosmiddel, als die voorraad bijgehouden wordt. */
+      shortPure: number;
+      shortSolvent: number;
+    };
 
 /**
  * Maak een verdunning aan of bij: zoek of maak de verdunde grondstof, zet het gemaakte

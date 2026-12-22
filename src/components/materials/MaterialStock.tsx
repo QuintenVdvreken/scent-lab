@@ -5,9 +5,11 @@ import type { Locale } from '@/lib/i18n/dict';
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { addLot, deleteLot } from '@/app/actions/formulas';
+import { fill, kText } from '@/lib/i18n/wp/k';
+import { Plus, Trash2 } from 'lucide-react';
 import { num } from '@/lib/materials';
 import { useToast } from '@/components/common/useToast';
-import { Button, Card, Field, Input, table, td, th } from '@/components/ui';
+import { Button, Card, Drawer, DrawerActions, Field, Input, describedBy } from '@/components/ui';
 
 export interface Lot {
   id: string;
@@ -18,10 +20,7 @@ export interface Lot {
   expires_on: string | null;
 }
 
-const HIDE_SM = 'max-sm:hidden';
-
 const sum = (lots: Lot[]) => lots.reduce((total, lot) => total + Number(lot.qty_g ?? 0), 0);
-const shortDate = (date: string | null, locale: Locale) => (date ? makeFormat(locale).date(date) : '—');
 const emptyLot = { qty_g: '', lot_code: '', received_on: '', opened_on: '', expires_on: '' };
 
 export default function MaterialStock({
@@ -33,14 +32,16 @@ export default function MaterialStock({
   materialId: string;
   lots: Lot[];
   L: Record<string, string>;
-  locale: string;
+  locale: Locale;
 }) {
   const router = useRouter();
-  const { flash, node } = useToast();
+  const { flash } = useToast();
+  const [open, setOpen] = useState(false);
   const [values, setValues] = useState(emptyLot);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const localDate: Locale = locale === 'nl' ? 'nl' : 'en';
+  const k = kText(locale === 'nl');
+  const f = makeFormat(locale);
 
   const set = (key: keyof typeof values) => (event: React.ChangeEvent<HTMLInputElement>) => {
     setValues({ ...values, [key]: event.target.value });
@@ -68,6 +69,7 @@ export default function MaterialStock({
       return;
     }
     setValues(emptyLot);
+    setOpen(false);
     flash(L.stockAdded.replace('{n}', String(quantity)));
     router.refresh();
   };
@@ -81,75 +83,76 @@ export default function MaterialStock({
     router.refresh();
   };
 
+  const total = f.g(Math.round(sum(lots) * 1000) / 1000, { dp: 3 });
+
   return (
-    <Card title={L.stockTitle} labelledBy="stock">
-      <p className="mt-0 text-xs text-muted">{L.stockHelp}</p>
-      <p className="mb-3">
-        {L.stockTotal}: <strong>{Math.round(sum(lots) * 1000) / 1000} g</strong>
-      </p>
-
-      {lots.length ? (
-        <div className="overflow-hidden rounded-card border border-line">
-          <table className={table}>
-            <thead>
-              <tr>
-                <th scope="col" className={th}>{L.stockQty}</th>
-                <th scope="col" className={th}>{L.stockCode}</th>
-                <th scope="col" className={`${th} ${HIDE_SM}`}>{L.stockReceived}</th>
-                <th scope="col" className={`${th} ${HIDE_SM}`}>{L.stockOpened}</th>
-                <th scope="col" className={`${th} ${HIDE_SM}`}>{L.stockExpires}</th>
-                <th scope="col" className={th}><span className="sr-only">{L.stockDelete}</span></th>
-              </tr>
-            </thead>
-            <tbody>
-              {lots.map((lot) => (
-                <tr key={lot.id}>
-                  <td className={td}>{Math.round(Number(lot.qty_g) * 1000) / 1000} g</td>
-                  <td className={td}>{lot.lot_code || <span className="text-muted">—</span>}</td>
-                  <td className={`${td} ${HIDE_SM}`}>{shortDate(lot.received_on, localDate)}</td>
-                  <td className={`${td} ${HIDE_SM}`}>{shortDate(lot.opened_on, localDate)}</td>
-                  <td className={`${td} ${HIDE_SM}`}>{shortDate(lot.expires_on, localDate)}</td>
-                  <td className={`${td} text-right`}>
-                    <Button size="sm" variant="danger" onClick={() => remove(lot)}>
-                      {L.del}
-                    </Button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+    <>
+      <Card title={L.stockTitle} labelledBy="stock" className="mb-0!">
+        <div className="flex items-center justify-between gap-3">
+          <p className="m-0 whitespace-nowrap text-xl font-semibold tracking-tight tabular-nums">{total}</p>
+          <Button size="sm" onClick={() => setOpen(true)}>
+            <Plus aria-hidden="true" />
+            {k.kStockAdd}
+          </Button>
         </div>
-      ) : (
-        <p className="m-0 text-muted">{L.stockEmpty}</p>
-      )}
+        {lots.length ? (
+          <ul className="m-0 mt-3 list-none divide-y divide-line border-t border-line p-0">
+            {lots.map((lot) => {
+              const code = lot.lot_code || k.kStockNoCode;
+              /* Onder de lotcode wat er nog over te weten is: ontvangen, open sinds, vervalt. */
+              const dates = [
+                lot.received_on && `${L.stockReceived} ${f.date(lot.received_on)}`,
+                lot.opened_on && `${L.stockOpened} ${f.date(lot.opened_on)}`,
+                lot.expires_on && fill(k.kStockExpires, { date: f.date(lot.expires_on) }),
+              ].filter(Boolean);
+              return (
+                <li key={lot.id} className="flex min-h-11 items-center gap-2 py-1.5 text-sm">
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate">{code}</span>
+                    {dates.length > 0 && <span className="block text-xs text-muted">{dates.join(' · ')}</span>}
+                  </span>
+                  <span className="shrink-0 text-muted tabular-nums">{f.g(Number(lot.qty_g), { dp: 3 })}</span>
+                  <Button size="sm" variant="quiet" aria-label={`${L.stockDelete}: ${code}`} onClick={() => void remove(lot)} className="text-muted hover:text-danger">
+                    <Trash2 aria-hidden="true" />
+                  </Button>
+                </li>
+              );
+            })}
+          </ul>
+        ) : (
+          <p className="m-0 mt-2 text-sm text-muted">{L.stockEmpty}</p>
+        )}
+      </Card>
 
-      <div className="mt-4 grid gap-x-4 md:grid-cols-2">
-        <Field label={L.stockQty} htmlFor="lot-qty">
-          <Input id="lot-qty" type="text" inputMode="decimal" value={values.qty_g} onChange={set('qty_g')} aria-invalid={Boolean(error)} />
-        </Field>
-        <Field label={L.stockCode} htmlFor="lot-code">
-          <Input id="lot-code" type="text" value={values.lot_code} onChange={set('lot_code')} autoComplete="off" />
-        </Field>
-        <Field label={L.stockReceived} htmlFor="lot-rec">
-          <Input id="lot-rec" type="date" value={values.received_on} onChange={set('received_on')} />
-        </Field>
-        <Field label={L.stockOpened} htmlFor="lot-open">
-          <Input id="lot-open" type="date" value={values.opened_on} onChange={set('opened_on')} />
-        </Field>
-        <Field label={L.stockExpires} htmlFor="lot-exp">
-          <Input id="lot-exp" type="date" value={values.expires_on} onChange={set('expires_on')} />
-        </Field>
-      </div>
-
-      {error && (
-        <p className="mb-2 text-xs text-danger" role="alert">
-          {error}
-        </p>
-      )}
-      <Button variant="primary" onClick={add} aria-busy={busy}>
-        {L.stockAdd}
-      </Button>
-      {node}
-    </Card>
+      <Drawer open={open} onClose={() => setOpen(false)} title={k.kStockAdd} size="sm">
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            void add();
+          }}
+        >
+          <Field label={L.stockQty} htmlFor="lot-qty" error={error}>
+            <Input id="lot-qty" type="text" inputMode="decimal" value={values.qty_g} onChange={set('qty_g')} aria-invalid={Boolean(error)} aria-describedby={describedBy('lot-qty', false, error)} />
+          </Field>
+          <Field label={L.stockCode} htmlFor="lot-code">
+            <Input id="lot-code" type="text" value={values.lot_code} onChange={set('lot_code')} autoComplete="off" />
+          </Field>
+          <Field label={L.stockReceived} htmlFor="lot-rec">
+            <Input id="lot-rec" type="date" value={values.received_on} onChange={set('received_on')} />
+          </Field>
+          <Field label={L.stockOpened} htmlFor="lot-open">
+            <Input id="lot-open" type="date" value={values.opened_on} onChange={set('opened_on')} />
+          </Field>
+          <Field label={L.stockExpires} htmlFor="lot-exp">
+            <Input id="lot-exp" type="date" value={values.expires_on} onChange={set('expires_on')} />
+          </Field>
+          <DrawerActions>
+            <Button type="submit" variant="primary" disabled={busy} aria-busy={busy}>
+              {L.stockAdd}
+            </Button>
+          </DrawerActions>
+        </form>
+      </Drawer>
+    </>
   );
 }

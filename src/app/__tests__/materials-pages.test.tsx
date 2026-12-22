@@ -136,7 +136,7 @@ describe('material page', () => {
     const tree = await P({ params: sp({ id: ID }), searchParams: sp({ name: 'ignored' }) });
     expect(propsOf(tree, PageHeader).title).toBe('Iso E');
     expect(textOf(propsOf(tree, PageHeader).children)).toContain('54464-57-2');
-    expect(propsOf(tree, MaterialForm)).toMatchObject({ tags: ['wood'], prefill: undefined, parents: [{ id: 'p2', name: 'Ambrox' }] });
+    expect(propsOf(tree, MaterialForm)).toMatchObject({ tags: ['wood'], prefill: undefined, parents: [{ id: 'p2', name: 'Ambrox' }], knownIfra: { cat4: expect.any(Number) } });
     expect(propsOf(tree, MaterialStock).lots).toEqual([{ id: 'l1', qty_g: 10 }]);
     expect(propsOf(tree, MaterialDilutions)).toMatchObject({
       root: { id: ID, name: 'Iso E', stock: 3 },
@@ -162,8 +162,6 @@ describe('material page', () => {
     );
     page.db.on('material_lots', 'select', { data: null }, { data: null });
     let tree = await P({ params: sp({ id: ID }), searchParams: sp({}) });
-    const intro = findAll(tree, 'p').find((p) => textOf(p).startsWith('Dit is een verdunning'))!;
-    expect(textOf(intro)).toBe('Dit is een verdunning van Iso E (10% in DPG).');
     expect(propsOf(tree, MaterialDilutions)).toMatchObject({ defaultSolvent: 'ethanol', lockedPct: 10, lockedSolvent: 'DPG', solvents: [] });
     expect(propsOf(tree, MaterialStock).lots).toEqual([]);
     expect(propsOf(tree, MaterialImpressions).impressions).toEqual([]);
@@ -180,7 +178,9 @@ describe('material page', () => {
       { data: [] },
     );
     tree = await P({ params: sp({ id: ID }), searchParams: sp({}) });
-    expect(textOf(findAll(tree, 'p').find((p) => textOf(p).startsWith('This is a dilution'))!)).toBe('This is a dilution of Iso E (10%).');
+    expect(propsOf(tree, MaterialDilutions)).toMatchObject({ lockedPct: 10, lockedSolvent: null });
+    /* Een verdunning mist geen IFRA: die komt van de pure grondstof. */
+    expect(propsOf(tree, MaterialForm).knownIfra).toEqual({ cat4: null });
   });
 
   test('a solvent or a material without family has no dilution panel', async () => {

@@ -37,7 +37,7 @@ export default async function MaterialsPage({
 
   const [{ data, error }, { data: profile }, { data: lots }] = await Promise.all([
     supabase.from('materials').select(MATERIAL_COLS).order('name'),
-    supabase.from('profiles').select('ifra_category,layout').single(),
+    supabase.from('profiles').select('ifra_category,layout,solvent').single(),
     supabase.from('material_lots').select('material_id,qty_g'),
   ]);
 
@@ -115,6 +115,7 @@ export default async function MaterialsPage({
         <>
           <DuplicatesPanel groups={dupGroups} nl={nl} category={category} />
           <MaterialsTable
+            solvent={profile?.solvent || undefined}
             key={filter}
             rows={rows}
             L={dict[l]}
