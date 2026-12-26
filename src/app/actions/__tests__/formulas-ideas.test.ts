@@ -84,6 +84,25 @@ describe('createFormula', () => {
     expect(db.find('formula_versions', 'insert')[0].payload).toMatchObject({ notes: 'Salt on warm skin\nDriftwood' });
   });
 
+  test('scents picked by photo start the pyramid, with your own material if you have one', async () => {
+    db.on('materials', 'select', { data: [{ id: 'm1', name: 'Rose absolute', note_position: 'heart', family: 'bloemig' }] });
+    db.on('formulas', 'insert', { data: { id: 'f5' } }, { data: { id: 'f6' } });
+    expect(await createFormula({}, fd({ scents: 'rose,rosemary,bogus' }))).toEqual({ ok: true, id: 'f5' });
+    expect(db.find('formulas', 'insert')[0].payload).toEqual({
+      code: 'ROSER',
+      name: 'Rose, rosemary',
+      scent_ideas: {
+        items: [
+          { id: expect.any(String), name: 'Rose absolute', position: 'heart', family: 'bloemig' },
+          { id: expect.any(String), name: 'Rosemary', position: 'top', family: 'groen' },
+        ],
+      },
+    });
+    db.on('materials', 'select', { data: null });
+    expect(await createFormula({}, fd({ name: 'Garden', scents: 'rosemary' }))).toEqual({ ok: true, id: 'f6' });
+    expect(db.find('formulas', 'insert')[1].payload).toMatchObject({ name: 'Garden', scent_ideas: { items: [{ name: 'Rosemary' }] } });
+  });
+
   test('no half idea stays behind when the version fails', async () => {
     db.on('formulas', 'insert', { data: { id: 'f4' } });
     db.on('formula_versions', 'insert', { error: { code: '1' } });

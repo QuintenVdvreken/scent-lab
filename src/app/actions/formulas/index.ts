@@ -1,4 +1,5 @@
 'use server';
+import { motifNames, picksFor, readMotifs, type OwnScent } from '@/lib/materials/gallery';
 import { redirect } from 'next/navigation';
 import { HEX_RE, NOTE_KINDS, NOTE_SOURCES, QUESTION_KEYS, cleanUrl } from '@/lib/formulas/ideaBoard';
 import { PCT_RANGE, PRODUCT_KINDS, carrierKind } from '@/lib/formulas/product';
@@ -479,21 +480,28 @@ const autoCode = (name: string) => {
   return (s.slice(0, 5) || 'FORM').padEnd(2, 'X');
 };
 export async function createFormula(_: FormulaState, fd: FormData): Promise<FormulaState> {
-  const { t } = await getT(); const s = await auth();
+  const { t, l } = await getT(); const s = await auth();
   const rawCode = String(fd.get('code') ?? '').trim().toUpperCase();
   const scent = String(fd.get('scent') ?? '').trim();
   const inspiration = String(fd.get('inspiration') ?? '').trim().slice(0, 2000);
   /* Zonder naam nemen we de eerste woorden van je tekst: een idee mag nooit stranden op een titel. */
-  const name = String(fd.get('name') ?? '').trim() || scent || ideaName(inspiration);
+  const motifs = readMotifs(fd.get('scents'));
+  const name = String(fd.get('name') ?? '').trim() || scent || ideaName(inspiration) || (motifs.length ? motifNames(motifs, l === 'nl') : '');
   const errors: { code?: string; name?: string } = {};
   if (rawCode && !/^[A-Z0-9]{2,8}$/.test(rawCode)) errors.code = t('errFCode'); if (!name) errors.name = t('kIdeaEmpty');
   if (errors.code || errors.name) return { errors };
   const { data: prof } = await s.from('profiles').select('ifra_category,solvent').single();
+  /* Geuren die je op foto koos, staan meteen in je piramide: met je eigen grondstof als je er een hebt. */
+  let ideas = {};
+  if (motifs.length) {
+    const { data: own } = await s.from('materials').select('id,name,cas,odor_desc,is_solvent,parent_id,note_position,family,dilution_pct');
+    ideas = { scent_ideas: { items: picksFor(motifs, (own ?? []) as OwnScent[], l === 'nl').map((pick) => ({ id: crypto.randomUUID(), ...pick })) } };
+  }
   const base = rawCode || autoCode(name);
   /* Zonder eigen code zoeken we zelf een vrije; met eigen code blijft een botsing een fout. */
   for (let attempt = 0; attempt < 8; attempt++) {
     const code = attempt === 0 ? base : `${base.slice(0, 6)}${attempt + 1}`.slice(0, 8);
-    const { data: f, error } = await s.from('formulas').insert({ code, name: name.slice(0, 120) }).select('id').single();
+    const { data: f, error } = await s.from('formulas').insert({ code, name: name.slice(0, 120), ...ideas }).select('id').single();
     if (error?.code === '23505') { if (rawCode) return { errors: { code: t('errFExists') } }; continue; }
     if (error || !f) return { error: t('kIdeaError') };
     const { error: e2 } = await s.from('formula_versions').insert({ formula_id: f.id, version: 1, ifra_category: prof?.ifra_category ?? '4', solvent: prof?.solvent ?? null, notes: inspiration || null });

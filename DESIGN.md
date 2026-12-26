@@ -102,6 +102,9 @@ Eén scherm per batch: een korte kop, het **Nu-paneel** met de ene hoofdactie en
 
 - `scentPhoto()` (`lib/materials/photos.ts`) kiest per stof waar ze naar ruikt: eerst op CAS, dan op het eerste herkenbare woord in de naam of geurbeschrijving. Niets herkenbaars of een oplosmiddel: geen foto, nooit een gok op familie.
 - `ScentThumb` (36 px, `rounded-sm`) staat links van de naam in lijsten en keuzelijsten; zonder foto blijft er een grijs vakje zodat namen uitgelijnd blijven. `ScentPhotoCard` toont de grote foto op de pagina van de grondstof, met maker en licentie (verplicht bij CC BY).
+- **Piramide in het lab** (`lab/LayerPyramid`): *Piramide* is een driehoek, *Foto's* dezelfde drie lagen met een foto per grondstof. Elke laag toont haar aandeel van de zuivere geurstof naast een richtlijn (`LAYER_TARGET` in `lib/formulas/layers.ts`: top 15–30 %, hart 30–45 %, basis 30–55 %), met *Weinig / Goed / Veel* als icoon en tekst. Het is een vuistregel, nooit een fout: geen rood. De weegregels staan er altijd onder.
+- **Alle geuren als foto's** (`ScentGallery`, `/app/materials?view=photos`): in kleur wat je hebt, vaal wat nog kan. Groepen staan in `SCENT_GROUPS` (`lib/materials/gallery.ts`); een nieuw beeld hoort in precies één groep.
+- **Een idee beginnen** (`MotifPicker`): gekozen foto's worden geuren in de piramide, met je eigen grondstof als je er een hebt (`picksFor`).
 - Nieuw beeld: `<key>.webp` (640 × 480) en `<key>-s.webp` (96 × 96) in `public/assets/scents`, een regel in `MOTIFS` en de bron in `photoCredits.json`. Alleen CC0, publiek domein of CC BY.
 
 ## Primitieven (`src/components/ui.tsx`)

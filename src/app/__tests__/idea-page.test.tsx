@@ -86,8 +86,8 @@ describe('idea page', () => {
     expect(propsOf(tree, SavedToast).message).toBe(dict.en.perfumeSaved.replace('{name}', 'Rose'));
     const scent = propsOf(ws(tree).inspirationPanel, ScentIdeas);
     expect(scent.materials).toEqual([
-      { id: 'm1', name: 'Iso E', position: 'base', family: 'Woody', isSolvent: false, stock: 5, odorDesc: 'Velvet' },
-      { id: 'm2', name: 'DPG', position: null, family: null, isSolvent: false, stock: null, odorDesc: null },
+      { id: 'm1', name: 'Iso E', position: 'base', family: 'Woody', isSolvent: false, stock: 5, odorDesc: 'Velvet', cas: null },
+      { id: 'm2', name: 'DPG', position: null, family: null, isSolvent: false, stock: null, odorDesc: null, cas: null },
     ]);
     expect(scent.openLabHref).toBe(`/app/atelier/${ID}?tab=lab&v=1`);
     expect(propsOf(ws(tree).inspirationPanel, InspirationProvider)).toMatchObject({ initialBrief: '', initialTree: [], aiEnabled: true });

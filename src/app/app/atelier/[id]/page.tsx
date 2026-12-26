@@ -169,6 +169,7 @@ export default async function IdeaPage({ params, searchParams }: { params: Promi
     isSolvent: Boolean(material.is_solvent),
     stock: stock[String(material.id)] ?? null,
     odorDesc: (material.odor_desc as string | null) ?? null,
+    cas: (material.cas as string | null) ?? null,
   }));
 
   const inspirationPanel = (

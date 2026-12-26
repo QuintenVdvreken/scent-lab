@@ -101,7 +101,7 @@ describe('scentIdeasModel', () => {
       [entry('My accord', { key: 'x-1', source: 'custom' }), entry('bergamot', { source: 'custom' })],
       [item('1', 'Placed one', 'base'), { id: '2', name: 'Placed fam', position: 'top', family: 'groen' }],
     );
-    expect(lib[0]).toEqual({ key: 'o-bergamot', name: 'Bergamot', position: 'top', family: 'citrus', source: 'owned', stock: 3, odorDesc: 'zest' });
+    expect(lib[0]).toEqual({ key: 'o-bergamot', name: 'Bergamot', position: 'top', family: 'citrus', source: 'owned', stock: 3, odorDesc: 'zest', photo: 'bergamot' });
     expect(lib[1]).toMatchObject({ name: 'Mystery', position: null, family: '', stock: null, odorDesc: null });
     expect(lib.some((e) => e.name === 'Ethanol')).toBe(false);
     expect(lib.filter((e) => e.key.endsWith('bergamot'))).toHaveLength(1);

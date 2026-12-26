@@ -10,6 +10,7 @@ import StarterLoad from '@/components/materials/StarterLoad';
 import { deleteMaterial, mergeMaterials, restoreMaterial } from '@/app/actions/formulas';
 import { ScentThumb } from '@/components/materials/ScentPhoto';
 import { scentPhoto } from '@/lib/materials/photos';
+import ScentGallery from '@/components/materials/ScentGallery';
 import MakeDilution from '@/components/materials/MakeDilution';
 import { kText } from '@/lib/i18n/wp/k';
 import { dilutionFor } from '@/lib/stock/dilutionFor';
@@ -21,9 +22,10 @@ import { ifraNotes, ifraPct, ifraSourceChip, ifraStatusCopy, ifraStatusFor, ifra
 import { makeFormat } from '@/lib/utils/format';
 import type { Locale } from '@/lib/utils/i18n/dict';
 import type { MaterialRow } from '@/lib/types/materials';
-import { Button, Dialog, Empty, Input, Select, cx, listCard, table, td, th } from '@/components/ui';
+import { Button, Dialog, Empty, Input, Segmented, Select, cx, listCard, table, td, th } from '@/components/ui';
 
 type SortKey = 'name' | 'strength' | 'price' | 'stock' | 'ifra';
+type View = 'list' | 'photos';
 type StatusFilter = 'all' | 'missing_ifra' | 'low_stock';
 
 interface Initial {
@@ -34,6 +36,7 @@ interface Initial {
   sort: SortKey;
   dir: 'asc' | 'desc';
   filter?: StatusFilter;
+  view?: View;
 }
 
 const HIDE_MD = 'max-md:hidden';
@@ -85,6 +88,7 @@ export default function MaterialsTable({
   locale: Locale;
 }) {
   const nl = locale === 'nl';
+  const k = kText(nl);
   const router = useRouter();
   const { flash, node } = useToast();
 
@@ -96,6 +100,7 @@ export default function MaterialsTable({
   const allTags = useMemo(() => tagCounts(Object.values(tags).map((list) => ({ tags: list }))).map((entry) => entry.tag), [tags]);
   const familyColor = useMemo(() => new Map(ownFamilies.map((family) => [family.key, family.color])), [ownFamilies]);
   const [statusFilter, setStatusFilter] = useState<StatusFilter>(initial.filter ?? 'all');
+  const [view, setView] = useState<View>(initial.view ?? 'list');
   const [sort, setSort] = useState<SortKey>(initial.sort);
   const [dir, setDir] = useState(initial.dir);
   const [hidden, setHidden] = useState<Set<string>>(new Set());
@@ -234,9 +239,10 @@ export default function MaterialsTable({
     filter?: StatusFilter;
     sort?: SortKey;
     dir?: 'asc' | 'desc';
+    view?: View;
   }) => {
     const params = new URLSearchParams();
-    const value = { q, pos, fam, tag, filter: statusFilter, sort, dir, ...next };
+    const value = { q, pos, fam, tag, filter: statusFilter, sort, dir, view, ...next };
     if (value.q) params.set('q', value.q);
     if (value.pos) params.set('pos', value.pos);
     if (value.fam) params.set('fam', value.fam);
@@ -244,6 +250,7 @@ export default function MaterialsTable({
     if (value.filter !== 'all') params.set('filter', value.filter);
     if (value.sort !== 'name') params.set('sort', value.sort);
     if (value.dir !== 'asc') params.set('dir', value.dir);
+    if (value.view !== 'list') params.set('view', value.view);
     window.history.replaceState(null, '', params.size ? `?${params}` : window.location.pathname);
   };
 
@@ -429,7 +436,7 @@ export default function MaterialsTable({
     <>
       {/* Werkbalk: zoeken, snelfilter-tabs en compacte dropdowns */}
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2.5">
-        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2 max-lg:basis-full">
           <div className="relative min-w-[220px] flex-1 max-w-[340px] max-sm:max-w-none">
             <label className="sr-only" htmlFor="mq">
               {L.matSearch}
@@ -530,6 +537,19 @@ export default function MaterialsTable({
           )}
         </div>
 
+        <Segmented
+          label={k.kGalView}
+          value={view}
+          options={[
+            { value: 'list', label: k.kGalList },
+            { value: 'photos', label: k.kGalPhotos },
+          ]}
+          onChange={(next) => {
+            setView(next);
+            syncUrl({ view: next });
+          }}
+        />
+
         {(counts.missingIfra > 0 || counts.lowStock > 0) && (
           <div
             role="group"
@@ -602,7 +622,16 @@ export default function MaterialsTable({
         </div>
       )}
 
-      {shown.length ? (
+      {view === 'photos' ? (
+        <ScentGallery
+          rows={visible}
+          shown={shown}
+          term={pos || fam || tag || statusFilter !== 'all' ? null : q.trim().toLowerCase()}
+          stock={stock}
+          tierLabels={{ top: L.noteTop, heart: L.noteHeart, base: L.noteBase }}
+          nl={nl}
+        />
+      ) : shown.length ? (
         <div className={cx(listCard, 'relative overflow-x-auto')}>
           <table className={table}>
             <caption className="sr-only">

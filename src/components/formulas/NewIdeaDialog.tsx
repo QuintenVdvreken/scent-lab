@@ -37,7 +37,7 @@ export function NewIdeaLink({ className, children, onOpen }: { className?: strin
 }
 
 /** Eén keer in de app-layout: luistert naar openNewIdea(). */
-export default function NewIdeaDialog({ L }: { L: Record<string, string> }) {
+export default function NewIdeaDialog({ L, nl = false }: { L: Record<string, string>; nl?: boolean }) {
   const [open, setOpen] = useState(false);
   const [round, setRound] = useState(0);
   const [start, setStart] = useState<IdeaStart>();
@@ -59,7 +59,7 @@ export default function NewIdeaDialog({ L }: { L: Record<string, string> }) {
   return (
     <Dialog open={open} onClose={() => setOpen(false)} title={L.newIdeaTitle} size="md">
       {/* NewFormulaForm zet zijn knoppen in DrawerActions: Annuleren links, Idee maken rechts. */}
-      <NewFormulaForm key={round} L={L} start={start} bare onCancel={() => setOpen(false)} />
+      <NewFormulaForm key={round} L={L} nl={nl} start={start} bare onCancel={() => setOpen(false)} />
     </Dialog>
   );
 }
