@@ -1,4 +1,5 @@
 import { makeFormat } from '@/lib/utils/format';
+import { scentPhoto, type MotifKey } from '@/lib/materials/photos';
 import { STARTER } from '@/lib/materials/starter';
 
 /** Gedeelde types en hulpfuncties voor de geurpiramide (kaart en dialoog). */
@@ -24,6 +25,7 @@ export interface ScentMaterial {
   isSolvent?: boolean;
   stock?: number | null;
   odorDesc?: string | null;
+  cas?: string | null;
 }
 
 /** Eén geur in de bibliotheek: uit je eigen collectie, de startcatalogus of zelf aangemaakt. */
@@ -35,6 +37,8 @@ export interface LibraryEntry {
   source: 'owned' | 'catalogue' | 'custom';
   stock: number | null;
   odorDesc: string | null;
+  /** Waar het naar ruikt, als foto. */
+  photo?: MotifKey | null;
 }
 
 export const TIERS: ScentTier[] = ['top', 'heart', 'base'];
@@ -90,18 +94,19 @@ const CATALOGUE = STARTER.filter((entry) => !entry.solvent).map((entry) => ({
   position: tierOf(entry.pos),
   family: entry.family,
   odor: entry.odor,
+  cas: entry.cas,
 }));
 
 /** Bouwt de volledige bibliotheek: eigen collectie eerst, dan catalogus en eigen geuren, zonder dubbels. */
 export function buildLibrary(owned: ScentMaterial[], custom: LibraryEntry[], placed: ScentIdea[] = []): LibraryEntry[] {
   const seen = new Set<string>();
   const out: LibraryEntry[] = [];
-  const push = (entry: Omit<LibraryEntry, 'key'>) => {
+  const push = ({ cas, ...entry }: Omit<LibraryEntry, 'key' | 'photo'> & { cas?: string | null }) => {
     const name = entry.name.trim();
     const key = norm(name);
     if (!name || seen.has(key)) return;
     seen.add(key);
-    out.push({ ...entry, name, key: `${entry.source[0]}-${key.slice(0, 60)}` });
+    out.push({ ...entry, name, photo: scentPhoto({ name, cas, odor_desc: entry.odorDesc }), key: `${entry.source[0]}-${key.slice(0, 60)}` });
   };
   for (const material of owned) {
     if (material.isSolvent) continue;
@@ -112,10 +117,11 @@ export function buildLibrary(owned: ScentMaterial[], custom: LibraryEntry[], pla
       source: 'owned',
       stock: material.stock ?? null,
       odorDesc: material.odorDesc ?? null,
+      cas: material.cas,
     });
   }
   for (const entry of CATALOGUE) {
-    push({ name: entry.name, position: entry.position, family: entry.family, source: 'catalogue', stock: null, odorDesc: entry.odor });
+    push({ name: entry.name, position: entry.position, family: entry.family, source: 'catalogue', stock: null, odorDesc: entry.odor, cas: entry.cas });
   }
   for (const entry of custom) push(entry);
   /* Eigen geuren die al in de piramide staan, blijven vindbaar. */

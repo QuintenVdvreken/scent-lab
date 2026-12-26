@@ -19,7 +19,7 @@ export default async function NewIdeaPage() {
         }
       />
       <div className="max-w-[520px]">
-        <NewFormulaForm L={dict[l]} />
+        <NewFormulaForm L={dict[l]} nl={l === 'nl'} />
       </div>
     </>
   );

@@ -4,6 +4,7 @@ import { useEffect, useId, useMemo, useRef, useState, type DragEvent, type Keybo
 import { Check, GripVertical, Plus, Search, X } from 'lucide-react';
 import { scentKey, scentLabel } from '@/lib/materials/families';
 import type { Locale } from '@/lib/utils/i18n/dict';
+import { ScentThumb } from '@/components/materials/ScentPhoto';
 import { Button, Drawer, cx, segBar, segItem } from '@/components/ui';
 import {
   MAX_IDEAS,
@@ -380,6 +381,7 @@ export default function ScentIdeasDialog({
                   )}
                 >
                   <GripVertical className="hidden size-3.5 shrink-0 text-muted/50 group-hover:text-muted md:block" aria-hidden="true" />
+                  <ScentThumb photo={entry.photo} />
                   <div className="min-w-0 flex-1">
                     <div className="flex min-w-0 items-center gap-1.5">
                       <span className={cx('truncate text-sm font-medium', placed ? 'text-muted' : 'text-ink')}>{entry.name}</span>

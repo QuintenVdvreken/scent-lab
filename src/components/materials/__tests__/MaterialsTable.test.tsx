@@ -493,3 +493,74 @@ describe('MaterialsTable', () => {
     await waitFor(() => expect(toast.pushToast).toHaveBeenLastCalledWith(expect.objectContaining({ message: 'Coumarin samengevoegd met Hedione.' })));
   });
 });
+
+describe('photos', () => {
+  const lib = [
+    row('r', 'Rose absolute', { note_position: 'heart', family: 'bloemig' }),
+    row('rd', 'Diluted 10%', { parent_id: 'r', dilution_pct: 10 }),
+    row('l', 'Limonene', { cas: '138-86-3', family: 'citrus' }),
+    row('u', 'Mystery'),
+    row('e', 'Ethanol', { is_solvent: true }),
+  ];
+  const props = (over: Partial<React.ComponentProps<typeof MaterialsTable>> = {}): React.ComponentProps<typeof MaterialsTable> => ({
+    rows: lib, L, category: '4', stock: { r: 2 }, initial: { q: '', pos: '', fam: '', sort: 'name', dir: 'asc' }, locale: 'en', ...over,
+  });
+
+  test('switching shows every scent: yours with their names, the rest as not yours; the choice is in the link', async () => {
+    const user = userEvent.setup();
+    render(<MaterialsTable {...props()} />);
+    await user.click(screen.getByRole('button', { name: 'Photos' }));
+    expect(window.location.search).toBe('?view=photos');
+    expect(screen.queryByRole('table')).toBeNull();
+    expect(screen.getByRole('button', { name: /^rose ?Diluted 10%, Rose absolute/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^rosemary/ })).toHaveTextContent('Not in your collection');
+    expect(screen.getByText('1 material has no photo yet. Find it in the list.')).toBeInTheDocument();
+  });
+
+  test('a photo opens what smells like it: yours to open, others to add', async () => {
+    const user = userEvent.setup();
+    render(<MaterialsTable {...props({ initial: { q: '', pos: '', fam: '', sort: 'name', dir: 'asc', view: 'photos' } })} />);
+    await user.click(screen.getByRole('button', { name: /^rose ?(Diluted|Rose)/ }));
+    let panel = within(await screen.findByRole('dialog'));
+    expect(panel.getByRole('link', { name: /Rose absolute/ })).toHaveAttribute('href', '/app/materials/edit/r');
+    expect(panel.getByRole('link', { name: /Rose absolute/ })).toHaveTextContent('Heart · 2');
+    expect(panel.getByRole('link', { name: /Diluted/ })).toHaveTextContent('Heart');
+    const add = new URL(panel.getByRole('link', { name: /Citronellol/ }).getAttribute('href')!, 'https://x.y');
+    expect(add.pathname).toBe('/app/materials/edit/new');
+    expect(add.searchParams.get('returnTo')).toBe('/app/materials?view=photos');
+    await user.click(panel.getByRole('button', { name: /close/i }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await user.click(screen.getByRole('button', { name: /^orange ?Limonene/ }));
+    panel = within(await screen.findByRole('dialog'));
+    /* Wat je al hebt, ook onder een andere naam, staat niet bij wat je kan toevoegen. */
+    expect(panel.getAllByRole('link', { name: /Limonene/ })).toHaveLength(1);
+  });
+
+  test('a scent you do not have only lists what to add; Dutch', async () => {
+    const user = userEvent.setup();
+    render(<MaterialsTable {...props({ rows: [...lib, row('u2', 'Raadsel')], L: N, locale: 'nl', initial: { q: '', pos: '', fam: '', sort: 'name', dir: 'asc', view: 'photos' } })} />);
+    expect(screen.getByText('2 grondstoffen hebben nog geen foto. Je vindt ze in de lijst.')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /^rozemarijn/ }));
+    const panel = within(await screen.findByRole('dialog'));
+    expect(panel.queryByText('Je grondstoffen')).toBeNull();
+    expect(panel.getByRole('link', { name: /Rozemarijn/ })).toBeInTheDocument();
+  });
+
+  test('everything known for a scent is yours: nothing to add', async () => {
+    const user = userEvent.setup();
+    render(<MaterialsTable {...props({ rows: [row('s', 'Rosemary')], initial: { q: '', pos: '', fam: '', sort: 'name', dir: 'asc', view: 'photos' } })} />);
+    await user.click(screen.getByRole('button', { name: /^rosemary ?Rosemary/ }));
+    expect(within(await screen.findByRole('dialog')).queryByText('Smells like this too, not yours yet')).toBeNull();
+  });
+
+  test('search also finds scents you do not have; other filters only look at yours; nothing found says so', () => {
+    render(<MaterialsTable {...props({ initial: { q: 'rosem', pos: '', fam: '', sort: 'name', dir: 'asc', view: 'photos' } })} />);
+    expect(screen.getByRole('button', { name: /^rosemary/ })).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText(L.matSearch), { target: { value: 'zzz' } });
+    expect(screen.getByText('No scents match this.')).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText(L.matSearch), { target: { value: '' } });
+    fireEvent.change(screen.getByLabelText(L.mPos), { target: { value: 'heart' } });
+    expect(screen.getByRole('button', { name: /^rose ?(Diluted|Rose)/ })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^rosemary/ })).toBeNull();
+  });
+});

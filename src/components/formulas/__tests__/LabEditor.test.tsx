@@ -214,6 +214,22 @@ describe('LabEditor: the scale', () => {
     expect(screen.queryByRole('button', { name: new RegExp(`^${L.flagWeak}`) })).not.toBeInTheDocument();
   });
 
+  test('photos view: a tap goes to the row, plus opens the organ on that layer; the largest share comes first', async () => {
+    const user = userEvent.setup();
+    ui({ items: [{ material_id: 'child', grams: 0, flag: null }, ...ITEMS, { material_id: 'berg', grams: 0, flag: null }] });
+    await user.click(screen.getByRole('button', { name: 'Photos' }));
+    const pyramid = screen.getByRole('region', { name: 'Scent pyramid' });
+    const [first, ...rest] = within(pyramid).getAllByRole('button', { name: /Bergamot/ });
+    expect(first).toHaveTextContent('16%');
+    expect(rest.map((b) => b.textContent)).toEqual(['Bergamot 10%–', 'Bergamot–']);
+    await user.click(within(pyramid).getByRole('button', { name: /Iso E Super/ }));
+    await wait(30);
+    expect(document.activeElement).toBe(grams('Iso E Super'));
+    await user.click(within(pyramid).getByRole('button', { name: `Add a scent to ${L.noteBase}` }));
+    expect(kids.organ.tierFilter).toBe('base');
+    expect(screen.getByText('Top notes')).toBeInTheDocument();
+  });
+
   test('list view shows the tier inline; editing grams validates on blur', async () => {
     const user = userEvent.setup();
     ui();

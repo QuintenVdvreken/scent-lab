@@ -103,7 +103,7 @@ interface Snapshot {
   product: ProductSpec;
 }
 
-type ScaleView = 'pyramid' | 'list';
+type ScaleView = 'pyramid' | 'photos' | 'list';
 type CockpitTab = 'balance' | 'curve' | 'safety';
 
 /** Schaal je concentraat naar een proefje of een grotere voorraad. */
@@ -133,6 +133,8 @@ function effOf(m: Mat): EffectiveIfra {
   };
 }
 
+import LayerPyramid, { type LayerNote } from '@/components/formulas/lab/LayerPyramid';
+import { layerShares } from '@/lib/formulas/layers';
 import NotesPyramid from '@/components/formulas/lab/NotesPyramid';
 import TelemetryBar, { IFRA_STATUS_CLS, IFRA_STATUS_ICON } from '@/components/formulas/lab/TelemetryBar';
 import BatchDialog, { type LastBatch } from '@/components/formulas/lab/BatchDialog';
@@ -1245,6 +1247,18 @@ export default function LabEditor({
     [analysis.pyramid],
   );
 
+  /** Elke regel in haar laag, ook wat je nog moet wegen; grootste aandeel eerst. */
+  const layerNotes = Object.fromEntries(
+    TIERS.map((tier) => {
+      const weights = new Map(analysis.pyramid[tier].map((note) => [note.key, note.weight]));
+      const list = groupedScaleRows[tier].map((row): LayerNote => {
+        const weight = weights.get(row.key);
+        return { key: row.key, name: by.get(row.material_id)!.name, share: weight ? (weight / totalTierPureWeight) * 100 : null, photo: photoOf(row.material_id) };
+      });
+      return [tier, list.sort((a, b) => (b.share ?? 0) - (a.share ?? 0))];
+    }),
+  ) as Record<Tier, LayerNote[]>;
+
   const tracked = activeRows.filter((row) => stock[row.material_id] != null && (num(row.grams) ?? 0) > 0);
   /* `tracked` heeft al een voorraad en een geldig gewicht boven 0. */
   const shortage = tracked.filter((row) => num(row.grams)! > stock[row.material_id]);
@@ -2201,6 +2215,7 @@ export default function LabEditor({
                   {(
                     [
                       ['pyramid', nl ? 'Piramide' : 'Pyramid'],
+                      ['photos', nl ? 'Foto’s' : 'Photos'],
                       ['list', nl ? 'Lijst' : 'List'],
                     ] as const
                   ).map(([key, label]) => (
@@ -2399,6 +2414,18 @@ export default function LabEditor({
               </div>
             )}
 
+            {rows.length > 0 && scaleView !== 'list' && (
+              <LayerPyramid
+                view={scaleView}
+                notes={layerNotes}
+                shares={layerShares(analysis.pyramid)}
+                labels={{ top: L.noteTop, heart: L.noteHeart, base: L.noteBase }}
+                onFocusRow={focusRow}
+                onAdd={openOrganForTier}
+                nl={nl}
+              />
+            )}
+
             {/* Table Column Header */}
             {rows.length > 0 && (
               <div className="grid grid-cols-[minmax(0,1fr)_72px_60px_26px_78px] items-center gap-1.5 border-b border-line bg-fill/35 px-3.5 py-1.5 text-2xs font-medium text-muted sm:grid-cols-[minmax(0,1fr)_78px_62px_28px_78px] sm:gap-2 sm:px-4">
@@ -2413,7 +2440,7 @@ export default function LabEditor({
             {/* Formula Rows OR een lege, vergrendelde versie */}
             {rows.length === 0 ? (
               <p className="m-0 px-6 py-10 text-center text-sm text-muted">{L.emptyFormula}</p>
-            ) : scaleView === 'pyramid' ? (
+            ) : scaleView !== 'list' ? (
               <div>
                 {TIERS.map((tier) => {
                   const tierRows = groupedScaleRows[tier];

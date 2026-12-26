@@ -60,7 +60,7 @@ describe('materials list', () => {
     let tree = await P({ searchParams: sp({ saved: 'Iso E', q: 'iso', pos: 'heart', fam: 'Woody', tag: 'wood', filter: 'low_stock', sort: 'price', dir: 'desc' }) });
     const table = propsOf(tree, MaterialsTable);
     expect(table).toMatchObject({ category: '5A', stock: { m1: 5, m2: 2 }, loadError: false, tags: { m1: ['wood'] } });
-    expect(table.initial).toEqual({ q: 'iso', pos: 'heart', fam: 'Woody', tag: 'wood', filter: 'low_stock', sort: 'price', dir: 'desc' });
+    expect(table.initial).toEqual({ q: 'iso', pos: 'heart', fam: 'Woody', tag: 'wood', filter: 'low_stock', sort: 'price', dir: 'desc', view: 'list' });
     expect(table.ownFamilies.map((f: Any) => f.label)).toEqual(['Rose']);
     expect(propsOf(tree, SavedToast).message).toBe(dict.en.perfumeSaved.replace('{name}', 'Iso E'));
     const sub = header(tree).sub;
@@ -74,7 +74,9 @@ describe('materials list', () => {
     page.db.on('profiles', 'select', { data: null });
     page.db.on('material_lots', 'select', { data: null });
     tree = await P({ searchParams: sp({ pos: 'side', filter: 'x', sort: 'x' }) });
-    expect(propsOf(tree, MaterialsTable)).toMatchObject({ category: '4', stock: {}, tags: {}, initial: { q: '', pos: '', fam: '', tag: '', filter: 'all', sort: 'name', dir: 'asc' } });
+    expect(propsOf(tree, MaterialsTable)).toMatchObject({ category: '4', stock: {}, tags: {}, initial: { q: '', pos: '', fam: '', tag: '', filter: 'all', sort: 'name', dir: 'asc', view: 'list' } });
+    tree = await P({ searchParams: sp({ view: 'photos' }) });
+    expect(propsOf(tree, MaterialsTable).initial.view).toBe('photos');
     expect(findAll(header(tree).sub, Link)).toHaveLength(0);
     for (const sort of ['strength', 'stock', 'ifra']) expect(propsOf(await P({ searchParams: sp({ sort, filter: 'missing_ifra' }) }), MaterialsTable).initial).toMatchObject({ sort, filter: 'missing_ifra' });
   });

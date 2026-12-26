@@ -28,6 +28,7 @@ export default async function MaterialsPage({
     filter?: string;
     sort?: string;
     dir?: string;
+    view?: string;
   }>;
 }) {
   const { t, l } = await getT();
@@ -133,6 +134,7 @@ export default async function MaterialsPage({
               filter,
               sort,
               dir: sp.dir === 'desc' ? 'desc' : 'asc',
+              view: sp.view === 'photos' ? 'photos' : 'list',
             }}
           />
 

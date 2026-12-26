@@ -145,6 +145,26 @@ describe('NewFormulaForm', () => {
     expect(text()).toHaveValue('salt and skin\ndriftwood');
   });
 
+  test('scents picked by photo are enough to start; picked ones stay in view across groups', async () => {
+    const user = userEvent.setup();
+    render(<NewFormulaForm L={L} bare />);
+    await user.click(screen.getByRole('button', { name: 'lemon' }));
+    await user.click(screen.getByRole('button', { name: 'lime' }));
+    await user.click(screen.getByRole('button', { name: 'Flowers' }));
+    await user.click(screen.getByRole('button', { name: 'rose' }));
+    expect(screen.getByRole('button', { name: 'rose' })).toHaveAttribute('aria-pressed', 'true');
+    await user.click(screen.getByRole('button', { name: 'Remove lime' }));
+    acts.createFormula.mockClear();
+    await user.click(screen.getByRole('button', { name: L.cCreateIdea }));
+    expect(acts.createFormula.mock.calls[0][1].get('scents')).toBe('lemon,rose');
+  });
+
+  test('Dutch photo names', () => {
+    render(<NewFormulaForm L={N} nl bare />);
+    expect(screen.getByRole('button', { name: 'Bloemen' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'citroen' })).toBeInTheDocument();
+  });
+
   test('a counter near the limit', async () => {
     render(<NewFormulaForm L={L} bare />);
     fireEvent.change(text(), { target: { value: 'a'.repeat(1800) } });

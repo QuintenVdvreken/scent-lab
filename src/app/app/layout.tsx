@@ -78,7 +78,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       <LumenProvider aiEnabled={(profile?.ai_enabled ?? true) && lumenReady()} nl={l === 'nl'}>
       <CommandPalette L={dict[l]} />
       <AiNoticeHost seen={Boolean((profile?.layout as { ai_notice_v2?: boolean } | null)?.ai_notice_v2)} aiEnabled={profile?.ai_enabled ?? true} />
-      <NewIdeaDialog L={dict[l]} />
+      <NewIdeaDialog L={dict[l]} nl={l === 'nl'} />
       <CreateDrawers L={dict[l]} locale={l} axes={AXES_NAMES[l]} ownFamilies={parseFamilies(profile?.layout)} />
       <main id="main" className="min-w-0 max-w-[1560px] px-[clamp(16px,3.5vw,32px)] pt-5 pb-[calc(var(--dock)+40px)] md:pt-7">{children}</main>
       </LumenProvider>

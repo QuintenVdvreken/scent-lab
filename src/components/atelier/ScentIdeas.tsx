@@ -22,6 +22,7 @@ import { usePresence } from '@/lib/utils/presence';
 import { scentLabel } from '@/lib/materials/families';
 import type { Locale } from '@/lib/utils/i18n/dict';
 import { AutoTextarea, Button, SaveIndicator, buttonClass, cx, type SaveState } from '@/components/ui';
+import { ScentThumb } from '@/components/materials/ScentPhoto';
 import ScentIdeasDialog from './ScentIdeasDialog';
 import { MenuButton } from './MenuButton';
 import {
@@ -143,6 +144,7 @@ export default function ScentIdeas({
   }, [owned]);
   const ownedNames = useMemo(() => new Set(ownedByName.keys()), [ownedByName]);
   const library = useMemo(() => buildLibrary(owned, custom, items), [owned, custom, items]);
+  const photoByName = useMemo(() => new Map(library.map((entry) => [norm(entry.name), entry.photo])), [library]);
   const readyCount = items.filter((item) => ownedByName.has(norm(item.name))).length;
   const full = items.length >= MAX_IDEAS;
   const returnTo = `/app/atelier/${formulaId}`;
@@ -459,8 +461,10 @@ export default function ScentIdeas({
                           type="button"
                           onMouseDown={(event) => event.preventDefault()}
                           onClick={() => quickAdd(entry, entry.position ?? 'heart')}
-                          className="min-w-0 flex-1 text-left"
+                          className="flex min-w-0 flex-1 items-center gap-3 text-left"
                         >
+                          <ScentThumb photo={entry.photo} />
+                          <span className="min-w-0">
                           <span className="block truncate text-sm font-medium text-ink">{entry.name}</span>
                           <span className="block truncate text-xs text-muted">
                             {stock && (
@@ -470,6 +474,7 @@ export default function ScentIdeas({
                             )}
                             {stock && (entry.family || entry.odorDesc) && ' · '}
                             {[entry.family ? scentLabel(entry.family, locale) : '', entry.odorDesc ?? ''].filter(Boolean).join(' · ')}
+                          </span>
                           </span>
                         </button>
                         <div className="flex shrink-0 items-center gap-0.5 rounded-control bg-fill p-0.5">
@@ -607,8 +612,9 @@ export default function ScentIdeas({
                                     ? 'Nog niet in je collectie'
                                     : 'Not in your collection yet'
                               }
-                              className="inline-flex h-full min-w-0 items-center gap-1.5 rounded-l-full pr-0.5 pl-3 text-left"
+                              className="inline-flex h-full min-w-0 items-center gap-1.5 rounded-l-full pr-0.5 pl-1 text-left"
                             >
+                              <ScentThumb photo={photoByName.get(norm(item.name))} className="size-6! rounded-full!" />
                               <span className={cx('truncate font-medium', isOwned ? 'text-ink' : 'text-muted')}>{item.name}</span>
                               {empty && (
                                 <span className="shrink-0 text-2xs font-medium text-danger" title={nl ? 'Niet meer op voorraad' : 'Out of stock'}>
