@@ -1,5 +1,6 @@
 'use server';
-import { motifNames, picksFor, readMotifs, type OwnScent } from '@/lib/materials/gallery';
+import { motifNames, readMotifs, type OwnScent } from '@/lib/materials/gallery';
+import { picksFor } from '@/lib/materials/known';
 import { redirect } from 'next/navigation';
 import { HEX_RE, NOTE_KINDS, NOTE_SOURCES, QUESTION_KEYS, cleanUrl } from '@/lib/formulas/ideaBoard';
 import { PCT_RANGE, PRODUCT_KINDS, carrierKind } from '@/lib/formulas/product';
@@ -473,7 +474,7 @@ export async function importAllergens(text: string): Promise<{ n: number } | { e
   refresh(); return { n: rows.length };
 }
 
-export type FormulaState = { ok: true; id: string } | { ok?: false; errors?: { code?: string; name?: string }; error?: string };
+export type FormulaState = { errors?: { code?: string; name?: string }; error?: string };
 /** Korte code uit de naam, zodat je er zelf geen hoeft te verzinnen. */
 const autoCode = (name: string) => {
   const s = name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9]/g, '');
@@ -511,8 +512,9 @@ export async function createFormula(_: FormulaState, fd: FormData): Promise<Form
       return { error: t('kIdeaError') };
     }
     refresh();
-    /* Het scherm navigeert zelf: zo weet het wanneer het venster dicht mag. */
-    return { ok: true, id: String(f.id) };
+    /* De server stuurt door, in hetzelfde antwoord: router.push vanuit de browser ging in productie verloren
+       zodra het verversen nog liep, en dan bleef "Aanmaken…" staan. */
+    redirect(`/app/atelier/${f.id}`);
   }
   return { errors: { code: t('errFExists') } };
 }

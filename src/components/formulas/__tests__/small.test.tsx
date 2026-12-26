@@ -45,8 +45,17 @@ describe('NewIdeaDialog', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     act(() => openNewIdea());
     expect(screen.getByRole('textbox', { name: /Name of your idea/ })).toHaveValue('');
+    /* Per ongeluk dicht: wat je al koos staat er nog. */
+    await user.click(screen.getByRole('button', { name: 'lemon' }));
+    await user.type(screen.getByRole('textbox', { name: /Name of your idea/ }), 'Fig');
     await user.keyboard('{Escape}');
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    act(() => openNewIdea());
+    expect(screen.getByRole('textbox', { name: /Name of your idea/ })).toHaveValue('Fig');
+    expect(screen.getByRole('button', { name: 'Remove lemon' })).toBeInTheDocument();
+    /* Een voorstel van Lumen begint wel opnieuw. */
+    act(() => openNewIdea({ name: 'Sea', notes: 'salt' }));
+    expect(screen.getByRole('textbox', { name: /Name of your idea/ })).toHaveValue('Sea');
     view.unmount();
     render(<NewIdeaDialog L={N} />);
     act(() => openNewIdea());
@@ -154,6 +163,10 @@ describe('NewFormulaForm', () => {
     await user.click(screen.getByRole('button', { name: 'rose' }));
     expect(screen.getByRole('button', { name: 'rose' })).toHaveAttribute('aria-pressed', 'true');
     await user.click(screen.getByRole('button', { name: 'Remove lime' }));
+    expect(screen.getByRole('button', { name: 'Remove rose' })).toHaveFocus();
+    await user.click(screen.getByRole('button', { name: 'violet' }));
+    await user.click(screen.getByRole('button', { name: 'Remove violet' }));
+    expect(screen.getByRole('button', { name: 'Remove rose' })).toHaveFocus();
     acts.createFormula.mockClear();
     await user.click(screen.getByRole('button', { name: L.cCreateIdea }));
     expect(acts.createFormula.mock.calls[0][1].get('scents')).toBe('lemon,rose');
@@ -171,17 +184,12 @@ describe('NewFormulaForm', () => {
     expect(screen.getByText('1800 / 2000')).toBeInTheDocument();
   });
 
-  test('goes to the new idea and stays busy until that page is there', async () => {
-    nav.reset();
-    acts.createFormula.mockResolvedValueOnce({ ok: true, id: 'f1' });
+  test('removing the last picked scent leaves the focus with the groups', async () => {
     const user = userEvent.setup();
-    render(<NewFormulaForm L={L} bare onCancel={() => {}} />);
-    await user.type(name(), 'Sea');
-    await user.click(screen.getByRole('button', { name: L.cCreateIdea }));
-    await waitFor(() => expect(nav.router.push).toHaveBeenCalledWith('/app/atelier/f1'));
-    expect(nav.router.push).toHaveBeenCalledTimes(1);
-    expect(screen.getByRole('button', { name: L.kIdeaCreating })).toBeDisabled();
-    expect(screen.queryByRole('alert')).toBeNull();
+    render(<NewFormulaForm L={L} bare />);
+    await user.click(screen.getByRole('button', { name: 'lemon' }));
+    await user.click(screen.getByRole('button', { name: 'Remove lemon' }));
+    expect(screen.getByRole('button', { name: 'Citrus' })).toHaveFocus();
   });
 
   test('field errors from the server go to the field; pending state; Dutch copy and cancel', async () => {

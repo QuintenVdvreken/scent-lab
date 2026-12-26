@@ -81,6 +81,8 @@ describe('scentIdeasModel', () => {
     expect(tierCopy('top', N, true).hint).toBe('Opening · eerste minuten');
     expect(newMaterialHref({ name: 'Fig', position: 'top' }, '/back')).toBe('/app/materials/edit/new?name=Fig&pos=top&lookup=1&returnTo=%2Fback');
     expect(newMaterialHref({ name: 'Fig', position: 'top', family: 'groen' }, '/b')).toContain('family=groen');
+    expect(newMaterialHref({ name: 'Fig', position: 'top', cas: '1-2-3' }, '/b')).toContain('lookup=1&cas=1-2-3');
+    expect(newMaterialHref({ name: 'Fig', position: 'top', lookup: false }, '/b')).not.toContain('lookup');
   });
 
   test('uid falls back without crypto.randomUUID', () => {

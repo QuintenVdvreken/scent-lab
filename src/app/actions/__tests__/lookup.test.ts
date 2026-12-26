@@ -40,7 +40,7 @@ vi.mock('@/lib/ifra', async (orig) => ({
   searchIfra: () => m.ifraHits,
   resolveUnifiedIfra: (input: unknown) => { m.unifiedInputs.push(input); return { source: 'unknown', limits: null, amendment: null, matchedName: null, matchedCas: null, isIndicative: false, constituents: [], limitingCat4: null, botanicalName: null, ...m.unified }; },
 }));
-vi.mock('@/lib/materials/catalog', async (orig) => ({ ...(await orig<typeof import('@/lib/materials/catalog')>()), findCatalogMatch: () => m.catalog, findEuAllergenByCas: (cas: string) => m.eu[cas] }));
+vi.mock('@/lib/materials/catalog', async (orig) => ({ ...(await orig<typeof import('@/lib/materials/catalog')>()), catalogText: (entry: { name: string; odor: string }) => ({ name: entry.name, odor: entry.odor }), findCatalogMatch: () => m.catalog, findEuAllergenByCas: (cas: string) => m.eu[cas] }));
 vi.mock('@/lib/materials/pdfParse', () => ({ parseDocumentText: () => m.det }));
 vi.mock('@/lib/materials/pdfAi', () => ({
   aiExtractMaterialFromPdfs: () => val(m.aiDoc),
@@ -124,7 +124,7 @@ describe('lookupMaterial', () => {
   });
 
   test('IFRA search hit (natural) with an empty AI answer', async () => {
-    m.ifraHits = [{ name: 'Oakmoss', cas: '90028-68-5', kind: 'natural' }];
+    m.ifraHits = [{ name: 'Oakmoss', cas: '90028-68-5', kind: 'natural', exact: true }];
     m.unified = { source: 'annex_schiff', limits: { '4': 0.1 } };
     m.aiScent = { odorDesc: null, family: null, notePosition: null };
     const res = await lookupMaterial('oak');
@@ -134,7 +134,7 @@ describe('lookupMaterial', () => {
   });
 
   test('annex FCR, AI fails, AI not allowed', async () => {
-    m.ifraHits = [{ name: 'Mix', cas: '5-5-5', kind: 'single' }];
+    m.ifraHits = [{ name: 'Mix', cas: '5-5-5', kind: 'single', exact: true }];
     m.unified = { source: 'annex_fcr', limits: { '4': 3 } };
     m.aiScent = new Error('ai');
     let res = await lookupMaterial('mix');
@@ -163,6 +163,11 @@ describe('lookupMaterial', () => {
     expect(res.ok && res.hit).toMatchObject({ ifraStatus: 'no_restriction', ifra_amendment: 'none', cas: '2-22-2', sources: ['pubchem', 'ifra'] });
   });
 
+  test('a name that only contains the word is a suggestion, never filled in', async () => {
+    m.ifraHits = [{ name: 'Chenopodium oil', cas: '8006-99-3' }, { name: 'No number', cas: null }, { name: 'Spearmint oil', cas: '8008-79-5' }];
+    expect(await lookupMaterial('mint')).toEqual({ ok: false, near: [{ name: 'Chenopodium oil', cas: '8006-99-3' }, { name: 'Spearmint oil', cas: '8008-79-5' }] });
+  });
+
   test('nothing anywhere', async () => {
     expect(await lookupMaterial('zzz')).toEqual({ ok: false });
   });
@@ -178,7 +183,7 @@ describe('lookupMaterial', () => {
   });
 
   test('CAS query names: IFRA hit name, then nothing', async () => {
-    m.ifraHits = [{ name: 'Coumarin', cas: '91-64-5' }];
+    m.ifraHits = [{ name: 'Coumarin', cas: '91-64-5', exact: true }];
     let res = await lookupMaterial('91-64-5');
     expect(res.ok && res.hit.name).toBe('Coumarin');
     m.ifraHits = [];

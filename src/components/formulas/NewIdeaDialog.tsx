@@ -1,8 +1,8 @@
 'use client';
 
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { usePathname } from 'next/navigation';
-import NewFormulaForm from '@/components/formulas/NewFormulaForm';
+import NewFormulaForm, { type IdeaDraft } from '@/components/formulas/NewFormulaForm';
 import { Dialog } from '@/components/ui';
 
 const EVENT = 'scent:new-idea';
@@ -41,10 +41,15 @@ export default function NewIdeaDialog({ L, nl = false }: { L: Record<string, str
   const [open, setOpen] = useState(false);
   const [round, setRound] = useState(0);
   const [start, setStart] = useState<IdeaStart>();
+  /* Per ongeluk gesloten (Escape, ernaast getikt): wat je al koos staat er nog als je hem weer opent. */
+  const draft = useRef<IdeaDraft | null>(null);
 
   useEffect(() => {
     const show = (e: Event) => {
-      setStart((e as CustomEvent<IdeaStart | undefined>).detail);
+      const given = (e as CustomEvent<IdeaStart | undefined>).detail;
+      /* Een voorstel van Lumen begint opnieuw. */
+      if (given) draft.current = null;
+      setStart(given);
       setRound((r) => r + 1);
       setOpen(true);
     };
@@ -54,12 +59,20 @@ export default function NewIdeaDialog({ L, nl = false }: { L: Record<string, str
 
   /* Het venster blijft staan tot de nieuwe pagina er is, en gaat dan dicht. */
   const pathname = usePathname();
-  useEffect(() => setOpen(false), [pathname]);
+  useEffect(() => {
+    draft.current = null;
+    setOpen(false);
+  }, [pathname]);
+
+  const cancel = () => {
+    draft.current = null;
+    setOpen(false);
+  };
 
   return (
     <Dialog open={open} onClose={() => setOpen(false)} title={L.newIdeaTitle} size="md">
       {/* NewFormulaForm zet zijn knoppen in DrawerActions: Annuleren links, Idee maken rechts. */}
-      <NewFormulaForm key={round} L={L} nl={nl} start={start} bare onCancel={() => setOpen(false)} />
+      <NewFormulaForm key={round} L={L} nl={nl} start={start} draft={draft} bare onCancel={cancel} />
     </Dialog>
   );
 }

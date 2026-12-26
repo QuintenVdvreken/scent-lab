@@ -59,7 +59,7 @@ export const MOTIFS = {
   violet: { en: 'violet', nl: 'viooltje', words: 'violet|viool|ionone?\\b|jonon|isoraldein|methylionon|methyljonon' },
   iris: { en: 'iris', nl: 'iris', words: 'iris\\b|orris' },
   heliotrope: { en: 'heliotrope', nl: 'heliotroop', words: 'heliotro|piperonal' },
-  clove: { en: 'clove and warm spices', nl: 'kruidnagel en warme specerijen', words: 'clove(?!r)|kruidnagel|eugenol' },
+  clove: { en: 'clove', nl: 'kruidnagel', words: 'clove(?!r)|kruidnagel|eugenol' },
   cinnamon: { en: 'cinnamon', nl: 'kaneel', words: 'cinnamon|kaneel' },
   pepper: { en: 'peppercorns', nl: 'peperkorrels', words: 'black pepper|pepper\\b|peper\\b|zwarte peper|caryo' },
   pinkpepper: { en: 'pink pepper', nl: 'roze peper', words: 'pink pepper|roze ?peper' },
@@ -75,8 +75,8 @@ export const MOTIFS = {
   leather: { en: 'leather', nl: 'leer', words: 'leather|leer(?:\\b|achtig)|suede' },
   cedar: { en: 'cedarwood', nl: 'cederhout', words: 'cedar|ceder|cedrol|iso e super|vertofix|otne' },
   wood: { en: 'warm wood', nl: 'warm hout', words: 'sandal|sandel|santal|javanol|ebanol|bacdanol|guaia' },
-  vetiver: { en: 'vetiver grass', nl: 'vetivergras', words: 'vetiver' },
-  patchouli: { en: 'dried patchouli', nl: 'gedroogde patchouli', words: 'patchou|patchoe' },
+  vetiver: { en: 'dry, earthy roots', nl: 'droge, aardse wortels', words: 'vetiver' },
+  patchouli: { en: 'damp earth and leaves', nl: 'vochtige aarde en bladeren', words: 'patchou|patchoe' },
   oakmoss: { en: 'moss and lichen', nl: 'mos en korstmos', words: 'oak ?moss|eikenmos|evern|veramoss|moss\\b|mos\\b' },
   cashmere: { en: 'soft cashmere', nl: 'zacht kasjmier', words: 'cashmer|kasjmier' },
   amber: { en: 'warm amber', nl: 'warme amber', words: 'amber(?!a)|ambrox|cetalox|ambrofix' },
@@ -113,7 +113,7 @@ const BY_CAS: Record<string, MotifKey> = {
   '8016-63-5': 'sage', '8000-66-6': 'cardamom', '8006-82-4': 'pepper', '949619-20-9': 'pinkpepper', '8000-34-8': 'clove', '8007-01-0': 'rose',
   '8006-87-9': 'wood', '8023-85-6': 'cedar', '8016-23-7': 'wood', '8016-36-2': 'incense', '8016-37-3': 'resin', '8016-26-0': 'labdanum',
   '9000-72-0': 'resin', '8046-22-8': 'almond', '8023-91-4': 'leaves', '90028-68-5': 'oakmoss', '4707-47-5': 'oakmoss', '1335-46-2': 'violet',
-  '89-43-0': 'orangeblossom',
+  '89-43-0': 'orangeblossom', '142-92-7': 'pear', '5471-51-2': 'raspberry', '101-97-3': 'honey', '14667-55-1': 'cocoa', '65442-31-1': 'leather',
 };
 
 const KEYS = Object.keys(MOTIFS) as MotifKey[];

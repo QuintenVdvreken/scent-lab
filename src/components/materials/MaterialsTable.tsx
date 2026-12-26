@@ -13,6 +13,7 @@ import { scentPhoto } from '@/lib/materials/photos';
 import ScentGallery from '@/components/materials/ScentGallery';
 import MakeDilution from '@/components/materials/MakeDilution';
 import { kText } from '@/lib/i18n/wp/k';
+import { rememberView } from '@/lib/utils/viewCookie';
 import { dilutionFor } from '@/lib/stock/dilutionFor';
 import { tagCounts, type OwnFamily } from '@/lib/materials/tags';
 import { SCENT_FAMILIES, scentKey, scentLabel } from '@/lib/materials/families';
@@ -187,7 +188,8 @@ export default function MaterialsTable({
     return { total: visible.length, missingIfra, lowStock };
   }, [visible, byId, stock, category]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const shown = useMemo(() => {
+  /* `unsearched`: dezelfde filters zonder het zoekwoord, zodat "flowers" in het foto-overzicht de hele groep vindt. */
+  const { shown, unsearched } = useMemo(() => {
     const term = q.trim().toLowerCase();
     const matches = (row: MaterialRow) =>
       `${row.name} ${STARTER_NL.get(row.cas ?? '') ?? ''} ${row.cas ?? ''} ${row.inci ?? ''} ${row.odor_desc ?? ''} ${row.supplier_name ?? ''} ${scentLabel(
@@ -197,14 +199,13 @@ export default function MaterialsTable({
         .toLowerCase()
         .includes(term);
 
-    const filtered = visible.filter((row) => {
+    const loose = visible.filter((row) => {
       const rowPos = row.note_position ?? (row.parent_id ? byId.get(row.parent_id)?.note_position : null) ?? '';
       if (pos && rowPos !== pos) return false;
       if (fam && familyOf(row) !== fam) return false;
       if (tag && !tagsOf(row).some((t) => t.toLowerCase() === tag.toLowerCase())) return false;
       if (statusFilter === 'missing_ifra' && !ifraMeta(row).isUnknown) return false;
       if (statusFilter === 'low_stock' && !isLowStock(row)) return false;
-      if (term && !matches(row)) return false;
       return true;
     });
 
@@ -223,12 +224,13 @@ export default function MaterialsTable({
       return -1;
     };
 
-    return [...filtered].sort((a, b) => {
+    const sorted = [...loose].sort((a, b) => {
       const va = value(a);
       const vb = value(b);
       if (va === vb) return a.name.localeCompare(b.name);
       return (va < vb ? -1 : 1) * (dir === 'asc' ? 1 : -1);
     });
+    return { shown: term ? sorted.filter(matches) : sorted, unsearched: sorted };
   }, [visible, q, pos, fam, tag, tags, statusFilter, sort, dir, locale, byId, stock, category]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const syncUrl = (next: {
@@ -252,6 +254,12 @@ export default function MaterialsTable({
     if (value.dir !== 'asc') params.set('dir', value.dir);
     if (value.view !== 'list') params.set('view', value.view);
     window.history.replaceState(null, '', params.size ? `?${params}` : window.location.pathname);
+  };
+
+  const switchView = (next: View) => {
+    setView(next);
+    rememberView('materials-view', next);
+    syncUrl({ view: next });
   };
 
   const toggleSort = (key: SortKey) => {
@@ -544,10 +552,8 @@ export default function MaterialsTable({
             { value: 'list', label: k.kGalList },
             { value: 'photos', label: k.kGalPhotos },
           ]}
-          onChange={(next) => {
-            setView(next);
-            syncUrl({ view: next });
-          }}
+          onChange={switchView}
+          touch
         />
 
         {(counts.missingIfra > 0 || counts.lowStock > 0) && (
@@ -626,7 +632,12 @@ export default function MaterialsTable({
         <ScentGallery
           rows={visible}
           shown={shown}
-          term={pos || fam || tag || statusFilter !== 'all' ? null : q.trim().toLowerCase()}
+          unsearched={unsearched}
+          term={q.trim().toLowerCase()}
+          pos={pos}
+          fam={fam}
+          ownOnly={Boolean(tag) || statusFilter !== 'all'}
+          onList={() => switchView('list')}
           stock={stock}
           tierLabels={{ top: L.noteTop, heart: L.noteHeart, base: L.noteBase }}
           nl={nl}

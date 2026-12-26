@@ -170,7 +170,108 @@ export const EXTRA_CATALOG: CatalogEntry[] = [
   { name: 'Methyljonon (gemengde isomeren)', cas: '1335-46-2', inci: 'METHYL IONONES', family: 'poederig', pos: 'heart', strength: 2, tenacity: 110, density: 0.93, odor: 'viooltje, iris, poederig, warm hout', aliases: ['methyljonon', 'methylionon', 'methyl ionone', 'methyl ionone gamma', 'raldeine'] },
   { name: 'Aldehyde C-12 Lauryl (Dodecanal)', cas: '112-54-9', inci: 'DODECANAL', family: 'fris', pos: 'top', strength: 4, tenacity: 48, density: 0.835, odor: 'schoon zeepachtig, wasachtig, citrus, bloemig', aliases: ['aldehyde c12 lauryl', 'aldehyde c12 lauric', 'aldehyde c 12 lauryl', 'lauric aldehyde', 'lauryl aldehyde', 'dodecanal'] },
   { name: 'Aurantiol', cas: '89-43-0', inci: 'HYDROXYCITRONELLAL METHYL ANTHRANILATE', family: 'bloemig', pos: 'base', strength: 3, tenacity: 300, density: 1.073, odor: 'rijke oranjebloesem, neroli, honing, druif', aliases: ['aurantiol', 'aurantiol pure', 'aurantiol extra', 'aurantiol schiff base', 'aurantiene'] },
+  { name: 'Hexylacetaat', cas: '142-92-7', family: 'fruitig', pos: 'top', strength: 2, odor: 'sappige peer, groene appel' },
+  { name: 'Frambozenketon', cas: '5471-51-2', family: 'fruitig', pos: 'base', strength: 2, odor: 'rijpe framboos, zoet, jamachtig' },
+  { name: 'Ethylfenylacetaat', cas: '101-97-3', family: 'zoet', pos: 'heart', strength: 3, odor: 'honing, zoet bloemig' },
+  { name: '2,3,5-Trimethylpyrazine', cas: '14667-55-1', family: 'zoet', pos: 'top', strength: 4, odor: 'geroosterde cacao, hazelnoot, koffie' },
+  { name: 'Isobutylchinoline', cas: '65442-31-1', family: 'leer', pos: 'base', strength: 4, odor: 'leer, aards, mosachtig' },
 ];
+
+/** Engelse naam en geur van de uitgebreide catalogus, per CAS. De app is Engels eerst. */
+const EN_TEXT: Record<string, readonly [name: string, odor: string]> = {
+  '1222-05-5': ['Galaxolide (HHCB)', 'clean white musk, floral, soft'],
+  '111879-80-2': ['Habanolide', 'silvery musk, metallic, pear'],
+  '106-02-5': ['Exaltolide', 'fine powdery musk, warm, skin-like'],
+  '28645-51-4': ['Ambrettolide', 'plant musk, fruity, pear'],
+  '82356-51-2': ['Muscenone', 'animalic yet clean musk, powdery'],
+  '32388-55-9': ['Vertofix Coeur (acetyl cedrene)', 'warm cedarwood, amber, leathery'],
+  '198404-98-7': ['Javanol', 'creamy sandalwood, transparent, grapefruit'],
+  '67801-20-1': ['Ebanol', 'rich sandalwood, musk'],
+  '65113-99-7': ['Sandalore', 'soft sandalwood, warm, milky'],
+  '28219-61-6': ['Bacdanol', 'bright sandalwood, floral wood'],
+  '70788-30-6': ['Norlimbanol', 'dry woody, ambergris, very powerful'],
+  '211299-54-6': ['Ambrocenide', 'powerful dry amber wood, incense'],
+  '3738-00-9': ['Cetalox', 'ambergris, mineral, cedarwood'],
+  '36306-87-3': ['Kephalis', 'warm woody, tobacco, amber'],
+  '104-61-0': ['gamma-Nonalactone (aldehyde C-18)', 'coconut, creamy, peach'],
+  '705-86-2': ['delta-Decalactone', 'creamy, milk, sweet peach'],
+  '120-57-0': ['Heliotropin (piperonal)', 'powdery, heliotrope, almond, vanilla'],
+  '123-11-5': ['p-Anisaldehyde', 'sweet floral, hawthorn, anise'],
+  '100-52-7': ['Benzaldehyde', 'bitter almond, cherry'],
+  '104-55-2': ['Cinnamaldehyde (cinnamal)', 'warm cinnamon, spicy'],
+  '14901-07-6': ['beta-Ionone', 'violet, raspberry, warm wood'],
+  '127-41-3': ['alpha-Ionone', 'violet, iris, sweet powdery'],
+  '23696-85-7': ['beta-Damascenone', 'deep rose, plum, dried fruit'],
+  '23726-92-3': ['beta-Damascone', 'rose, apple, dark fruit'],
+  '488-10-8': ['cis-Jasmone', 'warm jasmine, herbal'],
+  '120-72-9': ['Indole', 'white flowers, jasmine, animalic'],
+  '1205-17-0': ['Helional', 'ozone, watermelon, hay, cyclamen'],
+  '67634-15-5': ['Floralozone', 'fresh sea air, ozone, clean'],
+  '68039-49-6': ['Triplal (Ligustral)', 'intense green, crushed leaves, citrus'],
+  '112-31-2': ['Aldehyde C-10 (decanal)', 'orange peel, soapy, bright'],
+  '112-45-8': ['Aldehyde C-11 undecylenic', 'waxy, rose, iris, aldehydic'],
+  '110-41-8': ['Aldehyde C-12 MNA', 'clean metallic, ambergris, pine needle'],
+  '67634-00-8': ['Allyl amyl glycolate', 'green pineapple, galbanum, metallic'],
+  '39255-32-8': ['Manzanate', 'green apple, pineapple, sparkling'],
+  '6413-10-1': ['Fructone', 'sweet apple, strawberry, woody fruit'],
+  '3658-77-3': ['Furaneol (strawberry furanone)', 'caramel, toasted sugar, strawberry'],
+  '93-58-3': ['Methyl benzoate', 'ylang-ylang, phenolic sweet'],
+  '103-45-7': ['Phenylethyl acetate', 'sweet rose, honey, apple'],
+  '105-87-3': ['Geranyl acetate', 'fresh rose, lavender, pear'],
+  '150-84-5': ['Citronellyl acetate', 'citrus rose, pear, fresh'],
+  '103-41-3': ['Benzyl cinnamate', 'sweet balsamic, cocoa, cinnamon'],
+  '105-13-5': ['Anisyl alcohol', 'soft sweet, floral, vanilla'],
+  '80-56-8': ['alpha-Pinene', 'pine needle, terpenic, fresh resinous'],
+  '87-44-5': ['beta-Caryophyllene', 'pepper, clove, dry wood'],
+  '470-82-6': ['Eucalyptol (1,8-cineole)', 'eucalyptus, camphor, fresh medicinal'],
+  '89-78-1': ['Menthol', 'peppermint, cooling'],
+  '76-22-2': ['Camphor', 'camphor, sharp fresh'],
+  '119-36-8': ['Methyl salicylate', 'wintergreen, sweet mint'],
+  '99-49-0': ['Carvone', 'spearmint / caraway'],
+  '104-46-1': ['Anethole', 'sweet anise, fennel, liquorice'],
+  '8008-31-9': ['Mandarin oil', 'sweet mandarin, floral peel'],
+  '8016-20-4': ['Grapefruit oil', 'bitter grapefruit, fresh sulphurous'],
+  '8008-26-2': ['Lime oil (distilled)', 'fresh lime, candied citrus'],
+  '8016-38-4': ['Neroli oil', 'orange blossom, honey, green'],
+  '8014-17-3': ['Petitgrain oil', 'green twigs, bitter orange'],
+  '8000-25-7': ['Rosemary oil', 'herbal rosemary, camphor'],
+  '8016-63-5': ['Clary sage oil', 'herbal, amber, hay, tea'],
+  '8000-66-6': ['Cardamom oil', 'cool spice, camphorous sweet'],
+  '8006-82-4': ['Black pepper oil', 'dry pepper, warm woody'],
+  '949619-20-9': ['Pink pepper oil', 'fruity pepper, floral, juniper'],
+  '8000-34-8': ['Clove oil', 'warm clove, eugenol'],
+  '8007-01-0': ['Rose oil (Rosa damascena)', 'rich rose, honey, spicy'],
+  '8006-87-9': ['Sandalwood oil (Mysore/album)', 'milky sandalwood, velvet'],
+  '8023-85-6': ['Cedarwood oil (Atlas)', 'sweet resinous cedarwood'],
+  '8016-23-7': ['Guaiacwood oil', 'smoky, rosy wood, vanilla'],
+  '8016-36-2': ['Frankincense oil (olibanum)', 'citrus resin, church incense, pepper'],
+  '8016-37-3': ['Myrrh oil', 'bitter balsam, liquorice, earthy'],
+  '8016-26-0': ['Labdanum resinoid', 'deep amber, leather, honey, smoky'],
+  '9000-72-0': ['Benzoin resinoid (Siam)', 'vanilla balsam, cinnamon, creamy'],
+  '8046-22-8': ['Tonka bean absolute', 'coumarin, almond, tobacco, vanilla'],
+  '8023-91-4': ['Galbanum oil', 'bitter green, crushed stem, resin'],
+  '90028-68-5': ['Oakmoss absolute (IFRA compliant)', 'damp forest, chypre, ink, earthy'],
+  '4707-47-5': ['Evernyl (Veramoss)', 'clean oakmoss, powdery, woody'],
+  '1335-46-2': ['Methyl ionone (mixed isomers)', 'violet, iris, powdery, warm wood'],
+  '112-54-9': ['Aldehyde C-12 lauric (dodecanal)', 'clean soapy, waxy, citrus, floral'],
+  '89-43-0': ['Aurantiol', 'rich orange blossom, neroli, honey, grape'],
+  '142-92-7': ['Hexyl acetate', 'juicy pear, green apple'],
+  '5471-51-2': ['Raspberry ketone', 'ripe raspberry, sweet, jammy'],
+  '101-97-3': ['Ethyl phenylacetate', 'honey, sweet floral'],
+  '14667-55-1': ['2,3,5-Trimethylpyrazine', 'roasted cocoa, hazelnut, coffee'],
+  '65442-31-1': ['Isobutyl quinoline', 'leather, earthy, mossy'],
+};
+
+const NL_STARTER = new Map(STARTER.map((s) => [s.cas, s]));
+
+/** Naam en geurbeschrijving in de taal van de app. */
+export function catalogText(entry: CatalogEntry, nl: boolean): { name: string; odor: string } {
+  const starter = NL_STARTER.get(entry.cas);
+  if (starter) return nl ? { name: starter.nl, odor: starter.odorNl } : { name: starter.name, odor: starter.odor };
+  if (nl) return { name: entry.name, odor: entry.odor };
+  const [name, odor] = EN_TEXT[entry.cas];
+  return { name, odor };
+}
 
 /** Aanvullende dichtheden (g/ml), INCI-namen en veelgebruikte NL/EN-synoniemen voor de basiscatalogus. */
 const STARTER_META: Record<string, { density?: number; inci?: string; tenacity?: number; aliases?: string[] }> = {
@@ -229,7 +330,7 @@ const STARTER_META: Record<string, { density?: number; inci?: string; tenacity?:
   '8014-09-3': { density: 0.96, inci: 'POGOSTEMON CABLIN OIL', tenacity: 360, aliases: ['patchouli', 'patchoeli', 'patchouliolie', 'patchouli oil', 'patchouli dark', 'patchouli light'] },
 };
 
-export const FULL_CATALOG: CatalogEntry[] = [
+export const FULL_CATALOG: (CatalogEntry & { aliases: string[] })[] = [
   ...STARTER.map((s) => {
     const meta = STARTER_META[s.cas];
     return {
@@ -249,7 +350,8 @@ export const FULL_CATALOG: CatalogEntry[] = [
       aliases: [...(meta?.aliases ?? []), s.nl].filter((alias) => alias !== s.name),
     };
   }),
-  ...EXTRA_CATALOG,
+  /* De Engelse naam vindt dezelfde stof. */
+  ...EXTRA_CATALOG.map((entry) => ({ ...entry, aliases: [...(entry.aliases ?? []), EN_TEXT[entry.cas][0]] })),
 ];
 
 const norm = (v: string) =>
@@ -354,7 +456,7 @@ export function findCatalogMatch(query: string): CatalogEntry | null {
 
   // 1. Exacte match op naam, INCI of alias (ook na strippen van "(Givaudan)", "(IFF)", "(Firmenich)")
   const exact = FULL_CATALOG.find((c) => {
-    const names = [c.name, c.inci ?? '', ...(c.aliases ?? [])].map(norm).filter(Boolean);
+    const names = [c.name, c.inci ?? '', ...c.aliases].map(norm).filter(Boolean);
     return names.includes(nq) || (nqNoSup && names.includes(nqNoSup));
   });
   if (exact) return exact;
@@ -367,7 +469,7 @@ export function findCatalogMatch(query: string): CatalogEntry | null {
     let best: { entry: CatalogEntry; score: number } | null = null;
 
     for (const c of FULL_CATALOG) {
-      const variants = [c.name, ...(c.aliases ?? []), ...(c.inci ? [c.inci] : [])];
+      const variants = [c.name, ...c.aliases, ...(c.inci ? [c.inci] : [])];
       for (const v of variants) {
         const vCore = coreTokens(v);
         /* v8 ignore next -- data: no catalog name consists only of qualifiers (CP, FCR, ...) today */
@@ -398,7 +500,7 @@ export function findCatalogMatch(query: string): CatalogEntry | null {
         (c) =>
           norm(c.name).includes(nqNoSup) ||
           (c.inci && norm(c.inci).includes(nqNoSup)) ||
-          c.aliases?.some((a) => norm(a).includes(nqNoSup)),
+          c.aliases.some((a) => norm(a).includes(nqNoSup)),
       ) ?? null
     );
   }

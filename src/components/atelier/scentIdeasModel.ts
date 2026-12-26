@@ -131,9 +131,18 @@ export function buildLibrary(owned: ScentMaterial[], custom: LibraryEntry[], pla
   return out;
 }
 
-/** Link om een geur die nog niet in je collectie zit als grondstof aan te maken. */
-export function newMaterialHref(item: { name: string; position: ScentTier; family?: string | null }, returnTo: string) {
-  const qp = new URLSearchParams({ name: item.name, pos: item.position, lookup: '1', returnTo });
+/**
+ * Link om een geur die nog niet in je collectie zit als grondstof aan te maken. Met een CAS-nummer zoekt het paneel precies die stof op;
+ * `lookup: false` is voor een geur zonder stof erachter ("Cherry"): daar valt niets op te zoeken.
+ */
+export function newMaterialHref(item: { name: string; position: ScentTier; family?: string | null; cas?: string; lookup?: false }, returnTo: string) {
+  const qp = new URLSearchParams({
+    name: item.name,
+    pos: item.position,
+    ...(item.lookup !== false && { lookup: '1' }),
+    ...(item.cas && { cas: item.cas }),
+    returnTo,
+  });
   if (item.family) qp.set('family', item.family);
   return `/app/materials/edit/new?${qp.toString()}`;
 }

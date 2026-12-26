@@ -87,7 +87,7 @@ import EvaporationTimeline from '@/components/formulas/EvaporationTimeline';
 import AccordsDialog from '@/components/formulas/AccordsDialog';
 import LabJarvisDrawer, { type JarvisUndoToken, type PromptOutcome, type QueuedPrompt } from '@/components/formulas/LabJarvisDrawer';
 import { useOffer } from '@/components/ai/useOffer';
-import { Button, Drawer, Input, Notice, Select, cx } from '@/components/ui';
+import { Button, Drawer, Input, Notice, Segmented, Select, cx } from '@/components/ui';
 
 interface Row {
   key: string;
@@ -133,12 +133,14 @@ function effOf(m: Mat): EffectiveIfra {
   };
 }
 
-import LayerPyramid, { type LayerNote } from '@/components/formulas/lab/LayerPyramid';
+import LayerPyramid, { LayerVerdict, type LayerNote } from '@/components/formulas/lab/LayerPyramid';
 import { layerShares } from '@/lib/formulas/layers';
+import { rememberView } from '@/lib/utils/viewCookie';
+import { newMaterialHref } from '@/components/atelier/scentIdeasModel';
 import NotesPyramid from '@/components/formulas/lab/NotesPyramid';
 import TelemetryBar, { IFRA_STATUS_CLS, IFRA_STATUS_ICON } from '@/components/formulas/lab/TelemetryBar';
 import BatchDialog, { type LastBatch } from '@/components/formulas/lab/BatchDialog';
-import LabStart from '@/components/formulas/lab/LabStart';
+import LabStart, { type StartScent } from '@/components/formulas/lab/LabStart';
 import RoundDialog from '@/components/rounds/RoundDialog';
 import { parseVoice, type VoiceUnit } from '@/lib/lab/voice';
 
@@ -166,7 +168,10 @@ export default function LabEditor({
   L,
   lastBatch = null,
   lock: lockProp,
+  initialView = 'pyramid',
 }: {
+  /** De weergave die je het laatst koos (cookie `lab-view`). */
+  initialView?: ScaleView;
   formula: { id: string; code: string; name: string };
   version: { id: string; version: number; notes: string | null; ifra_category: string; created_at: string; target_concentrate_pct?: number | null; product_kind?: string | null; solvent?: string | null };
   versions: { id: string; version: number }[];
@@ -258,10 +263,15 @@ export default function LabEditor({
   const [redoStack, setRedoStack] = useState<Snapshot[]>([]);
 
   // Focused Studio layout state
-  const [scaleView, setScaleView] = useState<ScaleView>('pyramid');
+  const [scaleView, setScaleView] = useState<ScaleView>(initialView);
   const [cockpitTab, setCockpitTab] = useState<CockpitTab>('balance');
   const [organTier, setOrganTier] = useState<OrganTierFilter>('all');
   const [organOpen, setOrganOpen] = useState(false);
+  /* Geopend met de + van een laag: je zoekt er één, dus na je keuze gaat het paneel dicht. */
+  const [organForOne, setOrganForOne] = useState(false);
+  const organReturn = useRef<string | null>(null);
+  /* Regel waarvan je nu de grammen typt: één keer typen is één stap terug. */
+  const typing = useRef<string | null>(null);
   const [ideaStripOpen, setIdeaStripOpen] = useState(false);
   const [jarvisOpen, setJarvisOpen] = useState(false);
   /* Het beginscherm van een lege formule. De tekst blijft hier, zodat hij er na Ongedaan maken nog staat. */
@@ -314,6 +324,7 @@ export default function LabEditor({
   }, [captureSnapshot]);
 
   const undo = useCallback(() => {
+    typing.current = null;
     setUndoStack((cur) => {
       if (!cur.length) return cur;
       const prev = cur[cur.length - 1];
@@ -330,6 +341,7 @@ export default function LabEditor({
   }, [captureSnapshot]);
 
   const redo = useCallback(() => {
+    typing.current = null;
     setRedoStack((cur) => {
       if (!cur.length) return cur;
       const next = cur[cur.length - 1];
@@ -558,11 +570,16 @@ export default function LabEditor({
     setPctDraft({});
     touch();
     focusRow(key);
+    if (organForOne) {
+      organReturn.current = key;
+      setOrganOpen(false);
+    }
   };
 
   const focusMaterialInFormula = (materialId: string) => {
     const match = rows.find((r) => r.material_id === materialId);
     if (match) {
+      organReturn.current = match.key;
       setOrganOpen(false);
       focusRow(match.key);
     }
@@ -570,6 +587,8 @@ export default function LabEditor({
 
   const openOrganForTier = (tier: OrganTierFilter) => {
     setOrganTier(tier);
+    setOrganForOne(tier !== 'all');
+    organReturn.current = null;
     setOrganOpen(true);
     setTimeout(() => {
       organSearchRef.current?.focus();
@@ -703,6 +722,8 @@ export default function LabEditor({
     return { ready, missing };
   }, [scentIdeas, materialByName, usedMaterialIds]);
 
+  const missingHref = (idea: NonNullable<typeof scentIdeas>[number]) => newMaterialHref(idea, `/app/atelier/${formula.id}?tab=lab&v=${version.version}`);
+
   /* Een lege formule begint met twee wegen in plaats van een lege weegschaal. */
   const starting = rows.length === 0 && !locked;
 
@@ -712,9 +733,8 @@ export default function LabEditor({
     return () => startStop.current?.abort();
   }, [starting]);
 
-  /** Eerst wat bij je idee past; anders wat je in huis hebt, om de beurt uit top, hart en basis. */
+  /** Wat je in huis hebt, om de beurt uit top, hart en basis. */
   const startChips = useMemo(() => {
-    if (pyramidMatches.ready.length) return pyramidMatches.ready.slice(0, 8).map(({ material }) => material);
     const pool = materialsById
       .filter((m) => !m.isSolvent)
       .sort((a, b) => Number((stock[b.id] ?? 0) > 0) - Number((stock[a.id] ?? 0) > 0) || a.name.localeCompare(b.name));
@@ -724,7 +744,19 @@ export default function LabEditor({
       .sort((a, b) => Number(b.own) - Number(a.own) || a.turn - b.turn)
       .slice(0, 8)
       .map(({ material }) => material);
-  }, [pyramidMatches, materialsById, stock]);
+  }, [materialsById, stock]);
+
+  /* Een verdunning leent het beeld van haar pure grondstof als ze zelf niets herkenbaars zegt. */
+  const photoOf = (id: string) => {
+    const raw = rawById.get(id)!;
+    return scentPhoto(raw, raw.parent_id ? rawById.get(raw.parent_id) : null);
+  };
+
+  /** Wat je bij je idee koos: met foto, en met een weg om toe te voegen wat je nog niet hebt. */
+  const startScents: StartScent[] = [
+    ...pyramidMatches.ready.map(({ idea, material }) => ({ idea, id: material.id, name: material.name, photo: photoOf(material.id) })),
+    ...pyramidMatches.missing.map((idea) => ({ idea, id: undefined, name: idea.name, photo: scentPhoto({ name: idea.name }) })),
+  ].map(({ idea, ...scent }) => ({ ...scent, key: idea.id, tier: idea.position, href: missingHref(idea) }));
 
   const startWithLumen = (text: string, targetGrams: number) => {
     const k = kText(nl);
@@ -746,13 +778,8 @@ export default function LabEditor({
   /* De knoppen tonen alleen grondstoffen die nog niet in je formule staan, dus er komt altijd iets bij. */
   const loadPyramidItems = (list: (typeof materialsById)[number][]) => {
     pushUndo();
-    setRows((current) => {
-      const existing = new Set(current.map((r) => r.material_id));
-      const added = list
-        .filter((m) => !existing.has(m.id))
-        .map((m) => ({ key: nextKey(), material_id: m.id, grams: '', flag: null as 'strong' | 'weak' | null }));
-      return [...current, ...added];
-    });
+    const added = list.filter((m) => !usedMaterialIds.has(m.id)).map((m) => ({ key: nextKey(), material_id: m.id, grams: '', flag: null }));
+    setRows((current) => [...current, ...added]);
     setPctDraft({});
     touch();
   };
@@ -1112,12 +1139,6 @@ export default function LabEditor({
   }
 
 
-  /* Een verdunning leent het beeld van haar pure grondstof als ze zelf niets herkenbaars zegt. */
-  const photoOf = (id: string) => {
-    const raw = rawById.get(id)!;
-    return scentPhoto(raw, raw.parent_id ? rawById.get(raw.parent_id) : null);
-  };
-
   const organItems: OrganItem[] = useMemo(
     () =>
       materialsById.map((m) => {
@@ -1247,13 +1268,15 @@ export default function LabEditor({
     [analysis.pyramid],
   );
 
+  const shares = layerShares(analysis.pyramid);
+
   /** Elke regel in haar laag, ook wat je nog moet wegen; grootste aandeel eerst. */
   const layerNotes = Object.fromEntries(
     TIERS.map((tier) => {
       const weights = new Map(analysis.pyramid[tier].map((note) => [note.key, note.weight]));
       const list = groupedScaleRows[tier].map((row): LayerNote => {
         const weight = weights.get(row.key);
-        return { key: row.key, name: by.get(row.material_id)!.name, share: weight ? (weight / totalTierPureWeight) * 100 : null, photo: photoOf(row.material_id) };
+        return { key: row.key, name: by.get(row.material_id)!.name, share: weight ? (weight / totalTierPureWeight) * 100 : null, amount: weight ? `${fmtT(num(row.grams)!)} g` : null, photo: photoOf(row.material_id) };
       });
       return [tier, list.sort((a, b) => (b.share ?? 0) - (a.share ?? 0))];
     }),
@@ -1646,8 +1669,15 @@ export default function LabEditor({
             aria-label={`${L.colGrams}: ${material?.name ?? ''}`}
             aria-invalid={Boolean(message)}
             className={cx('col-start-2 !h-8 !px-2 text-right font-mono text-sm tabular-nums sm:col-start-auto', isMuted && 'line-through')}
-            onFocus={() => setFocusedRowKey(row.key)}
+            onFocus={() => {
+              typing.current = null;
+              setFocusedRowKey(row.key);
+            }}
             onChange={(event) => {
+              if (typing.current !== row.key) {
+                pushUndo();
+                typing.current = row.key;
+              }
               setRow(row.key, { grams: event.target.value });
               setPctDraft({});
               if (message) {
@@ -2129,7 +2159,8 @@ export default function LabEditor({
           onStart={startWithLumen}
           onStop={() => startStop.current?.abort()}
           chips={startChips}
-          chipsFit={pyramidMatches.ready.length > 0}
+          scents={startScents}
+          onPickAll={() => loadPyramidItems(pyramidMatches.ready.map((x) => x.material))}
           options={pickerOptions}
           tierLabels={pickerTierLabels}
           onPick={addMaterial}
@@ -2147,8 +2178,7 @@ export default function LabEditor({
       >
         {/* LEFT: Formula Scale */}
         <div className="min-w-0 space-y-4">
-          {/* Primary Formula Scale Card (alleen-lezen als de versie vergrendeld is) */}
-          <fieldset disabled={locked} className="m-0 min-w-0 border-0 p-0">
+          {/* De weegschaal. Vergrendeld is alleen-lezen: wat iets wijzigt zit in een fieldset, kijken kan altijd. */}
           <section
             className="card overflow-hidden rounded-card"
             aria-labelledby="lab-scale"
@@ -2172,6 +2202,7 @@ export default function LabEditor({
               </div>
 
               <div className="flex flex-wrap items-center gap-1.5">
+                <fieldset disabled={locked} className="contents">
                 <div className="inline-flex items-center gap-0.5">
                   <button
                     type="button"
@@ -2207,35 +2238,26 @@ export default function LabEditor({
                   )}
                 </button>
 
-                <div
-                  className="inline-flex items-center gap-0.5 rounded-control bg-fill p-0.5"
-                  role="group"
-                  aria-label={nl ? 'Weergave' : 'View'}
-                >
-                  {(
-                    [
-                      ['pyramid', nl ? 'Piramide' : 'Pyramid'],
-                      ['photos', nl ? 'Foto’s' : 'Photos'],
-                      ['list', nl ? 'Lijst' : 'List'],
-                    ] as const
-                  ).map(([key, label]) => (
-                    <button
-                      key={key}
-                      type="button"
-                      aria-pressed={scaleView === key}
-                      onClick={() => setScaleView(key)}
-                      className={cx(
-                        'rounded-sm px-2 py-1 text-xs font-medium whitespace-nowrap transition-colors',
-                        scaleView === key ? 'bg-solid text-ink shadow-soft' : 'text-muted hover:text-ink',
-                      )}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
+                </fieldset>
+
+                <Segmented<ScaleView>
+                  label={nl ? 'Weergave' : 'View'}
+                  value={scaleView}
+                  options={[
+                    { value: 'pyramid', label: nl ? 'Piramide' : 'Pyramid' },
+                    { value: 'photos', label: nl ? 'Foto’s' : 'Photos' },
+                    { value: 'list', label: nl ? 'Lijst' : 'List' },
+                  ]}
+                  onChange={(next) => {
+                    setScaleView(next);
+                    rememberView('lab-view', next);
+                  }}
+                  touch
+                />
               </div>
             </div>
 
+            <fieldset disabled={locked} className="contents">
             {/* Het concentraat: wat je componeert. Schalen houdt je verhoudingen gelijk. */}
             <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 border-b border-line bg-fill/20 px-3.5 py-2 sm:px-4">
               <p className="m-0 text-xs text-muted">
@@ -2385,28 +2407,19 @@ export default function LabEditor({
 
                     {pyramidMatches.missing.length > 0 && (
                       <div className="flex flex-wrap items-center gap-1.5 text-2xs text-muted">
-                        {pyramidMatches.missing.map((m) => {
-                          const qp = new URLSearchParams({
-                            name: m.name,
-                            pos: m.position,
-                            lookup: '1',
-                            returnTo: `/app/atelier/${formula.id}?tab=lab&v=${version.version}`,
-                          });
-                          if (m.family) qp.set('family', m.family);
-                          return (
-                            <Link
-                              key={m.id}
-                              href={`/app/materials/edit/new?${qp.toString()}`}
-                              className="inline-flex items-center gap-1 rounded-control border border-dashed border-line bg-solid/80 px-2 py-1 font-medium text-accent-ink transition-colors hover:border-accent/50 hover:bg-solid hover:no-underline"
-                            >
-                              <Plus className="size-3" aria-hidden="true" />
-                              <span>{m.name}</span>
-                              <span className={cx('text-2xs font-normal', TIER_TEXT_CLS[m.position])}>
-                                · {tierShort(m.position)}
-                              </span>
-                            </Link>
-                          );
-                        })}
+                        {pyramidMatches.missing.map((m) => (
+                          <Link
+                            key={m.id}
+                            href={missingHref(m)}
+                            className="inline-flex items-center gap-1 rounded-control border border-dashed border-line bg-solid/80 px-2 py-1 font-medium text-accent-ink transition-colors hover:border-accent/50 hover:bg-solid hover:no-underline"
+                          >
+                            <Plus className="size-3" aria-hidden="true" />
+                            <span>{m.name}</span>
+                            <span className={cx('text-2xs font-normal', TIER_TEXT_CLS[m.position])}>
+                              · {tierShort(m.position)}
+                            </span>
+                          </Link>
+                        ))}
                       </div>
                     )}
                   </div>
@@ -2414,18 +2427,21 @@ export default function LabEditor({
               </div>
             )}
 
+            </fieldset>
+
             {rows.length > 0 && scaleView !== 'list' && (
               <LayerPyramid
                 view={scaleView}
                 notes={layerNotes}
-                shares={layerShares(analysis.pyramid)}
+                shares={shares}
                 labels={{ top: L.noteTop, heart: L.noteHeart, base: L.noteBase }}
                 onFocusRow={focusRow}
-                onAdd={openOrganForTier}
+                onAdd={locked ? undefined : openOrganForTier}
                 nl={nl}
               />
             )}
 
+            <fieldset disabled={locked} className="contents">
             {/* Table Column Header */}
             {rows.length > 0 && (
               <div className="grid grid-cols-[minmax(0,1fr)_72px_60px_26px_78px] items-center gap-1.5 border-b border-line bg-fill/35 px-3.5 py-1.5 text-2xs font-medium text-muted sm:grid-cols-[minmax(0,1fr)_78px_62px_28px_78px] sm:gap-2 sm:px-4">
@@ -2447,8 +2463,7 @@ export default function LabEditor({
                   const tierGrams = tierRows
                     .filter((r) => !mutedKeys.has(r.key))
                     .reduce((sum, r) => sum + Math.max(0, num(r.grams) ?? 0), 0);
-                  const tierPure = analysis.pyramid[tier].reduce((sum, n) => sum + n.weight, 0);
-                  const tierShare = totalTierPureWeight > 0 ? Math.round((tierPure / totalTierPureWeight) * 100) : 0;
+                  const tierShare = shares?.[tier] ?? 0;
 
                   return (
                     <div key={tier} className="border-b border-line last:border-b-0">
@@ -2461,15 +2476,19 @@ export default function LabEditor({
                               {fmtT(tierGrams)} g
                             </span>
                           )}
+                          {/* Terwijl je grammen typt is de piramide vaak uit beeld: het oordeel staat daarom ook hier. */}
+                          {shares && <LayerVerdict tier={tier} share={shares[tier]} nl={nl} />}
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => openOrganForTier(tier)}
-                          className="inline-flex shrink-0 items-center gap-0.5 text-2xs font-medium text-accent-ink whitespace-nowrap hover:underline"
-                        >
-                          <Plus className="size-3" aria-hidden="true" />
-                          <span>{tierShort(tier)}</span>
-                        </button>
+                        {!locked && (
+                          <button
+                            type="button"
+                            onClick={() => openOrganForTier(tier)}
+                            className="inline-flex shrink-0 items-center gap-0.5 text-2xs font-medium text-accent-ink whitespace-nowrap hover:underline"
+                          >
+                            <Plus className="size-3" aria-hidden="true" />
+                            <span>{tierShort(tier)}</span>
+                          </button>
+                        )}
                       </div>
 
                       {tierRows.length > 0 ? (
@@ -2553,8 +2572,8 @@ export default function LabEditor({
               </div>
 
             </div>
+            </fieldset>
           </section>
-          </fieldset>
 
         </div>
 
@@ -2981,6 +3000,8 @@ export default function LabEditor({
         size="sm"
         hideHeader
         initialFocus={organSearchRef}
+        /* Koos je iets, dan gaat de focus naar de grammen van die regel. */
+        finalFocus={() => (organReturn.current ? document.getElementById(`lab-g-${organReturn.current}`) : null)}
         bodyClassName="flex min-h-0 flex-col overflow-hidden p-0"
         className="max-sm:h-[85dvh]"
       >
@@ -2989,6 +3010,7 @@ export default function LabEditor({
           pairings={pairings}
           tierFilter={organTier}
           onTierFilterChange={setOrganTier}
+          startView={organForOne && scaleView === 'photos' ? 'photos' : 'list'}
           searchInputRef={organSearchRef}
           onAdd={(id: string) => (locked ? flash(L.bLockedErr) : addMaterial(id))}
           onFocusExisting={focusMaterialInFormula}
