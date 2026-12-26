@@ -5,6 +5,8 @@ import { Check, ChevronDown, ChevronUp, PanelLeftClose, Plus, Search, X } from '
 import { SCENT_FAMILIES } from '@/lib/materials/families';
 import type { PairingSuggestion } from '@/lib/formulas/knowledge';
 import type { Tier } from '@/lib/types/materials';
+import { ScentThumb } from '@/components/materials/ScentPhoto';
+import type { MotifKey } from '@/lib/materials/photos';
 import { Input, Select, cx } from '@/components/ui';
 
 export type OrganTierFilter = 'all' | Tier | 'other';
@@ -25,6 +27,8 @@ export interface OrganItem {
   formulaGrams: number;
   isIdeaMatch: boolean;
   roleHint?: string | null;
+  /** Waar het naar ruikt, als foto (`scentPhoto`). */
+  photo?: MotifKey | null;
 }
 
 export const TIER_TEXT_CLS: Record<Tier, string> = {
@@ -431,74 +435,77 @@ export default function MaterialOrgan({
                         title={item.roleHint ?? undefined}
                         onClick={() => (item.inFormula ? onFocusExisting(item.id) : onAdd(item.id))}
                         className={cx(
-                          'group block w-full px-3.5 py-2.5 text-left transition-colors',
+                          'group flex w-full items-start gap-2.5 px-3.5 py-2.5 text-left transition-colors',
                           item.inFormula ? 'bg-tint/35 hover:bg-tint/55' : 'hover:bg-fill/45',
                         )}
                       >
-                        <div className="flex items-start justify-between gap-2">
-                          <span className="min-w-0 truncate text-sm leading-snug font-medium text-ink">
-                            {item.name}
-                            {item.dilutionPct < 100 && (
-                              <span className="ml-1 font-mono text-2xs font-normal text-muted tabular-nums">
-                                {item.dilutionPct}%
+                        <ScentThumb photo={item.photo} />
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-start justify-between gap-2">
+                            <span className="min-w-0 truncate text-sm leading-snug font-medium text-ink">
+                              {item.name}
+                              {item.dilutionPct < 100 && (
+                                <span className="ml-1 font-mono text-2xs font-normal text-muted tabular-nums">
+                                  {item.dilutionPct}%
+                                </span>
+                              )}
+                            </span>
+                            {item.inFormula ? (
+                              <span className="inline-flex shrink-0 items-center gap-1 font-mono text-2xs font-medium text-accent-ink whitespace-nowrap tabular-nums">
+                                <Check className="size-3" aria-hidden="true" />
+                                {item.formulaGrams > 0 ? `${fmt(item.formulaGrams, decimals)}g` : ''}
+                              </span>
+                            ) : (
+                              <span
+                                className="grid size-5 shrink-0 place-items-center rounded-sm text-muted transition-colors group-hover:bg-accent group-hover:text-on-accent"
+                                aria-hidden="true"
+                              >
+                                <Plus className="size-3.5" />
                               </span>
                             )}
-                          </span>
-                          {item.inFormula ? (
-                            <span className="inline-flex shrink-0 items-center gap-1 font-mono text-2xs font-medium text-accent-ink whitespace-nowrap tabular-nums">
-                              <Check className="size-3" aria-hidden="true" />
-                              {item.formulaGrams > 0 ? `${fmt(item.formulaGrams, decimals)}g` : ''}
-                            </span>
-                          ) : (
-                            <span
-                              className="grid size-5 shrink-0 place-items-center rounded-sm text-muted transition-colors group-hover:bg-accent group-hover:text-on-accent"
-                              aria-hidden="true"
-                            >
-                              <Plus className="size-3.5" />
-                            </span>
+                          </div>
+
+                          {/* Metadata zonder scheidingstekens: ruimte scheidt positie, familie, sterkte, voorraad en idee. */}
+                          <div className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-2xs text-muted">
+                            {showTierInline && (
+                              <span
+                                className={cx(
+                                  'font-medium',
+                                  !item.isSolvent && item.position ? TIER_TEXT_CLS[item.position] : 'text-muted',
+                                )}
+                              >
+                                {tierShortLabel(item)}
+                              </span>
+                            )}
+                            {meta.map((entry, idx) => (
+                              <span key={entry} className="inline-flex items-center gap-1.5">
+                                <span className="text-ink/75">{entry}</span>
+                              </span>
+                            ))}
+                            {item.strength != null && item.strength >= 1 && item.strength <= 4 && (
+                              <span className="inline-flex items-center gap-1.5">
+                                <StrengthBars level={item.strength} title={strengthLabel(item.strength)} />
+                              </span>
+                            )}
+                            {item.stock != null && (
+                              <span className="inline-flex items-center gap-1.5 font-mono tabular-nums">
+                                <span>{fmt(item.stock, item.stock >= 10 ? 1 : 2)}g</span>
+                              </span>
+                            )}
+                            {item.isIdeaMatch && (
+                              <span className="inline-flex items-center gap-1.5 font-medium text-accent-ink">
+                                <span>{nl ? 'Uit idee' : 'From idea'}</span>
+                              </span>
+                            )}
+                          </div>
+
+                          {/* Odor description directly visible */}
+                          {item.odorDesc && (
+                            <p className="mt-1 mb-0 line-clamp-2 text-xs leading-snug text-muted">
+                              {item.odorDesc}
+                            </p>
                           )}
                         </div>
-
-                        {/* Metadata zonder scheidingstekens: ruimte scheidt positie, familie, sterkte, voorraad en idee. */}
-                        <div className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-2xs text-muted">
-                          {showTierInline && (
-                            <span
-                              className={cx(
-                                'font-medium',
-                                !item.isSolvent && item.position ? TIER_TEXT_CLS[item.position] : 'text-muted',
-                              )}
-                            >
-                              {tierShortLabel(item)}
-                            </span>
-                          )}
-                          {meta.map((entry, idx) => (
-                            <span key={entry} className="inline-flex items-center gap-1.5">
-                              <span className="text-ink/75">{entry}</span>
-                            </span>
-                          ))}
-                          {item.strength != null && item.strength >= 1 && item.strength <= 4 && (
-                            <span className="inline-flex items-center gap-1.5">
-                              <StrengthBars level={item.strength} title={strengthLabel(item.strength)} />
-                            </span>
-                          )}
-                          {item.stock != null && (
-                            <span className="inline-flex items-center gap-1.5 font-mono tabular-nums">
-                              <span>{fmt(item.stock, item.stock >= 10 ? 1 : 2)}g</span>
-                            </span>
-                          )}
-                          {item.isIdeaMatch && (
-                            <span className="inline-flex items-center gap-1.5 font-medium text-accent-ink">
-                              <span>{nl ? 'Uit idee' : 'From idea'}</span>
-                            </span>
-                          )}
-                        </div>
-
-                        {/* Odor description directly visible */}
-                        {item.odorDesc && (
-                          <p className="mt-1 mb-0 line-clamp-2 text-xs leading-snug text-muted">
-                            {item.odorDesc}
-                          </p>
-                        )}
                       </button>
                     </li>
                   );

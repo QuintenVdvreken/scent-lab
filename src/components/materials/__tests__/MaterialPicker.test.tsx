@@ -37,7 +37,7 @@ function Harness(props: Partial<React.ComponentProps<typeof MaterialPicker>> & {
   );
 }
 
-const names = () => within(screen.getByRole('listbox')).queryAllByRole('option').map((li) => li.querySelector('span')!.firstChild!.textContent);
+const names = () => within(screen.getByRole('listbox')).queryAllByRole('option').map((li) => li.querySelector('span.truncate')!.firstChild!.textContent);
 const rect = (r: Partial<DOMRect>) => () => ({ top: 0, bottom: 0, left: 0, right: 0, width: 0, height: 0, x: 0, y: 0, toJSON() {}, ...r }) as DOMRect;
 
 afterEach(() => {

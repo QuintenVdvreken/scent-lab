@@ -72,6 +72,7 @@ import { scentKey, scentLabel } from '@/lib/materials/families';
 import { COLORS } from '@/lib/types';
 import { useUnsavedChanges } from '@/lib/utils/hooks';
 import { useToast } from '@/components/common/useToast';
+import { scentPhoto } from '@/lib/materials/photos';
 import MaterialPicker from '@/components/materials/MaterialPicker';
 import MakeDilution from '@/components/materials/MakeDilution';
 import { dilutionFor } from '@/lib/stock/dilutionFor';
@@ -1109,6 +1110,12 @@ export default function LabEditor({
   }
 
 
+  /* Een verdunning leent het beeld van haar pure grondstof als ze zelf niets herkenbaars zegt. */
+  const photoOf = (id: string) => {
+    const raw = rawById.get(id)!;
+    return scentPhoto(raw, raw.parent_id ? rawById.get(raw.parent_id) : null);
+  };
+
   const organItems: OrganItem[] = useMemo(
     () =>
       materialsById.map((m) => {
@@ -1136,6 +1143,7 @@ export default function LabEditor({
           formulaGrams: formulaGramsByMaterial.get(m.id) ?? 0,
           isIdeaMatch: ideaNameSet.has(m.name.trim().toLowerCase()),
           roleHint,
+          photo: photoOf(m.id),
         };
       }),
     [materialsById, rawById, stock, locKey, nl, usedMaterialIds, formulaGramsByMaterial, ideaNameSet],
@@ -1188,6 +1196,7 @@ export default function LabEditor({
           cas: raw?.cas ?? null,
           strength: m.strength,
           stockLabel: qty != null ? `${fmt(qty, qty >= 10 ? 1 : 2)}g` : null,
+          photo: photoOf(m.id),
         };
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
