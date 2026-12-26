@@ -106,6 +106,10 @@ describe('idea page', () => {
     expect(propsOf(ws(await open()).labPanel, LabEditor).lastBatch).toEqual({ kind: 'spray', pct: 20, carrierId: 'eth' });
     setup({ batches: [row('b1', 'planned', { trial: true })] });
     expect(propsOf(ws(await open()).labPanel, LabEditor).lastBatch).toBeNull();
+    for (const [saved, view] of [['photos', 'photos'], ['list', 'list'], ['bogus', 'pyramid']]) {
+      page.jar.set('lab-view', saved);
+      expect(propsOf(ws(await open()).labPanel, LabEditor).initialView).toBe(view);
+    }
   });
 
   test('walks the journey: notes, formula, test batch', async () => {

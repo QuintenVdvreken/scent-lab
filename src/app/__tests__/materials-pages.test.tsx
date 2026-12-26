@@ -77,6 +77,11 @@ describe('materials list', () => {
     expect(propsOf(tree, MaterialsTable)).toMatchObject({ category: '4', stock: {}, tags: {}, initial: { q: '', pos: '', fam: '', tag: '', filter: 'all', sort: 'name', dir: 'asc', view: 'list' } });
     tree = await P({ searchParams: sp({ view: 'photos' }) });
     expect(propsOf(tree, MaterialsTable).initial.view).toBe('photos');
+    /* Zonder weergave in de link telt je laatste keuze, behalve bij een statusfilter. */
+    page.jar.set('materials-view', 'photos');
+    expect(propsOf(await P({ searchParams: sp({}) }), MaterialsTable).initial.view).toBe('photos');
+    expect(propsOf(await P({ searchParams: sp({ view: 'list' }) }), MaterialsTable).initial.view).toBe('list');
+    expect(propsOf(await P({ searchParams: sp({ filter: 'low_stock' }) }), MaterialsTable).initial.view).toBe('list');
     expect(findAll(header(tree).sub, Link)).toHaveLength(0);
     for (const sort of ['strength', 'stock', 'ifra']) expect(propsOf(await P({ searchParams: sp({ sort, filter: 'missing_ifra' }) }), MaterialsTable).initial).toMatchObject({ sort, filter: 'missing_ifra' });
   });

@@ -1,5 +1,4 @@
 import { photoLabel, scentPhoto, type MotifKey, type PhotoSubject } from '@/lib/materials/photos';
-import { STARTER } from '@/lib/materials/starter';
 import type { Tier } from '@/lib/types/materials';
 
 /** Alle beelden in groepen, van fris naar warm. `pos` en `family` gelden alleen als geen grondstof ze bepaalt. */
@@ -19,29 +18,16 @@ export const SCENT_GROUPS: { key: string; en: string; nl: string; pos: Tier; fam
 ];
 
 const GROUP_OF = new Map(SCENT_GROUPS.flatMap((group) => group.motifs.map((motif) => [motif, group] as const)));
+/** Elke foto zit in precies één groep. */
+export const groupOf = (motif: MotifKey) => GROUP_OF.get(motif)!;
 
-const capital = (text: string) => text[0].toUpperCase() + text.slice(1);
+export const capital = (text: string) => text[0].toUpperCase() + text.slice(1);
 
 /** Een geur zoals hij in een geurpiramide past: een naam, een laag en een familie. */
 export interface ScentPick {
   name: string;
   position: Tier;
   family: string;
-}
-
-const STARTERS = STARTER.map((entry) => ({ entry, motif: scentPhoto({ name: entry.name, cas: entry.cas, is_solvent: entry.solvent }) }));
-
-/** Bekende grondstoffen voor dit beeld die niet van jou hoeven te zijn; zonder startstof het beeld zelf ("Rosemary"). */
-export function knownScents(motif: MotifKey, nl: boolean): (ScentPick & { cas?: string })[] {
-  const group = GROUP_OF.get(motif)!;
-  const known = STARTERS.filter((item) => item.motif === motif).map(({ entry }) => ({
-    name: nl ? entry.nl : entry.name,
-    /* Alleen oplosmiddelen missen een positie, en die hebben geen beeld. */
-    position: entry.pos!,
-    family: entry.family,
-    cas: entry.cas,
-  }));
-  return known.length ? known : [{ name: capital(photoLabel(motif, nl)), position: group.pos, family: group.family }];
 }
 
 export interface OwnScent extends PhotoSubject {
@@ -60,30 +46,6 @@ export function byPhoto<T extends OwnScent>(rows: T[], all: Map<string, T>): Map
     if (motif) out.set(motif, [...(out.get(motif) ?? []), row]);
   }
   return out;
-}
-
-const isTier = (value: unknown): value is Tier => value === 'top' || value === 'heart' || value === 'base';
-
-/**
- * Van gekozen foto's naar geuren voor je piramide. Heb je zelf iets dat zo ruikt, dan komt dat erin:
- * liefst iets dat ook zo heet (roos: "Rose absolute" voor "Citronellol"), en puur voor verdund.
- */
-export function picksFor(motifs: MotifKey[], rows: OwnScent[], nl: boolean): ScentPick[] {
-  const own = byPhoto(rows, new Map(rows.map((row) => [row.id, row])));
-  const seen = new Set<string>();
-  return motifs.flatMap((motif) => {
-    const group = GROUP_OF.get(motif)!;
-    const labels = [photoLabel(motif, false), photoLabel(motif, true)];
-    const score = (row: OwnScent) => Number(labels.some((label) => row.name.toLowerCase().includes(label))) * 2 + Number((row.dilution_pct ?? 100) >= 100);
-    const mine = [...(own.get(motif) ?? [])].sort((a, b) => score(b) - score(a) || a.name.localeCompare(b.name))[0];
-    const known = knownScents(motif, nl)[0];
-    const pick: ScentPick = mine
-      ? { name: mine.name.slice(0, 80), position: isTier(mine.note_position) ? mine.note_position : group.pos, family: mine.family || group.family }
-      : { name: known.name, position: known.position, family: known.family };
-    if (seen.has(pick.name.toLowerCase())) return [];
-    seen.add(pick.name.toLowerCase());
-    return [pick];
-  });
 }
 
 /** Leest een lijst sleutels uit een formulier; wat we niet kennen valt weg. */

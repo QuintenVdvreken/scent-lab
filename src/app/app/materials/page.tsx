@@ -9,6 +9,7 @@ import { ifraCoverage, withEffectiveIfra } from '@/lib/ifra/effective';
 import { ifraStrings } from '@/lib/ifra/effectiveTypes';
 import { makeFormat } from '@/lib/utils/format';
 import Link from 'next/link';
+import { cookies } from 'next/headers';
 import MaterialsTable from '@/components/materials/MaterialsTable';
 import DuplicatesPanel from '@/components/materials/DuplicatesPanel';
 import CsvImport from '@/components/materials/CsvImport';
@@ -61,6 +62,9 @@ export default async function MaterialsPage({
   const A = ifraStrings(l);
   const f = makeFormat(l);
   const dupGroups = findDuplicateGroups(rows, stock, category, l);
+
+  /* De weergave die je het laatst koos. Een link met een statusfilter toont de lijst: daar staat die status. */
+  const lastView = sp.filter ? 'list' : (await cookies()).get('materials-view')?.value;
 
   const sort =
     sp.sort === 'strength' || sp.sort === 'price' || sp.sort === 'stock' || sp.sort === 'ifra'
@@ -134,7 +138,7 @@ export default async function MaterialsPage({
               filter,
               sort,
               dir: sp.dir === 'desc' ? 'desc' : 'asc',
-              view: sp.view === 'photos' ? 'photos' : 'list',
+              view: (sp.view ?? lastView) === 'photos' ? 'photos' : 'list',
             }}
           />
 

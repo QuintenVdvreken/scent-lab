@@ -6,8 +6,11 @@ import { SCENT_FAMILIES } from '@/lib/materials/families';
 import type { PairingSuggestion } from '@/lib/formulas/knowledge';
 import type { Tier } from '@/lib/types/materials';
 import { ScentThumb } from '@/components/materials/ScentPhoto';
+import ScentTile from '@/components/materials/ScentTile';
+import { SCENT_GROUPS } from '@/lib/materials/gallery';
 import type { MotifKey } from '@/lib/materials/photos';
-import { Input, Select, cx } from '@/components/ui';
+import { kText } from '@/lib/i18n/wp/k';
+import { Input, Segmented, Select, cx } from '@/components/ui';
 
 export type OrganTierFilter = 'all' | Tier | 'other';
 
@@ -78,6 +81,7 @@ export default function MaterialOrgan({
   pairings,
   tierFilter,
   onTierFilterChange,
+  startView = 'list',
   searchInputRef,
   onAdd,
   onFocusExisting,
@@ -92,6 +96,8 @@ export default function MaterialOrgan({
   pairings?: PairingSuggestion[];
   tierFilter: OrganTierFilter;
   onTierFilterChange: (next: OrganTierFilter) => void;
+  /** Vanuit de fotopiramide zoek je op foto, anders in de lijst. */
+  startView?: 'list' | 'photos';
   searchInputRef?: RefObject<HTMLInputElement | null>;
   onAdd: (id: string) => void;
   onFocusExisting: (id: string) => void;
@@ -104,6 +110,7 @@ export default function MaterialOrgan({
 }) {
   const nl = locale === 'nl';
   const [query, setQuery] = useState('');
+  const [view, setView] = useState(startView);
   const [familyFilter, setFamilyFilter] = useState('');
   const [onlyStock, setOnlyStock] = useState(false);
   const [pairingsOpen, setPairingsOpen] = useState(true);
@@ -175,7 +182,24 @@ export default function MaterialOrgan({
     });
   }, [items, tierFilter, familyFilter, onlyStock, query]);
 
+  /* Op foto: dezelfde groepen als bij Grondstoffen. Wat geen foto heeft blijft eronder in de lijst staan. */
+  const photoGroups = useMemo(
+    () =>
+      view === 'photos'
+        ? SCENT_GROUPS.map((group) => ({
+            key: group.key,
+            label: nl ? group.nl : group.en,
+            list: group.motifs.flatMap((motif) => filtered.filter((item) => item.photo === motif).map((item) => ({ item, motif }))),
+          })).filter((group) => group.list.length)
+        : [],
+    [filtered, view, nl],
+  );
+
   const grouped = useMemo(() => {
+    if (view === 'photos') {
+      const bare = filtered.filter((item) => !item.photo);
+      return bare.length ? [{ key: 'bare' as const, label: kText(nl).kOrganNoPhoto, tone: 'text-muted', list: bare }] : [];
+    }
     const showHeaders = tierFilter === 'all' && !query.trim() && !familyFilter;
     if (!showHeaders) return [{ key: 'flat' as const, label: '', tone: '', list: filtered }];
     const map = new Map<GroupKey, OrganItem[]>();
@@ -198,7 +222,7 @@ export default function MaterialOrgan({
       tone: meta[g].tone,
       list: map.get(g)!,
     }));
-  }, [filtered, tierFilter, query, familyFilter, nl]);
+  }, [filtered, tierFilter, query, familyFilter, nl, view]);
 
   const strengthLabel = (level: number) => {
     const text = L[`strength${level}`] ?? `${level}/4`;
@@ -288,6 +312,17 @@ export default function MaterialOrgan({
             </button>
           )}
         </div>
+
+        <Segmented
+          label={kText(nl).kGalView}
+          value={view}
+          options={[
+            { value: 'list', label: kText(nl).kOrganShowList },
+            { value: 'photos', label: kText(nl).kOrganShowPhotos },
+          ]}
+          onChange={setView}
+          touch
+        />
 
         {/* Segmented pyramid filter */}
         <div
@@ -412,6 +447,21 @@ export default function MaterialOrgan({
           </div>
         )}
 
+        {photoGroups.map((group) => (
+          <section key={group.key} aria-label={group.label} className="px-3.5 pt-3 pb-4">
+            <h3 className="m-0 mb-2 text-sm font-semibold text-ink">{group.label}</h3>
+            <div className="grid grid-cols-2 gap-3">
+              {group.list.map(({ item, motif }) => (
+                <ScentTile key={item.id} motif={motif} nl={nl} pressed={item.inFormula || undefined} onClick={() => (item.inFormula ? onFocusExisting(item.id) : onAdd(item.id))}>
+                  <span className="line-clamp-2 text-xs text-muted">
+                    {item.name}
+                    {item.dilutionPct < 100 && ` ${item.dilutionPct}%`}
+                  </span>
+                </ScentTile>
+              ))}
+            </div>
+          </section>
+        ))}
         {filtered.length > 0 ? (
           grouped.map((group) => (
             <div key={group.key}>

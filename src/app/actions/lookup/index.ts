@@ -10,7 +10,7 @@ import {
   resolveUnifiedIfra,
   searchIfra,
 } from '@/lib/ifra';
-import { findCatalogMatch, findEuAllergenByCas } from '@/lib/materials/catalog';
+import { catalogText, findCatalogMatch, findEuAllergenByCas } from '@/lib/materials/catalog';
 import { SCENT_FAMILIES, scentLabel } from '@/lib/materials/families';
 import {
   parseDocumentText,
@@ -56,13 +56,19 @@ export interface MaterialLookupHit {
   molWeight: number | null;
 }
 
+/** Een stof die op je zoekwoord lijkt. Nooit vanzelf ingevuld: "mint" is geen Chenopodium oil. */
+export interface NearMatch {
+  name: string;
+  cas: string;
+}
+
 const CAS_RE = /^\d{2,7}-\d{2}-\d$/;
 
 /**
  * Slimme lookup op naam of CAS-nummer.
  * Combineert eigen parfumdatabank, officiële IFRA-tabel, EU-allergenenlijst en PubChem (plus optioneel AI voor geurprofiel).
  */
-export async function lookupMaterial(query: string): Promise<{ ok: true; hit: MaterialLookupHit } | { ok: false }> {
+export async function lookupMaterial(query: string): Promise<{ ok: true; hit: MaterialLookupHit } | { ok: false; near?: NearMatch[] }> {
   const user = await getUser();
   if (!user) return { ok: false };
 
@@ -71,7 +77,8 @@ export async function lookupMaterial(query: string): Promise<{ ok: true; hit: Ma
 
   const { l } = await getT();
   const catalog = findCatalogMatch(q);
-  const ifraSearchHit = !catalog ? searchIfra(q, 1)[0] ?? null : null;
+  const candidates = catalog ? [] : searchIfra(q, 8);
+  const ifraSearchHit = candidates.find((hit) => hit.exact) ?? null;
   const searchQuery = catalog?.cas ?? ifraSearchHit?.cas ?? q;
 
   const pubchem = await lookupPubChem(searchQuery).catch(() => null);
@@ -149,11 +156,13 @@ export async function lookupMaterial(query: string): Promise<{ ok: true; hit: Ma
   }
 
   if (!catalog && !ifraSearchHit && !pubchem && !ifra && !euAllergen && !constituents?.length) {
-    return { ok: false };
+    const near = candidates.flatMap((hit) => (hit.cas ? [{ name: hit.name, cas: hit.cas }] : [])).slice(0, 4);
+    return { ok: false, ...(near.length > 0 && { near }) };
   }
 
+  const text = catalog && catalogText(catalog, l === 'nl');
   const resolvedName =
-    catalog?.name ??
+    text?.name ??
     (!CAS_RE.test(q) ? (ifraSearchHit?.name ?? q) : pubchem?.displayName ?? ifraSearchHit?.name ?? euAllergen?.name ?? null);
 
   const rawFamily = catalog?.family ?? aiScent?.family ?? null;
@@ -185,7 +194,7 @@ export async function lookupMaterial(query: string): Promise<{ ok: true; hit: Ma
       note_position: catalog?.pos ?? aiScent?.notePosition ?? null,
       strength: catalog?.strength ?? aiScent?.strength ?? null,
       tenacity_hours: catalog?.tenacity ?? null,
-      odor_desc: catalog?.odor ?? aiScent?.odorDesc ?? null,
+      odor_desc: text?.odor ?? aiScent?.odorDesc ?? null,
       is_solvent: Boolean(catalog?.solvent),
       ifra,
       ifra_amendment: ifraAmendment,

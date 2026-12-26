@@ -5,18 +5,19 @@ import { useActionState, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
 import { Search } from 'lucide-react';
 import { saveMaterial, type MatState } from '@/app/actions/formulas';
-import { lookupMaterial, type MaterialLookupHit } from '@/app/actions/lookup';
+import { lookupMaterial, type MaterialLookupHit, type NearMatch } from '@/app/actions/lookup';
 import { perfumeDraft } from '@/app/actions/perfumes';
 import { allergensToText, ifraToText } from '@/lib/materials';
-import { SCENT_FAMILIES } from '@/lib/materials/families';
+import { SCENT_FAMILIES, scentLabel } from '@/lib/materials/families';
 import type { OwnFamily } from '@/lib/materials/tags';
 import type { PerfumeRow } from '@/lib/types';
 import PerfumeForm from '@/components/perfumes/PerfumeForm';
+import { kText } from '@/lib/i18n/wp/k';
 import { pushToast } from '@/components/ui/ToastProvider';
-import { Button, Check, Dialog, DrawerActions, Field, Input, Notice, Segmented } from '@/components/ui';
+import { Button, Check, Dialog, DrawerActions, Field, Input, Notice, Segmented, chipClass, cx } from '@/components/ui';
 
 type Tier = 'top' | 'heart' | 'base';
-type MaterialPrefill = { name?: string; pos?: Tier; family?: string; solvent?: boolean; lookup?: boolean; returnTo?: string };
+type MaterialPrefill = { name?: string; pos?: Tier; family?: string; solvent?: boolean; lookup?: boolean; cas?: string; returnTo?: string };
 type Open = { kind: 'material'; prefill: MaterialPrefill; round: number } | { kind: 'perfume'; fromBatch?: string; round: number } | null;
 
 const MATERIAL_NEW = '/app/materials/edit/new';
@@ -36,6 +37,7 @@ function prefillFrom(url: URL): MaterialPrefill {
     family: url.searchParams.get('family') ?? undefined,
     solvent: url.searchParams.get('kind') === 'solvent',
     lookup: url.searchParams.get('lookup') === '1',
+    cas: url.searchParams.get('cas') ?? undefined,
     returnTo: returnTo && returnTo.startsWith('/app/') && !returnTo.startsWith('//') ? returnTo : undefined,
   };
 }
@@ -180,9 +182,10 @@ function NewMaterialForm({
   const [busy, setBusy] = useState(false);
   const [hit, setHit] = useState<MaterialLookupHit | null>(null);
   const [missed, setMissed] = useState(false);
+  const [near, setNear] = useState<NearMatch[]>([]);
   const [name, setName] = useState(prefill.name ?? '');
   const [pos, setPos] = useState<Tier | ''>(prefill.pos ?? '');
-  const [family, setFamily] = useState(prefill.family ?? '');
+  const [family, setFamily] = useState(scentLabel(prefill.family, nl ? 'nl' : 'en'));
   const [solvent, setSolvent] = useState(Boolean(prefill.solvent));
   const [force, setForce] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
@@ -192,11 +195,13 @@ function NewMaterialForm({
     if (!text) return;
     setBusy(true);
     setMissed(false);
+    setNear([]);
     try {
       const res = await lookupMaterial(text);
       if (!res.ok) {
         setHit(null);
         setMissed(true);
+        setNear(res.near ?? []);
         if (!name.trim()) setName(text);
         return;
       }
@@ -214,7 +219,7 @@ function NewMaterialForm({
   };
 
   useEffect(() => {
-    if (prefill.lookup && prefill.name) void runLookup(prefill.name);
+    if (prefill.lookup && prefill.name) void runLookup(prefill.cas ?? prefill.name);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -300,9 +305,33 @@ function NewMaterialForm({
         </div>
       )}
       {missed && (
-        <p className="m-0 text-sm text-muted" role="status">
-          {nl ? 'Niet gevonden. Je kunt hem gewoon met je eigen naam toevoegen.' : 'Not found. You can still add it under your own name.'}
-        </p>
+        <div>
+          <p className="m-0 text-sm text-muted" role="status">
+            {nl ? 'Niet gevonden. Je kunt hem gewoon met je eigen naam toevoegen.' : 'Not found. You can still add it under your own name.'}
+          </p>
+          {near.length > 0 && (
+            <div role="group" aria-labelledby="nm-near" className="mt-3">
+              <p id="nm-near" className="m-0 mb-1.5 text-sm font-medium">
+                {kText(nl).kNearTitle}
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {near.map((match) => (
+                  <button
+                    key={match.cas}
+                    type="button"
+                    onClick={() => {
+                      setQuery(match.name);
+                      void runLookup(match.cas);
+                    }}
+                    className={cx(chipClass(false), 'max-w-full truncate pointer-coarse:h-11')}
+                  >
+                    {match.name}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
       )}
 
       <Field label={L.mName} htmlFor="nm-name" error={state.errors?.name}>

@@ -84,6 +84,8 @@ export interface IfraSearchHit {
   limits: Record<string, number>;
   constituents: IfraConstituent[];
   limitingCat4: IfraLimitingConstituent | null;
+  /** Precies deze stof (CAS, naam, synoniem of botanische naam), geen naam die je zoekwoord alleen bevat. */
+  exact: boolean;
 }
 
 const dataset = rawDataset as unknown as IfraDataset;
@@ -603,6 +605,7 @@ export function searchIfra(query: string, limit = 10): IfraSearchHit[] {
         limits: st.limits,
         constituents: [],
         limitingCat4: null,
+        exact: score > 80,
       },
     });
   }
@@ -632,6 +635,7 @@ export function searchIfra(query: string, limit = 10): IfraSearchHit[] {
         limits: src.derivedLimits,
         constituents: src.constituents,
         limitingCat4: src.limitingCat4,
+        exact: score > 80,
       },
     });
   }

@@ -5,6 +5,7 @@ import { withEffectiveIfra } from '@/lib/ifra/effective';
 import { dayIn, userTimeZone } from '@/lib/utils/tz';
 import { parseAccountPrefs, withAccountDefaults } from '@/lib/prefs';
 import { parseBoardQuestions } from '@/lib/formulas/ideaBoard';
+import { cookies } from 'next/headers';
 import { notFound } from 'next/navigation';
 import { getT } from '@/lib/i18n';
 import { dict } from '@/lib/i18n/dict';
@@ -217,9 +218,11 @@ export default async function IdeaPage({ params, searchParams }: { params: Promi
   const made = newest ? asSnapshot(newest.snapshot).product : undefined;
   const lastProduct = made ? { kind: made.kind, pct: made.pct, carrierId: made.carrier_id } : null;
 
+  const labView = (await cookies()).get('lab-view')?.value;
   const labPanel = (
     <LabEditor
       key={version.id}
+      initialView={labView === 'photos' || labView === 'list' ? labView : 'pyramid'}
       formula={{ id: formula.id as string, code: formula.code as string, name: formula.name as string }}
       version={{ id: version.id, version: version.version, notes: version.notes, ifra_category: version.ifra_category, created_at: version.created_at, target_concentrate_pct: version.target_concentrate_pct ?? null, product_kind: version.product_kind ?? null, solvent: version.solvent ?? null }}
       versions={versions.map((item) => ({ id: item.id, version: item.version }))}

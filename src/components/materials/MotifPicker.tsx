@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import ScentTile from '@/components/materials/ScentTile';
 import { ScentThumb } from '@/components/materials/ScentPhoto';
@@ -16,9 +16,17 @@ export default function MotifPicker({ value, onChange, nl }: { value: MotifKey[]
   const [groupKey, setGroupKey] = useState(SCENT_GROUPS[0].key);
   const group = SCENT_GROUPS.find((entry) => entry.key === groupKey)!;
   const toggle = (motif: MotifKey) => onChange(value.includes(motif) ? value.filter((entry) => entry !== motif) : [...value, motif]);
+  const root = useRef<HTMLDivElement>(null);
+
+  /* De knop verdwijnt met de geur: de focus gaat naar de volgende, of naar de groepen als het de laatste was. */
+  const removeChip = (motif: MotifKey) => {
+    const next = value[value.indexOf(motif) + 1] ?? value[value.indexOf(motif) - 1];
+    toggle(motif);
+    root.current!.querySelector<HTMLElement>(next ? `[data-chip="${next}"]` : '[data-group]')!.focus();
+  };
 
   return (
-    <div role="group" aria-labelledby={id} className="mb-4">
+    <div ref={root} role="group" aria-labelledby={id} className="mb-4">
       <p id={id} className="m-0 text-sm font-medium">
         {k.kPickTitle}
       </p>
@@ -30,7 +38,8 @@ export default function MotifPicker({ value, onChange, nl }: { value: MotifKey[]
             <li key={motif}>
               <button
                 type="button"
-                onClick={() => toggle(motif)}
+                data-chip={motif}
+                onClick={() => removeChip(motif)}
                 aria-label={fill(k.kPickRemove, { name: photoLabel(motif, nl) })}
                 className="press inline-flex h-8 items-center gap-1.5 rounded-full bg-fill pr-2 pl-1 text-sm text-ink pointer-coarse:h-11"
               >
@@ -43,9 +52,9 @@ export default function MotifPicker({ value, onChange, nl }: { value: MotifKey[]
         </ul>
       )}
 
-      <div role="group" aria-label={k.kPickGroups} className="mb-3 flex flex-wrap gap-1.5">
+      <div role="group" aria-label={k.kPickGroups} className="-mx-1 mb-2 flex gap-1.5 overflow-x-auto p-1 [scrollbar-width:none] sm:flex-wrap">
         {SCENT_GROUPS.map((entry) => (
-          <button key={entry.key} type="button" aria-pressed={entry.key === groupKey} onClick={() => setGroupKey(entry.key)} className={cx(chipClass(entry.key === groupKey), 'pointer-coarse:h-11')}>
+          <button key={entry.key} type="button" data-group="" aria-pressed={entry.key === groupKey} onClick={() => setGroupKey(entry.key)} className={cx(chipClass(entry.key === groupKey), 'shrink-0 pointer-coarse:h-11')}>
             {nl ? entry.nl : entry.en}
           </button>
         ))}

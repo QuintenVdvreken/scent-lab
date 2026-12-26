@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, test, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import LabStart, { startPrompt } from '@/components/formulas/lab/LabStart';
 import { kText } from '@/lib/i18n/wp/k';
@@ -18,9 +18,10 @@ const ui = (over: Partial<Props> = {}) => {
     onStart: vi.fn(),
     onStop: vi.fn(),
     chips: [{ id: 'rose', name: 'Rose' }],
-    chipsFit: true,
+    scents: [],
+    onPickAll: vi.fn(),
     options: [{ id: 'rose', name: 'Rose', dilutionPct: 100 }],
-    tierLabels: undefined,
+    tierLabels: { top: 'Top', heart: 'Heart', base: 'Base', all: 'All' },
     onPick: vi.fn(),
     onOpenOrgan: vi.fn(),
     ...over,
@@ -64,6 +65,32 @@ describe('LabStart', () => {
     expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Rose' }));
     expect(props.onPick).toHaveBeenCalledWith('rose');
+  });
+
+  test('chosen scents show what the photo is and what is in the bottle; one, all, or add what is missing', async () => {
+    const user = userEvent.setup();
+    const { props } = ui({
+      scents: [
+        { key: '1', name: 'Citronellol', photo: 'rose', tier: 'heart', id: 'cit', href: '/x' },
+        { key: '2', name: 'Cherry', photo: 'cherry', tier: 'heart', href: '/add/cherry' },
+        { key: '3', name: 'Mystery', photo: null, tier: 'base', href: '/add/mystery' },
+      ],
+    });
+    const card = within(screen.getByRole('region', { name: 'Your chosen scents' }));
+    expect(screen.queryByText('From your materials')).toBeNull();
+    await user.click(card.getByRole('button', { name: /rose.*Citronellol.*Heart/ }));
+    expect(props.onPick).toHaveBeenCalledWith('cit');
+    await user.click(card.getByRole('button', { name: 'Put all on the scale' }));
+    expect(props.onPickAll).toHaveBeenCalledTimes(1);
+    expect(card.getByRole('link', { name: /^cherry ?Heart · not yours yet/ })).toHaveAttribute('href', '/add/cherry');
+    expect(card.getByRole('link', { name: /^Mystery/ })).toHaveTextContent('Base');
+  });
+
+  test('none of the chosen scents are yours: no button for all, and your own materials to start with', () => {
+    ui({ scents: [{ key: '2', name: 'Cherry', photo: 'cherry', tier: 'heart', href: '/add/cherry' }] });
+    expect(screen.queryByRole('button', { name: 'Put all on the scale' })).toBeNull();
+    expect(screen.getByText(/don’t have these scents/)).toBeInTheDocument();
+    expect(screen.getByText('From your materials')).toBeInTheDocument();
   });
 
   test('without materials there is one way on', () => {

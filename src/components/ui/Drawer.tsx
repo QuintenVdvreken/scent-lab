@@ -220,12 +220,13 @@ export function Drawer({
 /**
  * De knoppenbalk onderaan een formulier in een paneel. Plakt aan de onderrand terwijl de inhoud scrolt
  * en ziet eruit als de vaste `footer` van het paneel, zodat elk paneel op dezelfde plek eindigt.
+ * -bottom-5: de binnenmarge van het paneel telt bij sticky mee, anders schuift de inhoud eronderdoor.
  */
 export function DrawerActions({ children, className }: { children: ReactNode; className?: string }) {
   return (
     <div
       className={cx(
-        'sticky bottom-0 z-10 -mx-5 mt-5 -mb-5 flex flex-wrap items-center justify-end gap-2 border-t border-line bg-[var(--glass-thick)] px-5 py-3.5 pb-[max(0.875rem,env(safe-area-inset-bottom))] backdrop-blur-xl',
+        'sticky -bottom-5 z-10 -mx-5 mt-5 -mb-5 flex flex-wrap items-center justify-end gap-2 border-t border-line bg-[var(--glass-thick)] px-5 py-3.5 pb-[max(0.875rem,env(safe-area-inset-bottom))] backdrop-blur-xl',
         className,
       )}
     >

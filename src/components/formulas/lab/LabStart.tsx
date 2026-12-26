@@ -4,6 +4,10 @@ import { useId, useState } from 'react';
 import Link from 'next/link';
 import { Droplets, Plus, Undo2 } from 'lucide-react';
 import { LumenEmblem } from '@/components/ai/LumenEmblem';
+import { ScentThumb } from '@/components/materials/ScentPhoto';
+import { TIER_TEXT_CLS } from '@/components/formulas/MaterialOrgan';
+import { photoLabel, type MotifKey } from '@/lib/materials/photos';
+import type { Tier } from '@/lib/types/materials';
 import MaterialPicker, { type PickerOption } from '@/components/materials/MaterialPicker';
 import { fill, kText, type KText } from '@/lib/i18n/wp/k';
 import { num } from '@/lib/materials';
@@ -25,6 +29,16 @@ export function startPrompt(k: KText, { text, grams, onlyMine }: { text: string;
     .join(' ');
 }
 
+/** Een geur die je bij je idee koos. Met `id` heb je hem in huis; anders brengt `href` je naar toevoegen. */
+export interface StartScent {
+  key: string;
+  name: string;
+  photo: MotifKey | null;
+  tier: Tier;
+  id?: string;
+  href: string;
+}
+
 /** Een lege formule: laat Lumen een eerste versie maken, of kies zelf je eerste grondstof. */
 export default function LabStart({
   nl,
@@ -37,7 +51,8 @@ export default function LabStart({
   onStart,
   onStop,
   chips,
-  chipsFit,
+  scents,
+  onPickAll,
   options,
   tierLabels,
   onPick,
@@ -56,10 +71,12 @@ export default function LabStart({
   onStart: (prompt: string, grams: number) => void;
   onStop: () => void;
   chips: { id: string; name: string }[];
-  /** De chips komen uit het idee zelf. */
-  chipsFit: boolean;
+  /** Wat je bij het idee koos, van top naar basis. */
+  scents: StartScent[];
+  /** Alles uit `scents` wat je in huis hebt op de weegschaal. */
+  onPickAll: () => void;
   options: PickerOption[];
-  tierLabels: React.ComponentProps<typeof MaterialPicker>['tierLabels'];
+  tierLabels: NonNullable<React.ComponentProps<typeof MaterialPicker>['tierLabels']>;
   onPick: (id: string) => void;
   onOpenOrgan: () => void;
   /** Alleen als er iets terug te halen valt. */
@@ -82,6 +99,8 @@ export default function LabStart({
       </Empty>
     );
   }
+
+  const ready = scents.some((scent) => scent.id);
 
   const start = () => {
     const grams = oil === 'own' ? num(own) : oil;
@@ -109,6 +128,54 @@ export default function LabStart({
           </Button>
         )}
       </div>
+
+      {scents.length > 0 && (
+        <section aria-labelledby="start-scents" className="card mb-4 rounded-card p-5">
+          <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+            <div className="min-w-0">
+              <h3 id="start-scents" className="m-0 text-md font-semibold text-ink">
+                {k.kStartScents}
+              </h3>
+              <p className="m-0 mt-1 text-sm text-muted">{ready ? k.kStartScentsHelp : k.kStartScentsMissing}</p>
+            </div>
+            {ready && <Button onClick={onPickAll}>{k.kStartAll}</Button>}
+          </div>
+          <ul className="m-0 grid list-none gap-2 p-0 sm:grid-cols-2 lg:grid-cols-3">
+            {scents.map(({ key, name, photo, tier, id, href }) => {
+              const label = photo && photoLabel(photo, nl);
+              const tile = (
+                <>
+                  <ScentThumb photo={photo} className={cx('size-14! rounded-control!', !id && 'opacity-55')} />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-medium text-ink first-letter:uppercase">{label ?? name}</span>
+                    {/* "Rose" ruikt naar roos, maar in de fles zit Citronellol. */}
+                    {label && label.toLowerCase() !== name.toLowerCase() && <span className="block truncate text-xs text-muted">{name}</span>}
+                    <span className="block truncate text-xs text-muted">
+                      <span className={cx('font-medium', TIER_TEXT_CLS[tier])}>{tierLabels[tier]}</span>
+                      {!id && ` · ${k.kStartNotYours}`}
+                    </span>
+                  </span>
+                  <Plus className="size-4 shrink-0 text-accent-ink" aria-hidden="true" />
+                </>
+              );
+              const box = 'press flex w-full items-center gap-3 rounded-control bg-fill p-2 pr-3 text-left hover:no-underline';
+              return (
+                <li key={key}>
+                  {id ? (
+                    <button type="button" onClick={() => onPick(id)} className={box}>
+                      {tile}
+                    </button>
+                  ) : (
+                    <Link href={href} className={box}>
+                      {tile}
+                    </Link>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
 
       <div className={cx('grid gap-4', aiEnabled && 'lg:grid-cols-2')}>
         {aiEnabled && (
@@ -194,18 +261,23 @@ export default function LabStart({
           <Field label={k.kStartFind} htmlFor="start-pick">
             <MaterialPicker id="start-pick" value="" options={options} tierLabels={tierLabels} onChange={onPick} placeholder={k.kStartFindPh} empty={k.kStartNone} />
           </Field>
-          <p id="start-chips" className="m-0 mb-1.5 text-sm font-medium">
-            {chipsFit ? k.kStartFits : k.kStartYours}
-          </p>
-          <div role="group" aria-labelledby="start-chips" className="flex flex-wrap gap-2">
-            {chips.map((chip) => (
-              <button key={chip.id} type="button" onClick={() => onPick(chip.id)} className={cx(chipClass(false), 'inline-flex max-w-full items-center gap-1.5 pointer-coarse:h-11')}>
-                <Plus className="size-3.5 shrink-0 text-accent-ink" aria-hidden="true" />
-                <span className="truncate">{chip.name}</span>
-              </button>
-            ))}
-          </div>
-          <p className="m-0 mt-2 mb-5 text-xs text-muted">{k.kStartTap}</p>
+          {/* Koos je al geuren, dan staan die hierboven; dezelfde nog eens als chip zegt niets nieuws. */}
+          {!ready && (
+            <>
+              <p id="start-chips" className="m-0 mb-1.5 text-sm font-medium">
+                {k.kStartYours}
+              </p>
+              <div role="group" aria-labelledby="start-chips" className="flex flex-wrap gap-2">
+                {chips.map((chip) => (
+                  <button key={chip.id} type="button" onClick={() => onPick(chip.id)} className={cx(chipClass(false), 'inline-flex max-w-full items-center gap-1.5 pointer-coarse:h-11')}>
+                    <Plus className="size-3.5 shrink-0 text-accent-ink" aria-hidden="true" />
+                    <span className="truncate">{chip.name}</span>
+                  </button>
+                ))}
+              </div>
+              <p className="m-0 mt-2 mb-5 text-xs text-muted">{k.kStartTap}</p>
+            </>
+          )}
           <Button variant={aiEnabled ? 'secondary' : 'primary'} className="mt-auto w-full" onClick={onOpenOrgan}>
             {k.kStartOrgan}
           </Button>

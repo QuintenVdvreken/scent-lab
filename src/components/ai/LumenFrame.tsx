@@ -33,6 +33,24 @@ function useKeyboard(on: boolean) {
   return on && keyboard.inset > 100 ? keyboard : null;
 }
 
+/** Op een telefoon ligt de ronde knop over de inhoud: tijdens naar beneden scrollen gaat hij opzij, naar boven brengt hem terug. */
+function useScrollAway(on: boolean) {
+  const [away, setAway] = useState(false);
+  useEffect(() => {
+    if (!on) return setAway(false);
+    let last = window.scrollY;
+    const update = () => {
+      const now = window.scrollY;
+      if (Math.abs(now - last) < 8) return;
+      setAway(now > last && now > 80);
+      last = now;
+    };
+    window.addEventListener('scroll', update, { passive: true });
+    return () => window.removeEventListener('scroll', update);
+  }, [on]);
+  return away;
+}
+
 /**
  * Knop rechtsonder en het paneel daarboven, voor elke Lumen in de app (pagina en lab).
  * Niet modaal: de pagina blijft bruikbaar. De hoogte versleep je aan de bovenrand.
@@ -71,6 +89,8 @@ export default function LumenFrame({
   const drag = useRef<{ y: number; h: number } | null>(null);
   const [dragging, setDragging] = useState(false);
 
+  const away = useScrollAway(phone && !open);
+
   /* Na sluiten gaat de focus terug naar de ronde knop. */
   const was = useRef(open);
   useEffect(() => {
@@ -96,7 +116,10 @@ export default function LumenFrame({
         ref={root as Ref<HTMLDivElement>}
         data-lumen=""
         data-lumen-dock="float"
-        className="fixed right-5 bottom-[calc(var(--dock)+12px)] z-[60] flex items-center gap-2 md:bottom-5 print:hidden"
+        className={cx(
+          'fixed right-5 bottom-[calc(var(--dock)+12px)] z-[60] flex items-center gap-2 transition-[opacity,transform] duration-200 focus-within:translate-y-0 focus-within:opacity-100 motion-reduce:transition-none md:bottom-5 print:hidden',
+          away && 'pointer-events-none translate-y-4 opacity-0 focus-within:pointer-events-auto',
+        )}
       >
         {besideLauncher && <span className="glass-thick grid place-items-center rounded-full border border-line p-1">{besideLauncher}</span>}
         <button

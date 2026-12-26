@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { withDefaultAllergenRefs, DEFAULT_ALLERGEN_REF_ROWS, isComplexNaturalOrSpecialty, solventDensity, findCatalogMatch, findEuAllergenByCas, stripSupplierTags } from '@/lib/materials/catalog';
+import { FULL_CATALOG, catalogText, withDefaultAllergenRefs, DEFAULT_ALLERGEN_REF_ROWS, isComplexNaturalOrSpecialty, solventDensity, findCatalogMatch, findEuAllergenByCas, stripSupplierTags } from '@/lib/materials/catalog';
 
 test('allergen refs merge over the defaults', () => {
   expect(withDefaultAllergenRefs(null)).toBe(DEFAULT_ALLERGEN_REF_ROWS);
@@ -54,4 +54,15 @@ test('EU allergens by CAS', () => {
   expect(findEuAllergenByCas('0-00-0')).toBeNull();
   expect(findEuAllergenByCas('91-64-5')?.name).toBeTruthy();
   expect(stripSupplierTags('Hedione (Firmenich)')).toBe('Hedione');
+});
+
+test('the catalogue speaks the language of the app, and finds the English name too', () => {
+  const seen = FULL_CATALOG.map((entry) => [entry, catalogText(entry, false), catalogText(entry, true)] as const);
+  for (const [entry, en, nl] of seen) expect([en.name, en.odor, nl.name, nl.odor].every(Boolean), entry.name).toBe(true);
+  const raspberry = findCatalogMatch('Raspberry ketone')!;
+  expect(raspberry.cas).toBe('5471-51-2');
+  expect(catalogText(raspberry, false).odor).toContain('raspberry');
+  expect(catalogText(raspberry, true).name).toBe('Frambozenketon');
+  const limonene = findCatalogMatch('138-86-3')!;
+  expect([catalogText(limonene, false).name, catalogText(limonene, true).name]).toEqual(['Limonene', 'Limoneen']);
 });

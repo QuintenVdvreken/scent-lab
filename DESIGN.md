@@ -95,15 +95,18 @@ Eén scherm per batch: een korte kop, het **Nu-paneel** met de ene hoofdactie en
 ## Lumen en een lege formule
 
 - **Lumen** staat op elke pagina als zwevende knop en krijgt mee wat er op die pagina staat (`lib/ai/pageSnapshot.ts`, als tekst) plus de gegevens erachter (`lib/ai/pageContext.ts`, op de server). Het venster zweeft, is in hoogte versleepbaar en staat nergens vast naast de inhoud. In een `Drawer` opent de knop in de kop hetzelfde gesprek over dat paneel.
-- **Een lege formule** (`lab/LabStart`) toont twee wegen: Lumen een eerste versie laten maken, of zelf kiezen. Zolang dit scherm er staat, heeft de stappenbalk geen knop (`quietOn`). Kies je zelf iets terwijl Lumen bezig is, dan stopt Lumen.
+- **Een lege formule** (`lab/LabStart`) toont twee wegen: Lumen een eerste versie laten maken, of zelf kiezen. Zolang dit scherm er staat, heeft de stappenbalk geen knop (`quietOn`). Kies je zelf iets terwijl Lumen bezig is, dan stopt Lumen. Koos je bij het idee al geuren, dan staan die bovenaan met foto en grondstof ("Rose, Citronellol") en gaan ze met één knop samen op de weegschaal.
 - Een **tekstvak** waar meer dan één zin in past, is een `AutoTextarea` met `CONTROL`: het groeit mee.
 
 ## Foto's bij grondstoffen
 
 - `scentPhoto()` (`lib/materials/photos.ts`) kiest per stof waar ze naar ruikt: eerst op CAS, dan op het eerste herkenbare woord in de naam of geurbeschrijving. Niets herkenbaars of een oplosmiddel: geen foto, nooit een gok op familie.
 - `ScentThumb` (36 px, `rounded-sm`) staat links van de naam in lijsten en keuzelijsten; zonder foto blijft er een grijs vakje zodat namen uitgelijnd blijven. `ScentPhotoCard` toont de grote foto op de pagina van de grondstof, met maker en licentie (verplicht bij CC BY).
-- **Piramide in het lab** (`lab/LayerPyramid`): *Piramide* is een driehoek, *Foto's* dezelfde drie lagen met een foto per grondstof. Elke laag toont haar aandeel van de zuivere geurstof naast een richtlijn (`LAYER_TARGET` in `lib/formulas/layers.ts`: top 15–30 %, hart 30–45 %, basis 30–55 %), met *Weinig / Goed / Veel* als icoon en tekst. Het is een vuistregel, nooit een fout: geen rood. De weegregels staan er altijd onder.
-- **Alle geuren als foto's** (`ScentGallery`, `/app/materials?view=photos`): in kleur wat je hebt, vaal wat nog kan. Groepen staan in `SCENT_GROUPS` (`lib/materials/gallery.ts`); een nieuw beeld hoort in precies één groep.
+- **Piramide in het lab** (`lab/LayerPyramid`): *Piramide* is een driehoek, *Foto's* dezelfde drie lagen met een foto per grondstof. Elke laag toont haar aandeel van de zuivere geurstof naast een richtlijn (`LAYER_TARGET` in `lib/formulas/layers.ts`: top 15–30 %, hart 30–45 %, basis 30–55 %), met *Onder / Binnen / Boven richtlijn* als icoon en tekst (`LayerVerdict`, ook boven elke laag in de tabel). Tot 3 procentpunt ernaast is *Net onder* of *Net boven*, in grijs. Te veel puilt gestreept buiten de driehoek. Het is een vuistregel zonder bron, nooit een fout: geen rood. De weegregels staan er altijd onder.
+- **Kijken mag altijd**: op een vergrendelde versie zit alleen wat iets wijzigt in een `fieldset disabled`. De gekozen weergave blijft onthouden in een cookie (`rememberView`).
+- **De + van een laag** opent het geurenorgel op die laag, vanuit *Foto's* ook op foto. Na één keuze gaat het dicht en staat de cursor bij de grammen.
+- **Alle geuren als foto's** (`ScentGallery`, `/app/materials?view=photos`): in kleur wat je hebt, vaal wat nog kan. Groepen staan in `SCENT_GROUPS` (`lib/materials/gallery.ts`); een nieuw beeld hoort in precies één groep. Zoeken gaat ook over de groep en over bekende stoffen; plek en familie gelden ook voor wat je nog niet hebt (`galleryRows` in `lib/materials/known.ts`, apart omdat de catalogus groot is).
+- **Toevoegen vanaf een foto** zoekt op CAS, nooit op het woord bij de foto. Lijkt een naam er alleen op, dan stelt `lookupMaterial` hem voor (`near`) en vult hij niets in.
 - **Een idee beginnen** (`MotifPicker`): gekozen foto's worden geuren in de piramide, met je eigen grondstof als je er een hebt (`picksFor`).
 - Nieuw beeld: `<key>.webp` (640 × 480) en `<key>-s.webp` (96 × 96) in `public/assets/scents`, een regel in `MOTIFS` en de bron in `photoCredits.json`. Alleen CC0, publiek domein of CC BY.
 

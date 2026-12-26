@@ -513,6 +513,7 @@ describe('photos', () => {
     expect(window.location.search).toBe('?view=photos');
     expect(screen.queryByRole('table')).toBeNull();
     expect(screen.getByRole('button', { name: /^rose ?Diluted 10%, Rose absolute/ })).toBeInTheDocument();
+    expect(document.cookie).toContain('materials-view=photos');
     expect(screen.getByRole('button', { name: /^rosemary/ })).toHaveTextContent('Not in your collection');
     expect(screen.getByText('1 material has no photo yet. Find it in the list.')).toBeInTheDocument();
   });
@@ -548,12 +549,12 @@ describe('photos', () => {
 
   test('everything known for a scent is yours: nothing to add', async () => {
     const user = userEvent.setup();
-    render(<MaterialsTable {...props({ rows: [row('s', 'Rosemary')], initial: { q: '', pos: '', fam: '', sort: 'name', dir: 'asc', view: 'photos' } })} />);
-    await user.click(screen.getByRole('button', { name: /^rosemary ?Rosemary/ }));
+    render(<MaterialsTable {...props({ rows: [row('s', 'Rosemary oil', { cas: '8000-25-7' })], initial: { q: '', pos: '', fam: '', sort: 'name', dir: 'asc', view: 'photos' } })} />);
+    await user.click(screen.getByRole('button', { name: /^rosemary ?Rosemary oil/ }));
     expect(within(await screen.findByRole('dialog')).queryByText('Smells like this too, not yours yet')).toBeNull();
   });
 
-  test('search also finds scents you do not have; other filters only look at yours; nothing found says so', () => {
+  test('search also finds scents you do not have; place applies to those too; nothing found says so', () => {
     render(<MaterialsTable {...props({ initial: { q: 'rosem', pos: '', fam: '', sort: 'name', dir: 'asc', view: 'photos' } })} />);
     expect(screen.getByRole('button', { name: /^rosemary/ })).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText(L.matSearch), { target: { value: 'zzz' } });
@@ -562,5 +563,42 @@ describe('photos', () => {
     fireEvent.change(screen.getByLabelText(L.mPos), { target: { value: 'heart' } });
     expect(screen.getByRole('button', { name: /^rose ?(Diluted|Rose)/ })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^rosemary/ })).toBeNull();
+  });
+
+  test('a group in the search shows the whole group; the chips jump to a group', async () => {
+    const user = userEvent.setup();
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
+    render(<MaterialsTable {...props({ initial: { q: '', pos: '', fam: '', sort: 'name', dir: 'asc', view: 'photos' } })} />);
+    await user.click(screen.getByRole('button', { name: 'Wood' }));
+    expect(scroll).toHaveBeenLastCalledWith({ block: 'start', behavior: 'smooth' });
+    expect(screen.getByRole('heading', { name: 'Wood' })).toHaveFocus();
+    const media = window.matchMedia;
+    window.matchMedia = ((query: string) => ({ ...media(query), matches: true })) as typeof media;
+    await user.click(screen.getByRole('button', { name: 'Warm' }));
+    expect(scroll).toHaveBeenLastCalledWith({ block: 'start', behavior: 'auto' });
+    window.matchMedia = media;
+    fireEvent.change(screen.getByLabelText(L.matSearch), { target: { value: 'flowers' } });
+    expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual(['Flowers']);
+    expect(screen.getByRole('button', { name: /^jasmine/ })).toHaveTextContent('Not in your collection');
+  });
+
+  test('a photo without a known substance is added under its own name, without a lookup', async () => {
+    const user = userEvent.setup();
+    render(<MaterialsTable {...props({ initial: { q: 'cherry', pos: '', fam: '', sort: 'name', dir: 'asc', view: 'photos' } })} />);
+    await user.click(screen.getByRole('button', { name: /^cherry/ }));
+    expect(within(await screen.findByRole('dialog')).getByRole('link', { name: /Cherry/ }).getAttribute('href')).not.toContain('lookup');
+  });
+
+  test('only materials without a photo match: says so and brings you to the list', async () => {
+    const user = userEvent.setup();
+    const at = (rows = lib) => props({ rows, initial: { q: 'myst', pos: '', fam: '', sort: 'name', dir: 'asc', view: 'photos' } });
+    const view = render(<MaterialsTable {...at([...lib, row('u2', 'Mystic')])} />);
+    expect(screen.getByText(/no photo yet: 2 materials/)).toBeInTheDocument();
+    view.unmount();
+    render(<MaterialsTable {...at()} />);
+    expect(screen.getByText(/no photo yet: 1 material\./)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Show in the list' }));
+    expect(screen.getByRole('table')).toHaveTextContent('Mystery');
   });
 });

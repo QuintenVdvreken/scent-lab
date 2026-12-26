@@ -227,3 +227,33 @@ describe('MaterialOrgan', () => {
     expect(screen.getByRole('button', { name: 'Geurenorgel verbergen' })).toHaveAttribute('title', 'Geurenorgel verbergen');
   });
 });
+
+test('by photo: groups like in Materials, one tap adds; what has no photo stays in a list below', async () => {
+  const user = userEvent.setup();
+  const onAdd = vi.fn();
+  const onFocusExisting = vi.fn();
+  const pics = [
+    it('c', 'Citral', { position: 'top', photo: 'lemon' }),
+    it('l', 'Lemon oil', { position: 'top', photo: 'lemon', dilutionPct: 10 }),
+    it('r', 'Citronellol', { photo: 'rose', inFormula: true }),
+    it('x', 'Mystery'),
+  ];
+  render(<Harness items={pics} startView="photos" onAdd={onAdd} onFocusExisting={onFocusExisting} />);
+  const citrus = within(screen.getByRole('region', { name: 'Citrus' }));
+  await user.click(citrus.getByRole('button', { name: /lemon ?Lemon oil 10%/ }));
+  expect(onAdd).toHaveBeenCalledWith('l');
+  await user.click(screen.getByRole('button', { name: /rose ?Citronellol/ }));
+  expect(onFocusExisting).toHaveBeenCalledWith('r');
+  expect(screen.getByText('No photo')).toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: /Mystery/ }));
+  expect(onAdd).toHaveBeenLastCalledWith('x');
+  await user.type(screen.getByRole('searchbox'), 'citral');
+  expect(screen.queryByText('No photo')).toBeNull();
+  await user.click(screen.getByRole('button', { name: 'List' }));
+  expect(screen.queryByRole('region', { name: 'Citrus' })).toBeNull();
+});
+
+test('photo groups in Dutch', () => {
+  render(<Harness items={[it('r', 'Roos', { photo: 'rose' })]} startView="photos" locale="nl" L={N} />);
+  expect(screen.getByRole('region', { name: 'Bloemen' })).toBeInTheDocument();
+});

@@ -205,3 +205,10 @@ describe('loadIfraOverviewBytes', () => {
     expect((await loadIfraOverviewBytes())?.byteLength).toBe(4);
   });
 });
+
+test('search says whether it is exactly the substance or only a name that contains the word', () => {
+  expect(searchIfra('coumarin')[0].exact).toBe(true);
+  const part = searchIfra('coumar', 8);
+  expect(part.length).toBeGreaterThan(0);
+  expect(part.some((hit) => hit.exact)).toBe(false);
+});

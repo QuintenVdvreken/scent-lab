@@ -77,12 +77,14 @@ describe('CreateDrawers', () => {
     const user = userEvent.setup();
     acts.lookupMaterial.mockResolvedValueOnce({ ok: true, hit });
     acts.saveMaterial.mockResolvedValueOnce({ saved: { id: 'm9', name: 'Linalool' } });
-    setup('en', link('/app/materials/edit/new?name=lin&pos=top&family=citrus&kind=solvent&lookup=1&returnTo=/app/atelier', 'new'));
+    setup('en', link('/app/materials/edit/new?name=lin&pos=top&family=citrus&kind=solvent&lookup=1&cas=78-70-6&returnTo=/app/atelier', 'new'));
     fireEvent.click(screen.getByText('new'));
     expect(await screen.findByRole('dialog', { name: 'New material' })).toBeInTheDocument();
     expect(await screen.findByText('Fresh floral')).toBeInTheDocument();
     expect(screen.getByText('CAS 78-70-6, IFRA limits for 1 categories, 1 allergen')).toBeInTheDocument();
-    expect((screen.getByLabelText('Family') as HTMLInputElement).value).toBe('citrus');
+    expect((screen.getByLabelText('Family') as HTMLInputElement).value).toBe('Citrus');
+    /* Met een nummer zoekt het paneel precies die stof op. */
+    expect(acts.lookupMaterial).toHaveBeenCalledWith('78-70-6');
     await user.click(screen.getByRole('button', { name: 'Add' }));
     await waitFor(() => expect(nav.router.refresh).toHaveBeenCalled());
     const fd = acts.saveMaterial.mock.calls[0][1];
@@ -90,6 +92,17 @@ describe('CreateDrawers', () => {
     expect(fd.get('is_solvent')).toBe('on');
     expect(fd.get('note_position')).toBe('heart');
     expect(toast.pushToast).toHaveBeenCalledWith({ message: 'Linalool is in your materials.', tone: 'ok' });
+  });
+
+  test('a name that only looks like it is offered, not filled in', async () => {
+    const user = userEvent.setup();
+    acts.lookupMaterial.mockResolvedValueOnce({ ok: false, near: [{ name: 'Peppermint oil', cas: '8006-90-4' }] }).mockResolvedValueOnce({ ok: true, hit: { ...hit, name: 'Peppermint oil' } });
+    setup('en', link('/app/materials/edit/new?name=mint&lookup=1', 'new'));
+    fireEvent.click(screen.getByText('new'));
+    await user.click(await screen.findByRole('button', { name: 'Peppermint oil' }));
+    expect(acts.lookupMaterial).toHaveBeenLastCalledWith('8006-90-4');
+    await waitFor(() => expect((screen.getByLabelText('Name') as HTMLInputElement).value).toBe('Peppermint oil'));
+    expect(screen.queryByText('Did you mean one of these?')).toBeNull();
   });
 
   test('event opener, manual lookup, misses, Dutch, duplicate flow, errors', async () => {

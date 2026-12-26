@@ -172,3 +172,22 @@ describe('phone', () => {
     view.unmount();
   });
 });
+
+test('on a phone the button steps aside while you scroll down, and comes back on the way up', () => {
+  phone(true);
+  render(<Harness start={false} />);
+  const box = () => screen.getByRole('button', { name: 'Ask Lumen' }).parentElement!;
+  const scroll = (y: number) => {
+    window.scrollY = y;
+    fireEvent.scroll(window);
+  };
+  scroll(40);
+  expect(box()).not.toHaveClass('opacity-0');
+  scroll(200);
+  expect(box()).toHaveClass('opacity-0');
+  scroll(196);
+  expect(box()).toHaveClass('opacity-0');
+  scroll(120);
+  expect(box()).not.toHaveClass('opacity-0');
+  window.scrollY = 0;
+});

@@ -221,13 +221,34 @@ describe('LabEditor: the scale', () => {
     const pyramid = screen.getByRole('region', { name: 'Scent pyramid' });
     const [first, ...rest] = within(pyramid).getAllByRole('button', { name: /Bergamot/ });
     expect(first).toHaveTextContent('16%');
-    expect(rest.map((b) => b.textContent)).toEqual(['Bergamot 10%–', 'Bergamot–']);
+    expect(rest.map((b) => b.textContent)).toEqual(['Bergamot 10%bergamotnot weighed yet', 'Bergamotbergamotnot weighed yet']);
     await user.click(within(pyramid).getByRole('button', { name: /Iso E Super/ }));
     await wait(30);
     expect(document.activeElement).toBe(grams('Iso E Super'));
     await user.click(within(pyramid).getByRole('button', { name: `Add a scent to ${L.noteBase}` }));
-    expect(kids.organ.tierFilter).toBe('base');
+    expect(kids.organ).toMatchObject({ tierFilter: 'base', startView: 'photos' });
     expect(screen.getByText('Top notes')).toBeInTheDocument();
+    /* Eén gekozen: het paneel gaat dicht en je typt meteen de grammen. */
+    act(() => kids.organ.onAdd('odd'));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitFor(() => expect(document.activeElement).toHaveAttribute('id', expect.stringMatching(/^lab-g-l/)));
+    expect(document.cookie).toContain('lab-view=photos');
+  });
+
+  test('typing grams is one step to undo, per line', async () => {
+    const user = userEvent.setup();
+    ui({ initialView: 'list' });
+    expect(screen.getByRole('button', { name: 'List' })).toHaveAttribute('aria-pressed', 'true');
+    await user.clear(grams('Iso E Super'));
+    await user.type(grams('Iso E Super'), '12');
+    await user.type(grams('Bergamot'), '5');
+    expect(grams('Bergamot').value).toBe('15');
+    await user.click(undoBtn());
+    expect([grams('Bergamot').value, grams('Iso E Super').value]).toEqual(['1', '12']);
+    await user.click(undoBtn());
+    expect(grams('Iso E Super').value).toBe('5');
+    await user.click(redoBtn());
+    expect(grams('Iso E Super').value).toBe('12');
   });
 
   test('list view shows the tier inline; editing grams validates on blur', async () => {
@@ -320,6 +341,10 @@ describe('LabEditor: version lock', () => {
     expect(kids.batch.readOnly).toBe(true);
     expect(screen.getAllByRole('button', { name: L.newVersion })).toHaveLength(1);
     expect(grams('Bergamot')).toBeDisabled();
+    /* Kijken mag altijd. */
+    fireEvent.click(screen.getByRole('button', { name: 'Photos' }));
+    expect(screen.getByRole('button', { name: 'Photos' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.queryByRole('button', { name: /Add a scent to/ })).toBeNull();
     // Lumen and the organ refuse changes
     let token: unknown;
     await act(async () => {
@@ -946,16 +971,20 @@ describe('LabEditor: empty formula and Lumen', () => {
     expect(grams('Rose absolute')).toBeInTheDocument();
   });
 
-  test('chips follow your idea, otherwise what you own, without solvents', () => {
-    const chips = () => within(screen.getByRole('group', { name: /Fits your idea|From your materials/ })).getAllByRole('button').map((b) => b.textContent);
-    ui({ items: [], scentIdeas: [{ id: 'i1', name: 'rose absolute', position: 'heart' }, { id: 'i2', name: 'Bergamot', position: 'top' }] });
-    expect(screen.getByText('Fits your idea')).toBeInTheDocument();
-    expect(chips()).toEqual(['Bergamot', 'Rose absolute']);
+  test('chosen scents with a photo, and all of them on the scale at once; otherwise what you own, without solvents', async () => {
+    const user = userEvent.setup();
+    ui({ items: [], scentIdeas: [{ id: 'i1', name: 'rose absolute', position: 'heart' }, { id: 'i2', name: 'Bergamot', position: 'top' }, { id: 'i3', name: 'Cherry', position: 'heart', family: 'fruitig' }] });
+    const card = within(screen.getByRole('region', { name: 'Your chosen scents' }));
+    expect(card.getAllByRole('button').map((b) => b.textContent)).toEqual(['Put all on the scale', `bergamot${L.noteTop}`, `roseRose absolute${L.noteHeart}`]);
+    expect(card.getByRole('link', { name: /cherry/ })).toHaveAttribute('href', expect.stringContaining('name=Cherry&pos=heart&lookup=1&returnTo='));
+    await user.click(card.getByRole('button', { name: 'Put all on the scale' }));
+    expect(grams('Bergamot').value).toBe('');
+    expect(grams('Rose absolute').value).toBe('');
     cleanup();
     ui({ items: [] });
-    expect(screen.getByText('From your materials')).toBeInTheDocument();
-    expect(chips().slice(0, 2)).toEqual(['Bergamot', 'Iso E Super']);
-    expect(chips()).not.toContain('DPG');
+    const chips = within(screen.getByRole('group', { name: 'From your materials' })).getAllByRole('button').map((b) => b.textContent);
+    expect(chips.slice(0, 2)).toEqual(['Bergamot', 'Iso E Super']);
+    expect(chips).not.toContain('DPG');
   });
 
   test('Lumen makes a first version: busy, failed, answered, applied and stopped', async () => {
