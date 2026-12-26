@@ -29,6 +29,7 @@ import MaterialForm from '@/components/materials/MaterialForm';
 import MaterialStock from '@/components/materials/MaterialStock';
 import MaterialDilutions from '@/components/materials/MaterialDilutions';
 import MaterialImpressions from '@/components/materials/MaterialImpressions';
+import { ScentPhotoCard } from '@/components/materials/ScentPhoto';
 
 const ID = '0b0e8c8e-5f6a-4c1e-9c39-6d1b7d8a9f10';
 beforeEach(() => {
@@ -145,6 +146,7 @@ describe('material page', () => {
       defaultSolvent: 'DPG',
       lockedPct: undefined,
     });
+    expect(propsOf(tree, ScentPhotoCard)).toMatchObject({ photo: 'cedar', nl: false });
     expect(propsOf(tree, MaterialImpressions)).toMatchObject({ levels: [100, 10], impressions: [{ id: 'i1', words: 'velvet' }] });
   });
 
@@ -157,13 +159,15 @@ describe('material page', () => {
       { data: { id: ID, name: 'Iso E 10%', cas: null, is_solvent: false, parent_id: 'root', dilution_pct: 10, solvent: 'DPG' } },
       { data: null },
       { data: null },
-      { data: [{ id: 'root', name: 'Iso E', dilution_pct: 100, solvent: null, parent_id: null }, { id: ID, name: 'Iso E 10%', dilution_pct: 10, solvent: 'DPG', parent_id: 'root' }] },
+      { data: [{ id: 'root', name: 'Iso E', cas: '54464-57-2', dilution_pct: 100, solvent: null, parent_id: null }, { id: ID, name: 'Iso E 10%', dilution_pct: 10, solvent: 'DPG', parent_id: 'root' }] },
       { data: null },
     );
     page.db.on('material_lots', 'select', { data: null }, { data: null });
     let tree = await P({ params: sp({ id: ID }), searchParams: sp({}) });
     expect(propsOf(tree, MaterialDilutions)).toMatchObject({ defaultSolvent: 'ethanol', lockedPct: 10, lockedSolvent: 'DPG', solvents: [] });
     expect(propsOf(tree, MaterialStock).lots).toEqual([]);
+    /* De verdunning heeft zelf geen CAS: het beeld komt van de pure grondstof. */
+    expect(propsOf(tree, ScentPhotoCard)).toMatchObject({ photo: 'cedar', nl: true });
     expect(propsOf(tree, MaterialImpressions).impressions).toEqual([]);
 
     /* Without a solvent name, and in English. */
@@ -188,6 +192,7 @@ describe('material page', () => {
     page.db.on('materials', 'select', { data: { id: ID, name: 'DPG', is_solvent: true, parent_id: null } }, { data: [] });
     let tree = await P({ params: sp({ id: ID }), searchParams: sp({}) });
     expect(findAll(tree, MaterialDilutions)).toHaveLength(0);
+    expect(findAll(tree, ScentPhotoCard)).toHaveLength(0);
     expect(findAll(tree, MaterialStock)).toHaveLength(1);
     page.db.on('materials', 'select', { data: { id: ID, name: 'Iso E', is_solvent: false, parent_id: null } }, { data: [] }, { data: [] }, { data: null }, { data: [] });
     tree = await P({ params: sp({ id: ID }), searchParams: sp({}) });

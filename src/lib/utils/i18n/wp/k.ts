@@ -1,5 +1,8 @@
 /* Teksten voor "Makkelijker maken" (dec 2026): ideeën, verdunningen, Lumen, batches en varianten. Sleutels beginnen met 'k'. */
 export const nl = {
+  kPhotoSmells: 'Doet denken aan',
+  kPhotoBy: 'Foto (bijgesneden):',
+
   kIdeaName: 'Naam van je idee',
   kIdeaNameHelp: 'Een werktitel is genoeg. Laat je hem leeg, dan nemen we je eerste woorden.',
   kIdeaNamePh: 'bv. Zomeravond aan zee',
@@ -325,6 +328,9 @@ export const nl = {
 };
 
 export const en: Record<keyof typeof nl, string> = {
+  kPhotoSmells: 'Reminds you of',
+  kPhotoBy: 'Photo (cropped):',
+
   kIdeaName: 'Name of your idea',
   kIdeaNameHelp: "A working title is enough. Leave it empty and we'll use your first words.",
   kIdeaNamePh: 'e.g. Summer evening by the sea',

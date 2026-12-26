@@ -11,6 +11,8 @@ import { materialsHaveTags, parseFamilies, tagCounts } from '@/lib/materials/tag
 import MaterialStock, { type Lot } from '@/components/materials/MaterialStock';
 import MaterialDilutions from '@/components/materials/MaterialDilutions';
 import MaterialImpressions, { type Impression } from '@/components/materials/MaterialImpressions';
+import { ScentPhotoCard } from '@/components/materials/ScentPhoto';
+import { scentPhoto } from '@/lib/materials/photos';
 import { effectiveIfra } from '@/lib/ifra/effective';
 import { PageHeader, cx } from '@/components/ui';
 
@@ -58,12 +60,12 @@ export default async function EditMaterial({
   const rootId = initial && !initial.is_solvent ? (initial.parent_id ?? initial.id) : null;
   const [{ data: family }, { data: solventRows }, { data: impressionRows }] = rootId
     ? await Promise.all([
-        supabase.from('materials').select('id,name,dilution_pct,solvent,parent_id').or(`id.eq.${rootId},parent_id.eq.${rootId}`),
+        supabase.from('materials').select('id,name,cas,odor_desc,dilution_pct,solvent,parent_id').or(`id.eq.${rootId},parent_id.eq.${rootId}`),
         supabase.from('materials').select('id,name').eq('is_solvent', true).order('name'),
         supabase.from('material_impressions').select('id,dilution_pct,minutes,intensity,words,created_at').eq('material_id', rootId).order('created_at', { ascending: false }),
       ])
     : [{ data: [] }, { data: [] }, { data: [] }];
-  const familyRows = (family ?? []) as { id: string; name: string; dilution_pct: number; solvent: string | null; parent_id: string | null }[];
+  const familyRows = (family ?? []) as { id: string; name: string; cas: string | null; odor_desc: string | null; dilution_pct: number; solvent: string | null; parent_id: string | null }[];
   const rootRow = familyRows.find((row) => row.id === rootId);
   const stockIds = [...familyRows.map((row) => row.id), ...((solventRows ?? []) as { id: string }[]).map((row) => row.id)];
   const { data: familyLots } = stockIds.length
@@ -77,6 +79,7 @@ export default async function EditMaterial({
     .filter((row) => row.parent_id === rootId)
     .map((row) => ({ id: row.id, name: row.name, pct: Number(row.dilution_pct), solvent: row.solvent, stock: stockOf(row.id) }));
   const nl = l === 'nl';
+  const photo = initial ? scentPhoto(initial, rootRow) : null;
   /* Wat de app zelf al weet uit IFRA 51 (via het CAS-nummer, of via de pure grondstof): dan ontbreekt er niets. */
   const eff = initial ? effectiveIfra(initial, null) : null;
   const knownIfra = initial && eff && (initial.parent_id || eff.basis !== 'not_verified') ? { cat4: eff.limits?.['4'] ?? null } : null;
@@ -118,6 +121,7 @@ export default async function EditMaterial({
       <div className={cx('grid max-w-[1200px] grid-cols-[minmax(0,1fr)] items-start gap-6', initial ? 'min-[1100px]:grid-cols-[minmax(0,1fr)_360px]' : 'max-w-[960px]')}>
         {initial && (
           <aside className={cx('grid grid-cols-[minmax(0,1fr)] items-start gap-4 min-[1100px]:sticky min-[1100px]:top-6 min-[1100px]:col-start-2 min-[1100px]:row-start-1', rootRow && 'md:max-[1099px]:grid-cols-2')}>
+            {photo && <ScentPhotoCard photo={photo} nl={nl} className={rootRow && 'md:max-[1099px]:col-span-2'} />}
             {/* #m-stock is het doel van "Voorraad bijwerken" (batchcontrole); #stock blijft werken voor oude links. */}
             <div id="m-stock" className="scroll-mt-20">
               <span id="stock" className="block scroll-mt-20" aria-hidden="true" />

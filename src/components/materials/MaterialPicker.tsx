@@ -3,6 +3,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { Tier } from '@/lib/types/materials';
+import { ScentThumb } from '@/components/materials/ScentPhoto';
+import type { MotifKey } from '@/lib/materials/photos';
 import { Input, cx } from '@/components/ui';
 
 export interface PickerOption {
@@ -16,6 +18,8 @@ export interface PickerOption {
   cas?: string | null;
   strength?: number | null;
   stockLabel?: string | null;
+  /** Waar het naar ruikt, als foto (`scentPhoto`). */
+  photo?: MotifKey | null;
 }
 
 type TierFilter = 'all' | Tier;
@@ -306,39 +310,42 @@ export default function MaterialPicker({
                         onMouseEnter={() => setActiveIndex(idx)}
                         onClick={() => choose(option)}
                         className={cx(
-                          'block w-full rounded-sm px-2.5 py-2 text-left transition-colors',
+                          'flex w-full items-center gap-2.5 rounded-sm px-2.5 py-2 text-left transition-colors',
                           idx === activeIndex ? 'bg-fill/80' : 'hover:bg-fill/60',
                         )}
                       >
-                        <div className="flex items-baseline justify-between gap-2">
-                          <span className="min-w-0 truncate text-sm font-medium text-ink">
-                            {option.name}
-                            {option.dilutionPct < 100 && (
-                              <span className="ml-1 font-mono text-2xs font-normal text-muted tabular-nums">
-                                {option.dilutionPct}%
-                              </span>
-                            )}
-                          </span>
-                          <span className="shrink-0 text-2xs whitespace-nowrap">
-                            {alreadyUsed && <span className="mr-1.5 text-accent-ink">{labels.added}</span>}
-                            {option.isSolvent ? (
-                              <span className="text-muted">{labels.solvent}</span>
-                            ) : option.position ? (
-                              <span className={cx('font-medium', TIER_CLS[option.position])}>
-                                {labels[option.position]}
-                              </span>
-                            ) : null}
-                          </span>
+                        <ScentThumb photo={option.photo} />
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-baseline justify-between gap-2">
+                            <span className="min-w-0 truncate text-sm font-medium text-ink">
+                              {option.name}
+                              {option.dilutionPct < 100 && (
+                                <span className="ml-1 font-mono text-2xs font-normal text-muted tabular-nums">
+                                  {option.dilutionPct}%
+                                </span>
+                              )}
+                            </span>
+                            <span className="shrink-0 text-2xs whitespace-nowrap">
+                              {alreadyUsed && <span className="mr-1.5 text-accent-ink">{labels.added}</span>}
+                              {option.isSolvent ? (
+                                <span className="text-muted">{labels.solvent}</span>
+                              ) : option.position ? (
+                                <span className={cx('font-medium', TIER_CLS[option.position])}>
+                                  {labels[option.position]}
+                                </span>
+                              ) : null}
+                            </span>
+                          </div>
+                          {(metaParts.length > 0 || option.odor) && (
+                            <p className="mt-0.5 mb-0 line-clamp-2 text-xs leading-snug text-muted">
+                              {metaParts.length > 0 && (
+                                <span className="text-ink/75">{metaParts.join(' · ')}</span>
+                              )}
+                              {metaParts.length > 0 && option.odor ? ' · ' : ''}
+                              {option.odor}
+                            </p>
+                          )}
                         </div>
-                        {(metaParts.length > 0 || option.odor) && (
-                          <p className="mt-0.5 mb-0 line-clamp-2 text-xs leading-snug text-muted">
-                            {metaParts.length > 0 && (
-                              <span className="text-ink/75">{metaParts.join(' · ')}</span>
-                            )}
-                            {metaParts.length > 0 && option.odor ? ' · ' : ''}
-                            {option.odor}
-                          </p>
-                        )}
                       </button>
                     </li>
                   );

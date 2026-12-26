@@ -2,6 +2,7 @@
 
 import { useId, useMemo } from 'react';
 import { X } from 'lucide-react';
+import { scentPhoto } from '@/lib/materials/photos';
 import MaterialPicker, { type PickerOption } from '@/components/materials/MaterialPicker';
 import { Button, Input } from '@/components/ui';
 import type { MixMaterial } from '@/lib/batches/mixMaterials';
@@ -45,7 +46,7 @@ export default function ExtraLines({
 }) {
   const id = useId();
   const options = useMemo<PickerOption[]>(
-    () => materials.map((m) => ({ id: m.id, name: m.name, dilutionPct: m.dilutionPct, odor: m.odor, family: m.family, position: m.position, isSolvent: m.isSolvent, cas: m.cas, stockLabel: m.stock == null ? null : f.g(m.stock) })),
+    () => materials.map((m) => ({ id: m.id, name: m.name, dilutionPct: m.dilutionPct, odor: m.odor, family: m.family, position: m.position, isSolvent: m.isSolvent, cas: m.cas, stockLabel: m.stock == null ? null : f.g(m.stock), photo: scentPhoto({ name: m.name, cas: m.cas, odor_desc: m.odor, is_solvent: m.isSolvent }) })),
     [materials], // eslint-disable-line react-hooks/exhaustive-deps
   );
   const used = new Set(lines.map((line) => line.materialId));

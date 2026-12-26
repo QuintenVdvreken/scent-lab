@@ -1,0 +1,410 @@
+{
+  "almond": {
+    "author": "narayan.nikita",
+    "license": "CC BY 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0/",
+    "source": "https://www.flickr.com/photos/128218207@N02/15650191325"
+  },
+  "amber": {
+    "author": "Thomas Quine",
+    "license": "CC BY 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0/",
+    "source": "https://www.flickr.com/photos/quinet/9388595555"
+  },
+  "anise": {
+    "author": "Herbolario Allium: www.alliumherbal.com",
+    "license": "CC BY 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0/",
+    "source": "https://www.flickr.com/photos/alliumherbal/6180293425"
+  },
+  "apple": {
+    "author": "Alisha Vargas",
+    "license": "CC BY 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0/",
+    "source": "https://www.flickr.com/photos/alishav/3461410603"
+  },
+  "bergamot": {
+    "author": "John Loo",
+    "license": "CC BY 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0/",
+    "source": "https://www.flickr.com/photos/johnloo/4242990804"
+  },
+  "blossom": {
+    "author": "KitAy",
+    "license": "CC BY 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0/",
+    "source": "https://www.flickr.com/photos/kitpfish/468329283"
+  },
+  "candyfloss": {
+    "author": "Thomas Tivoli",
+    "license": "CC BY 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0/",
+    "source": "https://www.flickr.com/photos/67792682@N03/6171344221"
+  },
+  "caramel": {
+    "author": "Lech Karol Pawłaszek",
+    "license": "CC BY 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0/",
+    "source": "https://www.flickr.com/photos/ikex/2189932588"
+  },
+  "cardamom": {
+    "author": "MAURO CATEB",
+    "license": "CC BY 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0/",
+    "source": "https://www.flickr.com/photos/mauroescritor/13096150384"
+  },
+  "carnation": {
+    "author": "Danielle Haggart",
+    "license": "CC BY 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0/",
+    "source": "https://www.flickr.com/photos/learyftw/4341550918"
+  },
+  "cashmere": {
+    "author": "Robert  Sheie",
+    "license": "CC BY 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0/",
+    "source": "https://www.flickr.com/photos/85546319@N04/14077062163"
+  },
+  "cedar": {
+    "author": "A Yee",
+    "license": "CC BY 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0/",
+    "source": "https://www.flickr.com/photos/57412095@N05/11473047863/"
+  },
+  "cherry": {
+    "author": "Steve Johnson",
+    "license": "CC BY 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0/",
+    "source": "https://www.flickr.com/photos/artbystevejohnson/5512650527"
+  },
+  "cinnamon": {
+    "author": "trophygeek",
+    "license": "CC BY 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0/",
+    "source": "https://www.flickr.com/photos/trophygeek/7309909880"
+  },
+  "clove": {
+    "author": "Scott Veg",
+    "license": "CC BY 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0/",
+    "source": "https://www.flickr.com/photos/thrivingveg/10625307806"
+  },
+  "clover": {
+    "author": "Orangeaurochs",
+    "license": "CC BY 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0/",
+    "source": "https://www.flickr.com/photos/orangeaurochs/9191752089/"
+  },
+  "cocoa": {
+    "author": "Andrei D",
+    "license": "CC BY 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0/",
+    "source": "https://www.flickr.com/photos/doktoroff/8605974274"
+  },
+  "coconut": {
+    "author": "Hafiz Issadeen",
+    "license": "CC BY 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0/",
+    "source": "https://www.flickr.com/photos/yimhafiz/4031507140"
+  },
+  "eucalyptus": {
+    "author": "Amanda",
+    "license": "CC BY 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0/",
+    "source": "https://www.flickr.com/photos/spakattacks/2094933113"
+  },
+  "geranium": {
+    "author": "Vienas Toks",
+    "license": "CC BY 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0/",
+    "source": "https://www.flickr.com/photos/vienastoks/4912369961"
+  },
+  "grapefruit": {
+    "author": "Stacy Spensley",
+    "license": "CC BY 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0/",
+    "source": "https://www.flickr.com/photos/notahipster/4230789218"
+  },
+  "grass": {
+    "author": "petter palander",
+    "license": "CC BY 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0/",
+    "source": "https://www.flickr.com/photos/palander/2276297505/"
+  },
+  "hawthorn": {
+    "author": "allispossible.org.uk",
+    "license": "CC BY 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0/",
+    "source": "https://www.flickr.com/photos/wheatfields/3485797974"
+  },
+  "hay": {
+    "author": "MattJP",
+    "license": "CC BY 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0/",
+    "source": "https://www.flickr.com/photos/mattphipps/3796709029"
+  },
+  "heliotrope": {
+    "author": "Carl Lewis",
+    "license": "CC BY 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0/",
+    "source": "https://www.flickr.com/photos/carllewis/1465886863"
+  },
+  "honey": {
+    "author": "Annabelle Orozco",
+    "license": "CC BY 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0/",
+    "source": "https://www.flickr.com/photos/annabelleorozco/7915650268"
+  },
+  "hyacinth": {
+    "author": "Anne-Lise Heinrichs",
+    "license": "CC BY 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0/",
+    "source": "https://www.flickr.com/photos/snigl3t/459709286"
+  },
+  "incense": {
+    "author": "Paul Arps",
+    "license": "CC BY 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0/",
+    "source": "https://www.flickr.com/photos/slapers/15631567254"
+  },
+  "iris": {
+    "author": "nociveglia",
+    "license": "CC BY 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0/",
+    "source": "https://www.flickr.com/photos/40385177@N07/4663088707"
+  },
+  "jasmine": {
+    "author": "Linda Hartley",
+    "license": "CC BY 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0/",
+    "source": "https://www.flickr.com/photos/lindah/718989404"
+  },
+  "labdanum": {
+    "author": "Jesús Cabrera",
+    "license": "CC BY 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0/",
+    "source": "https://www.flickr.com/photos/jccsvq/6699967585"
+  },
+  "lavender": {
+    "author": "THOR",
+    "license": "CC BY 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0/",
+    "source": "https://www.flickr.com/photos/geishaboy500/210893178"
+  },
+  "leather": {
+    "author": "Calsidyrose",
+    "license": "CC BY 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0/",
+    "source": "https://www.flickr.com/photos/calsidyrose/18057579084"
+  },
+  "leaves": {
+    "author": "tree-species",
+    "license": "CC BY 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0/",
+    "source": "https://www.flickr.com/photos/22327649@N03/2172253669"
+  },
+  "lemon": {
+    "author": "JogiBaer2",
+    "license": "CC BY 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0/",
+    "source": "https://www.flickr.com/photos/jogibaer2/5214549513"
+  },
+  "lily": {
+    "author": "Christine Majul",
+    "license": "CC BY 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0/",
+    "source": "https://www.flickr.com/photos/kitkaphotogirl/571920394"
+  },
+  "lilyvalley": {
+    "author": "Waiting For The Word",
+    "license": "CC BY 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0/",
+    "source": "https://www.flickr.com/photos/waitingfortheword/8618800952"
+  },
+  "lime": {
+    "author": "Jim Lightfoot",
+    "license": "CC BY 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0/",
+    "source": "https://www.flickr.com/photos/112095551@N02/11931378835"
+  },
+  "linden": {
+    "author": "Kristine Paulus",
+    "license": "CC BY 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0/",
+    "source": "https://www.flickr.com/photos/kpaulus/7355688020"
+  },
+  "linen": {
+    "author": "Martha W McQuade",
+    "license": "CC BY 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0/",
+    "source": "https://www.flickr.com/photos/uniform-studio/5750400589"
+  },
+  "mandarin": {
+    "author": "tuchodi",
+    "license": "CC BY 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0/",
+    "source": "https://www.flickr.com/photos/tuchodi/4322651943"
+  },
+  "mint": {
+    "author": "Murugananth C",
+    "license": "CC BY 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0/",
+    "source": "https://www.flickr.com/photos/murugananthc/3669177358"
+  },
+  "oakmoss": {
+    "author": "Patrick_K59",
+    "license": "CC BY 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0/",
+    "source": "https://www.flickr.com/photos/patrick_k59/20203079671"
+  },
+  "orange": {
+    "author": "Prem Sichanugrist",
+    "license": "CC BY 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0/",
+    "source": "https://www.flickr.com/photos/sikachu/4783694624"
+  },
+  "orangeblossom": {
+    "author": "Lynda",
+    "license": "CC BY 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0/",
+    "source": "https://www.flickr.com/photos/27948818@N05/3022652749"
+  },
+  "patchouli": {
+    "author": "Espaço São José Liberto",
+    "license": "CC BY 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0/",
+    "source": "https://www.flickr.com/photos/saojoseliberto/13252001444"
+  },
+  "peach": {
+    "author": "Erich Ferdinand",
+    "license": "CC BY 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0/",
+    "source": "https://www.flickr.com/photos/erix/14979152779"
+  },
+  "pear": {
+    "author": "Avia Venefica",
+    "license": "CC BY 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0/",
+    "source": "https://www.flickr.com/photos/avenefica/6070188534"
+  },
+  "pepper": {
+    "author": "trophygeek",
+    "license": "CC BY 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0/",
+    "source": "https://www.flickr.com/photos/trophygeek/7309920086"
+  },
+  "pine": {
+    "author": "Thomas Quine",
+    "license": "CC BY 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0/",
+    "source": "https://www.flickr.com/photos/quinet/10772837753"
+  },
+  "pineapple": {
+    "author": "Miran  Rijavec",
+    "license": "CC BY 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0/",
+    "source": "https://www.flickr.com/photos/miran/5620452522"
+  },
+  "pinkpepper": {
+    "author": "Greta Ferrari",
+    "license": "CC BY 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0/",
+    "source": "https://www.flickr.com/photos/114640148@N06/13774651815"
+  },
+  "plum": {
+    "author": "Andrew",
+    "license": "CC BY 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0/",
+    "source": "https://www.flickr.com/photos/polandeze/1268619989"
+  },
+  "raspberry": {
+    "author": "Yutaka Seki",
+    "license": "CC BY 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0/",
+    "source": "https://www.flickr.com/photos/yutakaseki/12840958105"
+  },
+  "resin": {
+    "author": "the paleobear",
+    "license": "CC BY 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0/",
+    "source": "https://www.flickr.com/photos/paleo_bear/15431322130"
+  },
+  "rose": {
+    "author": "Audrey",
+    "license": "CC BY 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0/",
+    "source": "https://www.flickr.com/photos/audreyjm529/164792026"
+  },
+  "rosemary": {
+    "author": "Andreea",
+    "license": "CC BY 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0/",
+    "source": "https://www.flickr.com/photos/andreea_blog/161961614"
+  },
+  "sage": {
+    "author": "Toni",
+    "license": "CC BY 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0/",
+    "source": "https://www.flickr.com/photos/quiero-un-pantano/206541347"
+  },
+  "sea": {
+    "author": "Thomas Schueller",
+    "license": "CC BY 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0/",
+    "source": "https://www.flickr.com/photos/tsschuel/4018904991"
+  },
+  "soap": {
+    "author": "Horia Varlan",
+    "license": "CC BY 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0/",
+    "source": "https://www.flickr.com/photos/horiavarlan/4263233765"
+  },
+  "strawberry": {
+    "author": "U.S. Department of Agriculture",
+    "license": "CC BY 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0/",
+    "source": "https://www.flickr.com/photos/usdagov/16022182499"
+  },
+  "tobacco": {
+    "author": "Charles Williams",
+    "license": "CC BY 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0/",
+    "source": "https://www.flickr.com/photos/charlesonflickr/3802821690"
+  },
+  "vanilla": {
+    "author": "Vegan Feast Catering",
+    "license": "CC BY 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0/",
+    "source": "https://www.flickr.com/photos/veganfeast/3850962348"
+  },
+  "vetiver": {
+    "author": "SuSanA Secretariat",
+    "license": "CC BY 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0/",
+    "source": "https://www.flickr.com/photos/gtzecosan/3906037013"
+  },
+  "violet": {
+    "author": "Robert & Pat Rogers",
+    "license": "CC BY 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0/",
+    "source": "https://www.flickr.com/photos/kasilof/8953987511/"
+  },
+  "watermelon": {
+    "author": "Forest Starr and Kim Starr",
+    "license": "CC BY 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0/",
+    "source": "https://www.flickr.com/photos/forest-and-kim/9631021641"
+  },
+  "wood": {
+    "author": "Phoenix Wolf-Ray",
+    "license": "CC BY 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0/",
+    "source": "https://www.flickr.com/photos/phoenixwolfray/4414193841"
+  },
+  "ylang": {
+    "author": "belgianchocolate",
+    "license": "CC BY 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0/",
+    "source": "https://www.flickr.com/photos/frank-wouters/62366295"
+  }
+}

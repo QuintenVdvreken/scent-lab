@@ -98,6 +98,12 @@ Eén scherm per batch: een korte kop, het **Nu-paneel** met de ene hoofdactie en
 - **Een lege formule** (`lab/LabStart`) toont twee wegen: Lumen een eerste versie laten maken, of zelf kiezen. Zolang dit scherm er staat, heeft de stappenbalk geen knop (`quietOn`). Kies je zelf iets terwijl Lumen bezig is, dan stopt Lumen.
 - Een **tekstvak** waar meer dan één zin in past, is een `AutoTextarea` met `CONTROL`: het groeit mee.
 
+## Foto's bij grondstoffen
+
+- `scentPhoto()` (`lib/materials/photos.ts`) kiest per stof waar ze naar ruikt: eerst op CAS, dan op het eerste herkenbare woord in de naam of geurbeschrijving. Niets herkenbaars of een oplosmiddel: geen foto, nooit een gok op familie.
+- `ScentThumb` (36 px, `rounded-sm`) staat links van de naam in lijsten en keuzelijsten; zonder foto blijft er een grijs vakje zodat namen uitgelijnd blijven. `ScentPhotoCard` toont de grote foto op de pagina van de grondstof, met maker en licentie (verplicht bij CC BY).
+- Nieuw beeld: `<key>.webp` (640 × 480) en `<key>-s.webp` (96 × 96) in `public/assets/scents`, een regel in `MOTIFS` en de bron in `photoCredits.json`. Alleen CC0, publiek domein of CC BY.
+
 ## Primitieven (`src/components/ui.tsx`)
 
 Herbruikbare bouwstenen in plaats van herhaalde classreeksen:

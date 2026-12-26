@@ -8,6 +8,8 @@ import { MoreHorizontal, Search, X } from 'lucide-react';
 import { useToast } from '@/components/common/useToast';
 import StarterLoad from '@/components/materials/StarterLoad';
 import { deleteMaterial, mergeMaterials, restoreMaterial } from '@/app/actions/formulas';
+import { ScentThumb } from '@/components/materials/ScentPhoto';
+import { scentPhoto } from '@/lib/materials/photos';
 import MakeDilution from '@/components/materials/MakeDilution';
 import { kText } from '@/lib/i18n/wp/k';
 import { dilutionFor } from '@/lib/stock/dilutionFor';
@@ -656,44 +658,49 @@ export default function MaterialsTable({
                 return (
                   <tr key={row.id} className="group transition-colors duration-150 hover:bg-fill/45">
                     <td className={cell}>
-                      <Link
-                        href={`/app/materials/edit/${row.id}`}
-                        className="font-semibold text-ink transition-colors hover:text-accent-ink hover:no-underline"
-                      >
-                        {row.name}
-                      </Link>
-                      {(row.cas || (row.parent_id && parent) || row.supplier_name) && (
-                        <small className="mt-0.5 block truncate text-xs text-muted">
-                          {[
-                            row.cas ? <span key="cas" className="font-mono text-2xs tabular-nums">{row.cas}</span> : null,
-                            row.parent_id && parent ? L.dilutionOf.replace('{name}', parent.name) : null,
-                            !row.parent_id && row.supplier_name ? row.supplier_name : null,
-                          ]
-                            .filter(Boolean)
-                            .reduce<React.ReactNode[]>((acc, part, idx) => (idx ? [...acc, ', ', part] : [part]), [])}
-                        </small>
-                      )}
-                      {tagsOf(row).length > 0 && (
-                        <span className="mt-1 flex flex-wrap gap-1">
-                          {tagsOf(row).map((t) => (
-                            <button
-                              key={t}
-                              type="button"
-                              onClick={() => {
-                                const next = tag.toLowerCase() === t.toLowerCase() ? '' : t;
-                                setTag(next);
-                                syncUrl({ tag: next });
-                              }}
-                              className={cx(
-                                'inline-flex min-h-6 items-center rounded-full px-2 text-2xs transition-colors',
-                                tag.toLowerCase() === t.toLowerCase() ? 'bg-accent text-on-accent' : 'bg-fill text-muted hover:text-ink',
-                              )}
-                            >
-                              {t}
-                            </button>
-                          ))}
-                        </span>
-                      )}
+                      <div className="flex items-center gap-3">
+                        <ScentThumb photo={scentPhoto(row, parent)} />
+                        <div className="min-w-0">
+                          <Link
+                            href={`/app/materials/edit/${row.id}`}
+                            className="font-semibold text-ink transition-colors hover:text-accent-ink hover:no-underline"
+                          >
+                            {row.name}
+                          </Link>
+                          {(row.cas || (row.parent_id && parent) || row.supplier_name) && (
+                            <small className="mt-0.5 block truncate text-xs text-muted">
+                              {[
+                                row.cas ? <span key="cas" className="font-mono text-2xs tabular-nums">{row.cas}</span> : null,
+                                row.parent_id && parent ? L.dilutionOf.replace('{name}', parent.name) : null,
+                                !row.parent_id && row.supplier_name ? row.supplier_name : null,
+                              ]
+                                .filter(Boolean)
+                                .reduce<React.ReactNode[]>((acc, part, idx) => (idx ? [...acc, ', ', part] : [part]), [])}
+                            </small>
+                          )}
+                          {tagsOf(row).length > 0 && (
+                            <span className="mt-1 flex flex-wrap gap-1">
+                              {tagsOf(row).map((t) => (
+                                <button
+                                  key={t}
+                                  type="button"
+                                  onClick={() => {
+                                    const next = tag.toLowerCase() === t.toLowerCase() ? '' : t;
+                                    setTag(next);
+                                    syncUrl({ tag: next });
+                                  }}
+                                  className={cx(
+                                    'inline-flex min-h-6 items-center rounded-full px-2 text-2xs transition-colors',
+                                    tag.toLowerCase() === t.toLowerCase() ? 'bg-accent text-on-accent' : 'bg-fill text-muted hover:text-ink',
+                                  )}
+                                >
+                                  {t}
+                                </button>
+                              ))}
+                            </span>
+                          )}
+                        </div>
+                      </div>
                     </td>
 
                     <td className={cx(cell, HIDE_MD, 'whitespace-nowrap text-ink/90')}>
