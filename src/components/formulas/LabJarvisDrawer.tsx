@@ -67,6 +67,7 @@ export default function LabJarvisDrawer({
   hidden = false,
   queuedPrompt,
   onConsumeQueuedPrompt,
+  launcher,
   aiEnabled,
   formulaId,
   versionId,
@@ -91,6 +92,8 @@ export default function LabJarvisDrawer({
   hidden?: boolean;
   queuedPrompt?: QueuedPrompt | null;
   onConsumeQueuedPrompt?: () => void;
+  /** De ronde knop; uit als The Lab zelf Vraag Lumen toont. */
+  launcher?: boolean;
   aiEnabled: boolean;
   formulaId: string;
   versionId: string;
@@ -411,6 +414,7 @@ export default function LabJarvisDrawer({
     <LabJarvisView
       open={open}
       onOpenChange={onOpenChange}
+      launcher={launcher}
       aiEnabled={aiEnabled}
       busy={busy}
       messages={messages}

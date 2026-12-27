@@ -310,6 +310,18 @@ describe('IdeaJourney', () => {
     }
   });
 
+  test('in the lab it is one line, and making a batch is left to the lab itself', () => {
+    const inLab = (ui: React.ReactNode) => <AtelierTabContext.Provider value="lab">{ui}</AtelierTabContext.Provider>;
+    const { rerender } = render(inLab(journey({ kind: 'batch' })));
+    expect(screen.getByRole('region', { name: 'Progress of this idea' })).toHaveTextContent('Step 2 of 3: LabNext up');
+    expect(screen.queryByRole('button')).toBeNull();
+    rerender(inLab(journey({ kind: 'href', href: '/app/batches' }, { nl: true })));
+    expect(screen.getByRole('region', { name: 'Voortgang van dit idee' })).toHaveTextContent('Stap 2 van 3: Lab');
+    expect(screen.getByRole('link', { name: 'Go' })).toBeInTheDocument();
+    rerender(inLab(journey({ kind: 'none' }, { celebrate: false, steps: steps.map((s) => ({ ...s, done: true })) })));
+    expect(screen.getByRole('region')).toHaveTextContent(/^Next up$/);
+  });
+
   test('finish: busy, failure toast, success refresh; finished text is bold', async () => {
     const user = userEvent.setup();
     const done = steps.map((s) => ({ ...s, done: true }));

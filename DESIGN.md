@@ -95,7 +95,7 @@ Eén scherm per batch: een korte kop, het **Nu-paneel** met de ene hoofdactie en
 ## Lumen en een lege formule
 
 - **Lumen** staat op elke pagina als zwevende knop en krijgt mee wat er op die pagina staat (`lib/ai/pageSnapshot.ts`, als tekst) plus de gegevens erachter (`lib/ai/pageContext.ts`, op de server). Het venster zweeft, is in hoogte versleepbaar en staat nergens vast naast de inhoud. In een `Drawer` opent de knop in de kop hetzelfde gesprek over dat paneel.
-- **Een lege formule** (`lab/LabStart`) toont twee wegen: Lumen een eerste versie laten maken, of zelf kiezen. Zolang dit scherm er staat, heeft de stappenbalk geen knop (`quietOn`). Kies je zelf iets terwijl Lumen bezig is, dan stopt Lumen. Koos je bij het idee al geuren, dan staan die bovenaan met foto en grondstof ("Rose, Citronellol") en gaan ze met één knop samen op de weegschaal.
+- **Een lege formule** (`lab/LabStart`) toont twee wegen: geuren kiezen op foto (de hoofdknop), of Lumen een eerste versie laten maken (`lab/LumenStart`). Zolang dit scherm er staat, heeft de stappenbalk geen knop (`quietOn`). Kies je zelf iets terwijl Lumen bezig is, dan stopt Lumen. Geuren die je bij het idee koos en in huis hebt, staan meteen als regel klaar zonder gewicht.
 - Een **tekstvak** waar meer dan één zin in past, is een `AutoTextarea` met `CONTROL`: het groeit mee.
 
 ## Eerste start, titels en lege schermen
@@ -110,13 +110,22 @@ Eén scherm per batch: een korte kop, het **Nu-paneel** met de ene hoofdactie en
 
 - `scentPhoto()` (`lib/materials/photos.ts`) kiest per stof waar ze naar ruikt: eerst op CAS, dan op het eerste herkenbare woord in de naam of geurbeschrijving. Niets herkenbaars of een oplosmiddel: geen foto, nooit een gok op familie.
 - `ScentThumb` (36 px, `rounded-sm`) staat links van de naam in lijsten en keuzelijsten; zonder foto blijft er een grijs vakje zodat namen uitgelijnd blijven. `ScentPhotoCard` toont de grote foto op de pagina van de grondstof, met maker en licentie (verplicht bij CC BY).
-- **Piramide in het lab** (`lab/LayerPyramid`): *Piramide* is een driehoek, *Foto's* dezelfde drie lagen met een foto per grondstof. Elke laag toont haar aandeel van de zuivere geurstof naast een richtlijn (`LAYER_TARGET` in `lib/formulas/layers.ts`: top 15–30 %, hart 30–45 %, basis 30–55 %), met *Onder / Binnen / Boven richtlijn* als icoon en tekst (`LayerVerdict`, ook boven elke laag in de tabel). Tot 3 procentpunt ernaast is *Net onder* of *Net boven*, in grijs. Te veel puilt gestreept buiten de driehoek. Het is een vuistregel zonder bron, nooit een fout: geen rood. De weegregels staan er altijd onder.
-- **Kijken mag altijd**: op een vergrendelde versie zit alleen wat iets wijzigt in een `fieldset disabled`. De gekozen weergave blijft onthouden in een cookie (`rememberView`).
-- **De + van een laag** opent het geurenorgel op die laag, vanuit *Foto's* ook op foto. Na één keuze gaat het dicht en staat de cursor bij de grammen.
 - **Alle geuren als foto's** (`ScentGallery`, `/app/materials?view=photos`): in kleur wat je hebt, vaal wat nog kan. Groepen staan in `SCENT_GROUPS` (`lib/materials/gallery.ts`); een nieuw beeld hoort in precies één groep. Zoeken gaat ook over de groep en over bekende stoffen; plek en familie gelden ook voor wat je nog niet hebt (`galleryRows` in `lib/materials/known.ts`, apart omdat de catalogus groot is).
 - **Toevoegen vanaf een foto** zoekt op CAS, nooit op het woord bij de foto. Lijkt een naam er alleen op, dan stelt `lookupMaterial` hem voor (`near`) en vult hij niets in.
 - **Een idee beginnen** (`MotifPicker`): gekozen foto's worden geuren in de piramide, met je eigen grondstof als je er een hebt (`picksFor`).
 - Nieuw beeld: `<key>.webp` (640 × 480) en `<key>-s.webp` (96 × 96) in `public/assets/scents`, een regel in `MOTIFS` en de bron in `photoCredits.json`. Alleen CC0, publiek domein of CC BY.
+
+## The Lab en "Kies geuren"
+
+- **De geuren staan meteen in beeld**: minstens vijf regels op 390 × 844 en vier op 1280 × 720. Daarom gebruikt dit tabblad `PageHeader compact`, staat de reis op één regel (op een telefoon alleen als er een knop bij hoort) en is de balk van het blad één rij; smal zitten versies en de rest achter één knop. *Batch maken* staat er één keer: in de kop, of onder 1024 px in de balk onderaan. Er zweeft niets over de regels: Lumen opent met de knop in de balk (`data-ask-lumen`), de ronde knop staat er alleen bij een lege formule. De hoofdknop is *Geuren toevoegen*.
+- **Eén lijst geuren** voor Inspiratie en The Lab. `LabEditor` is de bron en deelt zijn stand via `ScentChoiceProvider`; Inspiratie laat dezelfde acties daar uitvoeren, dus Ongedaan maken werkt overal. Wat je hebt is een regel in de versie, wat je nog niet hebt is een wens bij het idee (`lib/formulas/scentChoice.ts`).
+- **Kies geuren** (`lab/ChooseScents`) is de enige plek om te kiezen: foto's boven, de bakjes Top, Hart en Basis onderaan. Een klik zet een geur in zijn gewone laag, slepen of de toetsen 1, 2 en 3 in een laag naar keuze. Wat er net gebeurde staat op de vaste regel boven de bakjes, nooit als melding over de foto's. Vervangen gebruikt hetzelfde venster, zonder bakjes.
+- **Alles wat slepen kan, kan ook met een klik en met het toetsenbord.** Slepen loopt via `useScentDrag` (`data-drag`, `data-zone`); op een aanraakscherm eerst even vasthouden, zodat scrollen blijft werken.
+- **Een regel** (`lab/LabRow`): foto, naam, balk, grammen. De balk begint bij nul en is evenredig met de grammen; een rood streepje is de IFRA-limiet. De schaal staat stil zolang je sleept. Al het andere zit achter het pijltje. De indeling volgt de breedte van het blad (`@container`), niet die van het scherm.
+- **Laag en vervliegen zijn twee dingen.** De gekozen laag hoort bij de versie (`formula_items.layer`, leeg = die van de grondstof) en telt voor de piramide. Hoe lang een geur blijft, komt altijd van de grondstof zelf.
+- **Het hele parfum** (`lab/LabWhole`): de piramide op echte aandelen en vier controles. Op een telefoon is het een vaste balk (`data-lab-bar`; zwevende knoppen en meldingen blijven erboven via `--lab-bar`). De richtlijn per laag (`LAYER_TARGET`: top 15 tot 30 %, hart 30 tot 45 %, basis 30 tot 55 %) is een vuistregel zonder bron: nooit rood.
+- **IFRA in woorden**: "binnen de IFRA-limieten", nooit "veilig". Onbekend is nooit goed (`safetyOf`).
+- **Bewaren** gaat vanzelf. Mislukt het, dan blijft dat in beeld met *Probeer opnieuw*, in The Lab en bij Inspiratie. Een vaste versie toont alles, met één weg verder: *Ga verder in een nieuwe versie*.
 
 ## Primitieven (`src/components/ui.tsx`)
 
@@ -136,7 +145,7 @@ Herbruikbare bouwstenen in plaats van herhaalde classreeksen:
 - **Knop**: primair (accent), secundair (grijze vulling, geen rand), stil, klein, gevaar (rood getint). Toestanden: hover, ingedrukt, focus, uitgeschakeld, bezig.
 - **Veld**: label boven, grijze invulling, blauwe focusring, rode ring bij een fout, foutmelding en hulptekst.
 - **Segment**, **lijst met rijen**, **menu met gekleurde icoontjes**, **melding met ongedaan maken**, **laadskelet**, **lege toestand**.
-- Lab-specifiek: **fles**, **beaker**, **werkblad**, **nootpiramide**, **meter**, **Lumen-balk** (zie `src/components/`).
+- Lab-specifiek: **fles**, **beaker**, **werkblad**, **hoeveelheidsbalk**, **piramide**, **Lumen-balk** (zie `src/components/`).
 
 ## Toegankelijkheid
 

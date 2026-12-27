@@ -447,10 +447,11 @@ export function suggestPairings(
 
     let reason = '';
     if (directMatches.length > 0) {
-      const names = directMatches.slice(0, 2).join(' & ');
+      /* De naam tussen haakjes maakt de reden onleesbaar lang op een tegel. */
+      const names = directMatches.slice(0, 2).map((name) => name.replace(/\s*\([^)]*\)/g, '')).join(' & ');
       reason = nl ? `Past bij ${names}` : `Pairs with ${names}`;
       if (fills) {
-        reason += nl ? ` · vult ${tierWord(fills)}` : ` · adds ${tierWord(fills)}`;
+        reason += nl ? `, vult ${tierWord(fills)}` : `, adds ${tierWord(fills)}`;
       }
     } else if (fills) {
       reason = nl ? `Vult ontbrekende ${tierWord(fills)}noot` : `Fills missing ${tierWord(fills)} note`;

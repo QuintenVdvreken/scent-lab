@@ -5,6 +5,7 @@
 import type { createClient } from '@/lib/db/server';
 import { asSnapshot, hasFullSnapshot, type BatchSnapshot } from '@/lib/batches/snapshot';
 import { glassOf, versionLines, type Glass, type MixRow } from '@/lib/batches/mix';
+import { versionItems } from '@/lib/formulas/versionItems';
 import { loadParts, type BatchPart } from '@/lib/batches/parts';
 import { checkGlass, type BatchPurpose, type GlassInput, type PreflightCheck } from '@/lib/batches/preflight';
 import { preflightCarrier, preflightLine, reconstructSnapshot, type MaterialContext } from '@/lib/batches/snapshotServer';
@@ -93,12 +94,13 @@ export interface MixVersion {
 }
 
 /** Gram olie in een versie, zonder de alcohol die oude versies nog in de formule hadden. */
-export async function versionOil(s: Db, versionId: string, carriers: ReadonlySet<string>): Promise<{ oil: number; flags: Map<string, string> }> {
-  const { data } = await s.from('formula_items').select('material_id,grams,flag').eq('version_id', versionId);
-  const items = (data ?? []) as { material_id: string; grams: number; flag: string | null }[];
+export async function versionOil(s: Db, versionId: string, carriers: ReadonlySet<string>): Promise<{ oil: number; flags: Map<string, string>; layers: Map<string, string> }> {
+  const { data } = await versionItems(s, versionId, 'material_id,grams,flag');
+  const items = data ?? [];
   return {
     oil: items.reduce((sum, item) => sum + (carriers.has(item.material_id) ? 0 : Number(item.grams)), 0),
     flags: new Map(items.map((item) => [item.material_id, item.flag ?? ''])),
+    layers: new Map(items.map((item) => [item.material_id, item.layer ?? ''])),
   };
 }
 
@@ -119,7 +121,7 @@ export async function versionFromGlass(s: Db, batch: MixBatch, oilLines: { mater
     p_version: id as string,
     p_notes: note,
     p_ifra: batch.category,
-    p_items: items.map((item, position) => ({ ...item, position, flag: source.flags.get(item.material_id) ?? '' })),
+    p_items: items.map((item, position) => ({ ...item, position, flag: source.flags.get(item.material_id) ?? '', layer: source.layers.get(item.material_id) ?? '' })),
   });
   const { data: row } = await s.from('formula_versions').select('version').eq('id', id as string).single();
   if (failed || !row) {

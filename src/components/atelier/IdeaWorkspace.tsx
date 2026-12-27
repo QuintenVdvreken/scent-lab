@@ -4,12 +4,12 @@ import { HidePageLumen } from '@/components/ai/LumenContext';
 import { createContext, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { CheckCircle2, FlaskConical, MoreHorizontal, Split } from 'lucide-react';
-import { Button, PageHeader, tabBar, tabItem } from '@/components/ui';
+import { CheckCircle2, ChevronLeft, FlaskConical, MoreHorizontal, Split } from 'lucide-react';
+import { Button, PageHeader, cx, tabBar, tabItem } from '@/components/ui';
 import { confirmAction } from '@/components/ui/Confirm';
 import { pushToast } from '@/components/ui/ToastProvider';
 import { setFormulaStatus } from '@/app/actions/formulas';
-import { MenuButton } from './MenuButton';
+import { MenuButton, type MenuEntry } from './MenuButton';
 
 export type AtelierTab = 'inspiration' | 'lab' | 'iterations' | 'settings';
 
@@ -200,25 +200,51 @@ export default function IdeaWorkspace({
   const trialDisabled = lines < 2;
   const showFinish = !closed && !empty && finishMode !== 'hidden';
 
+  /* In The Lab telt elke regel hoogte: de kop en de reis gaan daar op één regel, zodat je geuren meteen in beeld staan. */
+  const lab = tab === 'lab';
+  const roundIcon = <Split className="size-3.5 text-muted" aria-hidden="true" />;
+  const finishItem: MenuEntry = { key: 'finish', label: `${labels.finish}…`, icon: <CheckCircle2 className="size-3.5 text-muted" aria-hidden="true" />, onSelect: () => void finish() };
+  /* Op een telefoon zit in The Lab alles van de kop achter één knop; Batch maken staat daar al onderaan. */
+  const phoneItems: MenuEntry[] = [
+    ...(!empty && roundLabel
+      ? [{ key: 'round', label: trialDisabled ? <span className="block py-1.5 whitespace-normal">{roundLabel}<span className="block text-xs">{labels.trialNeedsTwo}</span></span> : roundLabel, icon: roundIcon, onSelect: openRound, disabled: trialDisabled }]
+      : []),
+    ...(showFinish ? [finishItem] : []),
+  ];
+
   return (
     <AtelierTabContext.Provider value={tab}>
       <PageHeader
+        compact={lab}
         title={
-          <span className="flex flex-wrap items-baseline gap-2.5">
+          <span className={cx('items-baseline gap-2.5', lab ? 'inline' : 'flex flex-wrap')}>
             <span>{formulaName}</span>
-            <span className="font-mono text-sm font-medium text-muted">{formulaCode}</span>
+            <span className={cx('font-mono text-sm font-medium text-muted', lab && 'ml-2.5')}>{formulaCode}</span>
           </span>
         }
         children={
-          <p className="text-sm text-muted">
-            <Link href="/app/atelier">{backLabel}</Link>
-          </p>
+          lab ? (
+            <Link href="/app/atelier" aria-label={backLabel} title={backLabel} className="-ml-2 grid size-9 shrink-0 place-items-center rounded-control text-muted hover:bg-fill hover:text-ink pointer-coarse:size-11">
+              <ChevronLeft className="size-5" aria-hidden="true" />
+            </Link>
+          ) : (
+            <p className="text-sm text-muted">
+              <Link href="/app/atelier">{backLabel}</Link>
+            </p>
+          )
         }
         sub={sub}
         actions={
           /* Op een telefoon zonder icoontjes, zodat de knoppen op een rij passen. */
-          <div className="contents max-sm:[&_button]:px-3.5 max-sm:[&_svg]:hidden">
-            {closed && closeButton}
+          <>
+          {closed && lab && closeButton}
+          {lab && phoneItems.length > 0 && (
+            <div className="sm:hidden [&_button]:pointer-coarse:h-11">
+              <MenuButton label={<span className="sr-only">{labels.more}</span>} icon={<MoreHorizontal className="size-4" aria-hidden="true" />} iconOnly size="md" align="end" disabled={finishing} items={phoneItems} />
+            </div>
+          )}
+          <div className={lab ? 'contents max-sm:hidden' : 'contents max-sm:[&_button]:px-3.5 max-sm:[&_svg]:hidden'}>
+            {closed && !lab && closeButton}
             {showFinish && finishMode === 'direct' && (
               <Button variant="secondary" onClick={() => void finish()} aria-busy={finishing || undefined} disabled={finishing}>
                 <CheckCircle2 className="size-4" aria-hidden="true" />
@@ -232,7 +258,7 @@ export default function IdeaWorkspace({
               </Button>
             )}
             {!empty && (
-              <Button variant="secondary" onClick={openBatch}>
+              <Button variant="secondary" onClick={openBatch} className={lab ? 'max-lg:hidden' : undefined}>
                 <FlaskConical className="size-4" aria-hidden="true" />
                 {batchNewLabel}
               </Button>
@@ -244,7 +270,7 @@ export default function IdeaWorkspace({
                 size="md"
                 align="end"
                 disabled={finishing}
-                items={[{ key: 'finish', label: `${labels.finish}…`, icon: <CheckCircle2 className="size-3.5 text-muted" aria-hidden="true" />, onSelect: () => void finish() }]}
+                items={[finishItem]}
               />
             )}
             {!empty && roundLabel && trialDisabled && (
@@ -254,13 +280,14 @@ export default function IdeaWorkspace({
               </p>
             )}
           </div>
+          </>
         }
       />
 
       {closedBanner}
       {journey ? <div>{journey}</div> : null}
 
-      <nav className={tabBar} role="tablist" aria-label={navLabel}>
+      <nav className={cx(tabBar, lab && 'mb-3!')} role="tablist" aria-label={navLabel}>
         {tabs.map((item) => {
           const active = tab === item.key;
           return (

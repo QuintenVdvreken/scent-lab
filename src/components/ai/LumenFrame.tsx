@@ -63,6 +63,7 @@ export default function LumenFrame({
   tools,
   onClear,
   besideLauncher,
+  launcher: showLauncher = true,
   nl,
   children,
 }: {
@@ -77,6 +78,8 @@ export default function LumenFrame({
   onClear?: () => void;
   /** Knop naast de ronde knop, bv. inspreken. */
   besideLauncher?: ReactNode;
+  /** Uit als de pagina zelf een knop heeft (`data-ask-lumen`): dan ligt er niets over de inhoud. */
+  launcher?: boolean;
   nl: boolean;
   children: ReactNode;
 }) {
@@ -91,10 +94,10 @@ export default function LumenFrame({
 
   const away = useScrollAway(phone && !open);
 
-  /* Na sluiten gaat de focus terug naar de ronde knop. */
+  /* Na sluiten gaat de focus terug naar de knop die Lumen opent. */
   const was = useRef(open);
   useEffect(() => {
-    if (was.current && !open) launcher.current?.focus({ preventScroll: true });
+    if (was.current && !open) (launcher.current ?? document.querySelector<HTMLElement>('[data-ask-lumen]'))?.focus({ preventScroll: true });
     was.current = open;
   }, [open]);
 
@@ -111,13 +114,14 @@ export default function LumenFrame({
   }, [open, onOpenChange]);
 
   if (!open) {
+    if (!showLauncher) return <div ref={root as Ref<HTMLDivElement>} className="hidden" />;
     return (
       <div
         ref={root as Ref<HTMLDivElement>}
         data-lumen=""
         data-lumen-dock="float"
         className={cx(
-          'fixed right-5 bottom-[calc(var(--dock)+12px)] z-[60] flex items-center gap-2 transition-[opacity,transform] duration-200 focus-within:translate-y-0 focus-within:opacity-100 motion-reduce:transition-none md:bottom-5 print:hidden',
+          'fixed right-5 bottom-[calc(var(--dock)+var(--lab-bar)+12px)] z-[60] flex items-center gap-2 transition-[opacity,transform] duration-200 focus-within:translate-y-0 focus-within:opacity-100 motion-reduce:transition-none md:bottom-[calc(var(--lab-bar)+1.25rem)] print:hidden',
           away && 'pointer-events-none translate-y-4 opacity-0 focus-within:pointer-events-auto',
         )}
       >

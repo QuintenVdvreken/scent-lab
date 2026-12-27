@@ -191,3 +191,26 @@ test('on a phone the button steps aside while you scroll down, and comes back on
   expect(box()).not.toHaveClass('opacity-0');
   window.scrollY = 0;
 });
+
+test('a page with its own button gets no floating one; the focus goes back to that button', async () => {
+  const user = userEvent.setup();
+  function Page() {
+    const [open, setOpen] = useState(false);
+    return (
+      <>
+        <button type="button" data-ask-lumen="" onClick={() => setOpen(true)}>
+          ask
+        </button>
+        <LumenFrame open={open} onOpenChange={setOpen} busy={false} nl={false} launcher={false} besideLauncher={<i>mic</i>}>
+          <input aria-label="inside" />
+        </LumenFrame>
+      </>
+    );
+  }
+  render(<Page />);
+  expect(screen.queryByText('mic')).toBeNull();
+  expect(screen.getAllByRole('button')).toHaveLength(1);
+  await user.click(screen.getByRole('button', { name: 'ask' }));
+  await user.click(screen.getByRole('button', { name: 'Close' }));
+  expect(screen.getByRole('button', { name: 'ask' })).toHaveFocus();
+});

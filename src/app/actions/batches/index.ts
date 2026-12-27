@@ -14,6 +14,7 @@ import { batchSchema } from '@/lib/batches/schema';
 import { blockingChecks, openChecks, type BatchPurpose, type PreflightCode } from '@/lib/batches/preflight';
 import { finishSnapshot, loadMaterialContext, reconstructSnapshot, refsFor, serverPreflight, snapItem } from '@/lib/batches/snapshotServer';
 import { actualByMaterial, asSnapshot, hasFullSnapshot } from '@/lib/batches/snapshot';
+import { versionItems } from '@/lib/formulas/versionItems';
 import { concentrateFor, isProductKind, pickCarrier, type ProductKind } from '@/lib/formulas/product';
 async function auth() { const s = await createClient(); const { data: { user } } = await s.auth.getUser(); if (!user) redirect('/login'); return s; }
 const refresh = () => revalidatePath('/app', 'layout');
@@ -73,7 +74,7 @@ export async function createBatch(versionId: string, targetG: number, pack?: { b
   if (!v) return { ok: false, reason: 'db', detail: 'versie niet gevonden' };
   const { data: f } = await s.from('formulas').select('code,name').eq('id', v.formula_id).single();
   if (!f) return { ok: false, reason: 'db', detail: 'formule niet gevonden' };
-  const { data: formulaRows } = await s.from('formula_items').select('material_id,grams,position').eq('version_id', versionId).order('position');
+  const { data: formulaRows } = await versionItems(s, versionId, 'material_id,grams,position');
   /* Regels met 0 g zijn geen regels om te wegen. */
   const formulaItems = (formulaRows ?? []).filter((i) => Number(i.grams) > 0);
   const total = formulaItems.reduce((a, i) => a + Number(i.grams), 0);
@@ -107,13 +108,13 @@ export async function createBatch(versionId: string, targetG: number, pack?: { b
     carrier.grams = targetG - concentrateG;
   }
   const items = [
-    ...formulaItems.map((i) => ({ material_id: String(i.material_id), grams: Number(i.grams), position: i.position as number | null, carrier: false })),
-    ...(carrier ? [{ material_id: carrier.id, grams: 0, position: formulaItems.length, carrier: true }] : []),
+    ...formulaItems.map((i) => ({ material_id: String(i.material_id), grams: Number(i.grams), position: i.position as number | null, carrier: false, layer: i.layer ?? null })),
+    ...(carrier ? [{ material_id: carrier.id, grams: 0, position: formulaItems.length, carrier: true, layer: null }] : []),
   ];
   const plannedOf = (i: { grams: number; carrier: boolean }) => (carrier && i.carrier ? round3(carrier.grams) : round3(i.grams * fac));
   const category = String(v.ifra_category ?? '4');
   const ctx = await loadMaterialContext(s, items.map((i) => i.material_id));
-  const lineInputs = items.map((i) => ({ item_id: crypto.randomUUID() as string, material_id: i.material_id, grams: i.grams, planned_g: plannedOf(i), carrier: i.carrier }));
+  const lineInputs = items.map((i) => ({ item_id: crypto.randomUUID() as string, material_id: i.material_id, grams: i.grams, planned_g: plannedOf(i), carrier: i.carrier, layer: i.layer }));
   const isTrial = choice?.kind === 'trial';
   const checks = serverPreflight(ctx, {
     items: lineInputs,

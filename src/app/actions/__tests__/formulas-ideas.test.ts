@@ -124,7 +124,7 @@ describe('saveVersion and version state', () => {
     db.on('formula_versions', 'select', { error: { code: '42703' } });
     expect(await saveVersion(UUID, payload)).toEqual({ ok: true });
     expect((db.find('rpc:replace_formula_items')[0].payload as any).p_items).toEqual([
-      { material_id: UUID, grams: 1.235, flag: '', position: 0 }, { material_id: UUID2, grams: 2, flag: 'weak', position: 1 },
+      { material_id: UUID, grams: 1.235, flag: '', layer: '', position: 0 }, { material_id: UUID2, grams: 2, flag: 'weak', layer: '', position: 1 },
     ]);
     db.on('formula_versions', 'select', { data: null });
     expect(await saveVersion(UUID, { ...payload, product: { kind: 'spray', pct: 18.04, carrierId: null } })).toEqual({ ok: true });

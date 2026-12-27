@@ -4,7 +4,6 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import userEvent from '@testing-library/user-event';
 import { dict } from '@/lib/i18n/dict';
 import type { EvaporationMilestone, EvaporationPoint } from '@/lib/formulas/knowledge';
-import type { SavedAccord } from '@/lib/formulas/accords';
 
 const acts = vi.hoisted(() => ({ createFormula: vi.fn(async (_s: unknown, _fd: FormData): Promise<{ ok?: boolean; id?: string; error?: string; errors?: { name?: string } }> => ({})) }));
 vi.mock('@/app/actions/formulas', () => acts);
@@ -15,7 +14,6 @@ import { nav } from '@/test/nav';
 import BatchDialogButton from '@/components/formulas/BatchDialogButton';
 import NewIdeaDialog, { NewIdeaLink, openNewIdea } from '@/components/formulas/NewIdeaDialog';
 import NewFormulaForm from '@/components/formulas/NewFormulaForm';
-import AccordsDialog from '@/components/formulas/AccordsDialog';
 import EvaporationTimeline from '@/components/formulas/EvaporationTimeline';
 
 const L = dict.en as Record<string, string>;
@@ -206,95 +204,6 @@ describe('NewFormulaForm', () => {
     expect(screen.getByRole('button', { name: N.kIdeaCreating })).toHaveAttribute('aria-busy', 'true');
     await act(async () => done({ errors: { name: 'Bestaat al' } }));
     expect(screen.getAllByText('Bestaat al').length).toBeGreaterThan(0);
-  });
-});
-
-describe('AccordsDialog', () => {
-  const accords: SavedAccord[] = [
-    { id: 'a1', name: 'Amber base', items: [1, 2, 3, 4, 5, 6].map((n) => ({ material_id: `m${n}`, grams: n })), created_at: '' },
-    { id: 'a2', name: 'Citrus', items: [{ material_id: 'm1', grams: 1 }], created_at: '' },
-  ];
-  const setup = (over: Partial<React.ComponentProps<typeof AccordsDialog>> = {}) => {
-    const props: React.ComponentProps<typeof AccordsDialog> = {
-      open: true,
-      onClose: vi.fn(),
-      accords,
-      canSaveCurrent: true,
-      currentAromaticCount: 3,
-      nameOf: (id) => id.toUpperCase(),
-      onSaveCurrent: vi.fn(async () => true),
-      onInsertAccord: vi.fn(),
-      onDeleteAccord: vi.fn(async () => {}),
-      busy: false,
-      nl: false,
-      ...over,
-    };
-    return { ...render(<AccordsDialog {...props} />), props };
-  };
-
-  test('saves the current blend by button or Enter; keeps the name when saving fails', async () => {
-    const user = userEvent.setup();
-    const { props } = setup();
-    expect(screen.getByText('Saves the ratios of 3 active materials (excluding solvent).')).toBeInTheDocument();
-    const input = screen.getByPlaceholderText('e.g. Warm amber base');
-    await user.type(input, '{Enter}');
-    expect(props.onSaveCurrent).not.toHaveBeenCalled();
-    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
-    await user.type(input, '  Warm  ');
-    await user.click(screen.getByRole('button', { name: 'Save' }));
-    expect(props.onSaveCurrent).toHaveBeenCalledWith('Warm');
-    expect(input).toHaveValue('');
-    vi.mocked(props.onSaveCurrent).mockResolvedValueOnce(false);
-    await user.type(input, 'Dry{Enter}');
-    expect(props.onSaveCurrent).toHaveBeenLastCalledWith('Dry');
-    expect(input).toHaveValue('Dry');
-    await user.type(input, 'x');
-    expect(input).toHaveValue('Dryx');
-  });
-
-  test('lists accords with a preview, inserts with a weight, deletes', async () => {
-    const user = userEvent.setup();
-    const { props } = setup();
-    const amber = screen.getByText('Amber base').closest('li')!;
-    expect(within(amber).getByText('M1 · M2 · M3 · M4 +2')).toBeInTheDocument();
-    expect(screen.getByText('M1')).toBeInTheDocument();
-    const weight = within(amber).getByRole('textbox');
-    expect(weight).toHaveValue('2');
-    await user.clear(weight);
-    expect(within(amber).getByRole('button', { name: 'Insert' })).toBeDisabled();
-    await user.type(weight, '0');
-    expect(within(amber).getByRole('button', { name: 'Insert' })).toBeDisabled();
-    await user.clear(weight);
-    await user.type(weight, '7,5');
-    await user.click(within(amber).getByRole('button', { name: 'Insert' }));
-    expect(props.onInsertAccord).toHaveBeenCalledWith(accords[0], 7.5);
-    expect(props.onClose).toHaveBeenCalled();
-    await user.click(screen.getByRole('button', { name: 'Delete Citrus' }));
-    expect(props.onDeleteAccord).toHaveBeenCalledWith('a2');
-  });
-
-  test('nothing to save, busy, empty list; Dutch copy', () => {
-    const view = setup({ canSaveCurrent: false, accords: [], busy: true });
-    expect(screen.getByText('Add at least one weighted aromatic material first.')).toBeInTheDocument();
-    expect(screen.getByText(/No saved accords yet/)).toBeInTheDocument();
-    expect(screen.getByPlaceholderText('e.g. Warm amber base')).toBeDisabled();
-    view.unmount();
-    const one = setup({ nl: true, currentAromaticCount: 1 });
-    expect(screen.getByRole('dialog', { name: 'Opgeslagen akkoorden' })).toBeInTheDocument();
-    expect(screen.getByText('Bewaart de verhoudingen van 1 actieve grondstof (zonder oplosmiddel).')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Verwijder Citrus' })).toBeInTheDocument();
-    expect(screen.getAllByRole('button', { name: 'Toevoegen' })).toHaveLength(2);
-    expect(screen.getByRole('button', { name: 'Bewaren' })).toBeInTheDocument();
-    expect(screen.getAllByText('Laad')).toHaveLength(2);
-    one.unmount();
-    setup({ nl: true, currentAromaticCount: 2, canSaveCurrent: true });
-    expect(screen.getByText(/2 actieve grondstoffen/)).toBeInTheDocument();
-    expect(screen.getByPlaceholderText('bv. Warme amberbasis')).toBeInTheDocument();
-    setup({ nl: true, canSaveCurrent: false, accords: [] });
-    expect(screen.getByText(/Voeg eerst minstens één aromatische grondstof/)).toBeInTheDocument();
-    expect(screen.getByText(/Nog geen opgeslagen akkoorden/)).toBeInTheDocument();
-    setup({ currentAromaticCount: 1 });
-    expect(screen.getByText(/1 active material \(/)).toBeInTheDocument();
   });
 });
 

@@ -26,7 +26,7 @@ export function resolveMaterials(rows: MaterialRow[]): Mat[] {
     };
   });
 }
-export interface Line { key: string; material: Mat; grams: number; flag?: 'strong' | 'weak' | null }
+export interface Line { key: string; material: Mat; grams: number; flag?: 'strong' | 'weak' | null; /** De laag die je zelf koos; leeg = die van de grondstof. */ layer?: Tier | null }
 export const STRENGTH_FACTOR: Record<number, number> = { 1: 1, 2: 2, 3: 4, 4: 8 };
 export const FINISHED_DENSITY = 0.9;
 
@@ -51,7 +51,7 @@ export function analyse(lines: Line[], category: string, refs: AllergenRef[]) {
   const aroma = lines.filter((l) => !l.material.isSolvent && l.grams > 0);
   const pyramid: Record<Tier, { key: string; name: string; weight: number }[]> = { top: [], heart: [], base: [] };
   const unplaced: string[] = [], missingStrength: string[] = [];
-  for (const l of aroma) { const pos = l.material.notePosition; if (pos) pyramid[pos].push({ key: l.key, name: l.material.name, weight: pure.get(l.key)!.purePct }); else unplaced.push(l.material.name); }
+  for (const l of aroma) { const pos = l.layer ?? l.material.notePosition; if (pos) pyramid[pos].push({ key: l.key, name: l.material.name, weight: pure.get(l.key)!.purePct }); else unplaced.push(l.material.name); }
   for (const k of Object.keys(pyramid) as Tier[]) pyramid[k].sort((a, b) => b.weight - a.weight);
   const infl: { key: string; name: string; score: number }[] = [];
   let pg = 0, ps = 0, lg = 0, lh = 0;

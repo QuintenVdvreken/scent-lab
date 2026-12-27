@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
-import { beforeEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { dict } from '@/lib/i18n/dict';
+import { lText } from '@/lib/i18n/wp/m';
 import type { MaterialRow } from '@/lib/types/materials';
 
 vi.mock('next/navigation', async () => (await import('@/test/nav')).navigation);
@@ -13,7 +14,7 @@ const acts = vi.hoisted(() => ({
   ensureAlcohol: vi.fn(async (): Promise<{ ok: boolean; id?: string }> => ({ ok: true, id: 'eth' })),
   patchMaterialMeta: vi.fn(async (..._a: unknown[]): Promise<{ ok: boolean; before?: Record<string, unknown> }> => ({ ok: true, before: { odor_desc: null } })),
   saveUserAccords: vi.fn(async (..._a: unknown[]): Promise<{ ok: boolean }> => ({ ok: true })),
-  labVersionState: vi.fn(async (..._a: unknown[]) => ({ lockedAt: null as string | null, reason: null as 'approved' | 'batch' | null })),
+  saveScentIdeas: vi.fn(async (..._a: unknown[]): Promise<{ ok: boolean }> => ({ ok: true })),
 }));
 vi.mock('@/app/actions/formulas', () => acts);
 
@@ -26,21 +27,18 @@ vi.mock('@/lib/lab/voice', () => ({ parseVoice: voice.parse }));
 /* Zware kinderen worden stand-ins die hun props bewaren, zodat de test hun callbacks direct kan aanroepen. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
-const kids = vi.hoisted(() => ({
-  organ: null as Any,
-  jarvis: null as Any,
-  accords: null as Any,
-  round: null as Any,
-  batch: null as Any,
-  timeline: null as Any,
-  pyramid: null as Any,
-  pickers: {} as Record<string, Any>,
+const kids = vi.hoisted(() => ({ choose: null as Any, whole: null as Any, jarvis: null as Any, round: null as Any, batch: null as Any }));
+vi.mock('@/components/formulas/lab/ChooseScents', () => ({
+  default: (p: Any) => {
+    kids.choose = p;
+    return p.open ? <div role="dialog" aria-label="choose" /> : null;
+  },
 }));
-vi.mock('@/components/formulas/MaterialOrgan', async (orig) => ({
+vi.mock('@/components/formulas/lab/LabWhole', async (orig) => ({
   ...(await orig<object>()),
   default: (p: Any) => {
-    kids.organ = p;
-    return <div data-testid="organ" />;
+    kids.whole = p;
+    return <div data-testid="whole" />;
   },
 }));
 vi.mock('@/components/formulas/LabJarvisDrawer', async (orig) => ({
@@ -48,12 +46,6 @@ vi.mock('@/components/formulas/LabJarvisDrawer', async (orig) => ({
   default: (p: Any) => {
     kids.jarvis = p;
     return <div data-testid="jarvis" data-open={String(p.open)} />;
-  },
-}));
-vi.mock('@/components/formulas/AccordsDialog', () => ({
-  default: (p: Any) => {
-    kids.accords = p;
-    return p.open ? <div data-testid="accords" /> : null;
   },
 }));
 vi.mock('@/components/rounds/RoundDialog', () => ({
@@ -68,45 +60,18 @@ vi.mock('@/components/formulas/lab/BatchDialog', () => ({
     return p.open ? <div data-testid="batch" /> : null;
   },
 }));
-vi.mock('@/components/formulas/EvaporationTimeline', () => ({
-  default: (p: Any) => {
-    kids.timeline = p;
-    return <div data-testid="timeline" />;
-  },
-}));
-vi.mock('@/components/formulas/lab/NotesPyramid', () => ({
-  default: (p: Any) => {
-    kids.pyramid = p;
-    return <div data-testid="pyramid" />;
-  },
-}));
-vi.mock('@/components/materials/MaterialPicker', () => ({
-  default: (p: Any) => {
-    kids.pickers[p.id] = p;
-    return (
-      <span>
-        <select aria-label={`picker ${p.id}`} value={p.value} onChange={(e) => p.onChange(e.target.value)}>
-          <option value="">-</option>
-          {p.options.map((o: Any) => (
-            <option key={o.id} value={o.id}>
-              {o.name}
-            </option>
-          ))}
-        </select>
-        <button type="button" onClick={p.onCancel}>
-          cancel {p.id}
-        </button>
-      </span>
-    );
-  },
-}));
+const ai = vi.hoisted(() => ({ requestAiNotice: vi.fn(async () => true) }));
+vi.mock('@/components/ai/AiNotice', () => ai);
 
 import LabEditor from '@/components/formulas/LabEditor';
+import { InspirationProvider } from '@/components/atelier/InspirationContext';
+import { ScentChoiceProvider, useScentChoice } from '@/components/atelier/ScentChoice';
 import { nav } from '@/test/nav';
 import { offerToPage } from '@/components/ai/useOffer';
 
 const L = dict.en as Record<string, string>;
 const N = dict.nl as Record<string, string>;
+const l = lText(false);
 
 const mat = (id: string, name: string, over: Partial<MaterialRow> = {}): MaterialRow => ({
   id,
@@ -178,351 +143,27 @@ const ui = (over: Partial<Props> = {}) => {
 };
 const grams = (name: string) => screen.getByRole('textbox', { name: `${L.colGrams}: ${name}` }) as HTMLInputElement;
 const pct = (name: string) => screen.getByRole('textbox', { name: `${L.labPct}: ${name}` }) as HTMLInputElement;
-const undoBtn = () => screen.getByRole('button', { name: 'Undo' });
-const redoBtn = () => screen.getByRole('button', { name: 'Redo' });
+const row = (name: string) => grams(name).closest('li')!;
+const gone = (name: string) => expect(screen.queryByRole('textbox', { name: `${L.colGrams}: ${name}` })).not.toBeInTheDocument();
+const undoBtn = () => screen.getByRole('button', { name: l.lUndo });
+const redoBtn = () => screen.getByRole('button', { name: l.lRedo });
 const wait = (ms: number) => act(() => new Promise((r) => setTimeout(r, ms)));
+/** Opent de details van een regel en drukt daar op een knop. */
+const press = async (user: ReturnType<typeof userEvent.setup>, name: string, button: string) => {
+  if (!within(row(name)).queryByText(l.lStock)) await user.click(within(row(name)).getByRole('button', { name: `More about ${name}` }));
+  await user.click(within(row(name)).getByRole('button', { name: button }));
+};
+const menu = async (user: ReturnType<typeof userEvent.setup>, name: string, item: string) => {
+  await user.click(screen.getByRole('button', { name }));
+  await user.click(screen.getByRole('menuitem', { name: item }));
+};
+const wall = (name: string) => kids.choose.wall.find((s: Any) => s.name === name);
+const put = (name: string, tier: string | null = null) => act(() => kids.choose.onPut(wall(name), tier));
 
 beforeEach(() => {
   nav.reset();
   window.location.hash = '';
-  for (const k of Object.keys(kids.pickers)) delete kids.pickers[k];
-});
-
-describe('LabEditor: the scale', () => {
-  test('groups rows by tier with totals, flags, stock shortage and an IFRA clamp', async () => {
-    const user = userEvent.setup();
-    ui();
-    expect(screen.getByRole('heading', { name: L.labBoardTitle })).toBeInTheDocument();
-    expect(screen.getByText('Top notes')).toBeInTheDocument();
-    expect(screen.getByText('Heart notes')).toBeInTheDocument();
-    expect(screen.getByText('Base notes')).toBeInTheDocument();
-    expect(screen.getByText('No position')).toBeInTheDocument();
-    expect(screen.getByText('Solvent')).toBeInTheDocument();
-    expect(grams('Bergamot').value).toBe('1');
-    expect(screen.getByText('10%')).toBeInTheDocument();
-    expect(screen.getByText(/short \(0\.50g\)/)).toBeInTheDocument();
-    // IFRA over: clamp button on the row
-    const clamp = screen.getByRole('button', { name: /^Clamp \d/ });
-    await user.click(clamp);
-    expect(Number(grams('Bergamot').value)).toBeLessThan(1);
-    await user.click(undoBtn());
-    expect(grams('Bergamot').value).toBe('1');
-    await user.click(redoBtn());
-    expect(Number(grams('Bergamot').value)).toBeLessThan(1);
-    // clear the flag
-    await user.click(screen.getByRole('button', { name: new RegExp(`^${L.flagWeak}`) }));
-    expect(screen.queryByRole('button', { name: new RegExp(`^${L.flagWeak}`) })).not.toBeInTheDocument();
-  });
-
-  test('photos view: a tap goes to the row, plus opens the organ on that layer; the largest share comes first', async () => {
-    const user = userEvent.setup();
-    ui({ items: [{ material_id: 'child', grams: 0, flag: null }, ...ITEMS, { material_id: 'berg', grams: 0, flag: null }] });
-    await user.click(screen.getByRole('button', { name: 'Photos' }));
-    const pyramid = screen.getByRole('region', { name: 'Scent pyramid' });
-    const [first, ...rest] = within(pyramid).getAllByRole('button', { name: /Bergamot/ });
-    expect(first).toHaveTextContent('16%');
-    expect(rest.map((b) => b.textContent)).toEqual(['Bergamot 10%bergamotnot weighed yet', 'Bergamotbergamotnot weighed yet']);
-    await user.click(within(pyramid).getByRole('button', { name: /Iso E Super/ }));
-    await wait(30);
-    expect(document.activeElement).toBe(grams('Iso E Super'));
-    await user.click(within(pyramid).getByRole('button', { name: `Add a scent to ${L.noteBase}` }));
-    expect(kids.organ).toMatchObject({ tierFilter: 'base', startView: 'photos' });
-    expect(screen.getByText('Top notes')).toBeInTheDocument();
-    /* Eén gekozen: het paneel gaat dicht en je typt meteen de grammen. */
-    act(() => kids.organ.onAdd('odd'));
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    await waitFor(() => expect(document.activeElement).toHaveAttribute('id', expect.stringMatching(/^lab-g-l/)));
-    expect(document.cookie).toContain('lab-view=photos');
-  });
-
-  test('typing grams is one step to undo, per line', async () => {
-    const user = userEvent.setup();
-    ui({ initialView: 'list' });
-    expect(screen.getByRole('button', { name: 'List' })).toHaveAttribute('aria-pressed', 'true');
-    await user.clear(grams('Iso E Super'));
-    await user.type(grams('Iso E Super'), '12');
-    await user.type(grams('Bergamot'), '5');
-    expect(grams('Bergamot').value).toBe('15');
-    await user.click(undoBtn());
-    expect([grams('Bergamot').value, grams('Iso E Super').value]).toEqual(['1', '12']);
-    await user.click(undoBtn());
-    expect(grams('Iso E Super').value).toBe('5');
-    await user.click(redoBtn());
-    expect(grams('Iso E Super').value).toBe('12');
-  });
-
-  test('list view shows the tier inline; editing grams validates on blur', async () => {
-    const user = userEvent.setup();
-    ui();
-    await user.click(screen.getByRole('button', { name: 'List' }));
-    expect(screen.getByRole('button', { name: 'List' })).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.queryByText('Top notes')).not.toBeInTheDocument();
-    expect(screen.getAllByText(L.noteTop).length).toBeGreaterThan(0);
-    const g = grams('Iso E Super');
-    await user.clear(g);
-    await user.type(g, 'abc');
-    await user.tab();
-    expect(screen.getByText(L.errMatNum)).toBeInTheDocument();
-    expect(g).toHaveAttribute('aria-invalid', 'true');
-    await user.clear(g);
-    await user.type(g, '4');
-    expect(screen.queryByText(L.errMatNum)).not.toBeInTheDocument();
-    await user.tab();
-    expect(g).toHaveAttribute('aria-invalid', 'false');
-  });
-
-  test('row details: odour, strength, stock, IFRA max, typical dose, nudges and set position', async () => {
-    const user = userEvent.setup();
-    ui({ dropsPerMl: 0 });
-    const toggles = screen.getAllByRole('button', { name: 'Toggle details' });
-    await user.click(toggles[0]); // Bergamot (top tier first)
-    expect(screen.getByText('Fresh citrus')).toBeInTheDocument();
-    expect(screen.getByText(L.strength)).toBeInTheDocument();
-    expect(screen.getByText(/Stock: 0\.50g/)).toBeInTheDocument();
-    expect(screen.getByText(/IFRA max/)).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: '+10%' }));
-    expect(grams('Bergamot').value).toBe('1.1');
-    await user.click(screen.getByRole('button', { name: '−10%' }));
-    expect(grams('Bergamot').value).toBe('0.99');
-    await user.click(screen.getByRole('button', { name: '+1 drop' }));
-    expect(grams('Bergamot').value).toBe('1.84');
-    await user.click(screen.getByRole('button', { name: '+0.1 g' }));
-    await user.click(screen.getByRole('button', { name: '+0.5 g' }));
-    expect(grams('Bergamot').value).toBe('2.44');
-    // collapse, open Mystery base: no position link
-    await user.click(screen.getAllByRole('button', { name: 'Toggle details' })[0]);
-    expect(screen.queryByText('Fresh citrus')).not.toBeInTheDocument();
-    await user.click(screen.getAllByRole('button', { name: 'Toggle details' })[3]);
-    expect(screen.getByRole('link', { name: 'Set position' })).toHaveAttribute('href', '/app/materials/edit/odd');
-  });
-
-  test('a row makes a dilution, in the solvent of the formula or else ethanol', async () => {
-    const user = userEvent.setup();
-    for (const solvent of ['dpg', '']) {
-      const view = ui({ version: { ...VERSION, id: 'dil', solvent } });
-      await user.click(screen.getAllByRole('button', { name: 'Toggle details' })[0]);
-      await user.click(screen.getByRole('button', { name: 'Make a dilution…' }));
-      expect(screen.getByRole('dialog', { name: 'Dilute Bergamot' })).toBeInTheDocument();
-      await user.click(screen.getByRole('button', { name: 'Close' }));
-      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-      view.unmount();
-    }
-  });
-
-  test('mute and unmute rows; remove a row', async () => {
-    const user = userEvent.setup();
-    ui();
-    await user.click(screen.getAllByRole('button', { name: 'Mute' })[0]);
-    expect(screen.getByText('muted')).toBeInTheDocument();
-    expect(pct('Bergamot')).toBeDisabled();
-    expect(pct('Bergamot').value).toBe('0');
-    await user.click(screen.getAllByRole('button', { name: 'Toggle details' })[0]);
-    expect(screen.queryByText('Quick nudge:')).not.toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Unmute' }));
-    expect(screen.queryByText('muted')).not.toBeInTheDocument();
-    await user.click(screen.getAllByRole('button', { name: 'Mute' })[1]);
-    await user.click(screen.getByRole('button', { name: /1 muted \(unmute all\)/ }));
-    expect(screen.queryByText('muted')).not.toBeInTheDocument();
-    // remove a muted, focused row
-    await user.click(screen.getAllByRole('button', { name: 'Mute' })[0]);
-    await user.click(screen.getByRole('button', { name: `${L.removeLine}: Bergamot` }));
-    expect(screen.queryByRole('textbox', { name: `${L.colGrams}: Bergamot` })).not.toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: `${L.removeLine}: Rose absolute` }));
-    expect(screen.queryByText('muted')).not.toBeInTheDocument();
-  });
-});
-
-describe('LabEditor: version lock', () => {
-  test('without props it asks the server; an approved version is read-only', async () => {
-    acts.labVersionState.mockResolvedValueOnce({ lockedAt: '2026-12-01', reason: 'approved' });
-    ui({ lock: undefined });
-    expect(await screen.findByText(L.bLockedApproved)).toBeInTheDocument();
-    expect(acts.labVersionState).toHaveBeenCalledWith(expect.stringMatching(/^v/));
-    expect(kids.batch.readOnly).toBe(true);
-    expect(screen.getAllByRole('button', { name: L.newVersion })).toHaveLength(1);
-    expect(grams('Bergamot')).toBeDisabled();
-    /* Kijken mag altijd. */
-    fireEvent.click(screen.getByRole('button', { name: 'Photos' }));
-    expect(screen.getByRole('button', { name: 'Photos' })).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.queryByRole('button', { name: /Add a scent to/ })).toBeNull();
-    // Lumen and the organ refuse changes
-    let token: unknown;
-    await act(async () => {
-      token = await kids.jarvis.onApplyActions([{ t: 'clear' }]);
-    });
-    expect(token).toBeUndefined();
-    expect(toast.flash).toHaveBeenCalledWith(L.bLockedErr);
-    toast.flash.mockClear();
-    await userEvent.setup().click(screen.getByRole('button', { name: /Scent organ/ }));
-    act(() => kids.organ.onAdd('child'));
-    expect(toast.flash).toHaveBeenCalledWith(L.bLockedErr);
-    // dialogs never save a locked version
-    expect(await kids.batch.beforeCreate()).toBe(true);
-    expect(await kids.round.beforeCreate()).toBe(true);
-  });
-
-  test('a lock from a weighed batch: a given lock is not asked for', async () => {
-    ui({ lock: { lockedAt: '2026-12-02', reason: 'batch' }, lastBatch: { kind: 'spray', pct: 20, carrierId: 'eth' } });
-    expect(screen.getByText(L.bLockedBatch)).toBeInTheDocument();
-    expect(acts.labVersionState).not.toHaveBeenCalled();
-    expect(kids.batch.lastBatch).toEqual({ kind: 'spray', pct: 20, carrierId: 'eth' });
-  });
-
-  test('a failed or late answer changes nothing', async () => {
-    acts.labVersionState.mockRejectedValueOnce(new Error('offline'));
-    ui({ lock: undefined });
-    await wait(10);
-    expect(screen.queryByText(L.bLockedBatch)).not.toBeInTheDocument();
-    cleanup();
-    let resolve!: (v: { lockedAt: string; reason: 'batch' }) => void;
-    acts.labVersionState.mockReturnValueOnce(new Promise((r) => (resolve = r)));
-    const { unmount } = ui({ lock: undefined });
-    unmount();
-    await act(async () => resolve({ lockedAt: 'x', reason: 'batch' }));
-  });
-
-  test('a lock arriving while you edit: no autosave, the new-version button explains, percent edits are dropped', async () => {
-    const user = userEvent.setup();
-    let resolve!: (v: { lockedAt: string; reason: 'approved' }) => void;
-    acts.labVersionState.mockReturnValueOnce(new Promise((r) => (resolve = r)));
-    ui({ lock: undefined });
-    await user.clear(pct('Rose absolute'));
-    await user.type(pct('Rose absolute'), '30');
-    await act(async () => resolve({ lockedAt: 'x', reason: 'approved' }));
-    fireEvent.blur(pct('Rose absolute'));
-    expect(grams('Rose absolute').value).toBe('2');
-    // something marks the formula changed (adding alcohol from the batch dialog): autosave stays quiet
-    await act(async () => void (await kids.batch.onAddAlcohol()));
-    await wait(1000);
-    expect(acts.saveVersion).not.toHaveBeenCalled();
-    toast.flash.mockClear();
-    await user.click(screen.getByRole('button', { name: L.bNewVersion }));
-    expect(toast.flash).toHaveBeenCalledWith(L.bLockedErr);
-    expect(acts.newVersion).not.toHaveBeenCalled();
-  });
-});
-
-describe('LabEditor: undo, keyboard and window events', () => {
-  test('Ctrl+Z and Ctrl+Shift+Z outside fields; ignored with Alt, in fields, for other keys or empty stacks', async () => {
-    const user = userEvent.setup();
-    ui();
-    fireEvent.keyDown(window, { key: 'z', ctrlKey: true });
-    fireEvent.keyDown(window, { key: 'z', ctrlKey: true, shiftKey: true });
-    fireEvent.keyDown(window, { key: 'z' });
-    await user.click(screen.getAllByRole('button', { name: 'Toggle details' })[2]);
-    await user.click(screen.getByRole('button', { name: '+0.5 g' }));
-    expect(grams('Iso E Super').value).toBe('5.5');
-    fireEvent.keyDown(window, { key: 'z', ctrlKey: true, altKey: true });
-    fireEvent.keyDown(grams('Iso E Super'), { key: 'z', ctrlKey: true });
-    fireEvent.keyDown(document.body, { key: 'y', metaKey: true });
-    expect(grams('Iso E Super').value).toBe('5.5');
-    fireEvent.keyDown(document.body, { key: 'Z', metaKey: true });
-    expect(grams('Iso E Super').value).toBe('5');
-    fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true, shiftKey: true });
-    expect(grams('Iso E Super').value).toBe('5.5');
-    // two presses before a render: the second finds an empty stack
-    act(() => {
-      fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true });
-      fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true });
-    });
-    expect(grams('Iso E Super').value).toBe('5');
-    act(() => {
-      fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true, shiftKey: true });
-      fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true, shiftKey: true });
-    });
-    expect(grams('Iso E Super').value).toBe('5.5');
-  });
-
-  test('#make-batch, hash changes and window events open the dialogs; Escape closes the batch dialog', async () => {
-    window.location.hash = '#make-batch';
-    ui();
-    expect(screen.getByTestId('batch')).toBeInTheDocument();
-    fireEvent.keyDown(document, { key: 'Enter' });
-    fireEvent.keyDown(document, { key: 'Escape' });
-    expect(screen.queryByTestId('batch')).not.toBeInTheDocument();
-    window.location.hash = '#other';
-    act(() => void window.dispatchEvent(new HashChangeEvent('hashchange')));
-    expect(screen.queryByTestId('batch')).not.toBeInTheDocument();
-    window.location.hash = '#make-batch';
-    act(() => void window.dispatchEvent(new HashChangeEvent('hashchange')));
-    expect(screen.getByTestId('batch')).toBeInTheDocument();
-    act(() => kids.batch.onClose());
-    act(() => void window.dispatchEvent(new Event('scentlab:open-batch')));
-    expect(screen.getByTestId('batch')).toBeInTheDocument();
-    act(() => void window.dispatchEvent(new Event('scentlab:open-round')));
-    expect(screen.getByTestId('round')).toBeInTheDocument();
-    act(() => kids.round.onClose());
-    expect(screen.queryByTestId('round')).not.toBeInTheDocument();
-  });
-});
-
-describe('LabEditor: the scent organ and adding materials', () => {
-  test('open from the ribbon or a tier; add, focus existing, collapse, Escape', async () => {
-    const user = userEvent.setup();
-    ui();
-    await user.click(screen.getByRole('button', { name: /Scent organ/ }));
-    expect(kids.organ.tierFilter).toBe('all');
-    expect(kids.jarvis.hidden).toBe(true);
-    fireEvent.keyDown(window, { key: 'a' });
-    fireEvent.keyDown(window, { key: 'Escape' });
-    expect(kids.jarvis.hidden).toBe(false);
-    await user.click(screen.getByRole('button', { name: L.noteHeart }));
-    expect(kids.organ.tierFilter).toBe('heart');
-    await wait(80);
-    act(() => kids.organ.onTierFilterChange('base'));
-    expect(kids.organ.tierFilter).toBe('base');
-    act(() => kids.organ.onFocusExisting('nope'));
-    expect(kids.jarvis.hidden).toBe(true);
-    act(() => kids.organ.onFocusExisting('iso'));
-    expect(kids.jarvis.hidden).toBe(false);
-    await wait(30);
-    expect(document.activeElement).toBe(grams('Iso E Super'));
-    await user.click(screen.getByRole('button', { name: /Scent organ/ }));
-    act(() => kids.organ.onCollapse());
-    expect(kids.jarvis.hidden).toBe(false);
-    // the organ item list knows what is in the formula, stock and knowledge hints
-    const iso = kids.organ.items.find((i: Any) => i.id === 'iso');
-    expect(iso).toMatchObject({ inFormula: true, formulaGrams: 5, stock: 100, familyLabel: 'Woody' });
-    expect(iso.roleHint).toMatch(/^backbone · typ\. 5–30% — /);
-    expect(kids.organ.items.find((i: Any) => i.id === 'odd')).toMatchObject({ roleHint: null, stock: null, inFormula: true });
-  });
-
-  test('quick add and the organ add a row and focus it; the highlight fades', async () => {
-    const user = userEvent.setup();
-    ui();
-    await user.selectOptions(screen.getByRole('combobox', { name: 'picker lab-pick' }), 'child');
-    await user.click(screen.getByRole('button', { name: /Scent organ/ }));
-    act(() => kids.organ.onAdd('jo'));
-    act(() => kids.organ.onCollapse());
-    act(() => kids.pickers['lab-pick'].onChange(''));
-    expect(grams('Bergamot 10%').value).toBe('');
-    expect(grams('Jojoba oil')).toBeInTheDocument();
-    await wait(1900);
-    // empty grams show no percent
-    expect(pct('Bergamot 10%').value).toBe('');
-  });
-
-  test('swap a material: open the picker by name, cancel, choose another', async () => {
-    const user = userEvent.setup();
-    ui({ items: [...ITEMS, { material_id: '', grams: 0, flag: null }, { material_id: 'gone', grams: 1, flag: null }] });
-    // an empty row is a picker straight away; cancelling keeps it open
-    const empty = Object.keys(kids.pickers).find((k) => k !== 'lab-pick')!;
-    await user.click(screen.getByRole('button', { name: `cancel ${empty}` }));
-    expect(kids.pickers[empty]).toBeDefined();
-    // unknown material shows the placeholder name
-    expect(screen.getAllByText(L.pickMaterial).length).toBeGreaterThan(0);
-    await user.click(screen.getByRole('button', { name: /^Mystery base/ }));
-    const id = Object.keys(kids.pickers).find((k) => kids.pickers[k].value === 'odd')!;
-    expect(kids.pickers[id].autoFocus).toBe(true);
-    await user.click(screen.getByRole('button', { name: `cancel ${id}` }));
-    expect(screen.queryByRole('button', { name: `cancel ${id}` })).not.toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: /^Mystery base/ }));
-    await user.selectOptions(screen.getByRole('combobox', { name: `picker ${id}` }), 'child');
-    expect(grams('Bergamot 10%').value).toBe('0.5');
-    // the empty row blocks saving
-    await wait(1000);
-    expect(acts.saveVersion).not.toHaveBeenCalled();
-  });
+  ai.requestAiNotice.mockResolvedValue(true);
 });
 
 const CONSTITUENTS = {
@@ -545,165 +186,144 @@ const ANNEX = {
   berg: [{ cas: 'B1', pct: 0.1 }],
 };
 
-describe('LabEditor: ribbon, scaling and versions', () => {
-  test('scale presets and a custom weight keep the ratios; invalid custom is ignored', async () => {
-    const user = userEvent.setup();
+describe('LabEditor: the formula', () => {
+  test('one line per scent in its layer, with solvents and scents without a layer apart', async () => {
     ui();
-    await user.click(screen.getByRole('button', { name: '10 g' }));
-    expect(screen.getByRole('button', { name: '10 g' })).toHaveAttribute('aria-pressed', 'true');
-    const custom = screen.getByRole('textbox', { name: 'Scale to custom weight in grams' });
-    await user.type(custom, 'x{Enter}');
-    expect(custom).toHaveValue('x');
-    await user.clear(custom);
-    await user.type(custom, '19{Enter}');
-    expect(custom).toHaveValue('');
-    expect(screen.getByText(/^Your materials/).textContent).toMatch(/^Your materials 19(\.00\d)? g, /);
+    const names = (region: string) => within(screen.getByRole('region', { name: region })).getAllByRole('listitem').map((item) => item.getAttribute('data-row') && item.querySelector('.font-semibold')!.textContent);
+    expect([L.noteTop, L.noteHeart, L.noteBase, l.lNoLayer, l.lSolvent].map(names)).toEqual([['Bergamot'], ['Rose absolute'], ['Iso E Super'], ['Mystery base'], ['DPG']]);
+    expect(row('Bergamot')).toHaveTextContent('only 0.5 g in stock');
+    expect(row('Bergamot')).toHaveTextContent(l.lTooStrong);
+    expect(screen.getByRole('slider', { name: 'Amount of Iso E Super' })).toHaveAttribute('aria-valuemax', '6.5');
+    expect(kids.whole).toMatchObject({ total: 9.5, category: '4', pct: 18, safety: { state: 'over' }, untracked: ['Rose absolute', 'Mystery base', 'DPG'] });
+    expect(kids.whole.shortage).toEqual([{ key: 'i0', name: 'Bergamot', need: 1, left: 0.5 }]);
+    expect(kids.whole.families.map((f: Any) => f.key)).toEqual(['houtig', 'citrus', 'bloemig']);
   });
 
-  test('IFRA category and strength choices are undoable; the ribbon clamps every over', async () => {
+  test('typing is one step to undo per line; undo and redo', async () => {
     const user = userEvent.setup();
     ui();
-    await user.selectOptions(screen.getByRole('combobox', { name: L.ifraCategory }), '5A');
-    expect(screen.getByRole('combobox', { name: L.ifraCategory })).toHaveValue('5A');
+    await user.clear(grams('Iso E Super'));
+    await user.type(grams('Iso E Super'), '12');
+    await user.type(grams('Bergamot'), '5');
+    expect(grams('Bergamot').value).toBe('15');
     await user.click(undoBtn());
-    expect(screen.getByRole('combobox', { name: L.ifraCategory })).toHaveValue('4');
-    const strength = screen.getByRole('combobox', { name: 'IFRA checked at strength' });
-    await user.selectOptions(strength, '10');
-    expect(kids.jarvis.productPct).toBe(10);
+    expect([grams('Bergamot').value, grams('Iso E Super').value]).toEqual(['1', '12']);
     await user.click(undoBtn());
-    expect(kids.jarvis.productPct).toBe(18);
-    const ribbon = screen.getAllByRole('status').find((el) => el.textContent?.includes('IFRA'))!;
-    await user.click(within(ribbon).getByRole('button', { name: /IFRA/ }));
-    expect(screen.getByRole('tab', { name: /Safety/ })).toHaveAttribute('aria-selected', 'true');
-    await user.click(within(ribbon).getByRole('button', { name: 'Clamp' }));
-    expect(toast.flash).toHaveBeenCalledWith('Clamped 1 material to IFRA 4');
+    expect(grams('Iso E Super').value).toBe('5');
+    await user.click(redoBtn());
+    expect(grams('Iso E Super').value).toBe('12');
+    await user.clear(grams('Iso E Super'));
+    await user.type(grams('Iso E Super'), 'abc');
+    expect(row('Iso E Super')).toHaveTextContent(L.errMatNum);
+  });
+
+  test('sliding keeps the scale still and is one step back', () => {
+    ui();
+    const slider = () => screen.getByRole('slider', { name: 'Amount of Iso E Super' });
+    fireEvent.keyDown(slider(), { key: 'PageUp' });
+    fireEvent.keyDown(slider(), { key: 'PageUp' });
+    expect(grams('Iso E Super').value).toBe('6');
+    expect(slider()).toHaveAttribute('aria-valuemax', '6.5');
+    fireEvent.blur(slider());
+    expect(slider()).toHaveAttribute('aria-valuemax', '7.8');
+    fireEvent.click(undoBtn());
+    expect(grams('Iso E Super').value).toBe('5');
+  });
+
+  test('details: nudges, layer, flag, leave out, remove', async () => {
+    const user = userEvent.setup();
+    ui({ dropsPerMl: 0 });
+    await press(user, 'Bergamot', l.lMoreAmount);
+    expect(grams('Bergamot').value).toBe('1.1');
+    await press(user, 'Bergamot', l.lLess);
+    await press(user, 'Bergamot', l.lDrop);
+    expect(grams('Bergamot').value).toBe('1.84');
+    await press(user, 'Bergamot', l.lFlagStrong);
+    expect(row('Bergamot')).not.toHaveTextContent(l.lTooStrong);
+    await press(user, 'Bergamot', L.noteHeart);
+    expect(within(screen.getByRole('region', { name: L.noteHeart })).getAllByRole('textbox', { name: /Grams|gram/i }).length).toBeGreaterThan(1);
+    expect(toast.flash).toHaveBeenLastCalledWith('Bergamot moved to Heart', expect.objectContaining({ label: l.lUndo }));
+    /* Terug naar de laag van de grondstof zelf: er valt niets te onthouden. */
+    await press(user, 'Bergamot', L.noteTop);
+    act(() => toast.flash.mock.lastCall![1].run());
+    expect(within(screen.getByRole('region', { name: L.noteHeart })).getByText('Bergamot')).toBeInTheDocument();
+    await press(user, 'Bergamot', l.lLeaveOut);
+    expect(row('Bergamot')).toHaveTextContent(l.lOff);
+    expect(kids.jarvis.currentItems[0]).toMatchObject({ muted: true });
+    expect(kids.whole.analysis.ifra.results.map((r: Any) => r.name)).not.toContain('Bergamot');
+    await user.click(screen.getByRole('button', { name: 'Put 1 back in' }));
+    await press(user, 'Bergamot', l.lLeaveOut);
+    await press(user, 'Bergamot', l.lPutIn);
+    await press(user, 'Bergamot', l.lLeaveOut);
+    await press(user, 'Rose absolute', l.lLeaveOut);
+    await press(user, 'Bergamot', l.lRemove);
+    gone('Bergamot');
+    expect(screen.getByRole('button', { name: 'Put 1 back in' })).toBeInTheDocument();
+    expect(toast.flash).toHaveBeenLastCalledWith('Bergamot removed', expect.anything());
+    /* Nog een keer op dezelfde regel drukken sluit hem. */
+    const about = within(row('Rose absolute')).getByRole('button', { name: 'More about Rose absolute' });
+    await user.click(about);
+    expect(about).toHaveAttribute('aria-expanded', 'true');
+    await user.click(about);
+    expect(within(row('Rose absolute')).queryByText(l.lStock)).toBeNull();
+  });
+
+  test('lowering to the IFRA limit, one scent or all of them', async () => {
+    const user = userEvent.setup();
+    ui({
+      materials: [...MATS, mat('oak', 'Oakmoss', { note_position: 'base', ifra: { '4': 0.1 } })],
+      items: [...ITEMS, { material_id: 'oak', grams: 1, flag: null }],
+      scentIdeas: [{ id: 'x', name: 'Bergamot 10%', position: 'top' }],
+    });
+    await user.click(within(row('Bergamot')).getByRole('button', { name: l.lLower }));
     expect(Number(grams('Bergamot').value)).toBeLessThan(1);
+    await user.click(undoBtn());
+    act(() => kids.whole.onLowerAll());
+    expect(toast.flash).toHaveBeenLastCalledWith('Clamped 2 materials to IFRA 4');
+    await user.click(undoBtn());
+    await press(user, 'Oakmoss', l.lLeaveOut);
+    act(() => kids.whole.onLowerAll());
+    expect(toast.flash).toHaveBeenLastCalledWith('Clamped 1 material to IFRA 4');
+    expect(grams('Oakmoss').value).toBe('1');
   });
 
-  test('clamping two overs, skipping muted, solvent, empty and unlimited rows', async () => {
+  test('a carrier with its own limit has no line to lower', () => {
+    const eff = { basis: 'ifra51' as const, limits: { '4': 1 }, indicative: false, prohibited: false, specification: false, matchedName: null, matchedCas: null, fcfHint: false, constituents: [], reason: null };
+    ui({ materials: MATS.map((m) => (m.id === 'eth' ? { ...m, eff_ifra: eff } : m)), items: [{ material_id: 'odd', grams: 1, flag: null }] });
+    act(() => kids.whole.onLowerAll());
+    expect(toast.flash).not.toHaveBeenCalled();
+  });
+
+  test('a dilution, in the solvent of the formula or else ethanol', async () => {
     const user = userEvent.setup();
-    ui({
-      materials: [...MATS, mat('oak', 'Oakmoss', { note_position: 'base', ifra: { '4': 0.1 } }), mat('cou', 'Coumarin', { note_position: 'base', ifra: { '4': 0.1 } })],
-      items: [...ITEMS, { material_id: 'oak', grams: 1, flag: null }, { material_id: 'cou', grams: 1, flag: null }, { material_id: 'child', grams: 0, flag: null }],
-    });
-    await user.click(screen.getAllByRole('button', { name: 'Mute' })[0]); // Bergamot muted
-    const ribbon = screen.getAllByRole('status').find((el) => el.textContent?.includes('IFRA'))!;
-    await user.click(within(ribbon).getByRole('button', { name: 'Clamp' }));
-    expect(toast.flash).toHaveBeenCalledWith('Clamped 2 materials to IFRA 4');
-    expect(grams('Bergamot').value).toBe('1');
+    for (const solvent of ['dpg', '']) {
+      const view = ui({ version: { ...VERSION, id: 'dil', solvent } });
+      await press(user, 'Bergamot', l.lDilute);
+      expect(screen.getByRole('dialog', { name: 'Dilute Bergamot' })).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Close' }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      view.unmount();
+    }
   });
 
-  test('switch version and compare with an older one', async () => {
-    const user = userEvent.setup();
-    ui();
-    expect(screen.getByText(/Dec 2026|1 Dec|12\/1/)).toBeInTheDocument();
-    await user.selectOptions(screen.getByRole('combobox', { name: L.version }), '1');
-    await waitFor(() => expect(nav.router.push).toHaveBeenCalledWith('/app/atelier/f1?tab=lab&v=1'));
-    /* C7: rows with other grams apart from rows whose share only shifts. */
-    const toggle = screen.getByRole('button', { name: L.r2DiffSplit.replace('{n}', '4').replace('{m}', '1') });
-    await user.click(toggle);
-    expect(toggle).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.getByRole('columnheader', { name: 'v1' })).toBeInTheDocument();
-    expect(screen.getByText(L.diffTotal)).toBeInTheDocument();
-    expect(screen.getByText('+2.500g')).toBeInTheDocument();
-    expect(screen.getByText(/^[-−]1\.000g$/)).toBeInTheDocument();
-    await user.click(toggle);
-    expect(screen.queryByText(L.diffTotal)).not.toBeInTheDocument();
-  });
-
-  test('versions: newest compares to a newer one, unknown history, identical history, a single version', async () => {
-    const user = userEvent.setup();
-    ui({ version: { ...VERSION, id: 'vA', version: 1 }, history: [] });
-    expect(screen.getByRole('combobox', { name: L.diffPick })).toHaveValue('2');
-    await user.click(screen.getByRole('button', { name: L.labDiffRows.replace('{n}', '5') }));
-    expect(screen.getByText('+9.500g')).toBeInTheDocument();
-    cleanup();
-    const same = ITEMS.map(({ material_id, grams: g }) => ({ material_id, grams: g }));
-    ui({ history: [{ version: 1, items: same }], versions: [{ id: 'v1', version: 1 }, { id: 'v2', version: 2 }, { id: 'v3', version: 3 }] });
-    const same1 = screen.getByRole('button', { name: L.labDiffSame.replace('{n}', '1') });
-    await user.click(same1);
-    expect(screen.queryByText(L.diffTotal)).not.toBeInTheDocument();
-    await user.selectOptions(screen.getByRole('combobox', { name: L.diffPick }), '3');
-    expect(screen.getByRole('button', { name: L.labDiffRows.replace('{n}', '5') })).toBeInTheDocument();
-    cleanup();
-    ui({ versions: [{ id: 'v2', version: 2 }] });
-    expect(screen.queryByRole('combobox', { name: L.version })).not.toBeInTheDocument();
-    expect(screen.getByText(`${L.version} 2`)).toBeInTheDocument();
-  });
-
-  test('an old formula with alcohol becomes a concentrate with a note; saving it happens before a batch', async () => {
-    const user = userEvent.setup();
-    ui({
-      version: { ...VERSION, id: 'vOld', product_kind: null, target_concentrate_pct: null, solvent: null },
-      items: [...ITEMS, { material_id: 'eth', grams: 40, flag: null }],
-    });
-    expect(screen.getByText(/Perfumer’s alcohol was in your formula to top it up/)).toBeInTheDocument();
-    await user.click(screen.getByRole('tab', { name: /Safety/ }));
-    expect(screen.getByText(/at 19\.2%/)).toBeInTheDocument();
-    expect(await kids.batch.beforeCreate()).toBe(true);
-    expect(acts.saveVersion).toHaveBeenCalledWith('vOld', expect.objectContaining({ product: { kind: 'spray', pct: 19.2, carrierId: 'eth' } }));
-    await user.click(screen.getByRole('button', { name: 'Got it' }));
-    expect(screen.queryByText(/was in your formula/)).not.toBeInTheDocument();
-    expect(await kids.round.beforeCreate()).toBe(true);
-    expect(acts.saveVersion).toHaveBeenCalledTimes(1);
-  });
-
-  test('defaults: the account strength, else an EDP preset, else 18%', () => {
-    ui({ version: { ...VERSION, id: 'vD1', product_kind: null, target_concentrate_pct: null, solvent: null, notes: null }, defaults: { targetConcentratePct: 12 } as Any });
-    expect(kids.jarvis.productPct).toBe(12);
-    expect(kids.jarvis.hasBriefOrIdeas).toBe(false);
-    cleanup();
-    ui({ version: { id: 'vD2', version: 2, notes: ' ', ifra_category: '4', created_at: VERSION.created_at }, concentrations: [{ label: 'Light', pct: 7 }], scentIdeas: [] });
-    expect(kids.jarvis.productPct).toBe(18);
-    expect(kids.jarvis.hasBriefOrIdeas).toBe(false);
-    expect(screen.getByRole('combobox', { name: 'IFRA checked at strength' })).toHaveTextContent('Light 7%18%');
-    cleanup();
-    ui({ concentrations: [{ label: 'Soft', pct: 7.5 }, { label: 'EDP', pct: 18 }], version: { ...VERSION, id: 'vD3', target_concentrate_pct: 18.5 } });
-    expect(screen.getByRole('combobox', { name: 'IFRA checked at strength' })).toHaveTextContent('Soft 7.5%EDP 18%18.5%');
-  });
-});
-
-describe('LabEditor: scent ideas strip', () => {
-  test('loads ready ideas one by one or all; missing ideas link to a new material', async () => {
-    const user = userEvent.setup();
-    ui({
-      scentIdeas: [
-        { id: 'i1', name: 'Bergamot', position: 'top' },
-        { id: 'i2', name: 'ambroxan', position: 'base', family: 'amber' },
-        { id: 'i3', name: 'Jojoba oil', position: 'base' },
-        { id: 'i4', name: ' bergamot 10% ', position: 'heart' },
-        { id: 'i5', name: 'Vanilla', position: 'heart', family: null },
-      ],
-    });
-    const toggle = screen.getByRole('button', { name: new RegExp(L.labPyramidTitle) });
-    expect(toggle).toHaveTextContent('(2)');
-    expect(toggle).toHaveTextContent(L.labPyramidMissing.replace('{n}', '2'));
-    await user.click(toggle);
-    const amb = screen.getByRole('link', { name: /ambroxan/ });
-    expect(amb.getAttribute('href')).toContain('family=amber');
-    expect(amb.getAttribute('href')).toContain('returnTo=%2Fapp%2Fatelier%2Ff1%3Ftab%3Dlab%26v%3D2');
-    expect(screen.getByRole('link', { name: /Vanilla/ }).getAttribute('href')).not.toContain('family=');
-    await user.click(screen.getByRole('button', { name: /Bergamot 10%/ }));
-    expect(grams('Bergamot 10%')).toBeInTheDocument();
-    expect(toggle).toHaveTextContent('(1)');
-    await user.click(screen.getByRole('button', { name: L.labPyramidLoadAll.replace('{n}', '1') }));
-    expect(grams('Jojoba oil')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /^Load all/ })).not.toBeInTheDocument();
-    await user.click(toggle);
-    expect(screen.queryByRole('link', { name: /Vanilla/ })).not.toBeInTheDocument();
-  });
-
-  test('only missing ideas: no load button and no count', () => {
-    ui({ scentIdeas: [{ id: 'i2', name: 'ambroxan', position: 'base' }] });
-    expect(screen.getByRole('button', { name: new RegExp(L.labPyramidTitle) })).not.toHaveTextContent('(');
-    expect(kids.jarvis.hasBriefOrIdeas).toBe(true);
+  test('lines of a material that is gone stay out of sight, and links point at the right limit', () => {
+    ui({ items: [...ITEMS, { material_id: 'gone', grams: 1, flag: null }, { material_id: 'child', grams: 0, flag: null }] });
+    expect(screen.getAllByRole('slider')).toHaveLength(6);
+    expect(kids.whole.hrefOf('i0')).toBe('/app/materials/edit/berg#m-ifra');
+    expect(kids.whole.hrefOf('i6')).toBe('/app/materials/edit/berg#m-ifra');
   });
 });
 
 describe('LabEditor: percent editing', () => {
-  test('a share of the concentrate moves only that row; Enter applies; blur without a draft does nothing', async () => {
+  const open = async (over: Partial<Props> = {}) => {
     const user = userEvent.setup();
-    ui();
+    ui(over);
+    await user.click(screen.getByRole('button', { name: 'More about Iso E Super' }));
+    return user;
+  };
+
+  test('a share moves only that scent; blur without a draft does nothing', async () => {
+    const user = await open();
     expect(pct('Iso E Super').value).toBe('52.63');
     fireEvent.blur(pct('Iso E Super'));
     await user.clear(pct('Iso E Super'));
@@ -718,37 +338,375 @@ describe('LabEditor: percent editing', () => {
     ['150', L.bPctRange],
     ['100', L.bPctFull],
   ])('%s is refused with its own message', async (value, message) => {
-    const user = userEvent.setup();
-    ui();
+    const user = await open();
     await user.clear(pct('Iso E Super'));
     await user.type(pct('Iso E Super'), value);
     await user.tab();
     expect(screen.getByText(message)).toBeInTheDocument();
-    expect(pct('Iso E Super')).toHaveAttribute('aria-invalid', 'true');
     await user.type(pct('Iso E Super'), '1');
     expect(screen.queryByText(message)).not.toBeInTheDocument();
   });
 
-  test('a single line or only empty others', async () => {
-    const user = userEvent.setup();
-    ui({ items: [{ material_id: 'iso', grams: 0, flag: null }] });
-    await user.type(pct('Iso E Super'), '40');
-    await user.tab();
+  test('a single scent, or only empty others', async () => {
+    let user = await open({ items: [{ material_id: 'iso', grams: 0, flag: null }] });
+    await user.clear(pct('Iso E Super'));
+    await user.type(pct('Iso E Super'), '40{Enter}');
     expect(screen.getByText(L.bPctSingle)).toBeInTheDocument();
     cleanup();
-    ui({ items: [{ material_id: 'iso', grams: 0, flag: null }, { material_id: 'odd', grams: 0, flag: null }] });
-    await user.type(pct('Iso E Super'), '40');
-    await user.tab();
+    user = await open({ items: [{ material_id: 'iso', grams: 0, flag: null }, { material_id: 'odd', grams: 0, flag: null }] });
+    await user.clear(pct('Iso E Super'));
+    await user.type(pct('Iso E Super'), '40{Enter}');
     expect(screen.getByText(L.bPctZeroOthers)).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: `${L.removeLine}: Iso E Super` }));
-    expect(screen.queryByText(L.bPctZeroOthers)).not.toBeInTheDocument();
+  });
+
+  test('empty weights count as nothing', async () => {
+    const user = await open({ items: [{ material_id: 'iso', grams: 1, flag: null }, { material_id: 'rose', grams: 1, flag: null }], scentIdeas: [{ id: 'i', name: 'Bergamot', position: 'top' }] });
+    await user.clear(pct('Iso E Super'));
+    await user.type(pct('Iso E Super'), '75{Enter}');
+    expect(grams('Iso E Super').value).toBe('3');
+    await press(user, 'Bergamot', l.lDrop);
+    await user.click(undoBtn());
+    await user.type(pct('Bergamot'), '20{Enter}');
+    expect(grams('Bergamot').value).toBe('1');
+  });
+});
+
+describe('LabEditor: total, strength and versions', () => {
+  test('a new total keeps the ratios; category and strength can be undone', async () => {
+    const user = userEvent.setup();
+    ui({ items: [...ITEMS, { material_id: 'child', grams: 0, flag: null }] });
+    await user.click(screen.getByRole('button', { name: `9.5 g. ${l.lTotal}` }));
+    await user.click(await screen.findByRole('button', { name: '20 g' }));
+    expect(kids.whole.total).toBeCloseTo(20, 1);
+    expect(grams('Bergamot 10%').value).toBe('0');
+    await user.click(undoBtn());
+    act(() => kids.whole.onCategory('5A'));
+    act(() => kids.whole.onStrength(10));
+    expect(kids.whole).toMatchObject({ category: '5A', pct: 10 });
+    await user.click(undoBtn());
+    await user.click(undoBtn());
+    expect(kids.whole).toMatchObject({ category: '4', pct: 18 });
+  });
+
+  test('strengths: your own, plus the one of this version; defaults from the account, an EDP preset or 18%', () => {
+    const bare = { product_kind: null, target_concentrate_pct: null, solvent: null, notes: null };
+    ui({ version: { ...VERSION, id: 'vD1', ...bare }, defaults: { targetConcentratePct: 12 } as Any });
+    expect(kids.jarvis).toMatchObject({ productPct: 12, hasBriefOrIdeas: true });
+    cleanup();
+    ui({ items: [], version: { id: 'vD2', version: 2, notes: ' ', ifra_category: '4', created_at: VERSION.created_at }, concentrations: [{ label: 'Light', pct: 7 }] });
+    expect(kids.jarvis).toMatchObject({ productPct: 18, hasBriefOrIdeas: false });
+    cleanup();
+    ui({ concentrations: [{ label: 'Soft', pct: 7.5 }, { label: 'EDP', pct: 18 }], version: { ...VERSION, id: 'vD3', target_concentrate_pct: 18.5 } });
+    expect(kids.whole.strengths.map((s: Any) => s.label)).toEqual(['Soft 7.5%', 'EDP 18%', '18.5%']);
+    cleanup();
+    ui({ concentrations: [{ label: 'EDP', pct: 18 }], version: { ...VERSION, id: 'vD4', target_concentrate_pct: 20 } });
+    expect(kids.whole.strengths.map((s: Any) => s.label)).toEqual(['EDP 18%', '20%']);
+  });
+
+  test('another version opens after saving; a failed save keeps you here', async () => {
+    const user = userEvent.setup();
+    ui();
+    await menu(user, 'Version 2', 'Version 1');
+    expect(nav.router.push).toHaveBeenLastCalledWith('/app/atelier/f1?tab=lab&v=1');
+    nav.router.push.mockClear();
+    await user.type(grams('Iso E Super'), '1');
+    acts.saveVersion.mockResolvedValueOnce({ ok: false });
+    await menu(user, 'Version 2', 'Version 1');
+    expect(nav.router.push).not.toHaveBeenCalled();
+    await menu(user, 'Version 2', 'Version 1');
+    await waitFor(() => expect(nav.router.push).toHaveBeenCalled());
+  });
+
+  test('a new version: straight away, after saving, or not at all', async () => {
+    const user = userEvent.setup();
+    ui();
+    await menu(user, 'Version 2', l.lNewVersion);
+    await waitFor(() => expect(nav.router.push).toHaveBeenCalledWith('/app/atelier/f1?tab=lab&v=3'));
+    expect(toast.flash).toHaveBeenCalledWith(L.versionCreated.replace('{n}', '3'));
+    expect(acts.saveVersion).not.toHaveBeenCalled();
+    acts.newVersion.mockResolvedValueOnce({ ok: false });
+    await menu(user, 'Version 2', l.lNewVersion);
+    await waitFor(() => expect(toast.flash).toHaveBeenLastCalledWith(L.formulaSaveFailed, 'bad'));
+    acts.newVersion.mockClear();
+    await user.clear(grams('Iso E Super'));
+    await user.type(grams('Iso E Super'), 'abc');
+    await menu(user, 'Version 2', l.lNewVersion);
+    expect(acts.newVersion).not.toHaveBeenCalled();
+  });
+
+  test('compares with an older version', async () => {
+    const user = userEvent.setup();
+    ui({ versions: [{ id: 'v0', version: 0 }, { id: 'v1', version: 1 }, { id: 'v2', version: 2 }], history: [{ version: 0, items: [] }, { version: 1, items: [{ material_id: 'berg', grams: 2 }] }] });
+    await menu(user, 'Version 2', 'Compare with version 1');
+    expect(screen.getByRole('dialog', { name: 'Version 2 compared with version 1' })).toHaveTextContent('Bergamot');
+    await user.selectOptions(screen.getByRole('combobox', { name: L.diffPick }), '0');
+    expect(screen.getByRole('dialog', { name: /version 0/ })).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  test('an old formula with alcohol becomes a concentrate with a note; it is saved before a batch', async () => {
+    const user = userEvent.setup();
+    ui({ version: { ...VERSION, id: 'vOld', product_kind: null, target_concentrate_pct: null, solvent: null }, items: [...ITEMS, { material_id: 'eth', grams: 40, flag: null }] });
+    expect(screen.getByText(/Perfumer’s alcohol was in your formula to top it up.*19\.2%/)).toBeInTheDocument();
+    expect(await kids.batch.beforeCreate()).toBe(true);
+    expect(await kids.round.beforeCreate()).toBe(true);
+    expect(acts.saveVersion).toHaveBeenCalledWith('vOld', expect.objectContaining({ product: { kind: 'spray', pct: 19.2, carrierId: 'eth' } }));
+    await user.click(screen.getByRole('button', { name: l.lGotIt }));
+    acts.saveVersion.mockClear();
+    expect(await kids.batch.beforeCreate()).toBe(true);
+    expect(await kids.round.beforeCreate()).toBe(true);
+    expect(acts.saveVersion).not.toHaveBeenCalled();
+  });
+});
+
+describe('LabEditor: a fixed version', () => {
+  const lock = { lockedAt: '2026-12-01', reason: 'approved' as const };
+
+  test('only looking: no changes by hand, keys, Lumen or the dialogs, and one way on', async () => {
+    const user = userEvent.setup();
+    ui({ lock, scentIdeas: [{ id: 'i', name: 'Bergamot 10%', position: 'top' }] });
+    expect(screen.getByText(l.lLockedDone)).toBeInTheDocument();
+    expect(grams('Bergamot')).toBeDisabled();
+    gone('Bergamot 10%');
+    expect(kids.batch.readOnly).toBe(true);
+    fireEvent.keyDown(window, { key: 'z', ctrlKey: true });
+    let token: unknown;
+    await act(async () => {
+      token = await kids.jarvis.onApplyActions([{ t: 'clear' }]);
+    });
+    expect(token).toBeUndefined();
+    expect(toast.flash).toHaveBeenCalledWith(L.bLockedErr);
+    expect([await kids.batch.beforeCreate(), await kids.round.beforeCreate()]).toEqual([true, true]);
+    expect(acts.saveVersion).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: l.lContinue }));
+    await waitFor(() => expect(nav.router.push).toHaveBeenCalledWith('/app/atelier/f1?tab=lab&v=3'));
+  });
+
+  test('a weighed batch gives its own reason; an empty fixed version says so', async () => {
+    ui({ items: [], lock: { ...lock, reason: 'batch' }, lastBatch: { kind: 'spray', pct: 20, carrierId: 'eth' } });
+    expect(screen.getByText(l.lLockedBatch)).toBeInTheDocument();
+    expect(screen.getByText(l.lEmptyLocked)).toBeInTheDocument();
+    expect(kids.batch.lastBatch).toEqual({ kind: 'spray', pct: 20, carrierId: 'eth' });
+  });
+});
+
+describe('LabEditor: keyboard undo', () => {
+  test('Ctrl+Z and Ctrl+Shift+Z outside fields; ignored with Alt, in fields, for other keys or empty stacks', async () => {
+    const user = userEvent.setup();
+    ui();
+    fireEvent.keyDown(window, { key: 'z', ctrlKey: true });
+    fireEvent.keyDown(window, { key: 'z', ctrlKey: true, shiftKey: true });
+    fireEvent.keyDown(window, { key: 'z' });
+    await press(user, 'Iso E Super', '+0.5 g');
+    fireEvent.keyDown(window, { key: 'z', ctrlKey: true, altKey: true });
+    fireEvent.keyDown(grams('Iso E Super'), { key: 'z', ctrlKey: true });
+    fireEvent.keyDown(document.body, { key: 'y', metaKey: true });
+    expect(grams('Iso E Super').value).toBe('5.5');
+    fireEvent.keyDown(document.body, { key: 'Z', metaKey: true });
+    expect(grams('Iso E Super').value).toBe('5');
+    fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true, shiftKey: true });
+    expect(grams('Iso E Super').value).toBe('5.5');
+    /* Een oude melding waarvan de stap al terug is, doet niets meer. */
+    act(() => kids.choose.onRemove('i0'));
+    const { run } = toast.flash.mock.lastCall![1];
+    act(() => run());
+    act(() => run());
+    act(() => run());
+    expect(grams('Iso E Super').value).toBe('5');
+  });
+});
+
+describe('LabEditor: choosing scents', () => {
+  test('opens from the bar, a layer or a swap; what you add lights up afterwards and saves with its layer', async () => {
+    const user = userEvent.setup();
+    ui();
+    await user.click(screen.getByRole('button', { name: l.lAdd }));
+    expect(kids.choose).toMatchObject({ open: true, tier: null, swap: null, message: null, canUndo: false });
+    put('Bergamot 10%', 'base');
+    expect(kids.choose.message).toBe('Bergamot 10% added to Base');
+    put('Bergamot 10%', 'base');
+    expect(kids.choose.chosen.filter((s: Any) => s.name === 'Bergamot 10%')).toHaveLength(1);
+    act(() => kids.choose.onClose());
+    expect(row('Bergamot 10%')).toHaveClass('bg-tint/60');
+    await waitFor(() => expect(row('Bergamot 10%')).not.toHaveClass('bg-tint/60'), { timeout: 3000 });
+    expect(acts.saveVersion.mock.lastCall![1]).toMatchObject({ items: expect.arrayContaining([{ material_id: 'child', grams: 0, flag: null, layer: 'base' }]) });
+    await user.click(screen.getByRole('button', { name: 'Add to Heart' }));
+    expect(kids.choose.tier).toBe('heart');
+    act(() => kids.choose.onClose());
+  });
+
+  test('moving and removing speak inside the dialog; wishes too; undo there', async () => {
+    const user = userEvent.setup();
+    ui({ scentIdeas: [{ id: 'w1', name: 'Cherry', position: 'heart' }, { id: 'w2', name: 'Plum', position: 'heart' }] });
+    await user.click(screen.getByRole('button', { name: l.lAdd }));
+    act(() => kids.choose.onMove('i0', 'base'));
+    expect(kids.choose.message).toBe('Bergamot moved to Base');
+    act(() => kids.choose.onMove('w:w1', 'top'));
+    expect(kids.choose.chosen.find((s: Any) => s.name === 'Cherry').tier).toBe('top');
+    /* Dezelfde laag, een oplosmiddel of iets dat er niet meer is: niets te doen. */
+    for (const [key, tier] of [['w:w1', 'top'], ['i4', 'top'], ['nope', 'top']]) act(() => kids.choose.onMove(key, tier));
+    act(() => kids.choose.onRemove('nope'));
+    expect(kids.choose.message).toBe('Cherry moved to Top');
+    act(() => kids.choose.onRemove('w:w1'));
+    expect(kids.choose.message).toBe('Cherry removed');
+    await act(async () => kids.choose.onUndo());
+    expect(kids.choose.message).toBe(l.lUndone);
+    expect(kids.choose.chosen.map((s: Any) => s.name)).toContain('Cherry');
+    expect(toast.flash).not.toHaveBeenCalled();
+    act(() => kids.choose.onClose());
+    await user.click(screen.getByRole('button', { name: `${l.lRemove}: Plum` }));
+    expect(toast.flash).toHaveBeenLastCalledWith('Plum removed', expect.anything());
+  });
+
+  test('scents you do not have yet, several at once, without a layer, and the maximum', async () => {
+    const user = userEvent.setup();
+    ui({ items: ITEMS.slice(0, 1) });
+    await user.click(screen.getByRole('button', { name: l.lAdd }));
+    const wish = { key: '', name: 'Sea glass', tier: null, family: null };
+    act(() => kids.choose.onPut(wish, null));
+    expect(kids.choose.message).toBe('Sea glass added to Heart');
+    act(() => kids.choose.onPut(wish, 'top'));
+    act(() => kids.choose.onPutAll([{ scent: wall('Mystery base'), tier: null }]));
+    expect(kids.choose.message).toBe('Mystery base added');
+    act(() => kids.choose.onPutAll([{ scent: wall('Iso E Super'), tier: 'base' }, { scent: { ...wish, name: 'Wet stone' }, tier: 'base' }]));
+    expect(kids.choose.message).toBe('2 scents added');
+    act(() => kids.choose.onPutAll(Array.from({ length: 60 }, (_, i) => ({ scent: { ...wish, name: `W${i}` }, tier: 'top' }))));
+    expect(kids.choose.chosen.filter((s: Any) => !s.owned)).toHaveLength(60);
+    act(() => kids.choose.onPut({ ...wish, name: 'Too much' }, 'top'));
+    expect(kids.choose.message).toBe('You reached the maximum of 60 scents.');
+  });
+
+  test('no more than 80 lines, by hand or with an accord', () => {
+    const many = Array.from({ length: 80 }, (_, i) => mat(`m${i}`, `Scent ${i}`));
+    ui({ materials: [...many, ...MATS], items: many.map((m) => ({ material_id: m.id, grams: 1, flag: null })), scentIdeas: [{ id: 'i', name: 'Bergamot', position: 'top' }] });
+    expect(kids.choose.chosen).toHaveLength(80);
+    put('Iso E Super', 'base');
+    expect(kids.choose.message).toBe('You reached the maximum of 80 scents.');
+    act(() => kids.choose.onInsertAccord({ id: 'a', name: 'A', items: [{ material_id: 'iso', grams: 1 }], created_at: '' }, 1));
+    expect(kids.choose.chosen).toHaveLength(80);
+  });
+
+  test('swapping keeps the amount and the place, clears your note, and can be undone', async () => {
+    const user = userEvent.setup();
+    ui();
+    await press(user, 'Bergamot', l.lSwapFor);
+    expect(kids.choose.swap).toMatchObject({ name: 'Bergamot' });
+    act(() => kids.choose.onSwap(wall('Bergamot 10%')));
+    expect(kids.choose.open).toBe(false);
+    gone('Bergamot');
+    expect(grams('Bergamot 10%').value).toBe('1');
+    expect(within(screen.getByRole('region', { name: L.noteTop })).getByText('Bergamot 10%')).toBeInTheDocument();
+    expect(row('Bergamot 10%')).not.toHaveTextContent(l.lTooStrong);
+    expect(toast.flash).toHaveBeenLastCalledWith('Bergamot swapped for Bergamot 10%, same amount', expect.anything());
+    act(() => toast.flash.mock.lastCall![1].run());
+    expect(grams('Bergamot').value).toBe('1');
+    await press(user, 'Bergamot', l.lRemove);
+    expect(kids.choose.swap).toBeNull();
+  });
+
+  test('what goes with your formula comes from your own shelf', () => {
+    ui({ items: [{ material_id: 'berg', grams: 1, flag: null }], materials: [...MATS, mat('ros2', 'Rose oil', { note_position: 'heart', family: 'bloemig' })] });
+    for (const pick of kids.choose.goesWith) expect(pick).toMatchObject({ id: expect.any(String), reason: expect.any(String) });
+  });
+});
+
+describe('LabEditor: the scents of the idea', () => {
+  const IDEAS = [{ id: 'i1', name: 'Bergamot', position: 'heart' as const }, { id: 'i2', name: 'Bergamot 10%', position: 'top' as const }, { id: 'i3', name: 'Cherry', position: 'heart' as const, family: 'fruitig' }];
+
+  test('the newest version starts with them, without asking to save; saving keeps the idea in step', async () => {
+    const user = userEvent.setup();
+    ui({ scentIdeas: IDEAS });
+    expect(grams('Bergamot 10%').value).toBe('');
+    expect(within(screen.getByRole('region', { name: L.noteTop })).getAllByRole('listitem')).toHaveLength(2);
+    expect(screen.getAllByRole('link', { name: l.lAddOwn })[0]).toHaveAttribute('href', expect.stringContaining('returnTo=%2Fapp%2Fatelier%2Ff1%3Ftab%3Dlab%26v%3D2'));
+    await wait(1000);
+    expect(acts.saveVersion).not.toHaveBeenCalled();
+    await user.type(grams('Bergamot 10%'), '1');
+    await waitFor(() => expect(acts.saveScentIdeas).toHaveBeenCalledTimes(1), { timeout: 2000 });
+    const { items } = acts.saveScentIdeas.mock.calls[0][1] as Any;
+    expect(items.map((i: Any) => [i.name, i.position])).toEqual([['Bergamot', 'top'], ['Rose absolute', 'heart'], ['Iso E Super', 'base'], ['Bergamot 10%', 'top'], ['Cherry', 'heart']]);
+    expect(items[0].id).toBe('i1');
+    await waitFor(() => expect(nav.router.refresh).toHaveBeenCalledTimes(1));
+    /* Alleen een gewicht wijzigen raakt het idee niet. */
+    await user.type(grams('Bergamot 10%'), '2');
+    await waitFor(() => expect(acts.saveVersion).toHaveBeenCalledTimes(2), { timeout: 2000 });
+    expect(acts.saveScentIdeas).toHaveBeenCalledTimes(1);
+  });
+
+  test('an older version stays as it was; only what you still want changes', async () => {
+    const user = userEvent.setup();
+    ui({ scentIdeas: IDEAS, version: { ...VERSION, id: 'old', version: 1 } });
+    gone('Bergamot 10%');
+    await user.click(screen.getByRole('button', { name: `${l.lRemove}: Cherry` }));
+    await waitFor(() => expect(acts.saveScentIdeas).toHaveBeenCalledWith('f1', { items: IDEAS.slice(0, 2) }), { timeout: 2000 });
+  });
+
+  test('when the idea does not save, that shows too', async () => {
+    const user = userEvent.setup();
+    acts.saveScentIdeas.mockRejectedValueOnce(new Error('offline'));
+    ui({ scentIdeas: IDEAS });
+    await user.click(screen.getByRole('button', { name: `${l.lRemove}: Cherry` }));
+    expect(await screen.findByRole('alert', {}, { timeout: 2000 })).toHaveTextContent(l.lSaveFailed);
+  });
+
+  test('Inspiration gets the same scents and controls the lab', async () => {
+    let choice: Any;
+    const Probe = () => {
+      choice = useScentChoice();
+      return null;
+    };
+    const props = base({ scentIdeas: IDEAS });
+    render(
+      <InspirationProvider formulaId="f1" formulaName="Rain" initialBrief="A new brief" initialTree={[]} initialBoard={{ notes: [] }} aiEnabled locale="en">
+        <ScentChoiceProvider initial={{ chosen: [], locked: false, failed: false }}>
+          <Probe />
+          <LabEditor {...props} />
+        </ScentChoiceProvider>
+      </InspirationProvider>,
+    );
+    expect(choice.chosen.map((s: Any) => s.name)).toContain('Cherry');
+    act(() => choice.actions.open());
+    expect(kids.choose).toMatchObject({ open: true, tier: null });
+    act(() => choice.actions.open('base'));
+    expect(kids.choose.tier).toBe('base');
+    act(() => kids.choose.onClose());
+    act(() => choice.actions.move('i0', 'base'));
+    act(() => choice.actions.remove('w:i3'));
+    expect(choice.chosen.find((s: Any) => s.name === 'Bergamot').tier).toBe('base');
+    acts.saveVersion.mockResolvedValueOnce({ ok: false });
+    await waitFor(() => expect(choice.failed).toBe(true), { timeout: 2000 });
+    expect(acts.saveVersion.mock.calls[0][1]).toMatchObject({ notes: 'A new brief' });
+    await act(async () => choice.actions.retry());
+    await waitFor(() => expect(choice.failed).toBe(false));
+    act(() => choice.actions.continueInNewVersion());
+    await waitFor(() => expect(nav.router.push).toHaveBeenCalled());
+  });
+
+  test('a fixed version cannot be changed from Inspiration either', () => {
+    let choice: Any;
+    const Probe = () => {
+      choice = useScentChoice();
+      return null;
+    };
+    render(
+      <ScentChoiceProvider initial={{ chosen: [], locked: false, failed: false }}>
+        <Probe />
+        <LabEditor {...base({ lock: { lockedAt: 'x', reason: null } })} />
+      </ScentChoiceProvider>,
+    );
+    expect(choice.locked).toBe('batch');
+    act(() => choice.actions.open());
+    expect(kids.choose.open).toBe(false);
+    act(() => choice.actions.retry());
+    expect(acts.saveVersion).not.toHaveBeenCalled();
   });
 });
 
 describe('LabEditor: saving', () => {
-  test('autosaves quietly 0.9 s after a change', async () => {
+  test('saves quietly 0.9 s after a change, with the chosen layers', async () => {
     const user = userEvent.setup();
-    const { props } = ui();
+    const { props } = ui({ items: ITEMS.map((item) => (item.material_id === 'berg' ? { ...item, layer: 'heart' as const } : item)), scentIdeas: [{ id: 'a', name: 'Bergamot', position: 'heart' }, { id: 'b', name: 'Rose absolute', position: 'heart' }, { id: 'c', name: 'Iso E Super', position: 'base' }] });
     await user.clear(grams('Iso E Super'));
     await user.type(grams('Iso E Super'), '6');
     await waitFor(() => expect(acts.saveVersion).toHaveBeenCalledTimes(1), { timeout: 2000 });
@@ -756,238 +714,137 @@ describe('LabEditor: saving', () => {
       notes: 'Rainy day',
       ifra_category: '4',
       items: [
-        { material_id: 'berg', grams: 1, flag: 'strong' },
-        { material_id: 'rose', grams: 2, flag: 'weak' },
-        { material_id: 'iso', grams: 6, flag: null },
-        { material_id: 'odd', grams: 0.5, flag: null },
-        { material_id: 'dpg', grams: 1, flag: null },
+        { material_id: 'berg', grams: 1, flag: 'strong', layer: 'heart' },
+        { material_id: 'rose', grams: 2, flag: 'weak', layer: null },
+        { material_id: 'iso', grams: 6, flag: null, layer: null },
+        { material_id: 'odd', grams: 0.5, flag: null, layer: null },
+        { material_id: 'dpg', grams: 1, flag: null, layer: null },
       ],
       product: { kind: 'spray', pct: 18, carrierId: 'eth' },
     });
     expect(toast.flash).not.toHaveBeenCalled();
-    expect(nav.router.refresh).not.toHaveBeenCalled();
   });
 
-  test('a failed autosave offers a retry that saves loudly', async () => {
+  test('a failed save stays in view and is not tried again until you change something or ask', async () => {
     const user = userEvent.setup();
-    acts.saveVersion.mockResolvedValueOnce({ ok: false });
+    acts.saveVersion.mockRejectedValueOnce(new Error('offline'));
     ui({ version: { ...VERSION, id: 'vS', notes: null } });
-    await user.clear(grams('Iso E Super'));
-    await user.type(grams('Iso E Super'), '7');
-    await waitFor(() => expect(toast.flash).toHaveBeenCalled(), { timeout: 2000 });
-    const [msg, action, tone] = toast.flash.mock.calls[0];
-    expect([msg, action.label, tone]).toEqual([L.formulaSaveFailed, L.retrySave, 'bad']);
+    await user.type(grams('Iso E Super'), '1');
+    expect(await screen.findByRole('alert', {}, { timeout: 2000 })).toHaveTextContent(l.lSaveFailed);
     expect(acts.saveVersion.mock.calls[0][1]).toMatchObject({ notes: '' });
-    await act(async () => action.run());
-    expect(toast.flash).toHaveBeenLastCalledWith(L.formulaSaved.replace('{n}', '2'));
-    expect(nav.router.refresh).toHaveBeenCalled();
+    await wait(1100);
+    expect(acts.saveVersion).toHaveBeenCalledTimes(1);
+    await user.click(screen.getByRole('button', { name: l.lTryAgain }));
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+    expect(acts.saveVersion).toHaveBeenCalledTimes(2);
   });
 
-  test('a new version saves first, then opens it', async () => {
+  test('a change during saving is saved in another round', async () => {
     const user = userEvent.setup();
+    let done!: (v: { ok: boolean }) => void;
+    acts.saveVersion.mockReturnValueOnce(new Promise((resolve) => (done = resolve)));
     ui();
-    await user.click(screen.getByRole('button', { name: L.newVersion }));
-    await waitFor(() => expect(nav.router.push).toHaveBeenCalledWith('/app/atelier/f1?tab=lab&v=3'));
-    expect(toast.flash).toHaveBeenCalledWith(L.versionCreated.replace('{n}', '3'));
+    await user.type(grams('Iso E Super'), '1');
+    await waitFor(() => expect(acts.saveVersion).toHaveBeenCalledTimes(1), { timeout: 2000 });
+    await user.type(grams('Iso E Super'), '2');
+    await act(async () => done({ ok: true }));
+    await waitFor(() => expect(acts.saveVersion).toHaveBeenCalledTimes(2), { timeout: 2000 });
+    expect(acts.saveVersion.mock.lastCall![1]).toMatchObject({ items: expect.arrayContaining([expect.objectContaining({ material_id: 'iso', grams: 512 })]) });
+  });
+
+  test('bad grams hold the save back; a line without a material asks for one', async () => {
+    const user = userEvent.setup();
+    ui({ items: [...ITEMS, { material_id: '', grams: 0, flag: null }] });
+    await user.type(grams('Iso E Super'), '1');
+    await wait(1000);
     expect(acts.saveVersion).not.toHaveBeenCalled();
-  });
-
-  test('a new version with unsaved changes: save fails, or new version fails, or it has no number', async () => {
-    const user = userEvent.setup();
-    ui();
-    await user.click(screen.getAllByRole('button', { name: 'Toggle details' })[2]);
-    await user.click(screen.getByRole('button', { name: '+0.5 g' }));
-    acts.saveVersion.mockResolvedValueOnce({ ok: false });
-    await user.click(screen.getByRole('button', { name: L.newVersion }));
-    expect(acts.newVersion).not.toHaveBeenCalled();
-    acts.newVersion.mockResolvedValueOnce({ ok: false });
-    await user.click(screen.getByRole('button', { name: L.newVersion }));
-    await waitFor(() => expect(toast.flash).toHaveBeenLastCalledWith(L.formulaSaveFailed));
-    acts.newVersion.mockResolvedValueOnce({ ok: true });
-    await user.click(screen.getByRole('button', { name: L.newVersion }));
-    await waitFor(() => expect(toast.flash).toHaveBeenLastCalledWith(L.versionCreated.replace('{n}', '')));
-  });
-
-  test('a row with bad grams blocks the save and shows its error', async () => {
-    const user = userEvent.setup();
+    let ok: unknown;
+    await act(async () => {
+      ok = await kids.batch.beforeCreate();
+    });
+    expect(ok).toBe(false);
+    cleanup();
     ui();
     await user.clear(grams('Iso E Super'));
     await user.type(grams('Iso E Super'), '-1');
-    await wait(1000);
+    await act(async () => void (await kids.batch.beforeCreate()));
+    expect(row('Iso E Super')).toHaveTextContent(L.errMatNum);
     expect(acts.saveVersion).not.toHaveBeenCalled();
-    await user.click(screen.getByRole('button', { name: L.newVersion }));
-    expect(screen.getByText(L.errMatNum)).toBeInTheDocument();
-    expect(acts.newVersion).not.toHaveBeenCalled();
   });
 
-  test('the batch dialog saves pending changes first and pauses autosave while open', async () => {
+  test('the batch dialog holds the autosave and saves first; so does a trial round', async () => {
     const user = userEvent.setup();
     ui();
-    await user.clear(grams('Iso E Super'));
-    await user.type(grams('Iso E Super'), '6');
+    await user.type(grams('Iso E Super'), '1');
     act(() => void window.dispatchEvent(new Event('scentlab:open-batch')));
     await wait(1000);
     expect(acts.saveVersion).not.toHaveBeenCalled();
-    expect(await kids.batch.beforeCreate()).toBe(true);
+    let ok: unknown;
+    await act(async () => {
+      ok = await kids.batch.beforeCreate();
+    });
+    expect(ok).toBe(true);
     expect(acts.saveVersion).toHaveBeenCalledTimes(1);
-  });
-
-  test('the round dialog saves pending changes first', async () => {
-    const user = userEvent.setup();
-    ui();
-    await user.clear(grams('Iso E Super'));
-    await user.type(grams('Iso E Super'), '6');
-    expect(await kids.round.beforeCreate()).toBe(true);
-    expect(acts.saveVersion).toHaveBeenCalledTimes(1);
+    act(() => kids.batch.onClose());
+    await user.type(grams('Iso E Super'), '1');
+    await act(async () => void (await kids.round.beforeCreate()));
+    expect(acts.saveVersion).toHaveBeenCalledTimes(2);
   });
 });
 
-describe('LabEditor: the analysis panel', () => {
-  test('balance: notes pyramid with concentration; a row focus from the pyramid', async () => {
-    ui();
-    expect(screen.getByRole('heading', { name: L.fNotesTitle })).toBeInTheDocument();
-    expect(kids.pyramid.familyProfile.map((f: Any) => f.key)).toEqual(['houtig', 'citrus', 'bloemig']);
-    act(() => kids.pyramid.onFocusRow('missing'));
-    await wait(30);
-    const isoKey = grams('Iso E Super').id.replace('lab-g-', '');
-    act(() => kids.pyramid.onFocusRow(isoKey));
-    await wait(30);
-    expect(document.activeElement).toBe(grams('Iso E Super'));
-  });
-
-  test('curve: timeline, influence, projection and longevity; nothing without notes', async () => {
+describe('LabEditor: the whole perfume', () => {
+  test('on a phone the bar opens it and goes to a scent; make a batch from there', async () => {
     const user = userEvent.setup();
     ui();
-    await user.click(screen.getByRole('tab', { name: 'Curve' }));
-    expect(screen.getByText('Evaporation timeline')).toBeInTheDocument();
-    expect(kids.timeline.points.length).toBeGreaterThan(0);
-    expect(screen.getByText(L.influenceTitle)).toBeInTheDocument();
-    expect(screen.getByText(L.longevityEst)).toBeInTheDocument();
-    cleanup();
-    ui({ items: [{ material_id: 'dpg', grams: 1, flag: null }] });
-    await user.click(screen.getByRole('tab', { name: 'Curve' }));
-    expect(screen.queryByText('Evaporation timeline')).not.toBeInTheDocument();
-    expect(screen.getByText(L.noNotes)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /^The whole perfume: / }));
+    expect(screen.getAllByTestId('whole')).toHaveLength(2);
+    act(() => kids.whole.onFocusRow('i2'));
+    await waitFor(() => expect(grams('Iso E Super')).toHaveFocus());
+    act(() => kids.whole.onFocusRow('gone'));
+    await wait(30);
+    await user.click(screen.getByRole('button', { name: /^The whole perfume: / }));
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.getAllByTestId('whole')).toHaveLength(1));
+    await user.click(screen.getByRole('button', { name: l.lMakeBatch }));
+    expect(kids.batch.open).toBe(true);
   });
 
-  test('safety: IFRA issues, unknowns, stock, cumulative constituents and allergens', async () => {
-    const user = userEvent.setup();
-    ui({
-      constituents: CONSTITUENTS,
-      annexByMaterial: ANNEX,
-      materials: [...MATS, mat('kid', 'Mystery 10%', { parent_id: 'odd', dilution_pct: 10 })],
-      items: [...ITEMS, { material_id: 'kid', grams: 0.5, flag: null }],
-    });
-    const tab = screen.getByRole('tab', { name: /Safety/ });
-    await user.click(tab);
-    expect(screen.getByRole('heading', { name: /IFRA.*4\s*at 18%/ })).toBeInTheDocument();
-    expect(screen.getByText(/Your formula may go up to/)).toBeInTheDocument();
-    const list = screen.getByRole('list');
-    const items = within(list).getAllByRole('listitem');
-    expect(items.map((i) => i.querySelector('span')!.textContent)).toEqual(['Bergamot', 'Iso E Super', 'Limonene', 'Linalool', 'Eugenol group']);
-    expect(items[2]).toHaveTextContent(/Bergamot .*%/);
-    expect(items[4]).toHaveTextContent(L.cumGroup);
-    await user.click(within(items[1]).getByRole('button', { name: L.labIfraFocus }));
-    expect(within(items[0]).getByRole('link', { name: new RegExp(L.labIfraRuleLink) })).toHaveAttribute('href', '/app/materials/edit/berg#m-ifra');
-    // unknown: the diluted base points at its parent's rule
-    const unknown = screen.getByText(`${L.labIfraUnknown.replace('{n}', '3')}:`);
-    expect(unknown.parentElement!.querySelectorAll('a')).toHaveLength(3);
-    expect(screen.getByRole('link', { name: 'Mystery 10%' })).toHaveAttribute('href', '/app/materials/edit/odd#m-ifra');
-    expect(screen.getByText(L.stockMissing.replace('{n}', '1'))).toBeInTheDocument();
-    expect(screen.getByText(L.cumTitle).closest('details')).toHaveAttribute('open');
-    expect(screen.getByText(L.cumUnchecked.replace('{n}', '1'))).toBeInTheDocument();
-    expect(screen.getAllByText('Calm group')).toHaveLength(3);
-    expect(screen.getByText('LIMONENE')).toBeInTheDocument();
-    expect(screen.getByText(L.allergenMissing.split('{names}')[0].trim(), { exact: false })).toBeInTheDocument();
-    expect(tab).toHaveTextContent(/Safety\d+/);
-    await user.click(screen.getAllByRole('button', { name: 'Clamp' }).at(-1)!);
-    expect(toast.flash).toHaveBeenCalled();
-  });
-
-  test('safety: clean formula at any strength, stock fine, no allergens', async () => {
-    const user = userEvent.setup();
-    ui({ items: [{ material_id: 'iso', grams: 0.5, flag: null }, { material_id: 'dpg', grams: 10, flag: null }], constituents: CONSTITUENTS, stock: { iso: 10 } });
-    await user.click(screen.getByRole('tab', { name: /Safety/ }));
-    expect(screen.getByText('Your formula is fine at any usual strength.')).toBeInTheDocument();
-    expect(screen.getByText(L.ifraOk)).toBeInTheDocument();
-    expect(screen.getByText(L.stockOk)).toBeInTheDocument();
-    expect(screen.getByText(L.allergenNone)).toBeInTheDocument();
-    expect(screen.queryByText(L.cumTitle)).not.toBeInTheDocument();
-  });
-
-  test('safety: a prohibited material with cumulative values in range, a warning-only group, an empty formula', async () => {
-    const user = userEvent.setup();
-    ui({
-      materials: [...MATS, mat('ban', 'Banned', { note_position: 'top', ifra: { '4': 0 } })],
-      items: [{ material_id: 'ban', grams: 1, flag: null }, { material_id: 'rose', grams: 2, flag: null }],
-      constituents: { A1: { label: 'G', limits: { '4': 50 } }, A2: { label: 'G', limits: { '4': 50 } } },
-      annexByMaterial: { rose: [{ cas: 'A1', pct: 1 }, { cas: 'A2', pct: 1 }] },
-    });
-    await user.click(screen.getByRole('tab', { name: /Safety/ }));
-    expect(screen.getByText('Even at 0.5% your formula is over IFRA cat. 4.')).toBeInTheDocument();
-    expect(screen.getByText(L.cumTitle).closest('details')).not.toHaveAttribute('open');
+  test('the highest strength counts combined substances too', () => {
+    ui({ constituents: CONSTITUENTS, annexByMaterial: ANNEX, materials: [...MATS, mat('kid', 'Rose 1%', { parent_id: 'rose', dilution_pct: 1 })], items: [...ITEMS.slice(1), { material_id: 'kid', grams: 0.5, flag: null }] });
+    expect(kids.whole.cumulative.rows.map((r: Any) => r.label)).toContain('Linalool');
+    expect(kids.whole.safeMax).toBeGreaterThan(0);
+    expect(kids.whole.safeMax).toBeLessThan(18);
     cleanup();
-    ui({
-      items: [{ material_id: 'rose', grams: 2, flag: null }],
-      constituents: { A1: { label: 'G', limits: { '4': 0.038 } }, A2: { label: 'G', limits: { '4': 0.038 } } },
-      annexByMaterial: { rose: [{ cas: 'A1', pct: 1 }, { cas: 'A2', pct: 1 }] },
-    });
-    await user.click(screen.getByRole('tab', { name: /Safety/ }));
-    expect(screen.getByText(L.cumTitle).closest('details')).toHaveAttribute('open');
-    expect(screen.getByRole('tab', { name: /Safety/ })).toHaveTextContent(/^Safety1$/);
+    ui({ items: [{ material_id: 'iso', grams: 0.5, flag: null }, { material_id: 'dpg', grams: 10, flag: null }], constituents: CONSTITUENTS });
+    expect(kids.whole).toMatchObject({ safety: { state: 'ok' } });
     cleanup();
-    ui({ items: [], lock: { lockedAt: '2026-12-02', reason: 'batch' } });
-    await user.click(screen.getByRole('tab', { name: /Safety/ }));
-    expect(screen.getAllByText(L.ifraNone)).toHaveLength(2);
+    ui({ items: [], constituents: CONSTITUENTS, scentIdeas: [{ id: 'i', name: 'Rose absolute', position: 'heart' }] });
+    expect(kids.whole).toMatchObject({ safeMax: null, total: 0, safety: { state: 'none' } });
   });
 });
 
-describe('LabEditor: empty formula and Lumen', () => {
+describe('LabEditor: Lumen', () => {
   const start = () => screen.getByRole('button', { name: 'Make a first version' });
 
-  test('a locked empty version shows its empty scale, never the start screen', () => {
-    ui({ items: [], lock: { lockedAt: '2026-12-02', reason: 'batch' } });
-    expect(screen.getByText(L.emptyFormula)).toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: 'How do you want to start?' })).not.toBeInTheDocument();
-  });
-
-  test('without AI you pick materials yourself; undo brings the start screen back', async () => {
+  test('an empty formula: choose scents, or let Lumen begin; undo brings it back', async () => {
     const user = userEvent.setup();
     ui({ items: [], aiEnabled: false, lumenInitiative: 'quiet' });
-    expect(screen.queryByRole('button', { name: 'Make a first version' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Undo' })).not.toBeInTheDocument();
-    expect(kids.jarvis).toMatchObject({ aiEnabled: false, initiative: 'quiet', hasFormulaRows: false, currentItems: [], queuedPrompt: null });
-    await user.click(screen.getByRole('button', { name: 'Open the scent organ' }));
-    expect(kids.jarvis.hidden).toBe(true);
+    expect(screen.getByRole('heading', { name: l.lHero })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Make a first version' })).toBeNull();
+    expect(screen.queryByRole('button', { name: l.lUndo })).toBeNull();
+    expect(kids.jarvis).toMatchObject({ aiEnabled: false, initiative: 'quiet', hasFormulaRows: false, queuedPrompt: null });
+    expect(kids.choose.onAsk).toBeUndefined();
     expect(kids.jarvis.nameOf('nope')).toBe('–');
-    act(() => kids.organ.onAdd('rose'));
-    act(() => kids.organ.onCollapse());
-    await waitFor(() => expect(grams('Rose absolute').value).toBe(''));
-    await user.click(undoBtn());
-    expect(screen.getByRole('heading', { name: 'How do you want to start?' })).toBeInTheDocument();
-    act(() => kids.pickers['start-pick'].onChange('rose'));
-    await user.click(screen.getByRole('button', { name: `${L.removeLine}: Rose absolute` }));
-    await user.click(screen.getByRole('button', { name: 'Undo' }));
+    await user.click(screen.getByRole('button', { name: l.lChoose }));
+    put('Rose absolute', 'heart');
+    act(() => kids.choose.onClose());
+    expect(screen.queryByText(l.lAmountsNudge)).toBeNull();
+    await press(user, 'Rose absolute', l.lRemove);
+    await user.click(screen.getByRole('button', { name: l.lUndo }));
     expect(grams('Rose absolute')).toBeInTheDocument();
   });
 
-  test('chosen scents with a photo, and all of them on the scale at once; otherwise what you own, without solvents', async () => {
-    const user = userEvent.setup();
-    ui({ items: [], scentIdeas: [{ id: 'i1', name: 'rose absolute', position: 'heart' }, { id: 'i2', name: 'Bergamot', position: 'top' }, { id: 'i3', name: 'Cherry', position: 'heart', family: 'fruitig' }] });
-    const card = within(screen.getByRole('region', { name: 'Your chosen scents' }));
-    expect(card.getAllByRole('button').map((b) => b.textContent)).toEqual(['Put all on the scale', `bergamot${L.noteTop}`, `roseRose absolute${L.noteHeart}`]);
-    expect(card.getByRole('link', { name: /cherry/ })).toHaveAttribute('href', expect.stringContaining('name=Cherry&pos=heart&lookup=1&returnTo='));
-    await user.click(card.getByRole('button', { name: 'Put all on the scale' }));
-    expect(grams('Bergamot').value).toBe('');
-    expect(grams('Rose absolute').value).toBe('');
-    cleanup();
-    ui({ items: [] });
-    const chips = within(screen.getByRole('group', { name: 'From your materials' })).getAllByRole('button').map((b) => b.textContent);
-    expect(chips.slice(0, 2)).toEqual(['Bergamot', 'Iso E Super']);
-    expect(chips).not.toContain('DPG');
-  });
-
-  test('Lumen makes a first version: busy, failed, answered, applied and stopped', async () => {
+  test('a first version: busy, failed, answered, applied and stopped', async () => {
     const user = userEvent.setup();
     ui({ items: [] });
     const text = screen.getByRole('textbox', { name: 'What do you want to make?' });
@@ -995,26 +852,18 @@ describe('LabEditor: empty formula and Lumen', () => {
     await user.type(text, ' in May');
     await user.click(start());
     const first = kids.jarvis.queuedPrompt;
-    expect(first.id).toBe(1);
-    expect(first.run.targetGrams).toBe(5);
-    expect(first.text).toContain('weigh 5 g of oil');
+    expect([first.id, first.run.targetGrams]).toEqual([1, 5]);
     expect(first.text).toContain('Rainy day in May');
-    expect(screen.getByRole('status')).toHaveTextContent('Lumen is weighing up your materials');
-
     await user.click(screen.getByRole('button', { name: 'Stop' }));
     expect(first.run.signal.aborted).toBe(true);
     act(() => first.run.onDone({ kind: 'stopped' }));
     await user.click(start());
     act(() => kids.jarvis.queuedPrompt.run.onDone({ kind: 'failed', message: 'Too busy' }));
     expect(screen.getByRole('alert')).toHaveTextContent('Too busy');
-    expect(screen.getByRole('textbox', { name: 'What do you want to make?' })).toHaveValue('Rainy day in May');
-
     await user.click(screen.getByRole('button', { name: 'Try again' }));
-    expect(kids.jarvis.queuedPrompt.id).toBe(3);
     act(() => kids.jarvis.queuedPrompt.run.onDone({ kind: 'answered' }));
     expect(kids.jarvis.open).toBe(true);
     act(() => kids.jarvis.onOpenChange(false));
-
     await user.click(start());
     const last = kids.jarvis.queuedPrompt.run;
     await act(async () => void (await kids.jarvis.onApplyActions([{ t: 'set_formula', items: [{ material_id: 'rose', grams: 2 }] }])));
@@ -1022,40 +871,47 @@ describe('LabEditor: empty formula and Lumen', () => {
     act(() => last.onDone({ kind: 'applied', count: 1 }));
     expect(toast.flash).toHaveBeenLastCalledWith('Lumen put 1 material on the scale', expect.objectContaining({ label: 'Why these?' }));
     act(() => last.onDone({ kind: 'applied', count: 3 }));
-    expect(toast.flash).toHaveBeenLastCalledWith('Lumen put 3 materials on the scale', expect.anything());
     act(() => toast.flash.mock.lastCall![1].run());
     expect(kids.jarvis.open).toBe(true);
   });
 
-  test('picking a material yourself stops Lumen', async () => {
+  test('choosing yourself stops a running start', async () => {
     const user = userEvent.setup();
     ui({ items: [], version: { ...VERSION, id: 'vNo', notes: null } });
-    expect(screen.getByRole('textbox', { name: 'What do you want to make?' })).toHaveValue('');
     await user.click(start());
     const { signal } = kids.jarvis.queuedPrompt.run;
-    act(() => kids.pickers['start-pick'].onChange('rose'));
-    expect(grams('Rose absolute')).toBeInTheDocument();
+    put('Rose absolute', 'heart');
     expect(signal.aborted).toBe(true);
   });
 
-  test('a batch offer from Lumen opens Make a batch, only for this formula', () => {
-    ui();
-    const tabs = vi.fn();
-    window.addEventListener('scentlab:atelier-tab', tabs);
-    act(() => void offerToPage({ kind: 'make_batch', formulaId: 'other' }));
-    expect(kids.batch.open).toBe(false);
-    act(() => void offerToPage({ kind: 'make_batch', formulaId: 'f1' }));
-    expect(kids.batch.open).toBe(true);
-    expect(tabs).toHaveBeenCalledTimes(1);
-    window.removeEventListener('scentlab:atelier-tab', tabs);
+  test('amounts for the scents you chose, starting over, and closing stops it', async () => {
+    const user = userEvent.setup();
+    ui({ items: [], scentIdeas: [{ id: 'i', name: 'Rose absolute', position: 'heart' }] });
+    expect(screen.getByText(l.lAmountsNudge)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: l.lAmountsGo }));
+    expect(screen.getByRole('dialog', { name: l.lAmountsTitle })).toBeInTheDocument();
+    await user.click(start());
+    expect(kids.jarvis.queuedPrompt.text).toContain(l.lAmountsPrompt);
+    const { signal, onDone } = kids.jarvis.queuedPrompt.run;
+    await user.keyboard('{Escape}');
+    expect(signal.aborted).toBe(true);
+    act(() => onDone({ kind: 'stopped' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await menu(user, l.lMore, l.lStartOver);
+    expect(screen.getByRole('dialog', { name: l.lStartOverTitle })).toHaveTextContent(l.lStartOverHelp);
+    await user.click(start());
+    expect(kids.jarvis.queuedPrompt.text).not.toContain(l.lAmountsPrompt);
+    act(() => kids.jarvis.queuedPrompt.run.onDone({ kind: 'applied', count: 2 }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await user.click(screen.getByRole('button', { name: l.lAskLumen }));
+    expect(kids.jarvis.open).toBe(true);
   });
 
-  test('Lumen actions change the formula with one-click undo; muted rows travel along', async () => {
+  test('changes by Lumen keep the layer you chose and can be undone', async () => {
     const user = userEvent.setup();
-    ui();
-    await user.click(screen.getAllByRole('button', { name: 'Mute' })[0]);
-    expect(kids.jarvis.currentItems[0]).toMatchObject({ material_id: 'berg', muted: true });
-    expect(kids.jarvis.currentItems[1].muted).toBeUndefined();
+    ui({ items: [{ ...ITEMS[0], layer: 'heart' as const }, ...ITEMS.slice(1), { material_id: 'berg', grams: 0, flag: null, layer: 'heart' as const }] });
+    await press(user, 'Rose absolute', l.lLeaveOut);
+    expect(kids.jarvis.currentItems[1]).toMatchObject({ material_id: 'rose', muted: true });
     expect(await kids.jarvis.onApplyActions([])).toBeUndefined();
     let token: Any;
     await act(async () => {
@@ -1069,15 +925,13 @@ describe('LabEditor: empty formula and Lumen', () => {
       ]);
     });
     expect(grams('Bergamot 10%').value).toBe('2');
-    expect(screen.queryByRole('textbox', { name: `${L.colGrams}: Mystery base` })).not.toBeInTheDocument();
-    expect(screen.getByRole('combobox', { name: L.ifraCategory })).toHaveValue('5A');
-    expect(kids.jarvis.productPct).toBe(20);
-    expect(screen.queryByText('muted')).not.toBeInTheDocument();
+    gone('Mystery base');
+    expect(kids.whole).toMatchObject({ category: '5A', pct: 20 });
+    expect(kids.choose.chosen.find((s: Any) => s.name === 'Bergamot').tier).toBe('heart');
     await act(async () => token.restore());
     expect(grams('Mystery base').value).toBe('0.5');
     expect(kids.jarvis.productPct).toBe(18);
     expect(toast.flash).toHaveBeenLastCalledWith('Lumen change undone');
-    // the Lumen change also sits on the undo stack
     await act(async () => {
       token = await kids.jarvis.onApplyActions([{ t: 'set_concentrate', concentrate_pct: 0.1 }]);
     });
@@ -1085,12 +939,11 @@ describe('LabEditor: empty formula and Lumen', () => {
     await act(async () => token.restore());
   });
 
-  test('Lumen material updates: applied, remembered and reverted; failures are skipped', async () => {
+  test('what Lumen fills in about a material is applied, remembered and put back; failures are skipped', async () => {
     acts.patchMaterialMeta
       .mockResolvedValueOnce({ ok: true, before: { note_position: null } })
       .mockResolvedValueOnce({ ok: true })
-      .mockResolvedValueOnce({ ok: false })
-      .mockResolvedValueOnce({ ok: true, before: { odor_desc: 'x' } });
+      .mockResolvedValueOnce({ ok: false });
     ui();
     let token: Any;
     await act(async () => {
@@ -1100,12 +953,54 @@ describe('LabEditor: empty formula and Lumen', () => {
         { t: 'update_material', material_id: 'rose', patch: { odor_desc: 'rosy' } },
       ]);
     });
-    expect(screen.queryByText('No position')).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: l.lNoLayer })).toBeNull();
     expect(kids.jarvis.hasMissingMeta).toBe(true);
     await act(async () => token.restore());
     expect(acts.patchMaterialMeta).toHaveBeenLastCalledWith('odd', { note_position: null });
-    expect(screen.getByText('No position')).toBeInTheDocument();
-    expect(grams('Iso E Super').value).toBe('5');
+    expect(screen.getByRole('region', { name: l.lNoLayer })).toBeInTheDocument();
+    cleanup();
+    ui({ materials: [mat('a', 'Full', { note_position: 'top' })], items: [{ material_id: 'a', grams: 1, flag: null }] });
+    expect(kids.jarvis.hasMissingMeta).toBe(false);
+  });
+});
+
+describe('LabEditor: asking Lumen for scents', () => {
+  const fetchMock = vi.fn();
+  beforeEach(() => vi.stubGlobal('fetch', fetchMock));
+  afterEach(() => vi.unstubAllGlobals());
+  const reply = (status: number, body: unknown) => fetchMock.mockResolvedValueOnce(new Response(typeof body === 'string' ? body : JSON.stringify(body), { status }));
+  const ask = async (text = 'warm') => {
+    let out: Any;
+    await act(async () => {
+      out = await kids.choose.onAsk(text);
+    });
+    return out;
+  };
+
+  test('sends the scents you have with a layer, and gives back picks with a reason', async () => {
+    ui();
+    const notes = [{ name: 'Rose absolute', position: 'heart', family: null, reason: 'soft' }];
+    reply(200, { notes, say: 'Here', reasoning: 'why', contextUsed: ['a'], model: 'm' });
+    expect(await ask('w'.repeat(500))).toEqual({ picks: notes, note: { say: 'Here', reasoning: 'why', contextUsed: ['a'], model: 'm' } });
+    const sent = JSON.parse(fetchMock.mock.calls[0][1].body);
+    expect(sent).toMatchObject({ task: 'scent_tree', mode: 'suggest', formulaId: 'f1', brief: 'Rainy day', moodboardNotes: [] });
+    expect(sent.instruction).toHaveLength(400);
+    expect(sent.currentTree).toEqual([{ name: 'Bergamot', position: 'top', family: 'citrus' }, { name: 'Rose absolute', position: 'heart', family: 'bloemig' }, { name: 'Iso E Super', position: 'base', family: 'houtig' }]);
+    reply(200, { notes });
+    expect((await ask()).note).toEqual({ say: '', model: null });
+  });
+
+  test('no permission, an error, nothing found, no connection; without notes or a family', async () => {
+    ui({ version: { ...VERSION, id: 'vq', notes: null }, items: [{ material_id: 'ros2', grams: 1, flag: null }], materials: [...MATS, mat('ros2', 'Plain', { note_position: 'heart' })] });
+    ai.requestAiNotice.mockResolvedValueOnce(false);
+    expect(await ask()).toBeNull();
+    reply(429, 'not json');
+    expect((await ask()).error).toEqual(expect.any(String));
+    reply(200, { notes: [] });
+    expect(await ask()).toEqual({ error: l.lAiNone });
+    fetchMock.mockRejectedValueOnce(new Error('offline'));
+    expect(await ask()).toEqual({ error: l.lAiOff });
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toMatchObject({ brief: '', currentTree: [{ family: null }] });
   });
 });
 
@@ -1148,7 +1043,7 @@ describe('LabEditor: voice', () => {
     expect(grams('Bergamot 10%').value).toBe('0.5');
     expect(grams('Bergamot').value).toBe('1.128');
     expect(grams('Rose absolute').value).toBe('2.045');
-    expect(screen.queryByRole('textbox', { name: `${L.colGrams}: DPG` })).not.toBeInTheDocument();
+    gone('DPG');
     await act(async () => out.undo.restore());
     expect(toast.flash).toHaveBeenLastCalledWith('Spoken change undone');
     expect(grams('DPG').value).toBe('1');
@@ -1180,82 +1075,6 @@ describe('LabEditor: voice', () => {
     out = await say([{ t: 'product', kind: 'spray' }]);
     expect(out.applied).toEqual(['Concentration 18%']);
     expect(kids.batch.initial.carrierId).toBe('eth');
-  });
-});
-
-describe('LabEditor: accords', () => {
-  const ACC = { id: 'a1', name: 'Woody base', items: [{ material_id: 'iso', grams: 3 }, { material_id: 'berg', grams: 1 }], created_at: '2026-12-01' };
-
-  test('save the active aromatic rows as an accord; failures and empty formulas', async () => {
-    const user = userEvent.setup();
-    ui({ savedAccords: [ACC] });
-    await user.click(screen.getByRole('button', { name: /Accords\s*1/ }));
-    expect(screen.getByTestId('accords')).toBeInTheDocument();
-    expect(kids.accords).toMatchObject({ canSaveCurrent: true, currentAromaticCount: 4, busy: false });
-    let ok: boolean | undefined;
-    await act(async () => {
-      ok = await kids.accords.onSaveCurrent('Mine');
-    });
-    expect(ok).toBe(true);
-    const saved = acts.saveUserAccords.mock.calls[0][0] as Any[];
-    expect(saved.map((a) => a.name)).toEqual(['Mine', 'Woody base']);
-    expect(saved[0].items).toEqual([
-      { material_id: 'berg', grams: 1 },
-      { material_id: 'rose', grams: 2 },
-      { material_id: 'iso', grams: 5 },
-      { material_id: 'odd', grams: 0.5 },
-    ]);
-    expect(toast.flash).toHaveBeenLastCalledWith('Accord “Mine” saved');
-    expect(kids.accords.accords).toHaveLength(2);
-    acts.saveUserAccords.mockResolvedValueOnce({ ok: false });
-    await act(async () => {
-      ok = await kids.accords.onSaveCurrent('Again');
-    });
-    expect(ok).toBe(false);
-    expect(toast.flash).toHaveBeenLastCalledWith('Could not save accord.', undefined, 'bad');
-    act(() => kids.accords.onClose());
-    expect(screen.queryByTestId('accords')).not.toBeInTheDocument();
-    cleanup();
-    ui({ items: [{ material_id: 'dpg', grams: 1, flag: null }] });
-    expect(kids.accords.canSaveCurrent).toBe(false);
-    expect(await kids.accords.onSaveCurrent('Nothing')).toBe(false);
-  });
-
-  test('without crypto.randomUUID the accord gets a time-based id', async () => {
-    const real = crypto.randomUUID;
-    Object.defineProperty(crypto, 'randomUUID', { value: undefined, configurable: true });
-    try {
-      ui();
-      await act(async () => void (await kids.accords.onSaveCurrent('Old browser')));
-      expect((acts.saveUserAccords.mock.calls[0][0] as Any[])[0].id).toMatch(/^acc_\d+$/);
-    } finally {
-      Object.defineProperty(crypto, 'randomUUID', { value: real, configurable: true });
-    }
-  });
-
-  test('insert an accord at a weight: adds to existing rows and new ones; invalid inserts do nothing', async () => {
-    ui({ items: [{ material_id: 'iso', grams: 1, flag: null }, { material_id: 'odd', grams: 0, flag: null }] });
-    act(() => kids.accords.onInsertAccord({ ...ACC, items: [...ACC.items, { material_id: 'gone', grams: 2 }, { material_id: 'odd', grams: 0 }] }, 2));
-    expect(grams('Iso E Super').value).toBe('2.5');
-    expect(grams('Bergamot').value).toBe('0.5');
-    expect(toast.flash).toHaveBeenLastCalledWith('Added accord “Woody base” (+2.000g)');
-    toast.flash.mockClear();
-    act(() => kids.accords.onInsertAccord(ACC, 0));
-    act(() => kids.accords.onInsertAccord({ ...ACC, items: [{ material_id: 'gone', grams: 1 }] }, 2));
-    act(() => kids.accords.onInsertAccord({ ...ACC, items: [] }, 2));
-    expect(toast.flash).not.toHaveBeenCalled();
-    act(() => kids.accords.onInsertAccord({ ...ACC, items: [{ material_id: 'odd', grams: 1 }] }, 1));
-    expect(grams('Mystery base').value).toBe('1');
-  });
-
-  test('delete an accord; a failed delete keeps it', async () => {
-    ui({ savedAccords: [ACC] });
-    acts.saveUserAccords.mockResolvedValueOnce({ ok: false });
-    await act(async () => kids.accords.onDeleteAccord('a1'));
-    expect(kids.accords.accords).toHaveLength(1);
-    await act(async () => kids.accords.onDeleteAccord('a1'));
-    expect(kids.accords.accords).toHaveLength(0);
-    expect(screen.getByRole('button', { name: /^Accords$/ })).toBeInTheDocument();
   });
 });
 
@@ -1352,252 +1171,129 @@ describe('LabEditor: what the batch and round dialogs get', () => {
   });
 });
 
-describe('LabEditor: edge data', () => {
-  test('rows without a valid weight are safe everywhere: scale, clamp, nudge, Lumen, voice, accords, percent', async () => {
+describe('LabEditor: window events', () => {
+  test('#make-batch, hash changes and window events open the dialogs; Escape closes the batch dialog', async () => {
+    window.location.hash = '#make-batch';
+    ui();
+    expect(screen.getByTestId('batch')).toBeInTheDocument();
+    fireEvent.keyDown(document, { key: 'Enter' });
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByTestId('batch')).not.toBeInTheDocument();
+    window.location.hash = '#other';
+    act(() => void window.dispatchEvent(new HashChangeEvent('hashchange')));
+    expect(screen.queryByTestId('batch')).not.toBeInTheDocument();
+    window.location.hash = '#make-batch';
+    act(() => void window.dispatchEvent(new HashChangeEvent('hashchange')));
+    expect(screen.getByTestId('batch')).toBeInTheDocument();
+    act(() => kids.batch.onClose());
+    act(() => void window.dispatchEvent(new Event('scentlab:open-batch')));
+    expect(screen.getByTestId('batch')).toBeInTheDocument();
+    act(() => void window.dispatchEvent(new Event('scentlab:open-round')));
+    expect(screen.getByTestId('round')).toBeInTheDocument();
+    act(() => kids.round.onClose());
+    expect(screen.queryByTestId('round')).not.toBeInTheDocument();
+  });
+
+  test('a batch offer from Lumen opens Make a batch, only for this formula', () => {
+    ui();
+    const tabs = vi.fn();
+    window.addEventListener('scentlab:atelier-tab', tabs);
+    act(() => void offerToPage({ kind: 'make_batch', formulaId: 'other' }));
+    expect(kids.batch.open).toBe(false);
+    act(() => void offerToPage({ kind: 'make_batch', formulaId: 'f1' }));
+    expect(kids.batch.open).toBe(true);
+    expect(tabs).toHaveBeenCalledTimes(1);
+    window.removeEventListener('scentlab:atelier-tab', tabs);
+  });
+});
+
+describe('LabEditor: saved accords', () => {
+  const ACC = { id: 'a1', name: 'Woody base', items: [{ material_id: 'iso', grams: 3 }, { material_id: 'berg', grams: 1 }], created_at: '2026-12-01' };
+  const save = async (user: ReturnType<typeof userEvent.setup>, name: string) => {
+    await user.type(screen.getByRole('textbox', { name: l.lAccName }), name);
+    await user.click(screen.getByRole('button', { name: l.lSave }));
+  };
+
+  test('keeps the scents with a weight, without solvent; a failure leaves the dialog open', async () => {
     const user = userEvent.setup();
-    ui({
-      materials: [...MATS, mat('oak', 'Oakmoss', { note_position: 'base', ifra: { '4': 0.1 } })],
-      items: [...ITEMS, { material_id: 'oak', grams: 1, flag: null }, { material_id: 'berg', grams: 0, flag: null }],
-    });
-    await user.click(screen.getByRole('button', { name: /Scent organ/ }));
-    act(() => kids.organ.onAdd('child'));
-    act(() => kids.organ.onCollapse());
-    // a new row opens its details; nudge the empty row by a drop
-    expect(screen.queryByRole('button', { name: '+10%' })).not.toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: '+1 drop' }));
-    expect(grams('Bergamot 10%').value).toBe('0.042');
-    await user.click(undoBtn());
-    expect(grams('Bergamot 10%').value).toBe('');
-    // percent on an empty row
-    await user.type(pct('Bergamot 10%'), '10{Enter}');
-    expect(Number(grams('Bergamot 10%').value)).toBeGreaterThan(1);
-    await user.click(undoBtn());
-    // percent on another row while this one is still empty
-    await user.clear(pct('Iso E Super'));
-    await user.type(pct('Iso E Super'), '10{Enter}');
-    expect(grams('Bergamot 10%').value).toBe('');
-    await user.click(undoBtn());
-    // clamp skips it; scaling leaves empty rows alone
-    const ribbon = screen.getAllByRole('status').find((el) => el.textContent?.includes('IFRA'))!;
-    await user.click(within(ribbon).getByRole('button', { name: 'Clamp' }));
-    expect(toast.flash).toHaveBeenLastCalledWith('Clamped 2 materials to IFRA 4');
-    await user.click(screen.getByRole('button', { name: '20 g' }));
-    expect(grams('Bergamot 10%').value).toBe('');
-    // accords add to an empty row
-    act(() => kids.accords.onInsertAccord({ id: 'x', name: 'X', items: [{ material_id: 'child', grams: 1 }], created_at: '' }, 1));
+    ui({ savedAccords: [ACC] });
+    await menu(user, l.lMore, l.lAccSave);
+    acts.saveUserAccords.mockResolvedValueOnce({ ok: false });
+    await save(user, 'Mine');
+    await waitFor(() => expect(toast.flash).toHaveBeenLastCalledWith('Could not save accord.', undefined, 'bad'));
+    await user.click(screen.getByRole('button', { name: l.lSave }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    const saved = acts.saveUserAccords.mock.lastCall![0] as Any[];
+    expect(saved.map((a) => a.name)).toEqual(['Mine', 'Woody base']);
+    expect(saved[0].items).toEqual([{ material_id: 'berg', grams: 1 }, { material_id: 'rose', grams: 2 }, { material_id: 'iso', grams: 5 }, { material_id: 'odd', grams: 0.5 }]);
+    expect(kids.choose.accords).toHaveLength(2);
+    expect(toast.flash).toHaveBeenLastCalledWith('Accord “Mine” saved');
+  });
+
+  test('without crypto.randomUUID it gets a time-based id; an emptied formula has nothing to keep', async () => {
+    const user = userEvent.setup();
+    const real = crypto.randomUUID;
+    Object.defineProperty(crypto, 'randomUUID', { value: undefined, configurable: true });
+    try {
+      ui();
+      await menu(user, l.lMore, l.lAccSave);
+      await save(user, 'Old browser');
+      await waitFor(() => expect(acts.saveUserAccords).toHaveBeenCalled());
+      expect((acts.saveUserAccords.mock.calls[0][0] as Any[])[0].id).toMatch(/^acc_\d+$/);
+    } finally {
+      Object.defineProperty(crypto, 'randomUUID', { value: real, configurable: true });
+    }
+    acts.saveUserAccords.mockClear();
+    await menu(user, l.lMore, l.lAccSave);
+    act(() => ['i0', 'i1', 'i2', 'i3'].forEach((key) => kids.choose.onRemove(key)));
+    for (const key of ['i0', 'i1', 'i2', 'i3']) act(() => kids.choose.onRemove(key));
+    await save(user, 'Nothing');
+    expect(acts.saveUserAccords).not.toHaveBeenCalled();
+  });
+
+  test('adding one adds to scents you have and brings the rest', async () => {
+    ui({ items: [{ material_id: 'iso', grams: 1, flag: null }, { material_id: 'odd', grams: 0, flag: null }], scentIdeas: [{ id: 'x', name: 'Bergamot 10%', position: 'top' }] });
+    act(() => kids.choose.onInsertAccord({ ...ACC, items: [...ACC.items, { material_id: 'gone', grams: 2 }, { material_id: 'odd', grams: 0 }] }, 2));
+    expect([grams('Iso E Super').value, grams('Bergamot').value]).toEqual(['2.5', '0.5']);
+    expect(kids.choose.message).toBe('Woody base (2 g) added');
+    act(() => kids.choose.onInsertAccord({ ...ACC, items: [{ material_id: 'child', grams: 1 }] }, 1));
     expect(grams('Bergamot 10%').value).toBe('1');
-    await user.click(undoBtn());
-    // voice and Lumen read an empty weight as 0 g; duplicate rows keep their keys
-    voice.parse.mockReturnValueOnce({ commands: [{ t: 'add', id: 'child', amount: 1, unit: 'g' }], unknown: [] });
-    await act(async () => void (await kids.jarvis.onVoice('x')));
-    expect(grams('Bergamot 10%').value).toBe('1');
-    await act(async () => void (await kids.jarvis.onApplyActions([{ t: 'set_flag', material_id: 'iso', flag: 'weak' }])));
-    expect(screen.getAllByRole('textbox', { name: `${L.colGrams}: Bergamot` })).toHaveLength(2);
   });
 
-  test('editing a row and removing it; an empty row from an old version', async () => {
-    const user = userEvent.setup();
-    ui({ items: [...ITEMS, { material_id: '', grams: 0, flag: null }] });
-    voice.parse.mockReturnValueOnce({ commands: [], unknown: ['x'] });
-    let out: Any;
-    await act(async () => {
-      out = await kids.jarvis.onVoice('x');
-    });
-    expect(out.unknown).toEqual(['x']);
-    expect(kids.jarvis.currentItems).toHaveLength(5);
-    await user.click(screen.getByRole('button', { name: /^Mystery base/ }));
-    await user.click(screen.getByRole('button', { name: `${L.removeLine}: Mystery base` }));
-    expect(screen.queryByRole('button', { name: /^Mystery base/ })).not.toBeInTheDocument();
-  });
-
-  test('history with removed materials and a smaller new version; three versions sort; Escape on the organ', async () => {
-    const user = userEvent.setup();
-    ui({
-      version: { ...VERSION, id: 'v3x', version: 3 },
-      versions: [{ id: 'v1', version: 1 }, { id: 'v2', version: 2 }, { id: 'v3', version: 3 }],
-      history: [{ version: 2, items: [{ material_id: 'gone', grams: 50 }] }],
-    });
-    expect(screen.getByRole('combobox', { name: L.diffPick })).toHaveValue('2');
-    await user.click(screen.getByRole('button', { name: L.labDiffRows.replace('{n}', '6') }));
-    expect(screen.getByText('—')).toBeInTheDocument();
-    expect(screen.getByText(/^[-−]40\.500g$/)).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: /Scent organ/ }));
-    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
-    await waitFor(() => expect(kids.jarvis.hidden).toBe(false));
-  });
-
-  test('a list of versions without another number to compare', () => {
-    ui({ versions: [{ id: 'a', version: 2 }, { id: 'b', version: 2 }] });
-    expect(within(screen.getByRole('combobox', { name: L.diffPick })).queryByRole('option')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Matches v' })).toBeInTheDocument();
-  });
-
-  test('a carrier with its own IFRA limit: listed without a row, not clamped', async () => {
-    const user = userEvent.setup();
-    const eff = { basis: 'ifra51' as const, limits: { '4': 1 }, indicative: false, prohibited: false, specification: false, matchedName: null, matchedCas: null, fcfHint: false, constituents: [], reason: null };
-    ui({
-      materials: MATS.map((m) => (m.id === 'eth' ? { ...m, eff_ifra: eff } : m)),
-      items: [{ material_id: 'odd', grams: 1, flag: null }],
-    });
-    const ribbon = screen.getAllByRole('status').find((el) => el.textContent?.includes('IFRA'))!;
-    await user.click(within(ribbon).getByRole('button', { name: 'Clamp' }));
-    expect(toast.flash).not.toHaveBeenCalled();
-    await user.click(screen.getByRole('tab', { name: /Safety/ }));
-    const item = screen.getByRole('listitem');
-    expect(item).toHaveTextContent('Perfumer’s alcohol');
-    expect(within(item).queryByRole('button')).not.toBeInTheDocument();
-    expect(within(item).queryByRole('link')).not.toBeInTheDocument();
-  });
-
-  test('row details cover each kind of hint on its own', async () => {
-    const user = userEvent.setup();
-    ui({
-      materials: [
-        mat('p1', 'Stocked', { odor_desc: null, note_position: 'base' }),
-        mat('p2', 'Limited', { odor_desc: null, note_position: 'base', ifra: { '4': 5 } }),
-        mat('p3', 'Cashmeran', { odor_desc: null, note_position: 'base' }),
-        mat('p4', 'Unplaced', { odor_desc: null }),
-        mat('p5', 'Strong', { odor_desc: null, note_position: 'base', strength: 7, ifra: { '4': 100 } }),
-        mat('p6', 'Zero', { odor_desc: null, note_position: 'base', family: 'amber', dilution_pct: 0 }),
-        mat('dpg', 'DPG', { is_solvent: true, odor_desc: null }),
-      ],
-      items: ['p1', 'p2', 'p3', 'p4', 'p5', 'p6', 'dpg'].map((id) => ({ material_id: id, grams: 10, flag: null })),
-      stock: { p1: 5 },
-    });
-    const details = async (name: string) => {
-      const row = grams(name).closest('.group\\/row') as HTMLElement;
-      await user.click(within(row).getByRole('button', { name: 'Toggle details' }));
-      return row;
-    };
-    expect(await details('Stocked')).toHaveTextContent('Stock: 5.00g');
-    expect(await details('Limited')).toHaveTextContent(/IFRA max [\d.]+g \([\d.]+%\)/);
-    expect(await details('Cashmeran')).toHaveTextContent('typ. 0.5–5%');
-    expect(await details('Unplaced')).toHaveTextContent('Set position');
-    expect((await details('Strong')).textContent).not.toMatch(/Strength|IFRA max/);
-    expect((await details('DPG')).querySelector('.text-muted.flex-wrap')).toBeNull();
-    expect(kids.pyramid.familyProfile).toEqual([]);
-    expect(await kids.batch.beforeCreate()).toBe(true);
-    expect(await kids.round.beforeCreate()).toBe(true);
-    expect(acts.saveVersion).not.toHaveBeenCalled();
-  });
-
-  test('an empty formula with constituent data; allergens listed as an empty array', async () => {
-    const user = userEvent.setup();
-    ui({ items: [], constituents: CONSTITUENTS, lock: { lockedAt: '2026-12-02', reason: 'batch' } });
-    await user.click(screen.getByRole('tab', { name: /Safety/ }));
-    expect(screen.queryByText(L.cumTitle)).not.toBeInTheDocument();
-    cleanup();
-    ui({ materials: [mat('e', 'Empty list', { allergens: [] })], items: [{ material_id: 'e', grams: 1, flag: null }] });
-    expect(kids.batch.lines[0].composition).toEqual([]);
+  test('deleting one can be undone in the dialog; failures say so', async () => {
+    ui({ savedAccords: [ACC] });
+    acts.saveUserAccords.mockResolvedValueOnce({ ok: false });
+    await act(async () => kids.choose.onDeleteAccord('a1'));
+    expect(kids.choose).toMatchObject({ message: l.lAccFail, accords: [ACC] });
+    await act(async () => kids.choose.onDeleteAccord('a1'));
+    expect(kids.choose).toMatchObject({ message: 'Accord “Woody base” deleted', accords: [], canUndo: true });
+    acts.saveUserAccords.mockResolvedValueOnce({ ok: false });
+    await act(async () => kids.choose.onUndo());
+    expect(kids.choose.accords).toEqual([]);
+    await act(async () => kids.choose.onUndo());
+    expect(kids.choose).toMatchObject({ message: l.lUndone, accords: [ACC], canUndo: false });
   });
 });
 
 describe('LabEditor: in Dutch', () => {
   const nlui = (over: Partial<Props> = {}) => ui({ locale: 'nl', L: N, ...over });
-  const g = (name: string) => screen.getByRole('textbox', { name: `${N.colGrams}: ${name}` }) as HTMLInputElement;
 
-  test('the scale: tiers, shortage, details, muting, clamping and the organ', async () => {
-    const user = userEvent.setup();
-    nlui();
-    for (const t of ['Topnoten', 'Hartnoten', 'Basisnoten', 'Zonder positie']) expect(screen.getAllByText(t).length).toBeGreaterThan(0);
-    expect(screen.getAllByText('Oplosmiddel').length).toBeGreaterThan(0);
-    expect(screen.getByText(/tekort/)).toBeInTheDocument();
-    expect(screen.getByText('Je grondstoffen')).toBeInTheDocument();
-    expect(screen.getByText(/, waarvan .* g zuivere geurstof/)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Ongedaan maken' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Opnieuw' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /^Akkoorden/ })).toBeInTheDocument();
-    // details with stock and the nudges
-    await user.click(screen.getAllByRole('button', { name: 'Details tonen' })[0]);
-    expect(screen.getByText(/Voorraad:/)).toBeInTheDocument();
-    expect(screen.getByText('Snelle bijsturing:')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: '+1 dr' }));
-    const odd = g('Mystery base').closest('.group\\/row') as HTMLElement;
-    await user.click(within(odd).getByRole('button', { name: 'Details tonen' }));
-    expect(within(odd).getByRole('link', { name: 'Positie instellen' })).toBeInTheDocument();
-    // muting
-    await user.click(screen.getAllByRole('button', { name: 'Dempen' })[0]);
-    expect(screen.getAllByText('gedempt').length).toBeGreaterThan(0);
-    await user.click(screen.getByRole('button', { name: 'Dempen opheffen' }));
-    await user.click(screen.getAllByRole('button', { name: 'Dempen' })[1]);
-    await user.click(screen.getByRole('button', { name: /1 gedempt \(alles aan\)/ }));
-    // one material clamped
-    const ribbon = screen.getAllByRole('status').find((el) => el.textContent?.includes('IFRA'))!;
-    await user.click(within(ribbon).getByRole('button', { name: 'Begrens' }));
+  test('the formula, clamping, a missing carrier and failures', async () => {
+    nlui({ materials: MATS.filter((m) => m.id !== 'eth'), version: { ...VERSION, id: 'vE', solvent: null } });
+    expect(screen.getByRole('region', { name: 'Oplosmiddel' })).toBeInTheDocument();
+    act(() => kids.whole.onLowerAll());
     expect(toast.flash).toHaveBeenLastCalledWith('1 grondstof begrensd op IFRA 4');
-    // the organ
-    await user.click(screen.getByRole('button', { name: /Geurenorgel/ }));
-    act(() => kids.organ.onCollapse());
-    cleanup();
-    nlui({
-      materials: [...MATS, mat('oak', 'Oakmoss', { note_position: 'base', ifra: { '4': 0.1 } })],
-      items: [{ material_id: 'berg', grams: 1, flag: null }, { material_id: 'oak', grams: 1, flag: null }, { material_id: 'dpg', grams: 12, flag: null }],
-      stock: { dpg: 10 },
-    });
-    expect(screen.getByText('Nog leeg — kies uit geurenorgel')).toBeInTheDocument();
-    expect(screen.getByText(/tekort \(10,0g\)/)).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Lijst' }));
-    expect(screen.getAllByText('Oplosmiddel').length).toBeGreaterThan(0);
-    const ribbon2 = screen.getAllByRole('status').find((el) => el.textContent?.includes('IFRA'))!;
-    await user.click(within(ribbon2).getByRole('button', { name: 'Begrens' }));
-    expect(toast.flash).toHaveBeenLastCalledWith('2 grondstoffen begrensd op IFRA 4');
-  });
-
-  test('the analysis tabs: curve and every safety summary', async () => {
-    const user = userEvent.setup();
-    nlui();
-    await user.click(screen.getByRole('tab', { name: 'Verloop' }));
-    expect(screen.getByText('Geurtijdlijn')).toBeInTheDocument();
-    expect(screen.getByText('Huidinschatting o.b.v. concentraat % & verdamping')).toBeInTheDocument();
-    await user.click(screen.getByRole('tab', { name: /Veiligheid/ }));
-    expect(screen.getByText(/Je formule mag tot/)).toBeInTheDocument();
-    expect(screen.getByText(/op 18%/)).toBeInTheDocument();
-    cleanup();
-    nlui({ items: [{ material_id: 'iso', grams: 0.5, flag: null }, { material_id: 'dpg', grams: 10, flag: null }] });
-    await user.click(screen.getByRole('tab', { name: /Veiligheid/ }));
-    expect(screen.getByText('Je formule mag in elke gangbare sterkte.')).toBeInTheDocument();
-    cleanup();
-    nlui({
-      materials: [...MATS, mat('ban', 'Banned', { note_position: 'top', ifra: { '4': 0 } })],
-      items: [{ material_id: 'ban', grams: 1, flag: null }],
-    });
-    await user.click(screen.getByRole('tab', { name: /Veiligheid/ }));
-    expect(screen.getByText(/Zelfs op .* zit je formule boven IFRA cat\. 4\./)).toBeInTheDocument();
-  });
-
-  test('an empty formula, an old formula with alcohol and saving', async () => {
-    const user = userEvent.setup();
-    nlui({ items: [], materials: MATS.filter((m) => m.id !== 'eth'), version: { ...VERSION, id: 'vE', solvent: null } });
-    expect(screen.getByRole('button', { name: 'Open het geurenorgel' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Maak een eerste versie' })).toBeInTheDocument();
-    expect(kids.batch.initial.carrierId).toBeNull();
     acts.ensureAlcohol.mockResolvedValueOnce({ ok: false });
     await act(async () => void (await kids.batch.onAddAlcohol()));
     expect(toast.flash).toHaveBeenLastCalledWith('Parfumalcohol toevoegen lukte niet. Probeer opnieuw.', undefined, 'bad');
     cleanup();
-    nlui({ items: [], lock: { lockedAt: '2026-12-02', reason: 'batch' } });
-    expect(screen.getByText(/Je grondstoffen zoals je ze afweegt/)).toBeInTheDocument();
-    cleanup();
-    nlui({
-      version: { ...VERSION, id: 'vOldNl', product_kind: null, target_concentrate_pct: null, solvent: null },
-      items: [...ITEMS, { material_id: 'eth', grams: 40, flag: null }],
-    });
-    expect(screen.getByText(/stond in je formule om aan te vullen tot parfum/)).toBeInTheDocument();
-    await user.click(screen.getByRole('tab', { name: /Veiligheid/ }));
-    expect(screen.getByText(/op 19,2%/)).toBeInTheDocument();
-    expect(screen.getByText('Dit wordt bewaard bij je volgende aanpassing.')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Begrepen' }));
-    cleanup();
-    let done: (v: Any) => void = () => {};
-    acts.saveVersion.mockReturnValueOnce(new Promise((r) => (done = r)));
-    nlui();
-    await user.clear(g('Iso E Super'));
-    await user.type(g('Iso E Super'), '6');
-    expect(await screen.findByText('Bewaren…', {}, { timeout: 2000 })).toBeInTheDocument();
-    await act(async () => done({ ok: true }));
+    nlui({ materials: [...MATS, mat('oak', 'Oakmoss', { note_position: 'base', ifra: { '4': 0.1 } })], items: [ITEMS[0], { material_id: 'oak', grams: 1, flag: null }] });
+    act(() => kids.whole.onLowerAll());
+    expect(toast.flash).toHaveBeenLastCalledWith('2 grondstoffen begrensd op IFRA 4');
   });
 
   test('voice, Lumen and accords speak Dutch', async () => {
+    const user = userEvent.setup();
     nlui({ materials: MATS.filter((m) => m.id !== 'jo') });
     voice.parse.mockReturnValueOnce({
       commands: [
@@ -1614,22 +1310,12 @@ describe('LabEditor: in Dutch', () => {
     await act(async () => {
       out = await kids.jarvis.onVoice('x');
     });
-    expect(kids.batch.initial.carrierId).toBeNull();
     voice.parse.mockReturnValueOnce({ commands: [{ t: 'product', kind: 'spray' }], unknown: [] });
-    let out2: Any;
+    let next: Any;
     await act(async () => {
-      out2 = await kids.jarvis.onVoice('y');
+      next = await kids.jarvis.onVoice('y');
     });
-    out.applied.push(...out2.applied);
-    expect(out.applied).toEqual([
-      '+1 druppel Bergamot',
-      '+3 druppels Rose absolute',
-      'Mystery base op 1 g',
-      'DPG weg',
-      'Geschaald naar 20 g',
-      'Olie 20%',
-      'Concentratie 18%',
-    ]);
+    expect([...out.applied, ...next.applied]).toEqual(['+1 druppel Bergamot', '+3 druppels Rose absolute', 'Mystery base op 1 g', 'DPG weg', 'Geschaald naar 20 g', 'Olie 20%', 'Concentratie 18%']);
     await act(async () => out.undo.restore());
     expect(toast.flash).toHaveBeenLastCalledWith('Ingesproken aanpassing teruggedraaid');
     let token: Any;
@@ -1638,12 +1324,30 @@ describe('LabEditor: in Dutch', () => {
     });
     await act(async () => token.restore());
     expect(toast.flash).toHaveBeenLastCalledWith('Lumen-aanpassing teruggedraaid');
-    await act(async () => void (await kids.accords.onSaveCurrent('Mijn')));
-    expect(toast.flash).toHaveBeenLastCalledWith('Akkoord “Mijn” bewaard');
+    await menu(user, 'Meer', 'Bewaar als akkoord…');
+    await user.type(screen.getByRole('textbox', { name: 'Naam' }), 'Hout');
     acts.saveUserAccords.mockResolvedValueOnce({ ok: false });
-    await act(async () => void (await kids.accords.onSaveCurrent('Weer')));
-    expect(toast.flash).toHaveBeenLastCalledWith('Akkoord bewaren mislukt.', undefined, 'bad');
-    act(() => kids.accords.onInsertAccord({ id: 'a', name: 'Hout', items: [{ material_id: 'iso', grams: 1 }], created_at: '' }, 2));
-    expect(toast.flash).toHaveBeenLastCalledWith(expect.stringMatching(/^Akkoord “Hout” \(\+2[.,]000g\) toegevoegd$/));
+    await user.click(screen.getByRole('button', { name: 'Bewaren' }));
+    await waitFor(() => expect(toast.flash).toHaveBeenLastCalledWith('Akkoord bewaren mislukt.', undefined, 'bad'));
+    await user.click(screen.getByRole('button', { name: 'Bewaren' }));
+    await waitFor(() => expect(toast.flash).toHaveBeenLastCalledWith('Akkoord “Hout” bewaard'));
+  });
+});
+
+describe('LabEditor: odd data', () => {
+  test('empty weights and double lines are fine for voice, Lumen and batches', async () => {
+    ui({ items: [...ITEMS, { material_id: 'berg', grams: 0, flag: null }, { material_id: '', grams: 0, flag: null }], scentIdeas: [{ id: 'x', name: 'Bergamot 10%', position: 'top' }] });
+    voice.parse.mockReturnValueOnce({ commands: [{ t: 'add', id: 'child', amount: 1, unit: 'g' }], unknown: ['x'] });
+    await act(async () => void (await kids.jarvis.onVoice('x')));
+    expect(grams('Bergamot 10%').value).toBe('1');
+    await act(async () => void (await kids.jarvis.onApplyActions([{ t: 'set_flag', material_id: 'iso', flag: 'weak' }])));
+    expect(screen.getAllByRole('textbox', { name: `${L.colGrams}: Bergamot` })).toHaveLength(2);
+    expect(kids.batch.zeroLines).toBe(1);
+  });
+
+  test('a scent without any pure aroma has no share in the families; an empty allergen list is known, not missing', () => {
+    ui({ materials: [mat('nil', 'Nothing in it', { family: 'citrus', dilution_pct: 0, allergens: [] })], items: [{ material_id: 'nil', grams: 1, flag: null }] });
+    expect(kids.whole.families).toEqual([]);
+    expect(kids.batch.lines[0].composition).toEqual([]);
   });
 });

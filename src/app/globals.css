@@ -86,6 +86,7 @@
   --popover: light-dark(#ffffff, #2a2a2d);
   --popover-blur: none;
   --dock: 0px;
+  --lab-bar: 0px;
 }
 
 html[data-theme="dark"] {
@@ -934,4 +935,31 @@ html[data-look="liquid"] .app-backdrop::before {
     0 1px 2px rgba(0, 0, 0, 0.25);
   pointer-events: none;
   z-index: 1;
+}
+
+/* Een geur slepen (useScentDrag): de foto onder je vinger, en overal hetzelfde handje. */
+.scent-ghost {
+  position: fixed;
+  z-index: 90;
+  top: 0;
+  left: 0;
+  width: 88px;
+  height: 88px;
+  border-radius: 14px;
+  background: var(--color-tier-base) center / cover;
+  box-shadow: var(--shadow-m);
+  pointer-events: none;
+}
+html[data-scent-drag],
+html[data-scent-drag] * {
+  cursor: grabbing !important;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* De balk van The Lab onderaan een smal scherm: Lumen en meldingen komen erboven. */
+@media (max-width: 1023.98px) {
+  html:has([role='tabpanel']:not([hidden]) [data-lab-bar]) {
+    --lab-bar: 4rem;
+  }
 }

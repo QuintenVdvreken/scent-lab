@@ -27,6 +27,7 @@ export function MenuButton({
   disabled,
   align = 'start',
   size = 'sm',
+  iconOnly = false,
 }: {
   label: ReactNode;
   icon?: ReactNode;
@@ -34,6 +35,8 @@ export function MenuButton({
   disabled?: boolean;
   align?: 'start' | 'end';
   size?: 'sm' | 'md';
+  /** Het icoon zegt genoeg: geen pijltje. */
+  iconOnly?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const wrap = useRef<HTMLDivElement>(null);
@@ -102,7 +105,7 @@ export function MenuButton({
       >
         {icon}
         {label}
-        <ChevronDown className="size-3.5" aria-hidden="true" />
+        {!iconOnly && <ChevronDown className="size-3.5" aria-hidden="true" />}
       </button>
       {open && (
         <div
@@ -111,7 +114,7 @@ export function MenuButton({
           role="menu"
           onKeyDown={onKey}
           className={cx(
-            'card popover absolute top-[calc(100%+6px)] z-40 grid min-w-[220px] max-w-[calc(100vw-24px)] gap-0.5 rounded-card p-1.5 shadow-lift',
+            'card popover absolute top-[calc(100%+6px)] z-40 grid min-w-[220px] max-h-[60dvh] max-w-[calc(100vw-24px)] gap-0.5 overflow-y-auto rounded-card p-1.5 shadow-lift',
             align === 'end' ? 'right-0' : 'left-0',
           )}
         >

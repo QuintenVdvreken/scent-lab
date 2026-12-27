@@ -519,13 +519,13 @@ export async function createFormula(_: FormulaState, fd: FormData): Promise<Form
   return { errors: { code: t('errFExists') } };
 }
 const Product = z.object({ kind: z.enum(PRODUCT_KINDS), pct: z.number().min(PCT_RANGE[0]).max(PCT_RANGE[1]), carrierId: z.string().uuid().nullable() });
-const Save = z.object({ notes: z.string().max(2000), ifra_category: z.enum(IFRA_CATS as [string, ...string[]]), items: z.array(z.object({ material_id: z.string().uuid(), grams: z.number().min(0).max(1_000_000), flag: z.enum(['strong', 'weak']).nullable() })).max(80), product: Product.optional() });
+const Save = z.object({ notes: z.string().max(2000), ifra_category: z.enum(IFRA_CATS as [string, ...string[]]), items: z.array(z.object({ material_id: z.string().uuid(), grams: z.number().min(0).max(1_000_000), flag: z.enum(['strong', 'weak']).nullable(), layer: z.enum(['top', 'heart', 'base']).nullish() })).max(80), product: Product.optional() });
 /** Bewaart het concentraat van een versie, en wat het wordt: soort, concentratie en drager. */
 export async function saveVersion(versionId: string, payload: z.input<typeof Save>): Promise<{ ok: boolean; locked?: boolean }> {
   const s = await auth(); const p = Save.safeParse(payload); if (!p.success || !z.string().uuid().safeParse(versionId).success) return { ok: false };
   /* Een goedgekeurde of gewogen versie ligt vast: maak een nieuwe versie om te wijzigen. */
   if ((await versionLock(s, versionId)).lockedAt) return { ok: false, locked: true };
-  const items = p.data.items.map((i, position) => ({ ...i, grams: Math.round(i.grams * 1000) / 1000, position, flag: i.flag ?? '' }));
+  const items = p.data.items.map((i, position) => ({ ...i, grams: Math.round(i.grams * 1000) / 1000, position, flag: i.flag ?? '', layer: i.layer ?? '' }));
   const { error } = await s.rpc('replace_formula_items', { p_version: versionId, p_notes: p.data.notes, p_ifra: p.data.ifra_category, p_items: items });
   if (error) return { ok: false };
   if (p.data.product) {

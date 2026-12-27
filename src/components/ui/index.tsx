@@ -173,9 +173,22 @@ interface PageHeaderProps {
   children?: ReactNode;
   /** De acties blijven ook op een smal scherm naast de titel staan (bv. één icoonknop "Meer"). */
   inline?: boolean;
+  /** Alles op één regel, voor een werkblad dat de hoogte zelf nodig heeft (The Lab). `children` is dan de knop terug. */
+  compact?: boolean;
 }
 
-export function PageHeader({ title, sub, actions, children, inline = false }: PageHeaderProps) {
+export function PageHeader({ title, sub, actions, children, inline = false, compact = false }: PageHeaderProps) {
+  if (compact)
+    return (
+      <header className="mb-1.5 flex flex-wrap items-center justify-between gap-x-4">
+        <div className="flex min-w-0 flex-1 items-center gap-x-1.5">
+          {children}
+          <h1 className="m-0 min-w-0 truncate text-xl!">{title}</h1>
+          {sub && <p className="m-0 ml-1.5 min-w-0 flex-1 truncate text-sm text-muted max-md:hidden">{sub}</p>}
+        </div>
+        {actions && <div className="flex flex-wrap items-center justify-end gap-2">{actions}</div>}
+      </header>
+    );
   return (
     <header className={cx('mb-6 flex justify-between gap-x-6 gap-y-3', inline ? 'items-start sm:items-end' : 'flex-wrap items-end')}>
       <div className={cx('min-w-0', inline && 'flex-1')}>
