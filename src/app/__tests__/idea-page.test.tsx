@@ -64,6 +64,13 @@ const next = (tree: Any) => propsOf(tree, IdeaJourney).next;
 const ws = (tree: Any) => propsOf(tree, IdeaWorkspace);
 
 describe('idea page', () => {
+  test('the tab shows the name of the idea', async () => {
+    const { generateMetadata } = await import('@/app/app/atelier/[id]/page');
+    expect(await generateMetadata({ params: sp({ id: ID }) })).toEqual({});
+    page.db.on('formulas', 'select', { data: { name: 'Fig Leaf' } });
+    expect(await generateMetadata({ params: sp({ id: ID }) })).toEqual({ title: 'Fig Leaf' });
+  });
+
   test('unknown ideas are not found', async () => {
     const P = (await import('@/app/app/atelier/[id]/page')).default;
     await expect(P({ params: sp({ id: 'x' }), searchParams: sp({}) })).rejects.toBeInstanceOf(NotFoundError);

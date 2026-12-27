@@ -3,38 +3,44 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { loadStarterMaterials } from '@/app/actions/formulas';
+import { pushToast } from '@/components/ui/ToastProvider';
 import { Button, Notice } from '@/components/ui';
+import { fill } from '@/lib/i18n/wp/k';
+import { lText } from '@/lib/i18n/wp/l';
 
 /**
- * De startbibliotheek in de lege grondstoffenlijst: veelgebruikte stoffen met CAS-nummer.
- * IFRA hoeft niemand in te vullen: die komt per CAS uit de ingebouwde IFRA 51-lijst.
+ * De startbibliotheek toevoegen: veelgebruikte stoffen met CAS-nummer. IFRA komt per CAS uit de ingebouwde IFRA 51-lijst.
+ * Na het laden ververst de pagina en verdwijnt deze knop, dus het resultaat komt in een melding.
  */
-export default function StarterLoad({ L, count }: { L: Record<string, string>; count: number }) {
+export default function StarterLoad({ L, nl, count, variant = 'primary' }: { L: Record<string, string>; nl: boolean; count: number; variant?: 'primary' | 'secondary' }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [failed, setFailed] = useState(false);
   return (
-    <div className="mt-3 flex flex-col items-center gap-2">
-      <p className="m-0 max-w-md text-sm text-muted">{L.starterHelp.replace('{n}', String(count))}</p>
+    <>
       <Button
-        variant="primary"
+        variant={variant}
         aria-busy={busy}
+        disabled={busy}
         onClick={async () => {
           setBusy(true);
-          setMsg(null);
+          setFailed(false);
           const r = await loadStarterMaterials().catch(() => ({ ok: false, n: 0, s: 0 }));
           setBusy(false);
-          setMsg(r.ok ? { ok: true, text: L.starterDone.replace('{n}', String(r.n)).replace('{s}', String(r.s)) } : { ok: false, text: L.starterFail });
-          if (r.ok) router.refresh();
+          if (!r.ok) return setFailed(true);
+          pushToast({ message: fill(r.s ? L.starterDone : lText(nl).lLibDone, { n: r.n, s: r.s }), tone: 'ok' });
+          router.refresh();
         }}
       >
-        {L.starterLoad}
+        {fill(lText(nl).lLibAdd, { n: count })}
       </Button>
-      {msg && (
-        <Notice tone={msg.ok ? 'ok' : 'bad'} role={msg.ok ? 'status' : 'alert'}>
-          {msg.text}
-        </Notice>
+      {failed && (
+        <div className="basis-full">
+          <Notice tone="bad" role="alert">
+            {L.starterFail}
+          </Notice>
+        </div>
       )}
-    </div>
+    </>
   );
 }

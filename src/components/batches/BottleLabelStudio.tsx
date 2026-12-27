@@ -1112,7 +1112,7 @@ export default function BottleLabelStudio({
               onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
               className="!h-8 !pl-7 text-right tabular-nums"
             />
-            <span className="pointer-events-none absolute inset-y-0 left-2.5 flex items-center text-[11.5px] text-muted">B</span>
+            <span className="pointer-events-none absolute inset-y-0 left-2.5 flex items-center text-[11.5px] text-muted">{nl ? 'B' : 'W'}</span>
           </div>
           <button
             type="button"

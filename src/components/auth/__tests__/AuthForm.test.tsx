@@ -333,6 +333,11 @@ describe('AuthForm: sign up', () => {
     await user.type(field('password'), 'longenough');
   };
 
+  test('signing up shows what you agree to, in Dutch too', () => {
+    render(<AuthForm mode="signup" L={L} nl />);
+    expect(screen.getByRole('link', { name: 'voorwaarden' })).toHaveAttribute('href', '/terms');
+  });
+
   test('step one checks the account, step two asks about you', async () => {
     const user = userEvent.setup();
     render(<AuthForm mode="signup" L={L} />);
@@ -364,6 +369,7 @@ describe('AuthForm: sign up', () => {
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'authAboutTitle' }).parentElement));
     expect(screen.getByRole('list', { name: 'authStepsLabel' }).textContent).toContain('✓');
     expect(screen.queryByRole('button', { name: 'oauthGoogle' })).toBeNull();
+    expect(screen.getByRole('link', { name: 'privacy statement' })).toHaveAttribute('href', '/privacy');
     expect(screen.getByText('authSkipHint')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'authBackStep' }));
     expect(screen.getByRole('heading', { name: 'authSignupTitle' })).toBeInTheDocument();

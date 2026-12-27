@@ -28,7 +28,9 @@ vi.mock('@/lib/milestones', async (orig) => {
 import Link from 'next/link';
 import { dict } from '@/lib/i18n/dict';
 import DashboardGrid from '@/components/dashboard/DashboardGrid';
-import { ButtonLink, Empty, PageHeader } from '@/components/ui';
+import { ButtonLink, PageHeader } from '@/components/ui';
+import FirstRunCard from '@/components/dashboard/FirstRunCard';
+import { en as lEn, nl as lNl } from '@/lib/i18n/wp/l';
 
 const NOW = new Date('2026-06-15T12:00:00');
 const day = (n: number) => {
@@ -91,15 +93,56 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 describe('dashboard', () => {
-  test('a new account sees the onboarding list', async () => {
+  test('a new account is welcomed and sees only the first steps', async () => {
+    page.user = { id: 'u', user_metadata: { experience: 'pro' } };
     setup();
     let tree = await open();
-    expect(propsOf(tree, PageHeader).title).toBe(dict.en.dashboard);
-    expect(findAll(propsOf(tree, Empty).children, ButtonLink).map((b) => b.props.href)).toEqual(['/app/materials', '/app/atelier', '/app/settings', '/app/collection']);
-    h.modules = { collection: false, mixlab: false };
-    setup({ batches: null, formulas: null, materials: null });
+    expect(propsOf(tree, PageHeader)).toMatchObject({ title: lEn.lWelcomeNoName, sub: lEn.lWelcomeSub });
+    expect(propsOf(tree, FirstRunCard)).toMatchObject({ level: 'pro', ideaId: null, run: { now: 'library', count: 0 } });
+    expect(findAll(tree, DashboardGrid)).toHaveLength(0);
+    page.user = null;
+    page.locale = 'nl';
+    setup({ profile: { display_name: 'Q' }, batches: null, formulas: null, materials: null });
     tree = await open();
-    expect(findAll(propsOf(tree, Empty).children, ButtonLink)).toHaveLength(3);
+    expect(propsOf(tree, PageHeader).title).toBe('Welkom, Q');
+    expect(propsOf(tree, FirstRunCard).level).toBeUndefined();
+    page.locale = 'en';
+  });
+
+  test('before the first batch the figures and batch blocks stay away', async () => {
+    setup({ profile: { display_name: 'Q' }, materials: [M('m1')], formulas: [{ id: 'f1', code: 'A', name: 'Rose', status: 'draft', created_at: day(-1), formula_versions: [] }] });
+    const tree = await open();
+    const b = blocks(tree);
+    expect(propsOf(tree, PageHeader).title).toBe('Welcome, Q');
+    expect(propsOf(b.start, FirstRunCard)).toMatchObject({ ideaId: 'f1', run: { now: 'batch', count: 2 } });
+    for (const key of ['kpis', 'today', 'maturation', 'evals', 'continue']) expect(b[key]).toBeNull();
+    expect(textOf(b.stock)).toContain(lEn.lStockUntrackedHelp);
+  });
+
+  test('the first steps make way for someone who knows the way, and when loading fails', async () => {
+    setup({ batches: [B('b1'), B('b2'), B('b3'), B('b4')] });
+    expect(blocks(await open()).start).toBeUndefined();
+    setup({ errors: { materials: true } });
+    const tree = await open();
+    expect(findAll(tree, FirstRunCard)).toHaveLength(0);
+    expect(blocks(tree).start).toBeUndefined();
+  });
+
+  test('stock is only "at level" once you track it', async () => {
+    const some = { materials: [M('m1')], batches: [B('b1'), B('b2'), B('b3'), B('b4')] };
+    setup(some);
+    expect(textOf(blocks(await open()).kpis)).toContain(lEn.lStockUntracked);
+    page.locale = 'nl';
+    setup({ ...some, lots: [{ material_id: 'm1', qty_g: 50 }] });
+    const b = blocks(await open());
+    expect(textOf(b.kpis)).toContain('Alles op peil');
+    expect(textOf(b.kpis)).not.toContain(lNl.lStockUntracked);
+    expect(textOf(b.stock)).toContain('Niets is op of bijna op.');
+    page.locale = 'en';
+    setup({ ...some, lots: [{ material_id: 'm1', qty_g: 50 }] });
+    const c = blocks(await open());
+    expect(textOf(c.kpis)).toContain('All stocked');
+    expect(textOf(c.stock)).toContain('Nothing is out or running low.');
   });
 
   test('a busy lab: queue, maturation, evaluations, stock, ideas, milestones and activity', async () => {

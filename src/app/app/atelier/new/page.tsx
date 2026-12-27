@@ -1,8 +1,11 @@
+import { titled } from '@/lib/site/meta';
 import Link from 'next/link';
 import { getT } from '@/lib/i18n';
 import { dict } from '@/lib/i18n/dict';
 import NewFormulaForm from '@/components/NewFormulaForm';
 import { PageHeader } from '@/components/ui';
+
+export const generateMetadata = titled('ideaNew');
 
 export default async function NewIdeaPage() {
   const { t, l } = await getT();

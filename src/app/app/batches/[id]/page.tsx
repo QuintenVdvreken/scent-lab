@@ -1,3 +1,4 @@
+import type { Metadata } from 'next';
 import { plural } from '@/lib/utils/i18n/plural';
 import BatchRecord, { type RecordTab } from '@/components/batches/BatchRecord';
 import { resolveTab } from '@/lib/batches/tabs';
@@ -80,6 +81,12 @@ interface BatchRow {
   public_token: string;
   created_at: string;
   formula_version_id: string | null;
+}
+
+/** Parfum en batchnummer in het tabblad. */
+export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
+  const { data } = await (await createClient()).from('batches').select('number,product_name').eq('id', (await params).id).maybeSingle();
+  return data ? { title: [data.product_name, data.number].filter(Boolean).join(' ') } : {};
 }
 
 export default async function BatchPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams?: Promise<{ tab?: string }> }) {

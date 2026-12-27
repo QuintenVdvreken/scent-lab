@@ -7,7 +7,7 @@ import { ButtonLink, Empty, PageHeader } from '@/components/ui';
 const NAME: Record<keyof Modules, { nl: string; en: string }> = {
   nose: { nl: 'Je neus', en: 'Your nose' },
   collection: { nl: 'Collectie', en: 'Collection' },
-  mixlab: { nl: 'Mixlab', en: 'Blend lab' },
+  mixlab: { nl: 'Mixlab', en: 'Mixlab' },
 };
 
 /** Een pagina van een module die uit staat: zeg waar je hem aanzet, in plaats van een lege pagina. */
@@ -28,7 +28,7 @@ export default async function ModuleGate({ module, children }: { module: keyof M
           {module === 'mixlab'
             ? nl
               ? 'Mixlab hoort bij Collectie. Je zet hem aan bij Instellingen, onder Modules.'
-              : 'Blend lab belongs to Collection. Turn it on in Settings, under Modules.'
+              : 'Mixlab belongs to Collection. Turn it on in Settings, under Modules.'
             : nl
               ? 'Je zet het aan bij Instellingen, onder Modules. Wat je er al in bewaarde, staat er nog.'
               : 'Turn it on in Settings, under Modules. Anything you saved there is still there.'}

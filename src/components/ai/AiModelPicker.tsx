@@ -124,7 +124,6 @@ export default function AiModelPicker({
   };
 
   const configuredModels = cfg?.models.filter((m) => m.configured) ?? [];
-  const otherModels = cfg?.models.filter((m) => !m.configured) ?? [];
 
   return (
     <div className={cx('flex flex-col gap-1', className)}>
@@ -153,27 +152,18 @@ export default function AiModelPicker({
             ))}
           </optgroup>
         )}
-        {otherModels.length > 0 && (
-          <optgroup label={nl ? 'Nog niet beschikbaar: sleutel ontbreekt op de server' : 'Not available yet: key missing on the server'}>
-            {otherModels.map((m) => (
-              <option key={m.id} value={m.id} disabled>
-                {m.label} ({m.envKey})
-              </option>
-            ))}
-          </optgroup>
-        )}
       </Select>
 
       {!compact && cfg && (
         <p className="m-0 text-xs leading-snug text-muted">
           {cfg.providers.some((p) => p.configured)
-            ? `${nl ? 'Beschikbaar op de server' : 'Available on the server'}: ${cfg.providers
+            ? `${nl ? 'Beschikbaar' : 'Available'}: ${cfg.providers
                 .filter((p) => p.configured)
                 .map((p) => p.label)
                 .join(', ')}`
             : nl
-              ? 'Er staat nog geen sleutel op de server. Lumen werkt pas als de beheerder er een toevoegt.'
-              : 'There is no key on the server yet. Lumen works once the administrator adds one.'}
+              ? 'Lumen is nu niet beschikbaar.'
+              : 'Lumen isn’t available right now.'}
         </p>
       )}
     </div>

@@ -175,7 +175,8 @@ describe('SettingsForm', () => {
   test('Dutch messages', () => {
     form({ locale: 'nl' }, { level: '', emailReady: false });
     expect(screen.getByRole('option', { name: nlL.sLevelNone })).toBeInTheDocument();
-    expect(screen.getByText(/Je voorkeur wordt bewaard/)).toBeInTheDocument();
+    expect(screen.queryByText('Dagelijkse e-mail')).toBeNull();
+    expect(screen.getByLabelText('0,001 g')).toBeInTheDocument();
     const drops = screen.getByLabelText(nlL.sDrops);
     fireEvent.change(drops, { target: { value: '' } });
     fireEvent.change(screen.getByLabelText(nlL.sSolvent), { target: { value: '' } });
@@ -229,7 +230,7 @@ describe('SettingsForm', () => {
     expect(document.documentElement.dataset.accent).toBe('rose');
     fireEvent.click(screen.getByLabelText('Compact'));
     expect(document.documentElement.dataset.density).toBe('compact');
-    fireEvent.click(screen.getByLabelText('0,001 g'));
+    fireEvent.click(screen.getByLabelText('0.001 g'));
   });
 
   test('concentrations: edit, remove, add up to the max, reset', async () => {
@@ -325,9 +326,20 @@ describe('SettingsForm', () => {
     expect(status()).toHaveTextContent(`“${en.sIfra}” can’t be empty.`);
   });
 
-  test('English text when email is not set up', () => {
-    form({}, { emailReady: false });
-    expect(screen.getByText(/Your choice is saved/)).toBeInTheDocument();
+  test('without a mail server there is no email switch, but an earlier choice is kept', () => {
+    const off = form({}, { emailReady: false });
+    expect(screen.queryByText('Daily email')).toBeNull();
+    expect(document.querySelector('[name="notify_email"]')).toBeNull();
+    off.unmount();
+    form({ layout: { prefs: { notify: { email: true } } } }, { emailReady: false });
+    expect(document.querySelector('[name="notify_email"]')).toHaveValue('on');
+  });
+
+  test('currency is a list that keeps a code you typed before', () => {
+    form({ currency: 'BRL' });
+    const select = screen.getByLabelText('Currency');
+    expect(select).toHaveValue('BRL');
+    expect(within(select).getByRole('option', { name: 'EUR' })).toBeInTheDocument();
   });
 });
 

@@ -1,3 +1,5 @@
+import type { Metadata } from 'next';
+import { lText } from '@/lib/i18n/wp/l';
 import { notFound } from 'next/navigation';
 import { Calendar, Clock, Droplets, Quote, ShieldCheck, Sparkles } from 'lucide-react';
 import { getT } from '@/lib/i18n';
@@ -7,6 +9,7 @@ import { concText, type PublicCard } from '@/lib/batches/snapshot';
 import { makeFormat } from '@/lib/utils/format';
 import { SiteHeader } from '@/components/SiteHeader';
 import { Pill, cx } from '@/components/ui';
+import { SiteFooter } from '@/components/landing/Footer';
 import { FeedbackForm } from '@/components/batches/FeedbackForm';
 
 // Publieke batchpagina voor de QR-code op het etiket. Toont nooit grammen, formulepercentages of notities.
@@ -29,6 +32,20 @@ interface PublicCardRow {
 }
 
 const PUBLIC_STATUSES = ['bottled', 'maturing', 'released'];
+
+/** Naam van het parfum in het tabblad en in een gedeelde link. Wie de link heeft mag kijken, een zoekmachine niet. */
+export async function generateMetadata({ params }: { params: Promise<{ token: string }> }): Promise<Metadata> {
+  const { token } = await params;
+  const { l } = await getT();
+  const robots = { index: false, follow: false };
+  if (!/^[0-9a-f-]{36}$/i.test(token)) return { robots };
+  const { data } = await (await createClient()).rpc('public_card', { p_token: token });
+  const card = data as PublicCardRow | null;
+  if (!card || !PUBLIC_STATUSES.includes(card.status)) return { robots };
+  const name = card.product_name ?? card.number;
+  const description = lText(l === 'nl').lCardMeta.replace('{name}', name);
+  return { title: name, description, robots, openGraph: { title: name, description } };
+}
 
 export default async function PublicBatch({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
@@ -278,7 +295,7 @@ export default async function PublicBatch({ params }: { params: Promise<{ token:
                 {info.allergens?.length ? (
                   <div className="flex flex-wrap gap-1.5">
                     {info.allergens.map((allergen) => (
-                      <Pill key={allergen} tone="warn">
+                      <Pill key={allergen} tone="warn" className="max-w-full !whitespace-normal">
                         {allergen}
                       </Pill>
                     ))}
@@ -293,6 +310,7 @@ export default async function PublicBatch({ params }: { params: Promise<{ token:
           {canReact && <FeedbackForm token={token} maker={maker} nl={l === 'nl'} />}
         </div>
       </main>
+      <SiteFooter />
     </>
   );
 }

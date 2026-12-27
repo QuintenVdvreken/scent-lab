@@ -1,3 +1,4 @@
+import { titled } from '@/lib/site/meta';
 import { redirect } from 'next/navigation';
 import { headers } from 'next/headers';
 import { getT } from '@/lib/i18n';
@@ -11,6 +12,8 @@ import { parseBoardQuestions } from '@/lib/formulas/ideaBoard';
 import { materialsHaveTags, parseFamilies, tagCounts } from '@/lib/materials/tags';
 import { emailConfigured } from '@/lib/notifyEmail';
 import { loadModules } from '@/lib/modules-server';
+
+export const generateMetadata = titled('settings');
 
 export default async function Settings() {
   const { t, l } = await getT();

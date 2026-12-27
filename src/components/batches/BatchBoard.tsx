@@ -41,7 +41,7 @@ const KEY: Record<string, string> = {
 };
 
 const nextBtn =
-  'mt-1.5 inline-flex h-8 w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-control border border-line bg-solid px-2.5 text-sm font-medium text-ink no-underline transition-colors hover:border-accent/50 hover:bg-tint hover:text-accent-ink hover:no-underline disabled:opacity-50';
+  'mt-1.5 inline-flex min-h-8 w-full items-center justify-center gap-1.5 rounded-control border border-line bg-solid px-2 py-1 text-center text-sm leading-tight font-medium text-ink no-underline transition-colors hover:border-accent/50 hover:bg-tint hover:text-accent-ink hover:no-underline disabled:opacity-50';
 
 /** De stap als werkwoord: wat je nu doet, niet waar de kaart belandt. */
 const VERB: Record<Stage, { nl: string; en: string }> = {
@@ -304,7 +304,7 @@ function NextStep({
     /* Dezelfde woorden als de hoofdactie op de batchpagina: Weigh · 8 lines, Resume · line 4 of 8 (B6). */
     return (
       <Link href={`/app/batches/${item.id}`} className={nextBtn}>
-        <Scale className="size-3.5" aria-hidden="true" />
+        <Scale className="size-3.5 shrink-0" aria-hidden="true" />
         {primaryText({ kind: 'weigh', done: item.done, total: item.total, next: item.next ?? null }, L)}
       </Link>
     );

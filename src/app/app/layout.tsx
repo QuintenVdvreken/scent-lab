@@ -48,7 +48,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const lab: NavItem[] = [
     { href: '/app', label: t('dashboard'), icon: 'grid', exact: true },
     { href: '/app/atelier', label: t('atelier'), icon: 'beaker' },
-    { href: '/app/materials', label: t('materials'), icon: 'flask' },
+    { href: '/app/materials', label: t('materials'), icon: 'drop' },
     { href: '/app/batches', label: t('batches'), icon: 'scale' },
   ];
   /* Neus (dagboek, training, blindtest) en Collectie (met Mixlab) zijn elk één item. Staat een module uit,

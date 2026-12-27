@@ -380,7 +380,7 @@ export default function CsvImport({ L, locale = 'en', kind, help, prominent }: P
 
   const content = (
     <div className="space-y-4">
-      <p className="m-0 text-sm text-muted">{help ?? L.csvFlexHelp}</p>
+      <p className="mt-0 mb-4 text-sm text-muted">{help ?? L.csvFlexHelp}</p>
 
       <input
         ref={file}

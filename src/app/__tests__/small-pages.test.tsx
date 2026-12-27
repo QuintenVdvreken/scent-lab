@@ -108,10 +108,14 @@ describe('frames around the app', () => {
     const NotFound = (await import('@/app/not-found')).default;
     render(await NotFound());
     expect(screen.getByRole('heading', { name: 'This page doesn’t exist' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Go to the homepage' })).toHaveAttribute('href', '/');
+    h.user = { id: 'u' };
+    render(await NotFound());
     expect(screen.getByRole('link', { name: 'Go to dashboard' })).toHaveAttribute('href', '/app');
     h.jar = cookieJar({ locale: 'nl' });
     render(await NotFound());
     expect(screen.getByRole('heading', { name: 'Deze pagina bestaat niet' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Naar het dashboard' })).toBeInTheDocument();
   });
 
   test('the old formula page sends you to The Lab', async () => {
@@ -132,7 +136,7 @@ describe('frames around the app', () => {
 describe('root layout', () => {
   test('reads theme, accent, density, look and rail from cookies', async () => {
     const mod = await import('@/app/layout');
-    expect(await mod.generateMetadata()).toEqual({ title: dict.en.title });
+    expect(await mod.generateMetadata()).toMatchObject({ title: { default: dict.en.title, template: '%s · Scent Lab' }, description: expect.stringContaining('perfume') });
     let html = await mod.default({ children: <p /> });
     expect(html.props).toMatchObject({ lang: 'en', 'data-theme': 'system', 'data-accent': 'blue', 'data-density': 'comfortable', 'data-look': 'classic', 'data-rail': '0' });
     expect(findAll(html, ToastProvider)).toHaveLength(1);
@@ -146,7 +150,7 @@ describe('legal pages', () => {
   test('terms and privacy list their sections', async () => {
     for (const name of ['terms', 'privacy']) {
       const mod = await import(/* @vite-ignore */ `@/app/${name}/page`);
-      expect((await mod.generateMetadata()).title).toMatch(/· Scent Lab$/);
+      expect((await mod.generateMetadata()).title).toMatch(/^(Terms|Privacy)/);
       const tree = await mod.default();
       expect(findAll(tree, LegalSection).length).toBeGreaterThan(3);
       expect(textOf(tree).length).toBeGreaterThan(0);

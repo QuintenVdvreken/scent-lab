@@ -23,7 +23,10 @@ import type { BoardCard } from '@/components/rounds/VariantBoard';
 import RoundSession, { type Strip, type RoundEval } from '@/components/rounds/RoundSession';
 import { PageHeader } from '@/components/ui';
 
-export const metadata = { title: 'Proefronde' };
+export async function generateMetadata() {
+  const { l } = await getT();
+  return { title: l === 'nl' ? 'Proefronde' : 'Trial round' };
+}
 
 export default async function RoundPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;

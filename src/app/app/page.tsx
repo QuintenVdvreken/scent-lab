@@ -1,3 +1,4 @@
+import { titled } from '@/lib/site/meta';
 import Link from 'next/link';
 import { parseAccountPrefs } from '@/lib/prefs';
 import { parseDashboard } from '@/lib/dashboard';
@@ -5,7 +6,11 @@ import DashboardGrid from '@/components/dashboard/DashboardGrid';
 import { Award, Beaker, CheckCircle2, Clock, FlaskConical, Lock, PackageCheck, ShieldAlert } from 'lucide-react';
 import { getT } from '@/lib/i18n';
 import { dict as dicts, type Key } from '@/lib/i18n/dict';
-import { createClient } from '@/lib/db/server';
+import { createClient, getUser } from '@/lib/db/server';
+import { firstRun } from '@/lib/firstRun';
+import FirstRunCard from '@/components/dashboard/FirstRunCard';
+import { lText } from '@/lib/i18n/wp/l';
+import { fill } from '@/lib/i18n/wp/k';
 import { stageOf } from '@/lib/batches/calc';
 import { batchNext, primaryText, weighCounts } from '@/lib/batches/overview';
 import { todayIso } from '@/lib/batches/primary';
@@ -16,7 +21,7 @@ import { loadSmellMany, parseDrydown, type Drydown } from '@/lib/smell';
 import { milestones, nextMilestone } from '@/lib/milestones';
 import { loadModules } from '@/lib/modules-server';
 import { lowStock } from '@/lib/formulas/stock';
-import { ButtonLink, Card, Empty, PageHeader, cx, flatList, flatRow, listCard, listRow } from '@/components/ui';
+import { ButtonLink, Card, PageHeader, cx, flatList, flatRow } from '@/components/ui';
 import { makeFormat } from '@/lib/utils/format';
 import { ifraCoverage, withEffectiveIfra } from '@/lib/ifra/effective';
 import type { MaterialRow } from '@/lib/types/materials';
@@ -57,13 +62,6 @@ interface Evaluation {
 
 const ACTIVE_STAGES = new Set(['planned', 'weighed', 'bottled', 'macerating']);
 
-const ONBOARD = [
-  ['/app/materials', 'onboard1'],
-  ['/app/atelier', 'onboard2'],
-  ['/app/settings', 'onboard3'],
-  ['/app/collection', 'onboard4'],
-] as const;
-
 const STATUS_KEY: Record<string, Key> = {
   draft: 'stDraft',
   testing: 'stTesting',
@@ -77,6 +75,8 @@ const STATUS_KEY: Record<string, Key> = {
   finished: 'bsFinished',
   rejected: 'bsRejected',
 };
+
+export const generateMetadata = titled('dashboard');
 
 export default async function DashboardPage({ searchParams }: { searchParams: Promise<{ edit?: string }> }) {
   const sp = await searchParams;
@@ -141,7 +141,9 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   }
   const formulaRows = (formulas ?? []) as unknown as Formula[];
   const materials = (matRows ?? []) as unknown as (MaterialRow & { created_at: string })[];
-  const isEmpty = !materials.length && !formulaRows.length && !rows.length;
+  /* Mislukt het laden, dan weten we niet of je lab leeg is: dan geen startlijst. */
+  const unknown = Boolean(formulasError || batchesError || materialsError);
+  const isEmpty = !unknown && !materials.length && !formulaRows.length && !rows.length;
 
   /* Voorraad & geplande batch-regels */
   const plannedOrActiveIds = rows.filter((b) => b.status === 'planned').map((b) => b.id);
@@ -289,8 +291,27 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const outCount = alerts.filter((a) => a.reason === 'out').length;
   const lowOrShortCount = alerts.length - outCount;
 
-
-  const greeting = profile?.display_name ? `${t('welcome')}, ${profile.display_name}` : t('dashboard');
+  const T = lText(nl);
+  const name = profile?.display_name;
+  const run = unknown ? null : firstRun({
+    materials: materials.length,
+    ideas: formulaRows.length,
+    batches: rows.length,
+    evaluations: evalCount ?? 0,
+    finished: formulaRows.filter((f) => f.status === 'approved').length,
+  });
+  const user = run ? await getUser() : null;
+  const startCard = run && (
+    <FirstRunCard run={run} L={dicts[l]} nl={nl} level={user?.user_metadata?.experience} newIdeaLabel={t('ideaNew')} ideaId={latestFormula?.id ?? null} />
+  );
+  /* Zonder batches zeggen de cijfers en batchblokken nog niets: dan alleen de startlijst en wat er wel is. */
+  const noBatches = Boolean(run) && !rows.length;
+  /* Wie nog geen batch maakte, wordt verwelkomd in plaats van "welkom terug". */
+  const starting = isEmpty || noBatches;
+  const greeting = starting
+    ? name ? fill(T.lWelcome, { name }) : T.lWelcomeNoName
+    : name ? `${t('welcome')}, ${name}` : t('dashboard');
+  const tracksStock = (lotRows ?? []).length > 0;
 
   const kpis = [
     {
@@ -315,9 +336,11 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         ? nl
           ? `${outCount} op, ${lowOrShortCount} bijna op`
           : `${outCount} out, ${lowOrShortCount} low`
-        : nl
-          ? 'Alles op peil'
-          : 'All stocked',
+        : !tracksStock
+          ? T.lStockUntracked
+          : nl
+            ? 'Alles op peil'
+            : 'All stocked',
       icon: ShieldAlert,
     },
     {
@@ -361,30 +384,19 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
     <>
       <PageHeader
         title={greeting}
-        sub={nl ? 'Wat er vandaag te wegen, te ruiken en bij te kopen is.' : 'What needs weighing, smelling and restocking today.'}
+        sub={starting ? T.lWelcomeSub : nl ? 'Wat er vandaag te wegen, te ruiken en bij te kopen is.' : 'What needs weighing, smelling and restocking today.'}
       />
 
       {isEmpty ? (
-        <Empty>
-          <h2 className="text-ink">{t('onboardTitle')}</h2>
-          <ul className={`mt-4 ${listCard}`}>
-            {ONBOARD.filter(([href]) => modules.collection || href !== '/app/collection').map(([href, key]) => (
-              <li key={key} className={listRow}>
-                <span>{t(key)}</span>
-                <ButtonLink href={href} size="sm">
-                  {t('onboardGo')}
-                </ButtonLink>
-              </li>
-            ))}
-          </ul>
-        </Empty>
+        startCard
       ) : (
         <DashboardGrid
           nl={nl}
           startEditing={sp.edit === '1'}
           initial={parseDashboard(profile?.layout)}
           blocks={[
-            { key: 'kpis', label: nl ? 'Kerncijfers' : 'Key figures', node: (
+            ...(run ? [{ key: 'start' as const, label: T.lStartTitle, node: startCard }] : []),
+            { key: 'kpis', label: nl ? 'Kerncijfers' : 'Key figures', node: noBatches ? null : (
           <div className="card grid grid-cols-2 overflow-hidden rounded-shell lg:grid-cols-4">
             {kpis.map((kpi) => (
               <Link
@@ -401,7 +413,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
             ))}
           </div>
             ) },
-            { key: 'today', label: nl ? 'Vandaag in het lab' : 'Today in the lab', node: (
+            { key: 'today', label: nl ? 'Vandaag in het lab' : 'Today in the lab', node: noBatches ? null : (
               <Card
                 title={nl ? 'Vandaag in het lab' : 'Today in the lab'}
                 actions={
@@ -441,7 +453,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
                 )}
               </Card>
             ) },
-            { key: 'maturation', label: nl ? 'Rijping' : 'Maturing', node: (
+            { key: 'maturation', label: nl ? 'Rijping' : 'Maturing', node: noBatches ? null : (
               <Card title={nl ? 'Rijping' : 'Maturing'}>
                 {maturingBatches.length ? (
                   <ul className={flatList}>
@@ -499,7 +511,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
                 )}
               </Card>
             ) },
-            { key: 'evals', label: t('dashRecentEvals'), node: (
+            { key: 'evals', label: t('dashRecentEvals'), node: noBatches ? null : (
               <Card title={t('dashRecentEvals')}>
                 {(evals ?? []).length ? (
                   <ul className={flatList}>
@@ -541,7 +553,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
                 )}
               </Card>
             ) },
-            { key: 'continue', label: nl ? 'Verder werken' : 'Pick up where you left off', node: latestFormula ? (
+            { key: 'continue', label: nl ? 'Verder werken' : 'Pick up where you left off', node: latestFormula && !noBatches ? (
                 <Card title={nl ? 'Verder werken' : 'Pick up where you left off'}>
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
@@ -665,7 +677,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
                   </ul>
                 ) : (
                   <p className="m-0 text-sm text-muted">
-                    {nl ? 'Niets is op of bijna op.' : 'Nothing is out or running low.'}
+                    {!tracksStock ? T.lStockUntrackedHelp : nl ? 'Niets is op of bijna op.' : 'Nothing is out or running low.'}
                   </p>
                 )}
               </Card>

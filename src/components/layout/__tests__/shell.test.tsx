@@ -240,7 +240,7 @@ describe('modules', () => {
     expect(screen.getByText('nose page')).toBeInTheDocument();
     unmount();
     const r2 = render(await ModuleGate({ module: 'mixlab', children: <p>x</p> }));
-    expect(screen.getByText('Blend lab is turned off.')).toBeInTheDocument();
+    expect(screen.getByText('Mixlab is turned off.')).toBeInTheDocument();
     expect(screen.getByText(/belongs to Collection/)).toBeInTheDocument();
     r2.unmount();
     h.modules = { nose: false, collection: true, mixlab: false };

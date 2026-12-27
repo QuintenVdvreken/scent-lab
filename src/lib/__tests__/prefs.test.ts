@@ -83,14 +83,14 @@ test('dashboard op telefoon: standaardindeling volgt PHONE_ORDER, verbergen telt
   assert.deepEqual(phoneOrder(DEFAULT_DASHBOARD), PHONE_ORDER);
   const hidden = DEFAULT_DASHBOARD.map((slot) => (slot.key === 'stock' ? { ...slot, hidden: true } : slot));
   assert.deepEqual(phoneOrder(hidden), PHONE_ORDER);
-  assert.equal(phoneOrder(DEFAULT_DASHBOARD)[0], 'continue');
-  assert.equal(phoneOrder(DEFAULT_DASHBOARD)[3], 'kpis');
+  assert.equal(phoneOrder(DEFAULT_DASHBOARD)[1], 'continue');
+  assert.equal(phoneOrder(DEFAULT_DASHBOARD)[4], 'kpis');
 });
 
 test('dashboard op telefoon: wie zelf verplaatste, krijgt zijn eigen volgorde', () => {
   const moved = switchColumn(DEFAULT_DASHBOARD, 'today');
   const order = phoneOrder(moved);
-  assert.equal(order[0], 'kpis');
+  assert.deepEqual(order.slice(0, 2), ['start', 'kpis']);
   assert.equal(order[order.length - 1], 'today');
 });
 

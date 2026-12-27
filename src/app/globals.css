@@ -1,5 +1,22 @@
 @import "tailwindcss";
 
+/* Inter staat op onze eigen server: een bezoeker maakt zo geen verbinding met Google. Apple-toestellen gebruiken SF en laden niets. */
+@font-face {
+  font-family: Inter;
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url(/fonts/inter-latin-ext-wght-normal.woff2) format("woff2");
+  unicode-range: U+100-130, U+132-148, U+14A-151, U+154-1C3, U+1C5-254, U+256-27B, U+27E-284, U+1E00-1E9B, U+1E9D-1E9F, U+1EF2-1EFF, U+20A0-20AB, U+20AD-20AF, U+20B1-20B5, U+2113;
+}
+@font-face {
+  font-family: Inter;
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url(/fonts/inter-latin-wght-normal.woff2) format("woff2");
+}
+
 /*
  * Design tokens: één bron voor kleur, maat, radius, schaduw en beweging.
  * Kleuren staan één keer, als light-dark(licht, donker); het thema kiest via color-scheme.
@@ -710,9 +727,11 @@ html[data-look="liquid"] .app-backdrop::before {
     text-decoration: none;
   }
 
-  a:hover {
-    text-decoration: underline;
-    text-underline-offset: 3px;
+  /* Alleen met een muis: op een telefoon blijft :hover na een tik hangen en werkt hover:no-underline niet. */
+  @media (hover: hover) {
+    a:hover {
+      text-decoration: underline;
+    }
   }
 
   button,

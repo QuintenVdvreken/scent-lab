@@ -66,7 +66,7 @@ test('pdfParse herkent IFRA-certificaat + SDS met UFI, dichtheid, limieten en al
 });
 
 test('pdfParse leest echt REACH SDS PDF (De Hekserij alpha-Ionone) zuiver en compleet uit', async () => {
-  const pdfPath = join(process.cwd(), 'public/assets/aistudio/sds-23010-alpha-iononepdf_2adb40ca.pdf');
+  const pdfPath = join(process.cwd(), 'src/lib/materials/__tests__/fixtures/sds-23010-alpha-iononepdf_2adb40ca.pdf');
   const bytes = new Uint8Array(readFileSync(pdfPath));
   const res = await extractText(bytes, { mergePages: true });
   const rawText = Array.isArray(res.text) ? res.text.join('\n') : String(res.text ?? '');
@@ -149,7 +149,7 @@ test('pdfParse scheidt EU-allergenen van oplosmiddelen bij meerregelige REACH Ru
 });
 
 test('pdfParse leest Oud (Firbest) REACH SDS nauwkeurig (Myrrh 2.5%, Styrene 0.5%, Isoeugenol 0.1%, zonder No.: ruis)', async () => {
-  const pdfPath = join(process.cwd(), 'public/assets/aistudio/sds-23123-oud-firbest-pdf_a1231802.pdf');
+  const pdfPath = join(process.cwd(), 'src/lib/materials/__tests__/fixtures/sds-23123-oud-firbest-pdf_a1231802.pdf');
   const bytes = new Uint8Array(readFileSync(pdfPath));
   const res = await extractText(bytes, { mergePages: true });
   const rawText = Array.isArray(res.text) ? res.text.join('\n') : String(res.text ?? '');

@@ -31,7 +31,7 @@ export function Faq({ nl }: { nl: boolean }) {
           ))}
         </div>
         <p className="m-0 mt-5 text-center text-sm text-muted">
-          <Link href="/privacy">{E.eFootPrivacy}</Link> · <Link href="/terms">{E.eFootTerms}</Link> · {E.eFaqMore}
+          <Link href="/privacy" className="underline">{E.eFootPrivacy}</Link> · <Link href="/terms" className="underline">{E.eFootTerms}</Link> · {E.eFaqMore}
         </p>
       </div>
     </section>

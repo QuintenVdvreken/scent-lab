@@ -78,9 +78,10 @@ describe('dashboard', () => {
   test('phone order for default and custom layouts', () => {
     expect(phoneOrder(DEFAULT_DASHBOARD)).toEqual(PHONE_ORDER);
     const custom = switchColumn(DEFAULT_DASHBOARD, 'today');
-    expect(phoneOrder(custom)[0]).toBe('kpis');
+    expect(phoneOrder(custom).slice(0, 2)).toEqual(['start', 'kpis']);
     expect(phoneOrder(custom).at(-1)).toBe('today');
-    expect(phoneOrder(DEFAULT_DASHBOARD.slice(0, 3))).toEqual(['kpis', 'today', 'maturation']);
+    /* A block that is not offered now does not count as moved. */
+    expect(phoneOrder(DEFAULT_DASHBOARD.filter((s) => s.key !== 'start' && s.key !== 'milestones'))).toEqual(PHONE_ORDER.filter((key) => key !== 'start' && key !== 'milestones'));
   });
   test('parse skips junk, dedupes and fills in defaults', () => {
     expect(parseDashboard(null)).toEqual(DEFAULT_DASHBOARD);
@@ -92,13 +93,13 @@ describe('dashboard', () => {
     expect(out).toHaveLength(DEFAULT_DASHBOARD.length);
   });
   test('move within a column', () => {
-    expect(moveSlot(DEFAULT_DASHBOARD, 'maturation', -1).map((s) => s.key).slice(1, 3)).toEqual(['maturation', 'today']);
+    expect(moveSlot(DEFAULT_DASHBOARD, 'maturation', -1).map((s) => s.key).slice(2, 4)).toEqual(['maturation', 'today']);
     expect(moveSlot(DEFAULT_DASHBOARD, 'today', -1)).toBe(DEFAULT_DASHBOARD);
-    expect(moveSlot(DEFAULT_DASHBOARD.slice(1), 'kpis', 1).length).toBe(8);
+    expect(moveSlot(DEFAULT_DASHBOARD.slice(2), 'kpis', 1).length).toBe(8);
   });
   test('switch column', () => {
     expect(switchColumn(DEFAULT_DASHBOARD, 'kpis')).toBe(DEFAULT_DASHBOARD);
-    expect(switchColumn(DEFAULT_DASHBOARD.slice(1), 'kpis')).toHaveLength(8);
+    expect(switchColumn(DEFAULT_DASHBOARD.slice(2), 'kpis')).toHaveLength(8);
     expect(switchColumn(DEFAULT_DASHBOARD, 'stock').at(-1)).toEqual({ key: 'stock', col: 'main', hidden: false });
   });
 });

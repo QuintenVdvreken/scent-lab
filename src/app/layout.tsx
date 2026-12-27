@@ -4,11 +4,21 @@ import { getT } from '@/lib/i18n';
 import { ToastProvider } from '@/components/ui/ToastProvider';
 import { MotionProvider } from '@/components/ui/MotionProvider';
 import { isAccent, isDensity, isLook, parseGlass } from '@/lib/prefs';
+import { siteUrl } from '@/lib/site/meta';
+import { lText } from '@/lib/i18n/wp/l';
 import './globals.css';
 
 export async function generateMetadata(): Promise<Metadata> {
-  const { t } = await getT();
-  return { title: t('title') };
+  const { t, l } = await getT();
+  const description = lText(l === 'nl').lMetaDescription;
+  return {
+    metadataBase: siteUrl(),
+    title: { default: t('title'), template: '%s · Scent Lab' },
+    description,
+    applicationName: 'Scent Lab',
+    openGraph: { type: 'website', siteName: 'Scent Lab', title: t('title'), description, images: [{ url: '/og.png', width: 1200, height: 630, alt: 'Scent Lab' }] },
+    twitter: { card: 'summary_large_image' },
+  };
 }
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
@@ -32,7 +42,6 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     >
       <head>
         <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-        <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" />
       </head>
       <body>
         <MotionProvider>

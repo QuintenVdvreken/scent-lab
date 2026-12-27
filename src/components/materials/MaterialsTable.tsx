@@ -6,7 +6,6 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { MoreHorizontal, Search, X } from 'lucide-react';
 import { useToast } from '@/components/common/useToast';
-import StarterLoad from '@/components/materials/StarterLoad';
 import { deleteMaterial, mergeMaterials, restoreMaterial } from '@/app/actions/formulas';
 import { ScentThumb } from '@/components/materials/ScentPhoto';
 import { scentPhoto } from '@/lib/materials/photos';
@@ -435,7 +434,6 @@ export default function MaterialsTable({
     return (
       <Empty>
         <p>{L.matEmpty}</p>
-        {!rows.length && <StarterLoad L={L} count={STARTER.length} />}
       </Empty>
     );
   }

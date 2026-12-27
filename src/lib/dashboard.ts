@@ -2,7 +2,7 @@
  * Het dashboard als blokken die je toont, verbergt en verplaatst. De volgorde staat in profiles.layout.dashboard.
  */
 
-export const DASHBOARD_BLOCKS = ['kpis', 'today', 'maturation', 'evals', 'continue', 'milestones', 'stock', 'recent', 'activity'] as const;
+export const DASHBOARD_BLOCKS = ['start', 'kpis', 'today', 'maturation', 'evals', 'continue', 'milestones', 'stock', 'recent', 'activity'] as const;
 export type DashboardBlock = (typeof DASHBOARD_BLOCKS)[number];
 export type DashboardColumn = 'top' | 'main' | 'side';
 
@@ -13,6 +13,7 @@ export interface DashboardSlot {
 }
 
 export const DEFAULT_DASHBOARD: DashboardSlot[] = [
+  { key: 'start', col: 'top', hidden: false },
   { key: 'kpis', col: 'top', hidden: false },
   { key: 'today', col: 'main', hidden: false },
   { key: 'maturation', col: 'main', hidden: false },
@@ -28,7 +29,7 @@ export const DEFAULT_DASHBOARD: DashboardSlot[] = [
  * Volgorde op een telefoon (één kolom): eerst waar je verder werkt en wat vandaag moet, dan pas de cijfers.
  * Op een groot scherm blijven de kolommen zoals je ze indeelde.
  */
-export const PHONE_ORDER: DashboardBlock[] = ['continue', 'today', 'maturation', 'kpis', 'evals', 'stock', 'milestones', 'recent', 'activity'];
+export const PHONE_ORDER: DashboardBlock[] = ['start', 'continue', 'today', 'maturation', 'kpis', 'evals', 'stock', 'milestones', 'recent', 'activity'];
 
 const sameArrangement = (a: DashboardSlot[], b: DashboardSlot[]) =>
   a.length === b.length && a.every((slot, i) => slot.key === b[i].key && slot.col === b[i].col);
@@ -38,7 +39,8 @@ const sameArrangement = (a: DashboardSlot[], b: DashboardSlot[]) =>
  * krijgt zijn eigen volgorde (bovenaan, dan de hoofdkolom, dan de zijkolom). Verbergen telt niet als verplaatsen.
  */
 export function phoneOrder(slots: DashboardSlot[]): DashboardBlock[] {
-  if (sameArrangement(slots, DEFAULT_DASHBOARD)) return PHONE_ORDER.filter((key) => slots.some((slot) => slot.key === key));
+  /* Niet elk blok wordt altijd aangeboden (startlijst, mijlpalen): vergelijk met wat er nu is. */
+  if (sameArrangement(slots, DEFAULT_DASHBOARD.filter((slot) => slots.some((s) => s.key === slot.key)))) return PHONE_ORDER.filter((key) => slots.some((slot) => slot.key === key));
   return (['top', 'main', 'side'] as const).flatMap((col) => slots.filter((slot) => slot.col === col).map((slot) => slot.key));
 }
 
@@ -52,7 +54,7 @@ export function parseDashboard(layout: unknown): DashboardSlot[] {
     if (!item || typeof item !== 'object') continue;
     const r = item as Record<string, unknown>;
     if (!isBlock(r.key) || out.some((slot) => slot.key === r.key)) continue;
-    const col: DashboardColumn = r.key === 'kpis' ? 'top' : r.col === 'side' ? 'side' : 'main';
+    const col: DashboardColumn = r.key === 'kpis' || r.key === 'start' ? 'top' : r.col === 'side' ? 'side' : 'main';
     out.push({ key: r.key, col, hidden: r.hidden === true });
   }
   for (const slot of DEFAULT_DASHBOARD) if (!out.some((s) => s.key === slot.key)) out.push({ ...slot });

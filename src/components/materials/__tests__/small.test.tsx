@@ -26,19 +26,28 @@ const L = dict.en as Record<string, string>;
 beforeEach(() => nav.reset());
 
 describe('StarterLoad', () => {
-  test('loads, then fails (error and thrown)', async () => {
+  test('adds the library and says how many, also when some were there already', async () => {
     const user = userEvent.setup();
-    render(<StarterLoad L={L} count={120} />);
-    expect(screen.getByText(L.starterHelp.replace('{n}', '120'))).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: L.starterLoad }));
-    expect(await screen.findByRole('status')).toHaveTextContent(L.starterDone.replace('{n}', '40').replace('{s}', '2'));
+    render(<StarterLoad L={L} nl={false} count={120} />);
+    const add = screen.getByRole('button', { name: 'Add 120 materials' });
+    await user.click(add);
+    expect(toast.pushToast).toHaveBeenLastCalledWith({ message: L.starterDone.replace('{n}', '40').replace('{s}', '2'), tone: 'ok' });
     expect(nav.router.refresh).toHaveBeenCalled();
+    acts.loadStarterMaterials.mockResolvedValueOnce({ ok: true, n: 53, s: 0 });
+    await user.click(add);
+    expect(toast.pushToast).toHaveBeenLastCalledWith({ message: '53 materials added.', tone: 'ok' });
+  });
+
+  test('says so when it fails (error and thrown), in Dutch', async () => {
+    const user = userEvent.setup();
+    acts.loadStarterMaterials.mockClear();
     acts.loadStarterMaterials.mockResolvedValueOnce({ ok: false, n: 0, s: 0 }).mockRejectedValueOnce(new Error('x'));
-    await user.click(screen.getByRole('button', { name: L.starterLoad }));
-    expect(await screen.findByRole('alert')).toHaveTextContent(L.starterFail);
-    await user.click(screen.getByRole('button', { name: L.starterLoad }));
-    await waitFor(() => expect(acts.loadStarterMaterials).toHaveBeenCalledTimes(3));
-    expect(screen.getByRole('alert')).toBeInTheDocument();
+    render(<StarterLoad L={dict.nl as Record<string, string>} nl count={5} variant="secondary" />);
+    await user.click(screen.getByRole('button', { name: '5 grondstoffen toevoegen' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(dict.nl.starterFail);
+    await user.click(screen.getByRole('button', { name: '5 grondstoffen toevoegen' }));
+    await waitFor(() => expect(acts.loadStarterMaterials).toHaveBeenCalledTimes(2));
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
   });
 });
 

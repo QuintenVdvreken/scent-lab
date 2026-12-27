@@ -153,6 +153,13 @@ describe('trial round', () => {
   const Page = async () => (await import('@/app/app/rounds/[id]/page')).default;
   const round = (mod: string, extra: object = {}) => ({ round: { id: ID, mod, change: `change ${mod}`, ...extra } });
 
+  test('the tab title follows your language', async () => {
+    const { generateMetadata } = await import('@/app/app/rounds/[id]/page');
+    expect(await generateMetadata()).toEqual({ title: 'Trial round' });
+    page.locale = 'nl';
+    expect(await generateMetadata()).toEqual({ title: 'Proefronde' });
+  });
+
   test('unknown rounds are not found', async () => {
     const P = await Page();
     await expect(P({ params: sp({ id: 'x' }) })).rejects.toBeInstanceOf(NotFoundError);

@@ -1,3 +1,4 @@
+import { titled } from '@/lib/site/meta';
 import { getT } from '@/lib/i18n';
 import { dict, AXES_NAMES } from '@/lib/i18n/dict';
 import { createClient } from '@/lib/db/server';
@@ -8,6 +9,8 @@ import { Empty, PageHeader } from '@/components/ui';
 import { loadModules } from '@/lib/modules-server';
 import CollectionTabs from '@/components/modules/CollectionTabs';
 import TurnOnModule from '@/components/modules/TurnOnModule';
+
+export const generateMetadata = titled('mixlab');
 
 export default async function MixLabPage({ searchParams }: { searchParams: Promise<{ mix?: string }> }) {
   const { t, l } = await getT();

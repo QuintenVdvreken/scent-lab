@@ -1,3 +1,4 @@
+import { titled } from '@/lib/site/meta';
 import { notFound } from 'next/navigation';
 import { getT } from '@/lib/i18n';
 import { dict, AXES_NAMES } from '@/lib/i18n/dict';
@@ -6,6 +7,8 @@ import { COLORS, PERFUME_COLS, type PerfumeRow } from '@/lib/types';
 import { perfumeDraftFromBatch } from '@/lib/perfumes/fromBatch';
 import PerfumeForm from '@/components/PerfumeForm';
 import { PageHeader } from '@/components/ui';
+
+export const generateMetadata = titled('newPerfume');
 
 export default async function EditPerfume({
   params,

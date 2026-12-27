@@ -85,8 +85,8 @@ describe('AiModelPicker', () => {
     render(<AiModelPicker nl={false} onChange={onChange} />);
     expect(await screen.findByText('Gemini Flash, fast')).toBeInTheDocument();
     expect(onChange).toHaveBeenCalledWith('m1');
-    expect(screen.getByText('Llama (GROQ_API_KEY)')).toBeInTheDocument();
-    expect(screen.getByText('Available on the server: Gemini')).toBeInTheDocument();
+    expect(screen.queryByText(/GROQ_API_KEY|Llama/)).toBeNull();
+    expect(screen.getByText('Available: Gemini')).toBeInTheDocument();
     await user.selectOptions(screen.getByRole('combobox', { name: 'Choose AI model' }), 'auto');
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
     expect(JSON.parse(String(fetch.mock.calls[1][1]!.body))).toEqual({ preferredModel: 'auto' });
@@ -99,7 +99,7 @@ describe('AiModelPicker', () => {
     const fetch = vi.fn(async () => Response.json(none));
     vi.stubGlobal('fetch', fetch);
     const { rerender } = render(<AiModelPicker nl value="auto" />);
-    expect(await screen.findByText(/Er staat nog geen sleutel/)).toBeInTheDocument();
+    expect(await screen.findByText('Lumen is nu niet beschikbaar.')).toBeInTheDocument();
     expect(screen.getByText('Automatisch, met een ander model als reserve')).toBeInTheDocument();
     rerender(<AiModelPicker nl compact value="auto" name="model" />);
     expect(screen.getByText('Automatisch')).toBeInTheDocument();
@@ -120,7 +120,7 @@ describe('AiModelPicker', () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 500 })));
     render(<AiModelPicker nl={false} />);
     await act(async () => {});
-    expect(screen.queryByText(/server/)).toBeNull();
+    expect(screen.queryByText(/vailable/)).toBeNull();
     vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('offline'); }));
     render(<AiModelPicker nl={false} />);
     await act(async () => {});
@@ -132,12 +132,11 @@ describe('AiModelPicker', () => {
     const { unmount } = render(<AiModelPicker nl />); // no onChange: the preference is only shown
     expect(await screen.findByText('Gemini Flash, snel')).toBeInTheDocument();
     expect(screen.getByRole('group', { name: 'Klaar voor gebruik' })).toBeInTheDocument();
-    expect(screen.getByRole('group', { name: /Nog niet beschikbaar/ })).toBeInTheDocument();
-    expect(screen.getByText('Beschikbaar op de server: Gemini')).toBeInTheDocument();
+    expect(screen.getByText('Beschikbaar: Gemini')).toBeInTheDocument();
     unmount();
     vi.stubGlobal('fetch', vi.fn(async () => Response.json({ ...cfg, providers: [], models: [] })));
     render(<AiModelPicker nl={false} />);
-    expect(await screen.findByText(/There is no key on the server yet/)).toBeInTheDocument();
+    expect(await screen.findByText('Lumen isn’t available right now.')).toBeInTheDocument();
     vi.unstubAllGlobals();
   });
 

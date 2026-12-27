@@ -157,7 +157,7 @@ export default function CommandPalette({ L }: { L: Record<string, string> }) {
                         <span className="block truncate text-base font-medium text-ink">{hit.title}</span>
                         {hit.sub && <span className="block truncate font-mono text-2xs text-muted">{hit.sub}</span>}
                       </span>
-                      <span className="shrink-0 text-2xs text-muted/80">{group.label}</span>
+                      <span className="shrink-0 text-2xs text-muted">{group.label}</span>
                     </button>
                   );
                 })}

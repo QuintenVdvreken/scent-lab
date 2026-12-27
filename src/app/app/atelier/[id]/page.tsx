@@ -1,3 +1,4 @@
+import type { Metadata } from 'next';
 import Link from 'next/link';
 import { countEvaluationsAfterSmell, currentStepIndex, ideaSteps, openingTab, openingVersion, smellDateReached, type IdeaStep } from '@/lib/formulas/ideaProgress';
 import { makeFormat } from '@/lib/utils/format';
@@ -43,6 +44,12 @@ interface Version {
 }
 
 type Tab = 'inspiration' | 'lab' | 'iterations' | 'settings';
+
+/** De naam van het idee in het tabblad, zodat je twee open ideeën uit elkaar houdt. */
+export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
+  const { data } = await (await createClient()).from('formulas').select('name').eq('id', (await params).id).maybeSingle();
+  return data ? { title: data.name as string } : {};
+}
 
 export default async function IdeaPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ v?: string; tab?: string; saved?: string }> }) {
   const { id } = await params;

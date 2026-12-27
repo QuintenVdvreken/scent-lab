@@ -4,7 +4,7 @@ import { LegalPage, LegalSection, legalStrings, withEmail } from '@/components/l
 
 export async function generateMetadata(): Promise<Metadata> {
   const { l } = await getT();
-  return { title: `${legalStrings(l).eTermsTitle} · Scent Lab` };
+  return { title: legalStrings(l).eTermsTitle };
 }
 
 export default async function TermsPage() {

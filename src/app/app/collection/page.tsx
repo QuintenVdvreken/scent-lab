@@ -1,3 +1,4 @@
+import { titled } from '@/lib/site/meta';
 import { getT } from '@/lib/i18n';
 import { dict } from '@/lib/i18n/dict';
 import { createClient } from '@/lib/db/server';
@@ -6,6 +7,8 @@ import CollectionList from '@/components/CollectionList';
 import { ButtonLink, PageHeader } from '@/components/ui';
 import SavedToast from '@/components/ui/SavedToast';
 import CollectionTabs from '@/components/modules/CollectionTabs';
+
+export const generateMetadata = titled('collTitle');
 
 export default async function CollectionPage({ searchParams }: { searchParams: Promise<{ saved?: string }> }) {
   const { t, l } = await getT();
