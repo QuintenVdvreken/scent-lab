@@ -1,7 +1,7 @@
 'use client';
 
 import type { EvaporationMilestone, EvaporationPoint } from '@/lib/formulas/knowledge';
-import { TIER_TEXT_CLS } from '@/components/formulas/MaterialOrgan';
+import { TIER_TEXT_CLS } from '@/components/formulas/lab/tiers';
 import { cx } from '@/components/ui';
 
 /** SVG-coördinaat op 0,1 afgerond (geen schermtekst). */
@@ -167,7 +167,7 @@ export default function EvaporationTimeline({
                       type="button"
                       onClick={() => onFocusRow(leader.key)}
                       className={cx(
-                        'cursor-pointer bg-transparent p-0 text-left font-medium hover:underline',
+                        'cursor-pointer bg-transparent px-0 py-1 text-left font-medium hover:underline',
                         leader.position ? TIER_TEXT_CLS[leader.position] : 'text-ink',
                       )}
                     >

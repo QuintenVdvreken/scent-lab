@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { createClient } from '@/lib/db/server';
 import { createBatch, saveWeights } from '@/app/actions/batches';
+import { versionItems } from '@/lib/formulas/versionItems';
 import { MODS, applyChange, describeChange, readRound, type Change, type RoundInfo, type Tier } from '@/lib/rounds';
 
 type Db = Awaited<ReturnType<typeof createClient>>;
@@ -30,15 +31,15 @@ export async function startRound(versionId: string, changes: Change[], sizeG: nu
 
   const { data: v } = await s.from('formula_versions').select('id,formula_id,version,ifra_category').eq('id', versionId).single();
   if (!v) return { ok: false, detail: 'version' };
-  const { data: rows } = await s.from('formula_items').select('material_id,grams,position,flag').eq('version_id', versionId).order('position');
-  const base = (rows ?? []).map((row) => ({ material_id: String(row.material_id), grams: Number(row.grams), flag: (row.flag as string | null) ?? '' }));
+  const { data: rows } = await versionItems(s, versionId, 'material_id,grams,position,flag');
+  const base = (rows ?? []).map((row) => ({ material_id: String(row.material_id), grams: Number(row.grams), flag: row.flag ?? '', layer: row.layer ?? '' }));
   if (!base.length) return { ok: false, detail: 'empty' };
 
   const ids = [...new Set([...base.map((line) => line.material_id), ...list.data.flatMap((c) => ('material_id' in c ? [c.material_id] : []))])];
   const { data: mats } = await s.from('materials').select('id,name,note_position').in('id', ids);
   const byId = new Map((mats ?? []).map((m) => [String(m.id), m as { id: string; name: string; note_position: Tier | null }]));
   const nameOf = (id: string) => byId.get(id)?.name ?? '?';
-  const withTier = base.map((line) => ({ ...line, tier: byId.get(line.material_id)?.note_position ?? null }));
+  const withTier = base.map((line) => ({ ...line, tier: (line.layer || byId.get(line.material_id)?.note_position || null) as Tier | null }));
 
   const roundId = crypto.randomUUID();
   const started = new Date().toISOString();
@@ -51,7 +52,7 @@ export async function startRound(versionId: string, changes: Change[], sizeG: nu
     const { data: cloned, error } = await s.rpc('clone_formula_version', { p_from: versionId });
     if (error || !cloned) return { ok: false, detail: 'clone' };
     const next = applyChange(withTier, change).filter((line) => line.grams > 0);
-    const items = next.map((line, position) => ({ material_id: line.material_id, grams: line.grams, position, flag: 'flag' in line ? (line as { flag: string }).flag : '' }));
+    const items = next.map((line, position) => ({ material_id: line.material_id, grams: line.grams, position, flag: 'flag' in line ? (line as { flag: string }).flag : '', layer: 'layer' in line ? (line as { layer: string }).layer : '' }));
     const note = nl ? `Variant ${mod} van de proefronde op versie ${v.version}: ${label}` : `Variant ${mod} of the trial round on version ${v.version}: ${label}`;
     const { error: e2 } = await s.rpc('replace_formula_items', { p_version: cloned as string, p_notes: note, p_ifra: v.ifra_category, p_items: items });
     if (e2) return { ok: false, detail: 'items' };

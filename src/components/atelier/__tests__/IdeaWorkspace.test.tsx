@@ -158,4 +158,25 @@ describe('IdeaWorkspace', () => {
     expect(screen.queryByRole('button', { name: 'Finish idea' })).toBeNull();
     expect(screen.queryByRole('button', { name: /More/ })).toBeNull();
   });
+
+  test('in the lab the header is one row, with one button for the rest on a phone', async () => {
+    const user = userEvent.setup();
+    const opened = vi.fn();
+    window.addEventListener('scentlab:open-round', opened);
+    const { rerender } = render(ws({ initialTab: 'lab', finishMode: 'more', lines: 1 }));
+    expect(screen.getByRole('link', { name: 'All ideas' })).toHaveAttribute('href', '/app/atelier');
+    const phone = () => screen.getAllByRole('button', { name: 'More' })[0];
+    await user.click(phone());
+    expect(screen.getByRole('menuitem', { name: /Compare\s*Needs two lines/ })).toBeDisabled();
+    await user.click(screen.getByRole('menuitem', { name: 'Finish idea…' }));
+    await waitFor(() => expect(acts.setFormulaStatus).toHaveBeenCalledWith('f', 'approved'));
+    rerender(ws({ initialTab: 'lab', finishMode: 'hidden' }));
+    await user.click(phone());
+    await user.click(screen.getByRole('menuitem', { name: 'Compare' }));
+    expect(opened).toHaveBeenCalledTimes(1);
+    window.removeEventListener('scentlab:open-round', opened);
+    rerender(ws({ initialTab: 'lab', closed: true, roundLabel: undefined }));
+    expect(screen.getAllByRole('button', { name: 'Reopen' })).toHaveLength(1);
+    expect(screen.queryByRole('button', { name: 'More' })).toBeNull();
+  });
 });

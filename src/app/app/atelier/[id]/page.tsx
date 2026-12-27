@@ -6,20 +6,24 @@ import { withEffectiveIfra } from '@/lib/ifra/effective';
 import { dayIn, userTimeZone } from '@/lib/utils/tz';
 import { parseAccountPrefs, withAccountDefaults } from '@/lib/prefs';
 import { parseBoardQuestions } from '@/lib/formulas/ideaBoard';
-import { cookies } from 'next/headers';
 import { notFound } from 'next/navigation';
 import { lumenReady } from '@/lib/ai/providers';
 import { getT } from '@/lib/i18n';
 import { dict } from '@/lib/i18n/dict';
-import { scentChoices } from '@/lib/materials/families';
 import { withDefaultAllergenRefs } from '@/lib/materials/catalog';
 import { buildFormulaIfraMaps } from '@/lib/ifra';
 import { createClient } from '@/lib/db/server';
+import { versionItems } from '@/lib/formulas/versionItems';
 import { MATERIAL_COLS } from '@/lib/types/materials';
 import type { MaterialRow } from '@/lib/types/materials';
 import IdeaBoard, { NoteReasons, type IdeaBoardData } from '@/components/atelier/IdeaBoard';
 import { InspirationProvider } from '@/components/atelier/InspirationContext';
-import ScentIdeas, { type ScentIdeaData } from '@/components/atelier/ScentIdeas';
+import ScentIdeas from '@/components/atelier/ScentIdeas';
+import { ScentChoiceProvider } from '@/components/atelier/ScentChoice';
+import { newMaterialHref, type ScentIdeaData } from '@/components/atelier/scentIdeasModel';
+import { labVersionState } from '@/app/actions/formulas';
+import { chosenScents, photoFinder, splitIdeas } from '@/lib/formulas/scentChoice';
+import { resolveMaterials } from '@/lib/formulas/atelier';
 import type { BoardItem } from '@/components/batches/BatchBoard';
 import IterationList from '@/components/atelier/IterationList';
 import IdeaJourney from '@/components/atelier/IdeaJourney';
@@ -90,7 +94,7 @@ export default async function IdeaPage({ params, searchParams }: { params: Promi
     );
 
   const [{ data: items }, { data: materials }, { data: refs }, { data: batchRows }, { data: evalRows }, { data: profile }, { data: lots }, { data: allItems }] = await Promise.all([
-    supabase.from('formula_items').select('material_id,grams,flag').eq('version_id', version.id).order('position'),
+    versionItems(supabase, version.id, 'material_id,grams,flag'),
     supabase.from('materials').select(MATERIAL_COLS),
     supabase.from('allergen_refs').select('cas,inci,threshold_leave_on,threshold_rinse_off'),
     supabase
@@ -104,9 +108,10 @@ export default async function IdeaPage({ params, searchParams }: { params: Promi
     supabase.from('material_lots').select('material_id,qty_g'),
     supabase.from('formula_items').select('version_id,material_id,grams').in('version_id', versionIds),
   ]);
-  const [{ data: evalDates }, tz] = await Promise.all([
+  const [{ data: evalDates }, tz, lock] = await Promise.all([
     supabase.from('evaluations').select('batch_id,created_at').in('formula_version_id', versionIds),
     userTimeZone(),
+    labVersionState(version.id),
   ]);
   /* IFRA per grondstof uit de referentielijst (server); alleen het resultaat gaat naar de editor. */
   const materialRows = withEffectiveIfra((materials ?? []) as unknown as MaterialRow[]);
@@ -170,6 +175,21 @@ export default async function IdeaPage({ params, searchParams }: { params: Promi
   const initialTree = (formula.scent_ideas as ScentIdeaData | null) ?? { items: [] };
   const initialBoard = (formula.board as IdeaBoardData | null) ?? { notes: [] };
   const aiEnabled = (profile?.ai_enabled ?? true) && lumenReady();
+  const ideas = initialTree.items ?? [];
+  const lines = (items ?? []) as { material_id: string; grams: number; flag: 'strong' | 'weak' | null; layer?: 'top' | 'heart' | 'base' | null }[];
+
+  /* Wat Inspiratie toont tot The Lab het overneemt: dezelfde regels, plus wat je bij het idee koos (niet bij een oude of vaste versie). */
+  const mats = resolveMaterials(materialRows);
+  const { owned, wants } = splitIdeas(ideas, mats.filter((material) => !material.isSolvent));
+  const there = new Set(lines.map((line) => line.material_id));
+  const follows = !lock.lockedAt && version.id === versions[versions.length - 1].id;
+  const chosen = chosenScents(
+    [...lines.map((line, index) => ({ key: `i${index}`, material_id: line.material_id, layer: line.layer })), ...(follows ? owned.filter(({ material }) => !there.has(material.id)).map(({ idea, material }) => ({ key: `o${material.id}`, material_id: material.id, layer: idea.position })) : [])],
+    wants,
+    new Map(mats.map((material) => [material.id, material])),
+    photoFinder(materialRows),
+    (want) => newMaterialHref(want, `/app/atelier/${formula.id}?tab=lab&v=${version.version}`),
+  );
   const scentMaterials = (materials ?? []).map((material) => ({
     id: String(material.id),
     name: String(material.name),
@@ -182,15 +202,7 @@ export default async function IdeaPage({ params, searchParams }: { params: Promi
   }));
 
   const inspirationPanel = (
-    <InspirationProvider
-      formulaId={formula.id as string}
-      formulaName={String(formula.name)}
-      initialBrief={version.notes ?? ''}
-      initialTree={initialTree.items ?? []}
-      initialBoard={initialBoard}
-      aiEnabled={aiEnabled}
-      locale={l}
-    >
+    <>
       {/* Eerst groeit het idee op het bord; daarna kies je geuren en zeg je waarom. */}
       <IdeaBoard
         formulaId={formula.id as string}
@@ -205,20 +217,10 @@ export default async function IdeaPage({ params, searchParams }: { params: Promi
       />
 
       <div className="mt-5 grid items-start gap-5 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
-        <ScentIdeas
-          formulaId={formula.id as string}
-          formulaName={String(formula.name)}
-          initial={initialTree}
-          materials={scentMaterials}
-          L={dict[l]}
-          locale={l}
-          families={scentChoices(l)}
-          openLabHref={`/app/atelier/${formula.id}?tab=lab&v=${version.version}`}
-          aiEnabled={aiEnabled}
-        />
+        <ScentIdeas L={dict[l]} locale={l} />
         <NoteReasons L={dict[l]} locale={l} materials={scentMaterials} />
       </div>
-    </InspirationProvider>
+    </>
   );
 
   /* Zat er in je nieuwste batch alcohol, dan begint een nieuwe batch met dezelfde sterkte. */
@@ -226,19 +228,18 @@ export default async function IdeaPage({ params, searchParams }: { params: Promi
   const made = newest ? asSnapshot(newest.snapshot).product : undefined;
   const lastProduct = made ? { kind: made.kind, pct: made.pct, carrierId: made.carrier_id } : null;
 
-  const labView = (await cookies()).get('lab-view')?.value;
   const labPanel = (
     <LabEditor
       key={version.id}
-      initialView={labView === 'photos' || labView === 'list' ? labView : 'pyramid'}
       formula={{ id: formula.id as string, code: formula.code as string, name: formula.name as string }}
       version={{ id: version.id, version: version.version, notes: version.notes, ifra_category: version.ifra_category, created_at: version.created_at, target_concentrate_pct: version.target_concentrate_pct ?? null, product_kind: version.product_kind ?? null, solvent: version.solvent ?? null }}
       versions={versions.map((item) => ({ id: item.id, version: item.version }))}
       history={history}
       lastBatch={lastProduct}
-      items={(items ?? []) as { material_id: string; grams: number; flag: 'strong' | 'weak' | null }[]}
+      items={lines}
+      lock={lock}
       materials={materialRows}
-      scentIdeas={((formula.scent_ideas as ScentIdeaData | null)?.items ?? [])}
+      scentIdeas={ideas}
       refs={withDefaultAllergenRefs(refs).map((reference) => ({
         cas: reference.cas as string,
         inci: reference.inci as string,
@@ -385,45 +386,49 @@ export default async function IdeaPage({ params, searchParams }: { params: Promi
   return (
     <>
       <SavedToast message={sp.saved ? t('perfumeSaved').replace('{name}', sp.saved) : null} />
-      <IdeaWorkspace
-        formulaId={formula.id as string}
-        formulaName={formula.name as string}
-        formulaCode={formula.code as string}
-        versionNumber={version.version}
-        initialTab={tab}
-        closed={closed}
-        lines={openLines}
-        finishMode={finishMode}
-        finishNeedsConfirm={!stepDone.evaluate}
-        labels={{
-          finish: t('ideaCloseBtn'),
-          finishDone: t('bIdeaClosed'),
-          more: t('cMore'),
-          trialNeedsTwo: t('cTrialNeedsTwo'),
-          finishTitle: t('cFinishTitle'),
-          finishBody: t('cFinishBody'),
-          finishConfirm: t('cFinishConfirm'),
-          cancel: t('cancel'),
-          error: t('errSave'),
-        }}
-        sub={`${statusLabel[formula.status] ?? formula.status}, ${t('version').toLowerCase()} ${version.version} ${nl ? 'van' : 'from'} ${makeFormat(l).date(version.created_at)}`}
-        navLabel={t('atelier')}
-        backLabel={t('atTitle')}
-        batchNewLabel={t('batchNew')}
-        roundLabel={nl ? 'Proefronde' : 'Trial round'}
-        tabs={[
-          { key: 'inspiration', label: t('ideaTitle') },
-          { key: 'lab', label: t('tabLab') },
-          { key: 'iterations', label: t('iterations') },
-          { key: 'settings', label: t('settings') },
-        ]}
-        closeButton={<IdeaCloseButton formulaId={formula.id as string} status={String(formula.status)} L={dict[l]} />}
-        inspirationPanel={inspirationPanel}
-        labPanel={labPanel}
-        iterationsPanel={iterationsPanel}
-        journey={journey}
-        settingsPanel={settingsPanel}
-      />
+      <InspirationProvider key={version.id} formulaId={formula.id as string} formulaName={String(formula.name)} initialBrief={version.notes ?? ''} initialTree={ideas} initialBoard={initialBoard} aiEnabled={aiEnabled} locale={l}>
+        <ScentChoiceProvider initial={{ chosen, locked: lock.lockedAt ? (lock.reason ?? 'batch') : false, failed: false }}>
+          <IdeaWorkspace
+            formulaId={formula.id as string}
+            formulaName={formula.name as string}
+            formulaCode={formula.code as string}
+            versionNumber={version.version}
+            initialTab={tab}
+            closed={closed}
+            lines={openLines}
+            finishMode={finishMode}
+            finishNeedsConfirm={!stepDone.evaluate}
+            labels={{
+              finish: t('ideaCloseBtn'),
+              finishDone: t('bIdeaClosed'),
+              more: t('cMore'),
+              trialNeedsTwo: t('cTrialNeedsTwo'),
+              finishTitle: t('cFinishTitle'),
+              finishBody: t('cFinishBody'),
+              finishConfirm: t('cFinishConfirm'),
+              cancel: t('cancel'),
+              error: t('errSave'),
+            }}
+            sub={`${statusLabel[formula.status] ?? formula.status}, ${t('version').toLowerCase()} ${version.version} ${nl ? 'van' : 'from'} ${makeFormat(l).date(version.created_at)}`}
+            navLabel={t('atelier')}
+            backLabel={t('atTitle')}
+            batchNewLabel={t('batchNew')}
+            roundLabel={nl ? 'Proefronde' : 'Trial round'}
+            tabs={[
+              { key: 'inspiration', label: t('ideaTitle') },
+              { key: 'lab', label: t('tabLab') },
+              { key: 'iterations', label: t('iterations') },
+              { key: 'settings', label: t('settings') },
+            ]}
+            closeButton={<IdeaCloseButton formulaId={formula.id as string} status={String(formula.status)} L={dict[l]} />}
+            inspirationPanel={inspirationPanel}
+            labPanel={labPanel}
+            iterationsPanel={iterationsPanel}
+            journey={journey}
+            settingsPanel={settingsPanel}
+          />
+        </ScentChoiceProvider>
+      </InspirationProvider>
     </>
   );
 }

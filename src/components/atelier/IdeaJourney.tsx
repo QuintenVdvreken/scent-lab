@@ -97,7 +97,15 @@ export default function IdeaJourney({
   };
 
   /* De volgende stap is de hoofdactie op dit moment. */
-  const ctaClass = buttonClass('primary', 'sm');
+  /* In The Lab is geuren toevoegen de hoofdactie, en Batch maken staat daar al in de kop of de balk. */
+  const inLab = activeTab === 'lab';
+  const ctaClass = buttonClass(inLab ? 'secondary' : 'primary', 'sm');
+  const hasCta =
+    Boolean(next.cta) &&
+    next.action.kind !== 'none' &&
+    !(inLab && next.action.kind === 'batch') &&
+    /* Een knop naar het tabblad waar je al bent, helpt niet: dan staat alleen de uitleg er. */
+    !(next.action.kind === 'tab' && (next.action.tab === activeTab || (quietOn && quietOn === activeTab)));
 
   const footer = (
     <>
@@ -111,10 +119,7 @@ export default function IdeaJourney({
           <span className={cx(finished && 'font-medium text-ink')}>{next.text}</span>
         )}
       </p>
-      {next.cta &&
-        next.action.kind !== 'none' &&
-        /* Een knop naar het tabblad waar je al bent, helpt niet: dan staat alleen de uitleg er. */
-        !(next.action.kind === 'tab' && (next.action.tab === activeTab || (quietOn && quietOn === activeTab))) &&
+      {hasCta &&
         (next.action.kind === 'href' ? (
           <Link href={next.action.href} className={ctaClass}>
             {next.cta}
@@ -126,6 +131,18 @@ export default function IdeaJourney({
         ))}
     </>
   );
+
+  if (inLab)
+    return (
+      <section aria-label={nl ? 'Voortgang van dit idee' : 'Progress of this idea'} className={cx('mb-1 flex min-h-7 items-center gap-x-3', !hasCta && fresh === null && 'max-sm:hidden')}>
+        {!finished && (
+          <span className="shrink-0 text-sm font-medium text-ink max-sm:hidden">
+            {nl ? `Stap ${current + 1} van ${steps.length}: ${steps[current].label}` : `Step ${current + 1} of ${steps.length}: ${steps[current].label}`}
+          </span>
+        )}
+        <div className="flex min-w-0 flex-1 items-center justify-between gap-3">{footer}</div>
+      </section>
+    );
 
   return (
     <Stepper

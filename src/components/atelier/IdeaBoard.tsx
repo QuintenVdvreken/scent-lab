@@ -4,7 +4,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { MessageCircleQuestion, RotateCcw, Sparkles } from 'lucide-react';
 import { useInspirationContext } from '@/components/atelier/InspirationContext';
 import IdeaCanvas, { freeSpot, noteId, pinAnswered, MAX_NOTES } from '@/components/atelier/IdeaCanvas';
-import { TIERS, TIER_BG, TIER_TEXT, buildLibrary, tierCopy, type ScentMaterial } from '@/components/atelier/scentIdeasModel';
+import { tierNames } from '@/components/formulas/lab/tiers';
+import { TIERS, TIER_BG, TIER_TEXT, knownSmells, type ScentMaterial } from '@/components/atelier/scentIdeasModel';
 import { matchMaterial } from '@/lib/lab/voice';
 import { formatAiErrorMessage } from '@/components/ai/AiModelPicker';
 import { AiNote, type AiNoteData } from '@/components/ai/AiNote';
@@ -361,9 +362,7 @@ export function NoteReasons({ L, locale = 'en', materials = [] }: { L: Record<st
   const tree = ctx?.tree ?? [];
   /* Waar ruikt elke noot naar? Eerst je eigen beschrijving, anders die uit de catalogus. */
   const smellOf = useMemo(() => {
-    const withSmell = buildLibrary(materials, [])
-      .filter((entry) => entry.odorDesc?.trim())
-      .map((entry) => ({ id: entry.key, name: entry.name, odor: entry.odorDesc!.trim() }));
+    const withSmell = knownSmells(materials);
     const byId = new Map(withSmell.map((entry) => [entry.id, entry.odor]));
     const cache = new Map<string, string | null>();
     return (name: string) => {
@@ -398,7 +397,7 @@ export function NoteReasons({ L, locale = 'en', materials = [] }: { L: Record<st
             .filter((group) => group.items.length)
             .map(({ tier, items }) => (
               <div key={tier} className="px-4 pt-2.5 pb-1.5">
-                <span className={cx('text-xs font-semibold', TIER_TEXT[tier])}>{tierCopy(tier, L, nl).label}</span>
+                <span className={cx('text-xs font-semibold', TIER_TEXT[tier])}>{tierNames(L)[tier]}</span>
                 <WhyRows items={items} tier={tier} board={board} nl={nl} onChange={setWhy} smellOf={smellOf} />
               </div>
             ))}

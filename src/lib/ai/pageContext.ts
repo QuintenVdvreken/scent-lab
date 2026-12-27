@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { addText, readAdds } from '@/lib/batches/add';
 import { fitLines } from '@/lib/ai/pageSnapshot';
+import { versionItems } from '@/lib/formulas/versionItems';
 import type { RefKind, Refs } from '@/lib/ai/offers';
 
 /**
@@ -76,7 +77,7 @@ const lineText = (row: Row, total: number, ref: Ref) => {
   const ifra = (m.ifra as Record<string, number> | null)?.['4'];
   return [
     `[${ref('material', row.material_id)}] ${text(m.name, 80)}: ${g(row.grams)} (${share})`,
-    m.note_position,
+    row.layer ?? m.note_position,
     Number(m.dilution_pct ?? 100) < 100 ? `${m.dilution_pct}% dilution` : null,
     ifra != null ? `IFRA cat. 4 max ${ifra}%` : null,
     row.flag ? `marked ${row.flag}` : null,
@@ -94,7 +95,7 @@ async function atelier(s: SupabaseClient, id: string, version: string | null, re
   const open = versions.find((v) => String(v.version) === version) ?? versions[0];
   const versionIds = versions.map((v) => v.id);
   const [items, batches, own] = await Promise.all([
-    open ? s.from('formula_items').select('material_id,grams,flag,materials(name,note_position,dilution_pct,ifra)').eq('version_id', open.id).order('position') : { data: [] },
+    open ? versionItems(s, String(open.id), 'material_id,grams,flag,materials(name,note_position,dilution_pct,ifra)') : { data: [] },
     s.from('batches').select('id,number,status,target_g').in('formula_version_id', versionIds).order('created_at', { ascending: false }).limit(10),
     collection(s, ref),
   ]);

@@ -56,6 +56,7 @@ function actionSymbol(kind: LabJarvisAction['t']): string {
 export default function LabJarvisView({
   open,
   onOpenChange,
+  launcher,
   aiEnabled,
   busy,
   messages,
@@ -85,6 +86,8 @@ export default function LabJarvisView({
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** De ronde knop; uit als The Lab zelf Vraag Lumen toont. */
+  launcher?: boolean;
   aiEnabled: boolean;
   busy: boolean;
   messages: ChatMessage[];
@@ -167,6 +170,7 @@ export default function LabJarvisView({
       }
       onClear={messages.length > 0 ? clearMessages : undefined}
       besideLauncher={micButton('md')}
+      launcher={launcher}
       nl={nl}
     >
       <div className="flex min-h-0 flex-1 flex-col">

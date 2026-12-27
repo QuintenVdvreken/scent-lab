@@ -15,7 +15,8 @@ import IdeaWorkspace from '@/components/atelier/IdeaWorkspace';
 import IdeaJourney from '@/components/atelier/IdeaJourney';
 import LabEditor from '@/components/formulas/LabEditor';
 import { InspirationProvider } from '@/components/atelier/InspirationContext';
-import ScentIdeas from '@/components/atelier/ScentIdeas';
+import { NoteReasons } from '@/components/atelier/IdeaBoard';
+import { ScentChoiceProvider } from '@/components/atelier/ScentChoice';
 import IterationList from '@/components/atelier/IterationList';
 import IdeaSettingsPanel from '@/components/atelier/IdeaSettingsPanel';
 import SavedToast from '@/components/ui/SavedToast';
@@ -45,6 +46,7 @@ interface Scenario {
 }
 const V1 = { id: 'v1', version: 1, notes: null, ifra_category: '4', created_at: '2026-01-01T10:00:00Z' };
 const V2 = { id: 'v2', version: 2, notes: ' rain ', ifra_category: '4', created_at: '2026-02-01T10:00:00Z', target_concentrate_pct: 18, product_kind: 'edp', solvent: 'ethanol' };
+const ideas = (...names: string[]) => names.map((name) => ({ id: `s-${name}`, name, position: 'heart' }));
 const lines = (version_id: string, n: number) => Array.from({ length: n }, (_, i) => ({ version_id, material_id: `m${i}`, grams: 1 }));
 
 function setup(s: Scenario = {}) {
@@ -70,7 +72,9 @@ describe('idea page', () => {
   test('without an AI service on the server, Lumen stays out of sight', async () => {
     vi.stubEnv('GEMINI_API_KEY', '');
     setup();
-    expect(propsOf(ws(await open()).inspirationPanel, InspirationProvider).aiEnabled).toBe(false);
+    const tree = await open();
+    expect(propsOf(tree, InspirationProvider).aiEnabled).toBe(false);
+    expect(propsOf(ws(tree).labPanel, LabEditor).aiEnabled).toBe(false);
   });
 
   test('the tab shows the name of the idea', async () => {
@@ -100,13 +104,12 @@ describe('idea page', () => {
     expect(ws(tree)).toMatchObject({ initialTab: 'inspiration', closed: false, lines: 0, finishMode: 'more', finishNeedsConfirm: true, versionNumber: 1 });
     expect(ws(tree).sub).toMatch(/^Draft, version 1 from /);
     expect(propsOf(tree, SavedToast).message).toBe(dict.en.perfumeSaved.replace('{name}', 'Rose'));
-    const scent = propsOf(ws(tree).inspirationPanel, ScentIdeas);
-    expect(scent.materials).toEqual([
+    expect(propsOf(ws(tree).inspirationPanel, NoteReasons).materials).toEqual([
       { id: 'm1', name: 'Iso E', position: 'base', family: 'Woody', isSolvent: false, stock: 5, odorDesc: 'Velvet', cas: null },
       { id: 'm2', name: 'DPG', position: null, family: null, isSolvent: false, stock: null, odorDesc: null, cas: null },
     ]);
-    expect(scent.openLabHref).toBe(`/app/atelier/${ID}?tab=lab&v=1`);
-    expect(propsOf(ws(tree).inspirationPanel, InspirationProvider)).toMatchObject({ initialBrief: '', initialTree: [], aiEnabled: true });
+    expect(propsOf(tree, ScentChoiceProvider).initial).toEqual({ chosen: [], locked: false, failed: false });
+    expect(propsOf(tree, InspirationProvider)).toMatchObject({ initialBrief: '', initialTree: [], aiEnabled: true });
     const lab = propsOf(ws(tree).labPanel, LabEditor);
     expect(lab).toMatchObject({ decimals: 3, dropsPerMl: 20, aiEnabled: true, currency: 'EUR', stock: { m1: 5 } });
     expect(lab.version).toMatchObject({ target_concentrate_pct: null, product_kind: null, solvent: null });
@@ -122,9 +125,31 @@ describe('idea page', () => {
     expect(propsOf(ws(await open()).labPanel, LabEditor).lastBatch).toEqual({ kind: 'spray', pct: 20, carrierId: 'eth' });
     setup({ batches: [row('b1', 'planned', { trial: true })] });
     expect(propsOf(ws(await open()).labPanel, LabEditor).lastBatch).toBeNull();
-    for (const [saved, view] of [['photos', 'photos'], ['list', 'list'], ['bogus', 'pyramid']]) {
-      page.jar.set('lab-view', saved);
-      expect(propsOf(ws(await open()).labPanel, LabEditor).initialView).toBe(view);
+  });
+
+  test('Inspiration shows the same scents as the lab: the lines of the version, then what you chose with the idea', async () => {
+    const formula = { id: ID, code: 'R', name: 'Rose', status: 'draft', board: null, scent_ideas: { items: ideas('Iso E', 'Rose', 'Cherry', 'DPG') }, board_stages: null };
+    const materials = [{ id: 'm1', name: 'Iso E', note_position: 'base' }, { id: 'm2', name: 'DPG', is_solvent: true }, { id: 'm3', name: 'Rose', note_position: 'heart' }];
+    const versions = [{ ...V1, id: '10000000-0000-4000-8000-000000000001' }, { ...V2, id: '10000000-0000-4000-8000-000000000002' }];
+    const scene = { formula, materials, versions, items: [{ material_id: 'm1', grams: 1, flag: null, layer: 'top' }] };
+    const read = (tree: Any) => {
+      const { chosen, locked } = propsOf(tree, ScentChoiceProvider).initial;
+      return { locked, chosen: chosen.map((c: Any) => [c.name, c.tier, c.owned]) };
+    };
+    setup(scene);
+    let tree = await open();
+    expect(read(tree)).toEqual({ locked: false, chosen: [['Iso E', 'top', true], ['Rose', 'heart', true], ['Cherry', 'heart', false], ['DPG', 'heart', false]] });
+    expect(propsOf(tree, ScentChoiceProvider).initial.chosen[2].href).toContain('v%3D2');
+    expect(propsOf(ws(tree).labPanel, LabEditor)).toMatchObject({ scentIdeas: formula.scent_ideas.items, lock: { reason: null } });
+
+    /* Een oudere of vaste versie krijgt niets bij. */
+    expect(read(await open({ v: '1' })).chosen).toHaveLength(3);
+    for (const [locked_reason, locked] of [['approved', 'approved'], [null, 'batch']]) {
+      setup(scene);
+      page.db.on('formula_versions', 'select', (q) => ({ data: String(q.columns).includes('locked_at') ? { locked_at: '2026-12-01', locked_reason } : versions }));
+      tree = await open();
+      expect(read(tree)).toMatchObject({ locked });
+      expect(read(tree).chosen).toHaveLength(3);
     }
   });
 
@@ -138,7 +163,7 @@ describe('idea page', () => {
 
     /* Answers on the board count as an idea too; three scents chosen. */
     setup({
-      formula: { id: ID, code: 'R', name: 'Rose', status: 'testing', board: { notes: [{ text: ' ' }], answers: { a: ' sea ', b: undefined } }, scent_ideas: { items: [1, 2, 3] }, board_stages: null },
+      formula: { id: ID, code: 'R', name: 'Rose', status: 'testing', board: { notes: [{ text: ' ' }], answers: { a: ' sea ', b: undefined } }, scent_ideas: { items: ideas('Fig', 'Rose', 'Moss') }, board_stages: null },
       profile: { drops_per_ml: 0 },
     });
     tree = await open();
@@ -146,7 +171,7 @@ describe('idea page', () => {
     expect(propsOf(ws(tree).journey, IdeaJourney).quietOn).toBe('lab');
     expect(propsOf(ws(tree).labPanel, LabEditor).dropsPerMl).toBe(20);
 
-    setup({ formula: { id: ID, code: 'R', name: 'Rose', status: 'draft', board: { notes: [{ q: 'why' }] }, scent_ideas: { items: [1, 2, 3] } }, allItems: lines('v1', 2), items: [{ grams: 1 }, { grams: 0 }] });
+    setup({ formula: { id: ID, code: 'R', name: 'Rose', status: 'draft', board: { notes: [{ q: 'why' }] }, scent_ideas: { items: ideas('Fig', 'Rose', 'Moss') } }, allItems: lines('v1', 2), items: [{ grams: 1 }, { grams: 0 }] });
     tree = await open();
     expect(next(tree)).toMatchObject({ cta: dict.en.batchNew, action: { kind: 'batch' } });
     expect(ws(tree)).toMatchObject({ lines: 1, initialTab: 'lab' });
@@ -237,7 +262,7 @@ describe('idea page', () => {
     expect(ws(tree).sub).toMatch(/ van /);
     expect(propsOf(ws(tree).iterationsPanel, IterationList).loc).toBe('nl-BE');
     await run({ versions: [V2] });
-    await run({ versions: [V2], formula: { id: ID, code: 'R', name: 'Rose', status: 'draft', scent_ideas: { items: [1, 2, 3] } } });
+    await run({ versions: [V2], formula: { id: ID, code: 'R', name: 'Rose', status: 'draft', scent_ideas: { items: ideas('Fig', 'Rose', 'Moss') } } });
     await run({ allItems: lines('v1', 2) });
     await run({ allItems: lines('v1', 2), batches: [{ id: 'b1', number: 'B-1', status: 'planned' }] });
     await run({ batches: [{ id: 'b1', number: 'B-1', status: 'weighed', maturation_until: future }] });

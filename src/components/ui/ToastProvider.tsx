@@ -94,7 +94,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         <div
           aria-live="polite"
           aria-atomic="false"
-          className="pointer-events-none fixed right-3 bottom-[calc(var(--dock)+12px)] left-3 z-[95] flex flex-col items-end gap-2 sm:right-5 md:bottom-5 sm:left-auto sm:w-[min(390px,calc(100vw-2.5rem))]"
+          className="pointer-events-none fixed right-3 bottom-[calc(var(--dock)+var(--lab-bar)+12px)] left-3 z-[95] flex flex-col items-end gap-2 sm:right-5 md:bottom-[calc(var(--lab-bar)+1.25rem)] sm:left-auto sm:w-[min(390px,calc(100vw-2.5rem))]"
         >
           {items.map((item) => {
             const Icon = ICONS[item.tone];

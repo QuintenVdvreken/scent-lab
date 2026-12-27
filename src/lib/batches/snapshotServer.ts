@@ -3,7 +3,7 @@
  * samenstelling en legt alles vast. Alleen op de server gebruiken (de IFRA-dataset is groot).
  */
 import type { createClient } from '@/lib/db/server';
-import { MATERIAL_COLS, type MaterialRow } from '@/lib/types/materials';
+import { MATERIAL_COLS, type MaterialRow, type Tier } from '@/lib/types/materials';
 import { resolveMaterials } from '@/lib/formulas/atelier';
 import { mergeComposition } from '@/lib/formulas/constituents';
 import type { AllergenRef } from '@/lib/formulas/allergens';
@@ -74,6 +74,8 @@ export interface SnapLineInput {
   grams: number;
   planned_g: number;
   carrier: boolean;
+  /** De laag die je in de formule koos; leeg = die van de grondstof. */
+  layer?: Tier | null;
 }
 
 /** Eén snapshotregel uit de grondstof van nu. */
@@ -92,7 +94,7 @@ export function snapItem(ctx: MaterialContext, i: SnapLineInput, category: strin
     grams: i.grams,
     planned_g: i.planned_g,
     ...(i.carrier ? { carrier: true } : {}),
-    note_position: mat?.notePosition ?? null,
+    note_position: i.layer ?? mat?.notePosition ?? null,
     strength: mat?.strength ?? null,
     tenacity_hours: mat?.tenacityHours ?? null,
     allergens: ctx.composition.get(i.material_id) ?? null,
