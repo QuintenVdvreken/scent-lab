@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { OG_IMAGE } from '@/lib/site/meta';
 import { lText } from '@/lib/i18n/wp/l';
 import { notFound } from 'next/navigation';
 import { Calendar, Clock, Droplets, Quote, ShieldCheck, Sparkles } from 'lucide-react';
@@ -44,7 +45,7 @@ export async function generateMetadata({ params }: { params: Promise<{ token: st
   if (!card || !PUBLIC_STATUSES.includes(card.status)) return { robots };
   const name = card.product_name ?? card.number;
   const description = lText(l === 'nl').lCardMeta.replace('{name}', name);
-  return { title: name, description, robots, openGraph: { title: name, description } };
+  return { title: name, description, robots, openGraph: { type: 'website', siteName: 'Scent Lab', title: name, description, images: [OG_IMAGE] } };
 }
 
 export default async function PublicBatch({ params }: { params: Promise<{ token: string }> }) {

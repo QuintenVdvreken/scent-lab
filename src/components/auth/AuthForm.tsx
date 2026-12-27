@@ -464,13 +464,13 @@ function ResetForm({ L, expired }: { L: L; expired: boolean }) {
       <Heading title={L.authResetTitle} sub={L.authResetSub} />
       <Alerts error={pending ? undefined : state.error} />
       <form action={action} onSubmit={submit} noValidate>
-        <Field label={L.authNewPassword} htmlFor="password" help={L.errPassword} error={errs.password}>
+        <Field label={L.authNewPassword} htmlFor="password" help={errs.password ? undefined : L.errPassword} error={errs.password}>
           <PasswordInput
             L={L}
             inputRef={pwRef}
             value={password}
             autoComplete="new-password"
-            help={L.errPassword}
+            help={errs.password ? undefined : L.errPassword}
             error={errs.password}
             onChange={(value) => {
               setPassword(value);
@@ -661,13 +661,13 @@ function SignupForm({ L, nl }: { L: L; nl: boolean }) {
             />
           </Field>
 
-          <Field label={L.password} htmlFor="password" help={L.errPassword} error={errs.password}>
+          <Field label={L.password} htmlFor="password" help={errs.password ? undefined : L.errPassword} error={errs.password}>
             <PasswordInput
               L={L}
               inputRef={pwRef}
               value={password}
               autoComplete="new-password"
-              help={L.errPassword}
+              help={errs.password ? undefined : L.errPassword}
               error={errs.password}
               onChange={(value) => {
                 setPassword(value);

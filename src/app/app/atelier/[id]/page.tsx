@@ -8,6 +8,7 @@ import { parseAccountPrefs, withAccountDefaults } from '@/lib/prefs';
 import { parseBoardQuestions } from '@/lib/formulas/ideaBoard';
 import { cookies } from 'next/headers';
 import { notFound } from 'next/navigation';
+import { lumenReady } from '@/lib/ai/providers';
 import { getT } from '@/lib/i18n';
 import { dict } from '@/lib/i18n/dict';
 import { scentChoices } from '@/lib/materials/families';
@@ -168,7 +169,7 @@ export default async function IdeaPage({ params, searchParams }: { params: Promi
 
   const initialTree = (formula.scent_ideas as ScentIdeaData | null) ?? { items: [] };
   const initialBoard = (formula.board as IdeaBoardData | null) ?? { notes: [] };
-  const aiEnabled = profile?.ai_enabled ?? true;
+  const aiEnabled = (profile?.ai_enabled ?? true) && lumenReady();
   const scentMaterials = (materials ?? []).map((material) => ({
     id: String(material.id),
     name: String(material.name),
@@ -250,7 +251,7 @@ export default async function IdeaPage({ params, searchParams }: { params: Promi
       defaults={withAccountDefaults(ideaConfig.prefs, accountPrefs)}
       decimals={profile?.weigh_mode === 'g2' ? 2 : 3}
       dropsPerMl={profile?.drops_per_ml != null && Number(profile.drops_per_ml) > 0 ? Number(profile.drops_per_ml) : 20}
-      aiEnabled={profile?.ai_enabled ?? true}
+      aiEnabled={(profile?.ai_enabled ?? true) && lumenReady()}
       lumenInitiative={accountPrefs.lumen.initiative}
       concentrations={accountPrefs.concentrations}
       savedAccords={parseSavedAccords(layout)}

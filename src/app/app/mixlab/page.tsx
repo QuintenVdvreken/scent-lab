@@ -1,4 +1,5 @@
 import { titled } from '@/lib/site/meta';
+import { lumenReady } from '@/lib/ai/providers';
 import { getT } from '@/lib/i18n';
 import { dict, AXES_NAMES } from '@/lib/i18n/dict';
 import { createClient } from '@/lib/db/server';
@@ -57,7 +58,7 @@ export default async function MixLabPage({ searchParams }: { searchParams: Promi
 
   return (
     <CollectionTabs header={header}>
-      <MixLab perfumes={perfumes} initialMix={initialMix} initialMsgs={initialMsgs} aiEnabled={profile?.ai_enabled ?? true} L={dict[l]} axes={AXES_NAMES[l]} />
+      <MixLab perfumes={perfumes} initialMix={initialMix} initialMsgs={initialMsgs} aiEnabled={(profile?.ai_enabled ?? true) && lumenReady()} L={dict[l]} axes={AXES_NAMES[l]} />
       {mixes && mixes.length > 0 && (
         <section aria-labelledby="saved-mixes" className="mt-10 max-w-[760px]">
           <h2 id="saved-mixes" className="m-0 mb-3 text-md font-semibold tracking-tight">

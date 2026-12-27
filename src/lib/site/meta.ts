@@ -8,6 +8,9 @@ export const titled = (key: Key) => async (): Promise<Metadata> => {
   return { title: t(key) };
 };
 
+/** Plaatje bij een gedeelde link. Een pagina met een eigen openGraph moet het zelf meegeven: Next voegt die niet samen. */
+export const OG_IMAGE = { url: '/og.png', width: 1200, height: 630, alt: 'Scent Lab' };
+
 /** Het publieke adres van de app, voor links in metadata. */
 export function siteUrl(): URL {
   const raw = process.env.APP_URL || process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000';

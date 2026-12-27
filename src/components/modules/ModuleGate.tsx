@@ -2,7 +2,8 @@ import type { ReactNode } from 'react';
 import { getT } from '@/lib/i18n';
 import { loadModules } from '@/lib/modules-server';
 import type { Modules } from '@/lib/modules';
-import { ButtonLink, Empty, PageHeader } from '@/components/ui';
+import TurnOnModule from '@/components/modules/TurnOnModule';
+import { Empty, PageHeader } from '@/components/ui';
 
 const NAME: Record<keyof Modules, { nl: string; en: string }> = {
   nose: { nl: 'Je neus', en: 'Your nose' },
@@ -10,7 +11,19 @@ const NAME: Record<keyof Modules, { nl: string; en: string }> = {
   mixlab: { nl: 'Mixlab', en: 'Mixlab' },
 };
 
-/** Een pagina van een module die uit staat: zeg waar je hem aanzet, in plaats van een lege pagina. */
+const ABOUT: Record<keyof Modules, { nl: string; en: string }> = {
+  nose: {
+    nl: 'Train je neus: hou een geurdagboek bij, leer je grondstoffen blind herkennen en vergelijk je proeven zonder te weten welke welke is.',
+    en: 'Train your nose: keep a scent journal, learn to recognise your materials blind and compare your trials without knowing which is which.',
+  },
+  collection: {
+    nl: 'De plek voor de parfums die je zelf bezit: hou bij wat er op je plank staat en wat je ervan vindt.',
+    en: 'A place for the perfumes you own: keep track of what is on your shelf and what you think of it.',
+  },
+  mixlab: { nl: 'Zoek uit welke parfums uit je collectie samen mooi zijn.', en: 'Find out which perfumes from your collection work well together.' },
+};
+
+/** Een pagina van een module die uit staat: zeg wat het is en zet het met één knop aan. */
 export default async function ModuleGate({ module, children }: { module: keyof Modules; children: ReactNode }) {
   const modules = await loadModules();
   if (modules[module]) return <>{children}</>;
@@ -21,21 +34,10 @@ export default async function ModuleGate({ module, children }: { module: keyof M
     <>
       <PageHeader title={name} />
       <Empty className="max-w-xl">
-        <p className="m-0 text-md text-ink">
-          {nl ? `${name} staat uit.` : `${name} is turned off.`}
-        </p>
-        <p className="m-0 mt-1 text-sm">
-          {module === 'mixlab'
-            ? nl
-              ? 'Mixlab hoort bij Collectie. Je zet hem aan bij Instellingen, onder Modules.'
-              : 'Mixlab belongs to Collection. Turn it on in Settings, under Modules.'
-            : nl
-              ? 'Je zet het aan bij Instellingen, onder Modules. Wat je er al in bewaarde, staat er nog.'
-              : 'Turn it on in Settings, under Modules. Anything you saved there is still there.'}
-        </p>
-        <ButtonLink href="/app/settings#modules" variant="primary" className="mt-4">
-          {nl ? 'Naar Modules' : 'Go to Modules'}
-        </ButtonLink>
+        <h2 className="m-0 text-md font-semibold text-ink">{nl ? `${name} staat nog uit` : `${name} is still off`}</h2>
+        <p className="m-0 mt-1 text-sm">{ABOUT[module][nl ? 'nl' : 'en']}</p>
+        <TurnOnModule module={module} label={nl ? 'Aanzetten' : 'Turn on'} errorText={nl ? 'Aanzetten lukte niet. Probeer opnieuw.' : 'Couldn’t turn it on. Try again.'} />
+        <p className="m-0 mt-3 text-xs">{nl ? 'Uitzetten kan altijd bij Instellingen, onder Modules.' : 'You can turn it off again in Settings, under Modules.'}</p>
       </Empty>
     </>
   );

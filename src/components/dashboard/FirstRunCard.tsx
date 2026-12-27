@@ -20,6 +20,7 @@ export default function FirstRunCard({
   level,
   newIdeaLabel,
   ideaId,
+  batchId,
 }: {
   run: NonNullable<ReturnType<typeof firstRun>>;
   L: Record<string, string>;
@@ -28,6 +29,8 @@ export default function FirstRunCard({
   newIdeaLabel: string;
   /** Het idee waaraan je het laatst werkte. */
   ideaId: string | null;
+  /** Je nieuwste batch. */
+  batchId: string | null;
 }) {
   const T = lText(nl);
   const pro = isLevel(level) && (level === 'advanced' || level === 'pro');
@@ -44,7 +47,7 @@ export default function FirstRunCard({
     library: { title: T.lStepLibrary, help: fill(pro ? T.lStepLibraryHelpPro : T.lStepLibraryHelp, { n }), action: pro ? <>{own}{starter}</> : <>{starter}{own}</> },
     idea: { title: T.lStepIdea, help: T.lStepIdeaHelp, action: <NewIdeaLink className={buttonClass('primary')}>{newIdeaLabel}</NewIdeaLink> },
     batch: { title: T.lStepBatch, help: T.lStepBatchHelp, action: <ButtonLink href={`${idea}?tab=lab`} variant="primary">{T.lStepBatchDo}</ButtonLink> },
-    smell: { title: T.lStepSmell, help: T.lStepSmellHelp, action: <ButtonLink href="/app/batches" variant="primary">{T.lStepSmellDo}</ButtonLink> },
+    smell: { title: T.lStepSmell, help: T.lStepSmellHelp, action: <ButtonLink href={batchId ? `/app/batches/${batchId}` : '/app/batches'} variant="primary">{T.lStepSmellDo}</ButtonLink> },
     finish: { title: T.lStepFinish, help: T.lStepFinishHelp, action: <ButtonLink href={idea} variant="primary">{T.lStepFinishDo}</ButtonLink> },
   };
 

@@ -4,7 +4,7 @@ import { getT } from '@/lib/i18n';
 import { ToastProvider } from '@/components/ui/ToastProvider';
 import { MotionProvider } from '@/components/ui/MotionProvider';
 import { isAccent, isDensity, isLook, parseGlass } from '@/lib/prefs';
-import { siteUrl } from '@/lib/site/meta';
+import { OG_IMAGE, siteUrl } from '@/lib/site/meta';
 import { lText } from '@/lib/i18n/wp/l';
 import './globals.css';
 
@@ -16,7 +16,7 @@ export async function generateMetadata(): Promise<Metadata> {
     title: { default: t('title'), template: '%s · Scent Lab' },
     description,
     applicationName: 'Scent Lab',
-    openGraph: { type: 'website', siteName: 'Scent Lab', title: t('title'), description, images: [{ url: '/og.png', width: 1200, height: 630, alt: 'Scent Lab' }] },
+    openGraph: { type: 'website', siteName: 'Scent Lab', title: t('title'), description, images: [OG_IMAGE] },
     twitter: { card: 'summary_large_image' },
   };
 }

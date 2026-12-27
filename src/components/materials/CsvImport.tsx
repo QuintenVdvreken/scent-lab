@@ -539,7 +539,7 @@ export default function CsvImport({ L, locale = 'en', kind, help, prominent }: P
                 </div>
               )}
 
-              <div className="overflow-x-auto rounded-control border border-line bg-solid">
+              <div role="region" aria-label={nl ? 'Voorbeeld van je import' : 'Preview of your import'} tabIndex={0} className="overflow-x-auto rounded-control border border-line bg-solid">
                 <table className="w-full border-collapse text-left text-xs">
                   <thead>
                     <tr className="border-b border-line text-muted">

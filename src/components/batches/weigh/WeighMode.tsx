@@ -544,7 +544,7 @@ function WeighModeInner({ batchId, number, status, items, unmeasured, weigh, tar
 
   const doneView = (
     <section className="card flex flex-col items-start gap-3 rounded-shell p-8 max-sm:p-5">
-      <h2 className="m-0 text-2xl font-semibold text-ink">{L.hAllDone.replace('{n}', String(lines.length))}</h2>
+      <h2 className="m-0 text-2xl font-semibold text-ink">{plural(L, 'hAllDone', lines.length)}</h2>
       {/* De strook onderaan toont de stand al; hier alleen wat buiten de marge viel, met naam (B14). */}
       {outLines.length === 0 ? (
         <p className="m-0 text-sm text-muted">{L.hAllWithin}</p>

@@ -302,7 +302,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   });
   const user = run ? await getUser() : null;
   const startCard = run && (
-    <FirstRunCard run={run} L={dicts[l]} nl={nl} level={user?.user_metadata?.experience} newIdeaLabel={t('ideaNew')} ideaId={latestFormula?.id ?? null} />
+    <FirstRunCard run={run} L={dicts[l]} nl={nl} level={user?.user_metadata?.experience} newIdeaLabel={t('ideaNew')} ideaId={latestFormula?.id ?? null} batchId={rows[0]?.id ?? null} />
   );
   /* Zonder batches zeggen de cijfers en batchblokken nog niets: dan alleen de startlijst en wat er wel is. */
   const noBatches = Boolean(run) && !rows.length;

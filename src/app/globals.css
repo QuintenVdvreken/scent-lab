@@ -731,6 +731,7 @@ html[data-look="liquid"] .app-backdrop::before {
   @media (hover: hover) {
     a:hover {
       text-decoration: underline;
+      text-underline-offset: 3px;
     }
   }
 

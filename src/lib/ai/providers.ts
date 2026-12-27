@@ -178,6 +178,9 @@ export function getProviderStatuses(): ProviderStatus[] {
   ];
 }
 
+/** Is er minstens één AI-dienst ingesteld? Zo niet, dan tonen we geen knoppen voor Lumen. */
+export const lumenReady = () => getProviderStatuses().some((p) => p.configured);
+
 export function getAvailableModels(): (AiModelOption & { configured: boolean })[] {
   const statuses = new Map(getProviderStatuses().map((s) => [s.provider, s.configured]));
   return AI_MODELS.map((m) => ({

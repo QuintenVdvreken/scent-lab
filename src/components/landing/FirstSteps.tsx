@@ -1,16 +1,23 @@
-import { milestones } from '@/lib/milestones';
+import { FIRST_RUN_STEPS, type FirstRunStep } from '@/lib/firstRun';
+import { STARTER } from '@/lib/materials/starter';
+import { fill } from '@/lib/i18n/wp/k';
+import { lText } from '@/lib/i18n/wp/l';
 import { en as eEn, nl as eNl } from '@/lib/utils/i18n/wp/e';
 
-/** De mijlpalen die een nieuwe maker als eerste haalt, in de volgorde waarin je ze tegenkomt. */
-export const FIRST_STEP_KEYS = ['library-10', 'first-idea', 'first-batch', 'first-eval', 'finished'] as const;
-
+/** Dezelfde vijf stappen als op het dashboard van een nieuw account (FirstRunCard). */
 export function firstSteps(nl: boolean) {
-  const zero = { ideas: 0, materials: 0, batches: 0, evaluations: 0, finished: 0, perfumes: 0, maxVersions: 0 };
-  const all = milestones(zero, nl);
-  return FIRST_STEP_KEYS.map((key) => all.find((m) => m.key === key)).filter((m): m is NonNullable<typeof m> => Boolean(m));
+  const T = lText(nl);
+  const text: Record<FirstRunStep, [string, string]> = {
+    library: [T.lStepLibrary, fill(T.lStepLibraryHelp, { n: STARTER.length })],
+    idea: [T.lStepIdea, T.lStepIdeaHelp],
+    batch: [T.lStepBatch, T.lStepBatchHelp],
+    smell: [T.lStepSmell, T.lStepSmellHelp],
+    finish: [T.lStepFinish, T.lStepFinishHelp],
+  };
+  return FIRST_RUN_STEPS.map((key) => ({ key, label: text[key][0], hint: text[key][1] }));
 }
 
-/** Eerste-keer-checklist op de homepage: hergebruikt de bestaande mijlpalen uit het dashboard. */
+/** Eerste-keer-checklist op de homepage. */
 export function FirstSteps({ nl }: { nl: boolean }) {
   const E = nl ? eNl : eEn;
   const steps = firstSteps(nl);

@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
+import { lumenReady } from '@/lib/ai/providers';
 import { getT } from '@/lib/i18n';
 import { createClient } from '@/lib/db/server';
 import { readRound, type RoundInfo } from '@/lib/rounds';
@@ -198,7 +199,7 @@ async function loadSplit(s: Awaited<ReturnType<typeof createClient>>, batches: (
         info: mixInfoOf({ batch, items: rows.length, glass: mine, snap, left: leftOf(mine.total, own[i]), split: own[i].length > 0, nameOf, presets: prefs.concentrations, formulaId: version?.formula_id ?? null, version: version?.version ?? null, weighMode: String(profile?.weigh_mode) }),
       };
     });
-    board = { cards, defaultDays, aiEnabled: profile?.ai_enabled ?? true, L: dict[l] };
+    board = { cards, defaultDays, aiEnabled: (profile?.ai_enabled ?? true) && lumenReady(), L: dict[l] };
   }
   return {
     parent: { id: base.batch_id, number: base.number },

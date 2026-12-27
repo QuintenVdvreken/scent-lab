@@ -33,6 +33,7 @@ import RoundSession from '@/components/rounds/RoundSession';
 const ID = '0b0e8c8e-5f6a-4c1e-9c39-6d1b7d8a9f10';
 const ID2 = '1b0e8c8e-5f6a-4c1e-9c39-6d1b7d8a9f11';
 beforeEach(() => {
+  vi.stubEnv('GEMINI_API_KEY', 'k');
   resetPage();
   h.modules = { mixlab: true };
   h.tags.mockResolvedValue(true);

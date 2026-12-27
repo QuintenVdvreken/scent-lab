@@ -41,7 +41,7 @@ export const nl = {
   /* Eerste-keer-checklist op de homepage */
   eCheckEyebrow: 'Je eerste avond',
   eCheckTitle: 'Vijf stappen naar je eerste parfum.',
-  eCheckBody: 'Dit zijn de eerste mijlpalen in de app. Je ziet ze terug op je dashboard en ze worden vanzelf afgevinkt.',
+  eCheckBody: 'Deze vijf stappen staan klaar op je dashboard. Ze worden vanzelf afgevinkt.',
 
   /* Gedeeld door privacy en voorwaarden */
   eLegalUpdated: 'Laatst bijgewerkt: {date}',
@@ -175,7 +175,7 @@ export const en: Record<keyof typeof nl, string> = {
 
   eCheckEyebrow: 'Your first evening',
   eCheckTitle: 'Five steps to your first perfume.',
-  eCheckBody: 'These are the first milestones in the app. You’ll find them on your dashboard, and they tick themselves off.',
+  eCheckBody: 'These five steps are waiting on your dashboard. They tick themselves off as you go.',
 
   eLegalUpdated: 'Last updated: {date}',
   eLegalPlain: 'In plain language. Questions? Email {email}.',

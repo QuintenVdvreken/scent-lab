@@ -124,6 +124,7 @@ test('the tab shows the perfume and the batch number', async () => {
 });
 
 beforeEach(() => {
+  vi.stubEnv('GEMINI_API_KEY', 'k');
   resetPage();
   h.modules = { collection: true };
   h.schema = { notes: false, position: false, lotCode: false, maturationDays: false };

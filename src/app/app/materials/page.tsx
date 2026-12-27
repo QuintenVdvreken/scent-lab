@@ -19,6 +19,7 @@ import MaterialsTable from '@/components/materials/MaterialsTable';
 import DuplicatesPanel from '@/components/materials/DuplicatesPanel';
 import CsvImport from '@/components/materials/CsvImport';
 import RouteTabs from '@/components/ui/RouteTabs';
+import HashScroll from '@/components/ui/HashScroll';
 import SavedToast from '@/components/ui/SavedToast';
 import { ButtonLink, PageHeader } from '@/components/ui';
 
@@ -120,10 +121,11 @@ export default async function MaterialsPage({
         />
       }
     >
+      <HashScroll />
       <SavedToast message={sp.saved ? t('perfumeSaved').replace('{name}', sp.saved) : null} />
 
       {!error && !rows.length ? (
-        <div className="grid gap-5">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-5">
           <section className="card rounded-shell p-6" aria-labelledby="starter-h">
             <h2 id="starter-h" className="m-0 text-md font-semibold text-ink">
               {T.lLibTitle}

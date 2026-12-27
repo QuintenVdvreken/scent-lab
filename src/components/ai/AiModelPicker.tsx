@@ -46,20 +46,12 @@ export function formatAiErrorMessage(
       ? 'Je grondstoffencollectie is nog leeg. Voeg eerst grondstoffen toe aan je kast — de AI kiest alleen uit wat je zelf hebt.'
       : 'Your material collection is empty. Add materials to your cabinet first — AI only selects from your own stock.';
   }
-  if (code === 'no-key') {
-    return nl
-      ? 'Geen AI-sleutel ingesteld op de server (bv. GEMINI_API_KEY, GROQ_API_KEY of OPENROUTER_API_KEY).'
-      : 'No AI API key configured on the server (e.g. GEMINI_API_KEY, GROQ_API_KEY, or OPENROUTER_API_KEY).';
+  /* Wat er op de server mis is, kan een klant niet oplossen: zeg alleen wat hij wel kan doen. */
+  if (code === 'no-key' || code === 'provider-auth') {
+    return nl ? 'Lumen is nu niet beschikbaar. De rest van de app werkt gewoon.' : 'Lumen isn’t available right now. The rest of the app works as usual.';
   }
   if (code === 'provider-quota' || status === 429) {
-    return nl
-      ? `De gekozen AI-provider meldt een quota- of limietfout${triedList ? ` (geprobeerd: ${triedList})` : ''}. Kies een ander model hierboven of voeg een gratis Groq/OpenRouter-sleutel toe op Vercel.`
-      : `The selected AI provider reported a quota/limit error${triedList ? ` (tried: ${triedList})` : ''}. Pick another model above or add a free Groq/OpenRouter key on Vercel.`;
-  }
-  if (code === 'provider-auth') {
-    return nl
-      ? `De ingestelde AI-sleutel werd geweigerd${triedList ? ` (${triedList})` : ''}. Controleer de sleutel in je server-instellingen.`
-      : `The configured AI key was rejected${triedList ? ` (${triedList})` : ''}. Check your server environment keys.`;
+    return nl ? 'Lumen heeft het nu te druk. Probeer het over een paar minuten opnieuw.' : 'Lumen is too busy right now. Try again in a few minutes.';
   }
   return nl
     ? `AI kon nu niet antwoorden${triedList ? ` (geprobeerd: ${triedList})` : ''}. Probeer een ander model of opnieuw.`
