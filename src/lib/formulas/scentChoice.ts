@@ -8,6 +8,9 @@ import type { Mat, MaterialRow, Tier } from '@/lib/types/materials';
  * Wat je hebt staat als regel in de versie; wat je nog niet hebt is een wens bij het idee.
  */
 
+/** "Javanol 10% in Ethanol (parfumalcohol)" wordt "Javanol 10%": het oplosmiddel staat bij de grondstof zelf. */
+export const shortScent = (name: string) => name.replace(/(\d\s?%) in .+$/i, '$1');
+
 export const TIERS: readonly Tier[] = ['top', 'heart', 'base'];
 /** Zoveel regels bewaart de server per versie (`saveVersion`) en zoveel wensen per idee (`saveScentIdeas`). */
 export const MAX_ROWS = 80;

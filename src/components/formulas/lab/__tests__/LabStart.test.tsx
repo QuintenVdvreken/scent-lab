@@ -56,17 +56,17 @@ describe('LumenStart', () => {
 });
 
 describe('LabStart', () => {
-  test('photos and one main button; with undo and Lumen when there is something to do', async () => {
+  test('no photos, one main button; with undo and Lumen when there is something to do', async () => {
     const user = userEvent.setup();
     const onChoose = vi.fn();
     const onUndo = vi.fn();
-    const { container, rerender } = render(<LabStart photos={['rose', 'lemon']} onChoose={onChoose} lumen={lumen()} onUndo={onUndo} nl={false} />);
-    expect(container.querySelectorAll('img')).toHaveLength(2);
+    const { container, rerender } = render(<LabStart onChoose={onChoose} lumen={lumen()} onUndo={onUndo} nl={false} />);
+    expect(container.querySelectorAll('img')).toHaveLength(0);
     await user.click(screen.getByRole('button', { name: l.lChoose }));
     await user.click(screen.getByRole('button', { name: l.lUndo }));
     expect([onChoose.mock.calls.length, onUndo.mock.calls.length]).toEqual([1, 1]);
     expect(go()).toBeInTheDocument();
-    rerender(<LabStart photos={[]} onChoose={onChoose} lumen={null} nl />);
+    rerender(<LabStart onChoose={onChoose} lumen={null} nl />);
     expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['Kies geuren']);
   });
 });

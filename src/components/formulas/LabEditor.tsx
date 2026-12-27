@@ -1252,7 +1252,6 @@ export default function LabEditor({
       {
         key: row.key,
         name: material.name,
-        photo: photoOf(row.material_id),
         odor: material.odorDesc?.trim() || null,
         tier: layerOf(row, material),
         ownTier: material.notePosition,
@@ -1281,7 +1280,7 @@ export default function LabEditor({
     ];
   });
   /* Ruimte boven de zwaarste, zodat je hem ook nog groter kunt slepen. */
-  const scale = frozen ?? Math.max(1, ...views.map((view) => view.grams)) * 1.3;
+  const scale = frozen ?? (Math.max(...views.map((view) => view.grams), 0) || 1) * 1.3;
   const scents = views.filter((view) => !view.solvent);
 
   const start = (key: string) => {
@@ -1414,7 +1413,7 @@ export default function LabEditor({
       )}
 
       {starting ? (
-        <LabStart nl={nl} photos={[...new Set(wall.flatMap((scent) => (scent.photo && scent.tier ? [scent.photo] : [])))].slice(0, 4)} onChoose={() => openPicker()} lumen={canLumen ? lumenProps : null} onUndo={undoStack.length ? undo : undefined} />
+        <LabStart nl={nl} onChoose={() => openPicker()} lumen={canLumen ? lumenProps : null} onUndo={undoStack.length ? undo : undefined} />
       ) : (
         <div className={cx('grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_18.5rem] xl:grid-cols-[minmax(0,1fr)_22rem]', 'transition-opacity max-lg:pb-16', navPending && 'pointer-events-none opacity-55')}>
           <section className="card min-w-0 rounded-card" aria-label={l.lFormula}>

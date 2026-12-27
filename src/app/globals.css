@@ -937,16 +937,22 @@ html[data-look="liquid"] .app-backdrop::before {
   z-index: 1;
 }
 
-/* Een geur slepen (useScentDrag): de foto onder je vinger, en overal hetzelfde handje. */
+/* Een geur slepen (useScentDrag): zijn naam boven je vinger, en overal hetzelfde handje. */
 .scent-ghost {
   position: fixed;
   z-index: 90;
   top: 0;
   left: 0;
-  width: 88px;
-  height: 88px;
-  border-radius: 14px;
-  background: var(--color-tier-base) center / cover;
+  max-width: 16rem;
+  padding: 0.5rem 0.875rem;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--color-ink);
+  color: var(--color-app);
+  font-size: 0.875rem;
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
   box-shadow: var(--shadow-m);
   pointer-events: none;
 }

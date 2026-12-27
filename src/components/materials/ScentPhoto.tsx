@@ -7,7 +7,7 @@ import { cx } from '@/components/ui';
  * Klein vierkantje voor lijsten. De naam staat er altijd naast, dus het beeld is versiering voor een schermlezer.
  * Zonder foto (oplosmiddel, onbekende stof) blijft er een rustig vakje met een druppel, zodat namen uitgelijnd blijven.
  */
-export function ScentThumb({ photo, className }: { photo: MotifKey | null | undefined; className?: string }) {
+export function ScentThumb({ photo, large = false, className }: { photo: MotifKey | null | undefined; /** Vanaf 56 px: de grote foto, anders is hij korrelig op een scherp scherm. */ large?: boolean; className?: string }) {
   const box = cx('size-9 shrink-0 rounded-sm', className);
   if (!photo) {
     return (
@@ -16,8 +16,8 @@ export function ScentThumb({ photo, className }: { photo: MotifKey | null | unde
       </span>
     );
   }
-  /* eslint-disable-next-line @next/next/no-img-element -- al op maat gemaakt (96 px webp) */
-  return <img src={photoSrc(photo, 'thumb')} alt="" width={96} height={96} loading="lazy" decoding="async" className={cx(box, 'bg-fill object-cover')} />;
+  /* eslint-disable-next-line @next/next/no-img-element -- al op maat gemaakt (96 of 640 px webp) */
+  return <img src={large ? photoSrc(photo) : photoSrc(photo, 'thumb')} alt="" width={96} height={96} loading="lazy" decoding="async" className={cx(box, 'bg-fill object-cover')} />;
 }
 
 /** De grote foto op de pagina van een grondstof, met waar het naar ruikt en wie de foto maakte. */

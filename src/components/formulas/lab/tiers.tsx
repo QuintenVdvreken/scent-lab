@@ -5,9 +5,8 @@ import { cx } from '@/components/ui';
 
 export const TIER_TEXT_CLS: Record<Tier, string> = { top: 'text-tier-top', heart: 'text-tier-heart', base: 'text-tier-base' };
 export const TIER_BG_CLS: Record<Tier, string> = { top: 'bg-tier-top', heart: 'bg-tier-heart', base: 'bg-tier-base' };
-export const TIER_SOFT_CLS: Record<Tier, string> = { top: 'bg-tier-top/10', heart: 'bg-tier-heart/10', base: 'bg-tier-base/10' };
 /** Zolang je een geur boven de laag houdt. */
-export const TIER_OVER_CLS: Record<Tier, string> = { top: 'data-over:bg-tier-top/25', heart: 'data-over:bg-tier-heart/25', base: 'data-over:bg-tier-base/25' };
+export const TIER_OVER_CLS: Record<Tier, string> = { top: 'data-over:bg-tier-top/25 data-over:ring-2 data-over:ring-tier-top', heart: 'data-over:bg-tier-heart/25 data-over:ring-2 data-over:ring-tier-heart', base: 'data-over:bg-tier-base/25 data-over:ring-2 data-over:ring-tier-base' };
 export const TIER_RING_CLS: Record<Tier, string> = { top: 'ring-tier-top', heart: 'ring-tier-heart', base: 'ring-tier-base' };
 
 export const tierNames = (L: Record<string, string>): Record<Tier, string> => ({ top: L.noteTop, heart: L.noteHeart, base: L.noteBase });

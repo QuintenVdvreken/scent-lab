@@ -596,7 +596,7 @@ describe('LabEditor: choosing scents', () => {
     expect(kids.choose.open).toBe(false);
     gone('Bergamot');
     expect(grams('Bergamot 10%').value).toBe('1');
-    expect(within(screen.getByRole('region', { name: L.noteTop })).getByText('Bergamot 10%')).toBeInTheDocument();
+    expect(within(screen.getByRole('region', { name: L.noteTop })).getByRole('button', { name: 'More about Bergamot 10%' })).toBeInTheDocument();
     expect(row('Bergamot 10%')).not.toHaveTextContent(l.lTooStrong);
     expect(toast.flash).toHaveBeenLastCalledWith('Bergamot swapped for Bergamot 10%, same amount', expect.anything());
     act(() => toast.flash.mock.lastCall![1].run());

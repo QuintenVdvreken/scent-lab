@@ -23,7 +23,7 @@ beforeEach(() => {
 describe('LabBench: groups', () => {
   test('each layer with its scents and wishes, plus scents without a layer and solvents', async () => {
     const user = userEvent.setup();
-    const { props } = ui([view(), view({ key: 'r2', name: 'Mystery', tier: null, ownTier: null, photo: null }), view({ key: 'r3', name: 'DPG', solvent: true, tier: null, ownTier: null, photo: null })], {
+    const { props } = ui([view(), view({ key: 'r2', name: 'Mystery', tier: null, ownTier: null }), view({ key: 'r3', name: 'DPG', solvent: true, tier: null, ownTier: null })], {
       missing: [scent({ key: 'w:1', name: 'Cherry', tier: 'heart', owned: false, photo: 'cherry', href: '/new/cherry' }), scent({ key: 'w:2', name: 'Qqq', tier: 'heart', owned: false, photo: null, href: '/new/q' })],
       lit: new Set(['r1']),
     });
@@ -94,9 +94,25 @@ describe('LabRow: the amount', () => {
     expect(act.onSlideEnd).toHaveBeenCalled();
   });
 
+  test('in a tiny formula the keyboard takes tiny steps', () => {
+    const { act } = ui([view({ grams: 0.1 })], { scale: 0.2, decimals: 3 });
+    fireEvent.keyDown(screen.getByRole('slider'), { key: 'ArrowRight' });
+    fireEvent.keyDown(screen.getByRole('slider'), { key: 'ArrowRight', shiftKey: true });
+    expect(act.onSlide.mock.calls.map(([, g]) => g)).toEqual([0.105, 0.15]);
+  });
+
+  test('no photo in a row, and a dilution shows its strength once', () => {
+    ui([view({ name: 'Javanol 10% in Ethanol (parfumalcohol)', dilution: 10 })]);
+    const face = document.querySelector('[data-row] [data-drag]')!;
+    expect(document.querySelector('[data-row] img')).toBeNull();
+    expect(face).toHaveTextContent(/^Javanol10%/);
+    expect(face).toHaveAttribute('data-label', 'Javanol 10%');
+    expect(face).toHaveAttribute('title', 'Javanol 10% in Ethanol (parfumalcohol)');
+  });
+
   test('typing, arrows and Enter to the next scent', async () => {
     const user = userEvent.setup();
-    const { act } = ui([view(), view({ key: 'r2', name: 'Lemon', photo: null, grams: 0, text: '' })]);
+    const { act } = ui([view(), view({ key: 'r2', name: 'Lemon', grams: 0, text: '' })]);
     const [one, two] = screen.getAllByRole('textbox');
     await user.type(one, '5');
     expect(act.onType).toHaveBeenCalledWith('r1', '25');
@@ -109,7 +125,6 @@ describe('LabRow: the amount', () => {
     expect(act.onBlur).toHaveBeenCalledWith('r1');
     await user.keyboard('{Enter}');
     expect(document.body).toHaveFocus();
-    expect(within(row('Lemon')).getByText(l.lDragHint)).toBeInTheDocument();
   });
 });
 
