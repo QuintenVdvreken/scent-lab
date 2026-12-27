@@ -584,7 +584,7 @@ export default function MixLab({
         </section>
       </div>
 
-      {aiEnabled ? (
+      {aiEnabled && (
         <div className="sticky bottom-3.5 z-20 mx-auto mt-6 max-w-[700px]">
           <section
             aria-label={L.jarvis}
@@ -720,8 +720,6 @@ export default function MixLab({
             </form>
           </section>
         </div>
-      ) : (
-        <p className="mt-6 text-xs text-muted">{L.jarvisOff}</p>
       )}
       {node}
     </>

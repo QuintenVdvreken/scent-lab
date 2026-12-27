@@ -1,4 +1,6 @@
+import { titled } from '@/lib/site/meta';
 import Link from 'next/link';
+import { lText } from '@/lib/i18n/wp/l';
 import { getT } from '@/lib/i18n';
 import { createClient } from '@/lib/db/server';
 import { accordShare } from '@/components/atelier/AccordStrip';
@@ -27,6 +29,8 @@ const STATUSES = [
   ['archived', 'stArchived'],
 ] as const;
 
+
+export const generateMetadata = titled('atTitle');
 
 export default async function Atelier({ searchParams }: { searchParams: Promise<{ s?: string }> }) {
   const { t, l } = await getT();
@@ -161,9 +165,9 @@ export default async function Atelier({ searchParams }: { searchParams: Promise<
         </>
       ) : (
         <Empty className="max-w-[560px]">
-          <h2 className="text-ink">{t('fEmptyTitle')}</h2>
-          <p className="mt-1.5 text-muted">{t('fEmpty')}</p>
-          <NewIdeaLink className={buttonClass('primary', 'md', 'mt-4')}>{t('startFormula')}</NewIdeaLink>
+          <h2 className="text-ink">{lText(nl).lIdeasEmptyTitle}</h2>
+          <p className="mt-1.5 text-muted">{lText(nl).lIdeasEmpty}</p>
+          <NewIdeaLink className={buttonClass('primary', 'md', 'mt-4')}>{t('ideaNew')}</NewIdeaLink>
         </Empty>
       )}
     </>

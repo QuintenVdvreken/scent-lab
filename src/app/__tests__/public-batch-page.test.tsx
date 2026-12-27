@@ -31,6 +31,19 @@ describe('public batch page', () => {
     await expect(open(card({ status: 'planned' }))).rejects.toBeInstanceOf(NotFoundError);
   });
 
+  test('the tab and a shared link carry the name, search engines stay out', async () => {
+    const { generateMetadata } = await import('@/app/b/[token]/page');
+    const meta = (token = TOKEN) => generateMetadata({ params: sp({ token }) });
+    const hidden = { robots: { index: false, follow: false } };
+    expect(await meta('x')).toEqual(hidden);
+    expect(await meta()).toEqual(hidden);
+    page.db.on('rpc:public_card', 'rpc', { data: card({ status: 'planned' }) }, { data: card() }, { data: card({ product_name: null }) });
+    expect(await meta()).toEqual(hidden);
+    expect(await meta()).toMatchObject({ ...hidden, title: 'Rose', openGraph: { title: 'Rose' }, description: expect.stringContaining('Rose') });
+    page.locale = 'nl';
+    expect(await meta()).toMatchObject({ title: 'B-1', description: expect.stringContaining('De geurkaart van B-1') });
+  });
+
   test('a full card: class, pyramid, profile, story, allergens and feedback', async () => {
     const tree = await open(
       card({

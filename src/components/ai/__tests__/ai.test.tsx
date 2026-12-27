@@ -52,11 +52,11 @@ describe('formatAiErrorMessage', () => {
     [400, { error: 'local-rate-limit' }, /20 seconden/, /~20s/],
     [400, { error: 'nothing-yet' }, /Schrijf eerst/, /Write something/],
     [400, { error: 'empty-collection' }, /collectie is nog leeg/, /collection is empty/],
-    [400, { error: 'no-key' }, /Geen AI-sleutel/, /No AI API key/],
-    [429, { tried: ['gemini:gemini-2.5-flash'] }, /geprobeerd: /, /tried: /],
-    [500, { error: 'provider-quota' }, /quota- of limietfout\./, /quota\/limit error\./],
-    [401, { error: 'provider-auth', tried: ['groq:llama'] }, /geweigerd \(/, /rejected \(/],
-    [401, { error: 'provider-auth' }, /geweigerd\./, /rejected\./],
+    [400, { error: 'no-key' }, /nu niet beschikbaar/, /isn’t available/],
+    [429, { tried: ['gemini:gemini-2.5-flash'] }, /te druk/, /too busy/],
+    [500, { error: 'provider-quota' }, /te druk/, /too busy/],
+    [401, { error: 'provider-auth', tried: ['groq:llama'] }, /nu niet beschikbaar/, /isn’t available/],
+    [401, { error: 'provider-auth' }, /nu niet beschikbaar/, /isn’t available/],
     [500, { error: 'x', tried: ['groq:llama'] }, /geprobeerd/, /tried/],
     [500, { tried: [] }, /kon nu niet antwoorden\./, /could not respond right now\./],
   ];
@@ -85,8 +85,8 @@ describe('AiModelPicker', () => {
     render(<AiModelPicker nl={false} onChange={onChange} />);
     expect(await screen.findByText('Gemini Flash, fast')).toBeInTheDocument();
     expect(onChange).toHaveBeenCalledWith('m1');
-    expect(screen.getByText('Llama (GROQ_API_KEY)')).toBeInTheDocument();
-    expect(screen.getByText('Available on the server: Gemini')).toBeInTheDocument();
+    expect(screen.queryByText(/GROQ_API_KEY|Llama/)).toBeNull();
+    expect(screen.getByText('Available: Gemini')).toBeInTheDocument();
     await user.selectOptions(screen.getByRole('combobox', { name: 'Choose AI model' }), 'auto');
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
     expect(JSON.parse(String(fetch.mock.calls[1][1]!.body))).toEqual({ preferredModel: 'auto' });
@@ -99,7 +99,7 @@ describe('AiModelPicker', () => {
     const fetch = vi.fn(async () => Response.json(none));
     vi.stubGlobal('fetch', fetch);
     const { rerender } = render(<AiModelPicker nl value="auto" />);
-    expect(await screen.findByText(/Er staat nog geen sleutel/)).toBeInTheDocument();
+    expect(await screen.findByText('Lumen is nu niet beschikbaar.')).toBeInTheDocument();
     expect(screen.getByText('Automatisch, met een ander model als reserve')).toBeInTheDocument();
     rerender(<AiModelPicker nl compact value="auto" name="model" />);
     expect(screen.getByText('Automatisch')).toBeInTheDocument();
@@ -120,7 +120,7 @@ describe('AiModelPicker', () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 500 })));
     render(<AiModelPicker nl={false} />);
     await act(async () => {});
-    expect(screen.queryByText(/server/)).toBeNull();
+    expect(screen.queryByText(/vailable/)).toBeNull();
     vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('offline'); }));
     render(<AiModelPicker nl={false} />);
     await act(async () => {});
@@ -132,12 +132,11 @@ describe('AiModelPicker', () => {
     const { unmount } = render(<AiModelPicker nl />); // no onChange: the preference is only shown
     expect(await screen.findByText('Gemini Flash, snel')).toBeInTheDocument();
     expect(screen.getByRole('group', { name: 'Klaar voor gebruik' })).toBeInTheDocument();
-    expect(screen.getByRole('group', { name: /Nog niet beschikbaar/ })).toBeInTheDocument();
-    expect(screen.getByText('Beschikbaar op de server: Gemini')).toBeInTheDocument();
+    expect(screen.getByText('Beschikbaar: Gemini')).toBeInTheDocument();
     unmount();
     vi.stubGlobal('fetch', vi.fn(async () => Response.json({ ...cfg, providers: [], models: [] })));
     render(<AiModelPicker nl={false} />);
-    expect(await screen.findByText(/There is no key on the server yet/)).toBeInTheDocument();
+    expect(await screen.findByText('Lumen isn’t available right now.')).toBeInTheDocument();
     vi.unstubAllGlobals();
   });
 

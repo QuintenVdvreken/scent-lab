@@ -1,3 +1,4 @@
+import { titled } from '@/lib/site/meta';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { getT } from '@/lib/i18n';
@@ -15,6 +16,8 @@ import { ScentPhotoCard } from '@/components/materials/ScentPhoto';
 import { scentPhoto } from '@/lib/materials/photos';
 import { effectiveIfra } from '@/lib/ifra/effective';
 import { PageHeader, cx } from '@/components/ui';
+
+export const generateMetadata = titled('matTitle');
 
 export default async function EditMaterial({
   params,

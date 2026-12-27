@@ -35,6 +35,7 @@ export interface NowConcentrateInfo {
 export function NowConcentrate({ headline, actions, info, decimals, left = null, extra, L, f }: { headline: ReactNode; actions: ReactNode; info: NowConcentrateInfo; decimals: number; left?: string | null; extra?: ReactNode; L: Record<string, string>; f: Fmt }) {
   const over = info.out.filter((d) => d.dg > 0).length;
   const under = info.out.length - over;
+  const tolTitle = info.out.length ? L.hOutOfTol : L.hTolCheck;
   const g = (v: number) => f.g(v, { dp: decimals, fixed: true });
   const carrier = info.carrier;
   const conc = carrier ? info.grams - carrier.grams : 0;
@@ -89,10 +90,10 @@ export function NowConcentrate({ headline, actions, info, decimals, left = null,
       }
       extra={extra && <div className="mt-5">{extra}</div>}
       actions={actions}
-      details={{ summary: L.hOutOfTol }}
+      details={{ summary: tolTitle }}
       context={
         <>
-          <ContextTitle>{L.hOutOfTol}</ContextTitle>
+          <ContextTitle>{tolTitle}</ContextTitle>
           {info.out.length === 0 ? (
             <p className="m-0 inline-flex items-center gap-2 text-ink">
               <CheckCircle2 className="size-4 text-success-ink" aria-hidden="true" />

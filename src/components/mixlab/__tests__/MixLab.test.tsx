@@ -190,9 +190,9 @@ describe('MixLab', () => {
     expect(screen.getByText(L.emptyShelf)).toBeInTheDocument();
   });
 
-  test('Lumen off', () => {
+  test('without Lumen there is no chat and no advice about it', () => {
     view({ aiEnabled: false });
-    expect(screen.getByText(L.jarvisOff)).toBeInTheDocument();
+    expect(screen.queryByText(/Lumen/)).toBeNull();
   });
 
   test('Lumen: open and close, chips, actions with undo', async () => {

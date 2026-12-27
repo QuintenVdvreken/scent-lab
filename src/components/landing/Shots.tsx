@@ -185,7 +185,7 @@ export function HeroWindow({ nl }: { nl: boolean }) {
           <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
             <p className="m-0 text-[22px] font-bold tracking-tight text-ink">{nl ? 'Zomeravond' : 'Summer evening'}</p>
             <span className="text-[12px] text-muted tabular-nums">{nl ? 'ZOMER' : 'SUMME'}</span>
-            <span className="rounded-full bg-tint px-2 py-0.5 text-[11.5px] font-medium text-accent-ink">{nl ? 'Testen' : 'Testing'}</span>
+            <span className="rounded-full bg-fill px-2 py-0.5 text-[11.5px] font-medium text-ink">{nl ? 'Testen' : 'Testing'}</span>
           </div>
           <div className="mt-3 mb-4 flex gap-1 border-b border-line text-[12.5px]" aria-hidden="true">
             {(nl ? ['Inspiratie', 'Lab', 'Iteraties', 'Instellingen'] : ['Inspiration', 'Lab', 'Iterations', 'Settings']).map((tab, i) => (

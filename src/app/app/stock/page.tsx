@@ -1,3 +1,4 @@
+import { titled } from '@/lib/site/meta';
 import { baseIds } from '@/lib/batches/add';
 import { stillToWeigh } from '@/lib/batches/mix';
 import Link from 'next/link';
@@ -21,6 +22,8 @@ function StockBadge({ status, labels }: { status: StockStatus; labels: Record<St
     );
   return <Pill tone={status === 'low' ? 'warn' : 'bad'}>{labels[status]}</Pill>;
 }
+
+export const generateMetadata = titled('stockTab');
 
 export default async function StockPage() {
   const { t, l } = await getT();

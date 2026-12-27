@@ -168,7 +168,7 @@ export default async function Landing() {
           <div className={`${wrap} grid gap-6`}>
             {features.map((feature, index) => (
               <Reveal key={feature.id}>
-                <article className="grid items-center gap-10 overflow-hidden rounded-[28px] bg-solid p-7 sm:p-10 lg:grid-cols-2 lg:gap-14 lg:p-14">
+                <article className="grid grid-cols-[minmax(0,1fr)] items-center gap-10 overflow-hidden rounded-[28px] bg-solid p-7 sm:p-10 lg:grid-cols-2 lg:gap-14 lg:p-14">
                   <div className={index % 2 === 1 ? 'lg:order-2' : undefined}>
                     <h2 className="m-0 text-[clamp(1.75rem,3vw,2.5rem)] leading-[1.08] font-semibold tracking-[-.03em] text-balance text-ink">{feature.title}</h2>
                     <p className="m-0 mt-4 max-w-[46ch] text-md leading-relaxed text-muted">{feature.body}</p>

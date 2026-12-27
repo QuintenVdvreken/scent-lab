@@ -114,7 +114,17 @@ const open = async (id = ID, tab?: string): Promise<Any> => {
 const nowOf = (tree: Any) => propsOf(tree, BatchNow);
 const has = (tree: Any, type: Any) => findAll(tree, type).length > 0;
 
+test('the tab shows the perfume and the batch number', async () => {
+  const { generateMetadata } = await import('@/app/app/batches/[id]/page');
+  const meta = () => generateMetadata({ params: sp({ id: ID }) });
+  expect(await meta()).toEqual({});
+  page.db.on('batches', 'select', { data: { number: 'B-1', product_name: 'Rose' } }, { data: { number: 'B-2', product_name: null } });
+  expect(await meta()).toEqual({ title: 'Rose B-1' });
+  expect(await meta()).toEqual({ title: 'B-2' });
+});
+
 beforeEach(() => {
+  vi.stubEnv('GEMINI_API_KEY', 'k');
   resetPage();
   h.modules = { collection: true };
   h.schema = { notes: false, position: false, lotCode: false, maturationDays: false };

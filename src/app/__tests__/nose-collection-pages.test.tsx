@@ -13,7 +13,7 @@ const draft = vi.hoisted(() => ({ fn: vi.fn(async (..._a: unknown[]): Promise<An
 vi.mock('@/lib/perfumes/fromBatch', () => ({ perfumeDraftFromBatch: draft.fn }));
 
 import { dict } from '@/lib/i18n/dict';
-import { PageHeader } from '@/components/ui';
+import { ButtonLink, PageHeader } from '@/components/ui';
 import NewFormulaForm from '@/components/NewFormulaForm';
 import CollectionList from '@/components/CollectionList';
 import SavedToast from '@/components/ui/SavedToast';
@@ -128,10 +128,16 @@ describe('nose', () => {
 
     page.user = null;
     page.db.reset();
+    page.db.on('materials', 'select', { data: [{ id: 'm3', name: 'Ambrox', family: null, odor_desc: null, blind_code: null, parent_id: null, is_solvent: false }] });
     page.locale = 'nl';
     tree = await Page();
     expect(propsOf(tree, NoseTraining)).toMatchObject({ materials: [], answers: [], defaultMode: 'family', levelLabel: null, nl: true });
-    expect(propsOf(tree, PageHeader).title).toBe('Neustraining');
+    expect(propsOf(propsOf(tree, NoseTabs).header, PageHeader).title).toBe('Neustraining');
+
+    page.db.reset();
+    tree = await Page();
+    expect(findAll(tree, NoseTraining)).toHaveLength(0);
+    expect(propsOf(tree, ButtonLink).href).toBe('/app/materials');
   });
 
   test('the nose hub counts what you saved', async () => {

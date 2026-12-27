@@ -98,6 +98,14 @@ Eén scherm per batch: een korte kop, het **Nu-paneel** met de ene hoofdactie en
 - **Een lege formule** (`lab/LabStart`) toont twee wegen: Lumen een eerste versie laten maken, of zelf kiezen. Zolang dit scherm er staat, heeft de stappenbalk geen knop (`quietOn`). Kies je zelf iets terwijl Lumen bezig is, dan stopt Lumen. Koos je bij het idee al geuren, dan staan die bovenaan met foto en grondstof ("Rose, Citronellol") en gaan ze met één knop samen op de weegschaal.
 - Een **tekstvak** waar meer dan één zin in past, is een `AutoTextarea` met `CONTROL`: het groeit mee.
 
+## Eerste start, titels en lege schermen
+
+- Een nieuw account ziet op het dashboard `FirstRunCard`: vijf stappen die zichzelf afvinken (`lib/firstRun.ts`). Alleen de stap van nu heeft uitleg en een knop. De kaart verdwijnt na vier batches of als alles gedaan is, en nooit bij een laadfout.
+- Zonder batches tonen we geen cijfers of batchblokken. "Voorraad op peil" zeggen we pas als iemand voorraad bijhoudt.
+- Elke pagina heeft een eigen titel in de taal van de gebruiker: `export const generateMetadata = titled('sleutel')` (`lib/site/meta.ts`). De layout zet er "· Scent Lab" achter.
+- Teksten zijn voor klanten: geen servernamen, sleutels of "de beheerder". Wat niet werkt omdat het niet is ingesteld, tonen we niet.
+- Inter staat in `public/fonts`; geen lettertypes van een andere server.
+
 ## Foto's bij grondstoffen
 
 - `scentPhoto()` (`lib/materials/photos.ts`) kiest per stof waar ze naar ruikt: eerst op CAS, dan op het eerste herkenbare woord in de naam of geurbeschrijving. Niets herkenbaars of een oplosmiddel: geen foto, nooit een gok op familie.

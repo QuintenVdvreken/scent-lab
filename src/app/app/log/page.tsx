@@ -1,3 +1,4 @@
+import { titled } from '@/lib/site/meta';
 import { makeFormat } from '@/lib/utils/format';
 import Link from 'next/link';
 import { loadModules } from '@/lib/modules-server';
@@ -25,6 +26,8 @@ const TINT: Record<ActivityGroup, string> = {
   evaluations: 'bg-tier-heart/12 text-tier-heart',
   library: 'bg-success/12 text-success-ink',
 };
+
+export const generateMetadata = titled('logTitle');
 
 export default async function LogPage({ searchParams }: { searchParams: Promise<{ f?: string }> }) {
   const { l } = await getT();

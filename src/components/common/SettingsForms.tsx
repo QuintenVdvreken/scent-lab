@@ -8,6 +8,7 @@ import type { FormState } from '@/app/actions/auth';
 import { DEFAULT_BOARD, parseBoard, type BoardStage, type Stage } from '@/lib/batches/calc';
 import { formatBatchNumber } from '@/lib/batches/batch';
 import { LEVELS, LEVEL_LABEL } from '@/lib/experience';
+import { lText } from '@/lib/i18n/wp/l';
 import { useUnsavedChanges } from '@/lib/utils/hooks';
 import { readPreferredAiModel } from '@/lib/ai/providers';
 import { ACCENTS, CONC_RANGE, DEFAULT_CONCENTRATIONS, GLASS_RANGE, MAX_CONCENTRATIONS, parseAccountPrefs, type Accent, type Look } from '@/lib/prefs';
@@ -28,6 +29,8 @@ const STAGE_LABEL: Record<Stage, string> = {
   finished: 'bsFinished',
 };
 
+/** De munten in de keuzelijst; een andere code die iemand al had, blijft kiesbaar. */
+const CURRENCIES = ['EUR', 'USD', 'GBP', 'CHF', 'CAD', 'AUD', 'DKK', 'SEK', 'NOK', 'PLN', 'CZK', 'INR', 'JPY'];
 const CATS = ['1', '2', '3', '4', '5A', '5B', '5C', '5D', '6', '7A', '7B', '8', '9', '10A', '10B', '11A', '11B', '12'];
 
 export interface ProfileData {
@@ -503,7 +506,7 @@ export function SettingsForm({
     }
   };
 
-  const batchPreview = formatOk ? formatBatchNumber(format, { date: new Date(), code: 'ZOMER', seq: 1 }) : '—';
+  const batchPreview = formatOk ? formatBatchNumber(format, { date: new Date(), code: nl ? 'ZOMER' : 'SUMMER', seq: 1 }) : '—';
   const num = (v: number | null) => (v == null ? '' : String(v));
 
   return (
@@ -638,8 +641,8 @@ export function SettingsForm({
               value={p.weigh_mode}
               labelledBy="weigh-label"
               options={[
-                { value: 'g3', label: '0,001 g' },
-                { value: 'g2', label: '0,01 g' },
+                { value: 'g3', label: nl ? '0,001 g' : '0.001 g' },
+                { value: 'g2', label: nl ? '0,01 g' : '0.01 g' },
                 { value: 'drops', label: nl ? 'Druppels' : 'Drops' },
               ]}
             />
@@ -663,8 +666,13 @@ export function SettingsForm({
           <Row label={L.sSolvent} htmlFor="solvent" help={nl ? 'Waarmee je verdunt, bv. ethanol of DPG.' : 'What you dilute with, e.g. ethanol or DPG.'}>
             <Input id="solvent" name="solvent" type="text" required maxLength={40} defaultValue={p.solvent} />
           </Row>
-          <Row label={nl ? 'Valuta' : 'Currency'} htmlFor="currency" help={nl ? 'Drie letters, bv. EUR.' : 'Three letters, e.g. EUR.'}>
-            <Input id="currency" name="currency" type="text" required minLength={3} maxLength={3} defaultValue={p.currency} className="uppercase" />
+          <Row label={nl ? 'Valuta' : 'Currency'} htmlFor="currency" help={nl ? 'Voor prijzen en kosten per batch.' : 'For prices and the cost of a batch.'}>
+            <Select id="currency" name="currency" defaultValue={p.currency}>
+              {/* Een code die je vroeger zelf typte, blijft staan. */}
+              {[...new Set([...CURRENCIES, p.currency])].map((code) => (
+                <option key={code}>{code}</option>
+              ))}
+            </Select>
           </Row>
           <Row label={L.sLowStock} htmlFor="low_stock_g" help={L.sLowStockHelp}>
             <UnitInput unit="g" id="low_stock_g" name="low_stock_g" type="number" min={0} step="any" defaultValue={p.low_stock_g ?? 5} />
@@ -853,26 +861,23 @@ export function SettingsForm({
               ))}
             </Select>
           </Row>
-          <Row
-            label={nl ? 'Dagelijkse e-mail' : 'Daily email'}
-            htmlFor="notify_email"
-            help={
-              emailReady
-                ? nl
-                  ? 'Elke ochtend een mailtje, enkel als er iets nieuws is.'
-                  : 'A short email each morning, only when something is new.'
-                : nl
-                  ? 'Je voorkeur wordt bewaard. Mails vertrekken pas zodra de beheerder e-mail heeft ingesteld.'
-                  : 'Your choice is saved. Emails start once the administrator sets up email.'
-            }
-            end
-          >
-            <Switch id="notify_email" name="notify_email" defaultChecked={prefs.notify.email} />
-          </Row>
+          {emailReady ? (
+            <Row
+              label={nl ? 'Dagelijkse e-mail' : 'Daily email'}
+              htmlFor="notify_email"
+              help={nl ? 'Elke ochtend een mailtje, enkel als er iets nieuws is.' : 'A short email each morning, only when something is new.'}
+              end
+            >
+              <Switch id="notify_email" name="notify_email" defaultChecked={prefs.notify.email} />
+            </Row>
+          ) : (
+            /* Zonder mailserver tonen we geen schakelaar die niets doet; een eerdere keuze blijft wel bewaard. */
+            prefs.notify.email && <input type="hidden" name="notify_email" value="on" />
+          )}
         </Section>
 
         <Section id="lumen" title="Lumen" description={nl ? 'Je AI-assistent in het atelier en het lab.' : 'Your AI assistant in the atelier and lab.'}>
-          <Row label={L.sAiOn} htmlFor="ai_enabled" help={<>{(nl ? eNl : eEn).eSettingsAiHelp} <a href="/privacy#ai" className="text-accent-ink">{(nl ? eNl : eEn).eSettingsPrivacy}</a>.</>} end>
+          <Row label={L.sAiOn} htmlFor="ai_enabled" help={<>{(nl ? eNl : eEn).eSettingsAiHelp} <a href="/privacy#ai" className="text-accent-ink underline">{(nl ? eNl : eEn).eSettingsPrivacy}</a>.</>} end>
             <Switch id="ai_enabled" name="ai_enabled" defaultChecked={p.ai_enabled} />
           </Row>
           <Row label={L.sAiVoice} htmlFor="ai_voice" help={nl ? 'Lumen leest antwoorden voor.' : 'Lumen reads answers aloud.'} end>
@@ -1028,12 +1033,13 @@ function ImportRow({ L, nl }: { L: L; nl: boolean }) {
   const [state, action, pending] = useActionState<FormState, FormData>(importLegacy, {});
   useFeedback(state);
   return (
-    <Row label={L.sImport} help={L.sImportHelp} wide>
+    <Row label={L.sImport} help={lText(nl).lImportOld} wide>
       <details className="group">
         <summary className="inline-flex cursor-pointer list-none items-center gap-1 text-sm font-medium text-accent-ink [&::-webkit-details-marker]:hidden">
           {nl ? 'Gegevens plakken' : 'Paste data'}
         </summary>
         <form action={action} className="mt-3 grid gap-2">
+          <p className="m-0 text-sm text-muted">{L.sImportHelp}</p>
           <Textarea id="json" name="json" spellCheck={false} aria-label={L.sImport} mono />
           {state.error && <p className="m-0 text-sm text-danger">{state.error}</p>}
           <Button type="submit" size="sm" disabled={pending} className="justify-self-start">

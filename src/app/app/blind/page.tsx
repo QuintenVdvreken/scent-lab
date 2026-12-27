@@ -1,9 +1,11 @@
+import { titled } from '@/lib/site/meta';
 import { getT } from '@/lib/i18n';
 import { createClient } from '@/lib/db/server';
 import BlindTests, { NewBlindButton, type BlindTest, type BatchChoice } from '@/components/blind/BlindTests';
+import NoseTabs from '@/components/modules/NoseTabs';
 import { PageHeader } from '@/components/ui';
 
-export const metadata = { title: 'Blindtest' };
+export const generateMetadata = titled('dBlind');
 
 export default async function BlindPage({ searchParams }: { searchParams: Promise<{ t?: string }> }) {
   const { l } = await getT();
@@ -21,13 +23,16 @@ export default async function BlindPage({ searchParams }: { searchParams: Promis
   });
 
   return (
-    <>
-      <PageHeader
-        title={nl ? 'Blindtest' : 'Blind test'}
-        sub={nl ? 'Vergelijk stalen zonder te weten welke welke is. Pas na je oordeel zie je wat je rook.' : 'Compare samples without knowing which is which. Only after your verdict do you see what you smelled.'}
-        actions={!error && tests?.length ? <NewBlindButton nl={nl} /> : undefined}
-      />
+    <NoseTabs
+      header={
+        <PageHeader
+          title={nl ? 'Blindtest' : 'Blind test'}
+          sub={nl ? 'Vergelijk stalen zonder te weten welke welke is. Pas na je oordeel zie je wat je rook.' : 'Compare samples without knowing which is which. Only after your verdict do you see what you smelled.'}
+          actions={!error && tests?.length ? <NewBlindButton nl={nl} /> : undefined}
+        />
+      }
+    >
       <BlindTests tests={(error ? [] : (tests ?? [])) as unknown as BlindTest[]} batches={choices} nl={nl} openId={t && /^[0-9a-f-]{36}$/i.test(t) ? t : undefined} />
-    </>
+    </NoseTabs>
   );
 }

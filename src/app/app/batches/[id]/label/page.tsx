@@ -1,3 +1,4 @@
+import { titled } from '@/lib/site/meta';
 import { notFound } from 'next/navigation';
 import { headers } from 'next/headers';
 import QRCode from 'qrcode';
@@ -9,6 +10,8 @@ import { defaultBottleSplitFromGrams } from '@/lib/batches/label';
 import { asSnapshot, concText, hasFullSnapshot, labelFromSnapshot } from '@/lib/batches/snapshot';
 import { reconstructSnapshot } from '@/lib/batches/snapshotServer';
 import BottleLabelStudio from '@/components/batches/BottleLabelStudio';
+
+export const generateMetadata = titled('labelOpen');
 
 export default async function LabelPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;

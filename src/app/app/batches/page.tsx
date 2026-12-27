@@ -1,3 +1,4 @@
+import { titled } from '@/lib/site/meta';
 import Link from 'next/link';
 import { getT } from '@/lib/i18n';
 import { dict } from '@/lib/i18n/dict';
@@ -25,6 +26,8 @@ interface Batch {
   label: BatchStageLabelHint | null;
   maturation_until: string | null;
 }
+
+export const generateMetadata = titled('batchesTitle');
 
 export default async function BatchesPage() {
   const { t, l } = await getT();

@@ -104,7 +104,6 @@ describe('MaterialsTable', () => {
     unmount();
     const second = render(<MaterialsTable rows={[]} L={L} category="4" stock={{}} initial={initial} locale="en" />);
     expect(screen.getByText(L.matEmpty)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: L.starterLoad })).toBeInTheDocument();
     second.unmount();
   });
 

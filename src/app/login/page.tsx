@@ -1,8 +1,11 @@
+import { titled } from '@/lib/site/meta';
 import { getT } from '@/lib/i18n';
 import { dict } from '@/lib/i18n/dict';
 import { safeNextPath } from '@/lib/db/origin';
 import { AuthShell } from '@/components/AuthShell';
 import AuthForm from '@/components/AuthForm';
+
+export const generateMetadata = titled('loginBtn');
 
 export default async function Page({ searchParams }: { searchParams: Promise<{ error?: string; next?: string }> }) {
   const { l } = await getT();

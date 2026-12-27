@@ -66,6 +66,7 @@ describe('IdeaBoard', () => {
     act(() => canvas.last!.update((b) => b));
     first.unmount();
     render(<IdeaBoard formulaId="g" initial={undefined as unknown as IdeaBoardData} L={L} aiEnabled={false} />);
+    expect(screen.queryByText(/Lumen (asks about|responds)/)).toBeNull();
     expect(screen.getByText('0/6 answered')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Lumen asks' })).toBeNull();
     expect(user).toBeTruthy();

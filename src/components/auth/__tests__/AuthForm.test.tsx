@@ -306,12 +306,12 @@ describe('AuthForm: new password', () => {
     auth.resetPassword.mockResolvedValue({ error: 'Weak' });
     render(<AuthForm mode="reset" L={L} />);
     await user.click(screen.getByRole('button', { name: 'authResetBtn' }));
-    expect(screen.getAllByText('errPassword').length).toBe(2);
+    expect(screen.getByText('errPassword')).toHaveClass('text-danger');
     await waitFor(() => expect(document.activeElement).toBe(field('authNewPassword')));
     await user.type(field('authNewPassword'), 'short');
-    expect(screen.getAllByText('errPassword').length).toBe(2);
+    expect(screen.getByText('errPassword')).toHaveClass('text-danger');
     await user.type(field('authNewPassword'), 'enough');
-    expect(screen.getAllByText('errPassword').length).toBe(1);
+    expect(screen.getByText('errPassword')).not.toHaveClass('text-danger');
     await user.click(screen.getByRole('button', { name: 'authResetBtn' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Weak');
   });
@@ -333,6 +333,11 @@ describe('AuthForm: sign up', () => {
     await user.type(field('password'), 'longenough');
   };
 
+  test('signing up shows what you agree to, in Dutch too', () => {
+    render(<AuthForm mode="signup" L={L} nl />);
+    expect(screen.getByRole('link', { name: 'voorwaarden' })).toHaveAttribute('href', '/terms');
+  });
+
   test('step one checks the account, step two asks about you', async () => {
     const user = userEvent.setup();
     render(<AuthForm mode="signup" L={L} />);
@@ -341,20 +346,20 @@ describe('AuthForm: sign up', () => {
     expect(screen.getByText('authNoCard authData')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'authNext' }));
     expect(screen.getByText('errEmail')).toBeInTheDocument();
-    expect(screen.getAllByText('errPassword').length).toBe(2);
+    expect(screen.getByText('errPassword')).toHaveClass('text-danger');
 
     await user.type(field('email'), 'bad');
     await user.tab();
     await user.type(field('password'), 'short');
     await user.tab();
-    expect(screen.getAllByText('errPassword').length).toBe(2);
+    expect(screen.getByText('errPassword')).toHaveClass('text-danger');
     await user.clear(field('email'));
     await user.type(field('email'), 'a@b.be');
     expect(screen.queryByText('errEmail')).toBeNull();
     await user.type(field('password'), 'er');
-    expect(screen.getAllByText('errPassword').length).toBe(2);
+    expect(screen.getByText('errPassword')).toHaveClass('text-danger');
     await user.type(field('password'), 'more');
-    expect(screen.getAllByText('errPassword').length).toBe(1);
+    expect(screen.getByText('errPassword')).not.toHaveClass('text-danger');
     await user.click(field('authName'));
     await user.tab();
     await user.tab();
@@ -364,6 +369,7 @@ describe('AuthForm: sign up', () => {
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'authAboutTitle' }).parentElement));
     expect(screen.getByRole('list', { name: 'authStepsLabel' }).textContent).toContain('✓');
     expect(screen.queryByRole('button', { name: 'oauthGoogle' })).toBeNull();
+    expect(screen.getByRole('link', { name: 'privacy statement' })).toHaveAttribute('href', '/privacy');
     expect(screen.getByText('authSkipHint')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'authBackStep' }));
     expect(screen.getByRole('heading', { name: 'authSignupTitle' })).toBeInTheDocument();

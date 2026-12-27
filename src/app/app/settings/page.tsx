@@ -1,5 +1,7 @@
+import { titled } from '@/lib/site/meta';
 import { redirect } from 'next/navigation';
 import { headers } from 'next/headers';
+import HashScroll from '@/components/ui/HashScroll';
 import { getT } from '@/lib/i18n';
 import { dict } from '@/lib/i18n/dict';
 import { createClient } from '@/lib/db/server';
@@ -11,6 +13,8 @@ import { parseBoardQuestions } from '@/lib/formulas/ideaBoard';
 import { materialsHaveTags, parseFamilies, tagCounts } from '@/lib/materials/tags';
 import { emailConfigured } from '@/lib/notifyEmail';
 import { loadModules } from '@/lib/modules-server';
+
+export const generateMetadata = titled('settings');
 
 export default async function Settings() {
   const { t, l } = await getT();
@@ -33,6 +37,7 @@ export default async function Settings() {
 
   return (
     <div className="max-w-[1000px]">
+      <HashScroll />
       <PageHeader title={t('sTitle')} sub={nl ? 'Alles wordt meteen bewaard.' : 'Everything saves as you go.'} />
       <div className="lg:grid lg:grid-cols-[176px_minmax(0,1fr)] lg:gap-10">
         <SettingsNav nl={nl} />

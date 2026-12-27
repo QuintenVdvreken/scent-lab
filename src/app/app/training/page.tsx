@@ -1,15 +1,19 @@
+import { titled } from '@/lib/site/meta';
 import { getT } from '@/lib/i18n';
 import { createClient, getUser } from '@/lib/db/server';
 import { LEVEL_LABEL, isLevel } from '@/lib/experience';
 import { modeForLevel, type TrainAnswer, type TrainMaterial } from '@/lib/training/pick';
 import NoseTraining, { type TrainInfo } from '@/components/training/NoseTraining';
-import { PageHeader } from '@/components/ui';
+import NoseTabs from '@/components/modules/NoseTabs';
+import { lText } from '@/lib/i18n/wp/l';
+import { ButtonLink, Empty, PageHeader } from '@/components/ui';
 
-export const metadata = { title: 'Neustraining' };
+export const generateMetadata = titled('dTraining');
 
 export default async function TrainingPage() {
   const { l, t } = await getT();
   const nl = l === 'nl';
+  const T = lText(nl);
   const [user, supabase] = await Promise.all([getUser(), createClient()]);
   const raw: unknown = user?.user_metadata?.experience;
   const level = isLevel(raw) ? raw : null;
@@ -32,11 +36,15 @@ export default async function TrainingPage() {
   }
 
   return (
-    <>
-      <PageHeader
-        title={nl ? 'Neustraining' : 'Nose training'}
-        sub={nl ? 'Leer je eigen grondstoffen blind herkennen, een paar minuten per dag.' : 'Learn to recognise your own materials blind, a few minutes a day.'}
-      />
+    <NoseTabs
+      header={
+        <PageHeader
+          title={nl ? 'Neustraining' : 'Nose training'}
+          sub={nl ? 'Leer je eigen grondstoffen blind herkennen, een paar minuten per dag.' : 'Learn to recognise your own materials blind, a few minutes a day.'}
+        />
+      }
+    >
+      {all.length ? (
       <NoseTraining
         materials={materials}
         uncoded={all.filter((row) => !row.blind_code).length}
@@ -46,6 +54,15 @@ export default async function TrainingPage() {
         levelLabel={level ? t(LEVEL_LABEL[level]) : null}
         nl={nl}
       />
-    </>
+      ) : (
+        <Empty className="max-w-xl">
+          <h2 className="m-0 text-md font-semibold text-ink">{T.lTrainEmptyTitle}</h2>
+          <p className="m-0 mt-1 text-sm">{T.lTrainEmpty}</p>
+          <ButtonLink href="/app/materials" variant="primary" className="mt-4">
+            {T.lToMaterials}
+          </ButtonLink>
+        </Empty>
+      )}
+    </NoseTabs>
   );
 }

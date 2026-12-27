@@ -16,7 +16,7 @@ export function withEmail(text: string): ReactNode {
   return parts.map((part, i) => (
     <Fragment key={i}>
       {part}
-      {i < parts.length - 1 && <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>}
+      {i < parts.length - 1 && <a href={`mailto:${CONTACT_EMAIL}`} className="underline">{CONTACT_EMAIL}</a>}
     </Fragment>
   ));
 }

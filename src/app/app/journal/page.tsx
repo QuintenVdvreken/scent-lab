@@ -1,10 +1,12 @@
+import { titled } from '@/lib/site/meta';
 import { getT } from '@/lib/i18n';
 import { createClient } from '@/lib/db/server';
 import { MEDIA_BUCKET } from '@/lib/media/paths';
 import JournalBoard, { NewJournalButton, type JournalEntry } from '@/components/journal/JournalBoard';
+import NoseTabs from '@/components/modules/NoseTabs';
 import { PageHeader } from '@/components/ui';
 
-export const metadata = { title: 'Geurdagboek' };
+export const generateMetadata = titled('journal');
 
 export default async function JournalPage() {
   const { l } = await getT();
@@ -38,13 +40,16 @@ export default async function JournalPage() {
   }));
 
   return (
-    <>
-      <PageHeader
-        title={nl ? 'Geurdagboek' : 'Scent journal'}
-        sub={nl ? 'Geuren uit het echte leven, voor je ze vergeet. Elke notitie kan het begin van een idee worden.' : 'Scents from real life, before you forget them. Every note can become the start of an idea.'}
-        actions={entries.length ? <NewJournalButton nl={nl} /> : undefined}
-      />
+    <NoseTabs
+      header={
+        <PageHeader
+          title={nl ? 'Geurdagboek' : 'Scent journal'}
+          sub={nl ? 'Geuren uit het echte leven, voor je ze vergeet. Elke notitie kan het begin van een idee worden.' : 'Scents from real life, before you forget them. Every note can become the start of an idea.'}
+          actions={entries.length ? <NewJournalButton nl={nl} /> : undefined}
+        />
+      }
+    >
       <JournalBoard entries={entries} nl={nl} />
-    </>
+    </NoseTabs>
   );
 }

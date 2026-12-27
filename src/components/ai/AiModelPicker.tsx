@@ -46,20 +46,12 @@ export function formatAiErrorMessage(
       ? 'Je grondstoffencollectie is nog leeg. Voeg eerst grondstoffen toe aan je kast — de AI kiest alleen uit wat je zelf hebt.'
       : 'Your material collection is empty. Add materials to your cabinet first — AI only selects from your own stock.';
   }
-  if (code === 'no-key') {
-    return nl
-      ? 'Geen AI-sleutel ingesteld op de server (bv. GEMINI_API_KEY, GROQ_API_KEY of OPENROUTER_API_KEY).'
-      : 'No AI API key configured on the server (e.g. GEMINI_API_KEY, GROQ_API_KEY, or OPENROUTER_API_KEY).';
+  /* Wat er op de server mis is, kan een klant niet oplossen: zeg alleen wat hij wel kan doen. */
+  if (code === 'no-key' || code === 'provider-auth') {
+    return nl ? 'Lumen is nu niet beschikbaar. De rest van de app werkt gewoon.' : 'Lumen isn’t available right now. The rest of the app works as usual.';
   }
   if (code === 'provider-quota' || status === 429) {
-    return nl
-      ? `De gekozen AI-provider meldt een quota- of limietfout${triedList ? ` (geprobeerd: ${triedList})` : ''}. Kies een ander model hierboven of voeg een gratis Groq/OpenRouter-sleutel toe op Vercel.`
-      : `The selected AI provider reported a quota/limit error${triedList ? ` (tried: ${triedList})` : ''}. Pick another model above or add a free Groq/OpenRouter key on Vercel.`;
-  }
-  if (code === 'provider-auth') {
-    return nl
-      ? `De ingestelde AI-sleutel werd geweigerd${triedList ? ` (${triedList})` : ''}. Controleer de sleutel in je server-instellingen.`
-      : `The configured AI key was rejected${triedList ? ` (${triedList})` : ''}. Check your server environment keys.`;
+    return nl ? 'Lumen heeft het nu te druk. Probeer het over een paar minuten opnieuw.' : 'Lumen is too busy right now. Try again in a few minutes.';
   }
   return nl
     ? `AI kon nu niet antwoorden${triedList ? ` (geprobeerd: ${triedList})` : ''}. Probeer een ander model of opnieuw.`
@@ -124,7 +116,6 @@ export default function AiModelPicker({
   };
 
   const configuredModels = cfg?.models.filter((m) => m.configured) ?? [];
-  const otherModels = cfg?.models.filter((m) => !m.configured) ?? [];
 
   return (
     <div className={cx('flex flex-col gap-1', className)}>
@@ -153,27 +144,18 @@ export default function AiModelPicker({
             ))}
           </optgroup>
         )}
-        {otherModels.length > 0 && (
-          <optgroup label={nl ? 'Nog niet beschikbaar: sleutel ontbreekt op de server' : 'Not available yet: key missing on the server'}>
-            {otherModels.map((m) => (
-              <option key={m.id} value={m.id} disabled>
-                {m.label} ({m.envKey})
-              </option>
-            ))}
-          </optgroup>
-        )}
       </Select>
 
       {!compact && cfg && (
         <p className="m-0 text-xs leading-snug text-muted">
           {cfg.providers.some((p) => p.configured)
-            ? `${nl ? 'Beschikbaar op de server' : 'Available on the server'}: ${cfg.providers
+            ? `${nl ? 'Beschikbaar' : 'Available'}: ${cfg.providers
                 .filter((p) => p.configured)
                 .map((p) => p.label)
                 .join(', ')}`
             : nl
-              ? 'Er staat nog geen sleutel op de server. Lumen werkt pas als de beheerder er een toevoegt.'
-              : 'There is no key on the server yet. Lumen works once the administrator adds one.'}
+              ? 'Lumen is nu niet beschikbaar.'
+              : 'Lumen isn’t available right now.'}
         </p>
       )}
     </div>

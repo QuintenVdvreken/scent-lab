@@ -104,10 +104,10 @@ describe('smell and adjust', () => {
     expect(onUse).toHaveBeenCalledWith({ lines: [], why: '' });
     await user.type(field(), 'too sharp');
     acts.addEvaluation.mockRejectedValueOnce(new Error('x'));
-    await user.click(button('Only save as a note'));
+    await user.click(button('Save smell note'));
     await waitFor(() => expect(toast.pushToast).toHaveBeenLastCalledWith(expect.objectContaining({ tone: 'bad' })));
     expect(field()).toHaveValue('too sharp');
-    await user.click(button('Only save as a note'));
+    await user.click(button('Save smell note'));
     await waitFor(() => expect(nav.router.refresh).toHaveBeenCalled());
     expect(acts.addEvaluation).toHaveBeenLastCalledWith('b', { timepoint_min: 0, intensity: null, notes: 'too sharp' });
     expect(field()).toHaveValue('');

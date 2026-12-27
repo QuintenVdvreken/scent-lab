@@ -1,5 +1,6 @@
 export const ICONS: Record<string, string> = {
   flask: 'M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.8 3h10.4A2 2 0 0 0 19 18l-5-9V3M7.5 14h9',
+  drop: 'M12 3.5s6 6.4 6 10.8a6 6 0 0 1-12 0C6 9.9 12 3.5 12 3.5zM9.2 14.6a2.8 2.8 0 0 0 2.6 2.7',
   bottle: 'M10 3h4v3h-4zM8.5 8h7v12.5a.5.5 0 0 1-.5.5H9a.5.5 0 0 1-.5-.5z',
   list: 'M6 4h12v16H6zM9 8.5h6M9 12h6M9 15.5h4',
   sliders: 'M4 8h9M17 8h3M4 16h3M11 16h9M15 6v4M9 14v4',

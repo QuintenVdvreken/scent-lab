@@ -33,6 +33,7 @@ import RoundSession from '@/components/rounds/RoundSession';
 const ID = '0b0e8c8e-5f6a-4c1e-9c39-6d1b7d8a9f10';
 const ID2 = '1b0e8c8e-5f6a-4c1e-9c39-6d1b7d8a9f11';
 beforeEach(() => {
+  vi.stubEnv('GEMINI_API_KEY', 'k');
   resetPage();
   h.modules = { mixlab: true };
   h.tags.mockResolvedValue(true);
@@ -152,6 +153,13 @@ describe('label page', () => {
 describe('trial round', () => {
   const Page = async () => (await import('@/app/app/rounds/[id]/page')).default;
   const round = (mod: string, extra: object = {}) => ({ round: { id: ID, mod, change: `change ${mod}`, ...extra } });
+
+  test('the tab title follows your language', async () => {
+    const { generateMetadata } = await import('@/app/app/rounds/[id]/page');
+    expect(await generateMetadata()).toEqual({ title: 'Trial round' });
+    page.locale = 'nl';
+    expect(await generateMetadata()).toEqual({ title: 'Proefronde' });
+  });
 
   test('unknown rounds are not found', async () => {
     const P = await Page();

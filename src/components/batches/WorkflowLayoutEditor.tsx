@@ -226,7 +226,7 @@ export default function WorkflowLayoutEditor({
         <div className="rounded-card border border-line bg-fill/25 p-4">
           <div className="mb-1 flex items-center justify-between gap-2">
             <h3 className="m-0 text-[13px] font-semibold text-ink">{L.wfModulesTitle}</h3>
-            <span className="rounded-full bg-tint px-2.5 py-0.5 text-[11px] font-semibold text-accent-ink">
+            <span className="rounded-full bg-fill px-2.5 py-0.5 text-2xs font-semibold text-ink">
               {selectedName}
             </span>
           </div>
@@ -264,7 +264,7 @@ export default function WorkflowLayoutEditor({
             <Eye className="size-3.5 text-accent-ink" aria-hidden="true" />
             {L.wfPreviewTitle}
           </span>
-          <span className="rounded-full bg-tint px-2 py-0.5 text-[11px] font-semibold text-accent-ink">
+          <span className="rounded-full bg-fill px-2 py-0.5 text-2xs font-semibold text-ink">
             {selectedName}
           </span>
         </div>

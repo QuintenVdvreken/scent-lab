@@ -1,3 +1,4 @@
+import type { Metadata } from 'next';
 import { plural } from '@/lib/utils/i18n/plural';
 import BatchRecord, { type RecordTab } from '@/components/batches/BatchRecord';
 import { resolveTab } from '@/lib/batches/tabs';
@@ -23,6 +24,7 @@ import { parseAccountPrefs, withAccountDefaults } from '@/lib/prefs';
 import { notFound } from 'next/navigation';
 import { headers } from 'next/headers';
 import QRCode from 'qrcode';
+import { lumenReady } from '@/lib/ai/providers';
 import { getT } from '@/lib/i18n';
 import { dict } from '@/lib/i18n/dict';
 import { createClient } from '@/lib/db/server';
@@ -80,6 +82,12 @@ interface BatchRow {
   public_token: string;
   created_at: string;
   formula_version_id: string | null;
+}
+
+/** Parfum en batchnummer in het tabblad. */
+export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
+  const { data } = await (await createClient()).from('batches').select('number,product_name').eq('id', (await params).id).maybeSingle();
+  return data ? { title: [data.product_name, data.number].filter(Boolean).join(' ') } : {};
 }
 
 export default async function BatchPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams?: Promise<{ tab?: string }> }) {
@@ -473,7 +481,7 @@ export default async function BatchPage({ params, searchParams }: { params: Prom
               locked={Boolean(batch.locked)}
               formulaVersion={formulaVersion?.version ?? snapshot.version ?? null}
               hasFormula={Boolean(batch.formula_version_id)}
-              aiEnabled={profile?.ai_enabled ?? true}
+              aiEnabled={(profile?.ai_enabled ?? true) && lumenReady()}
               evalCount={evalCount}
               verdictInPanel={now.kind === 'evaluate' && !now.locked}
               locale={l}
@@ -659,7 +667,7 @@ export default async function BatchPage({ params, searchParams }: { params: Prom
         fromActuals={fromActuals}
         mix={{ left, total: glass.total, split: parts.length > 0, part: base && roundOf ? { number: base.number, mod: roundOf.mod, roundId: roundOf.id } : null }}
         tune={stage === 'weighed' && mixable && !parts.length ? { wish: roundOf ? wishOf(roundOf.change) : '', log: adjusted } : null}
-        aiEnabled={profile?.ai_enabled ?? true}
+        aiEnabled={(profile?.ai_enabled ?? true) && lumenReady()}
         locale={l}
         L={dict[l]}
       />
@@ -693,7 +701,7 @@ export default async function BatchPage({ params, searchParams }: { params: Prom
             version: formulaVersion?.version ?? null,
             weighMode: weighModeKey,
           })}
-          aiEnabled={profile?.ai_enabled ?? true}
+          aiEnabled={(profile?.ai_enabled ?? true) && lumenReady()}
           nl={l === 'nl'}
           L={dict[l]}
         />

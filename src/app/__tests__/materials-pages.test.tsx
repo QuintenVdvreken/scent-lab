@@ -20,9 +20,10 @@ vi.mock('@/lib/ifra/effective', async (orig) => {
 });
 
 import { dict } from '@/lib/i18n/dict';
-import { PageHeader } from '@/components/ui';
+import { ButtonLink, PageHeader } from '@/components/ui';
 import RouteTabs from '@/components/ui/RouteTabs';
 import MaterialsTable from '@/components/materials/MaterialsTable';
+import StarterLoad from '@/components/materials/StarterLoad';
 import CsvImport from '@/components/materials/CsvImport';
 import SavedToast from '@/components/ui/SavedToast';
 import MaterialForm from '@/components/materials/MaterialForm';
@@ -42,10 +43,12 @@ describe('materials list', () => {
   const Page = async () => (await import('@/app/app/materials/page')).default;
   const header = (tree: Any) => propsOf(propsOf(tree, RouteTabs).header, PageHeader);
 
-  test('an empty library offers the import', async () => {
+  test('an empty library offers the starter library and your own import', async () => {
     const P = await Page();
     const tree = await P({ searchParams: sp({}) });
+    expect(propsOf(tree, StarterLoad).count).toBeGreaterThan(40);
     expect(propsOf(tree, CsvImport).prominent).toBe(true);
+    expect(propsOf(header(tree).actions, ButtonLink).variant).toBe('secondary');
     expect(findAll(tree, MaterialsTable)).toHaveLength(0);
     expect(header(tree).sub).toBe(false);
     expect(propsOf(tree, SavedToast).message).toBeNull();

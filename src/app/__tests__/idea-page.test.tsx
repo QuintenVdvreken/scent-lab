@@ -23,7 +23,10 @@ import SavedToast from '@/components/ui/SavedToast';
 const ID = '0b0e8c8e-5f6a-4c1e-9c39-6d1b7d8a9f10';
 const past = '2026-01-01';
 const future = '2099-01-01';
-beforeEach(() => resetPage());
+beforeEach(() => {
+  vi.stubEnv('GEMINI_API_KEY', 'k');
+  resetPage();
+});
 
 interface Scenario {
   formula?: Any;
@@ -64,6 +67,19 @@ const next = (tree: Any) => propsOf(tree, IdeaJourney).next;
 const ws = (tree: Any) => propsOf(tree, IdeaWorkspace);
 
 describe('idea page', () => {
+  test('without an AI service on the server, Lumen stays out of sight', async () => {
+    vi.stubEnv('GEMINI_API_KEY', '');
+    setup();
+    expect(propsOf(ws(await open()).inspirationPanel, InspirationProvider).aiEnabled).toBe(false);
+  });
+
+  test('the tab shows the name of the idea', async () => {
+    const { generateMetadata } = await import('@/app/app/atelier/[id]/page');
+    expect(await generateMetadata({ params: sp({ id: ID }) })).toEqual({});
+    page.db.on('formulas', 'select', { data: { name: 'Fig Leaf' } });
+    expect(await generateMetadata({ params: sp({ id: ID }) })).toEqual({ title: 'Fig Leaf' });
+  });
+
   test('unknown ideas are not found', async () => {
     const P = (await import('@/app/app/atelier/[id]/page')).default;
     await expect(P({ params: sp({ id: 'x' }), searchParams: sp({}) })).rejects.toBeInstanceOf(NotFoundError);

@@ -1,3 +1,4 @@
+import { titled } from '@/lib/site/meta';
 import Link from 'next/link';
 import { getT } from '@/lib/i18n';
 import { createClient } from '@/lib/db/server';
@@ -7,6 +8,8 @@ import { ICONS } from '@/components/ui/Tile';
 import { PageHeader } from '@/components/ui';
 
 /** De Neus-hub: dagboek, neustraining en blindtest onder één menu-item. De drie pagina's houden hun eigen route. */
+export const generateMetadata = titled('dNose');
+
 export default async function NosePage() {
   const { t } = await getT();
   const supabase = await createClient();

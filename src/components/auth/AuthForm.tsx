@@ -13,6 +13,7 @@ import {
   type FormState,
 } from '@/app/actions/auth';
 import { LEVELS, INTENTS, LEVEL_LABEL, LEVEL_DESC, INTENT_LABEL } from '@/lib/experience';
+import { lText } from '@/lib/i18n/wp/l';
 import { Button, ButtonLink, Field, Input, Notice, cx, describedBy } from '@/components/ui';
 
 type L = Record<string, string>;
@@ -247,6 +248,7 @@ function SocialButtons({ L, next, onError }: { L: L; next?: string; onError: (me
 }
 
 interface AuthFormProps {
+  nl?: boolean;
   mode: Mode;
   L: L;
   /** Melding van de vorige stap, bv. een mislukte Google-login of een verlopen link. */
@@ -257,8 +259,8 @@ interface AuthFormProps {
   expired?: boolean;
 }
 
-export default function AuthForm({ mode, L, notice, next, expired = false }: AuthFormProps) {
-  if (mode === 'signup') return <SignupForm L={L} />;
+export default function AuthForm({ mode, L, nl = false, notice, next, expired = false }: AuthFormProps) {
+  if (mode === 'signup') return <SignupForm L={L} nl={nl} />;
   if (mode === 'forgot') return <ForgotForm L={L} />;
   if (mode === 'reset') return <ResetForm L={L} expired={expired} />;
   return <LoginForm L={L} notice={notice} next={next} />;
@@ -462,13 +464,13 @@ function ResetForm({ L, expired }: { L: L; expired: boolean }) {
       <Heading title={L.authResetTitle} sub={L.authResetSub} />
       <Alerts error={pending ? undefined : state.error} />
       <form action={action} onSubmit={submit} noValidate>
-        <Field label={L.authNewPassword} htmlFor="password" help={L.errPassword} error={errs.password}>
+        <Field label={L.authNewPassword} htmlFor="password" help={errs.password ? undefined : L.errPassword} error={errs.password}>
           <PasswordInput
             L={L}
             inputRef={pwRef}
             value={password}
             autoComplete="new-password"
-            help={L.errPassword}
+            help={errs.password ? undefined : L.errPassword}
             error={errs.password}
             onChange={(value) => {
               setPassword(value);
@@ -519,7 +521,8 @@ const choiceCard =
   'peer-checked:border-accent peer-checked:bg-tint peer-checked:ring-2 peer-checked:ring-accent/20 ' +
   'peer-focus-visible:outline-3 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent/45';
 
-function SignupForm({ L }: { L: L }) {
+function SignupForm({ L, nl }: { L: L; nl: boolean }) {
+  const A = lText(nl);
   /* De actie wordt met de hand aangeroepen: met <form action> zou de klik die de laatste
      stap opent meteen het formulier versturen dat op dat moment verschijnt. */
   const [state, setState] = useState<FormState>({});
@@ -658,13 +661,13 @@ function SignupForm({ L }: { L: L }) {
             />
           </Field>
 
-          <Field label={L.password} htmlFor="password" help={L.errPassword} error={errs.password}>
+          <Field label={L.password} htmlFor="password" help={errs.password ? undefined : L.errPassword} error={errs.password}>
             <PasswordInput
               L={L}
               inputRef={pwRef}
               value={password}
               autoComplete="new-password"
-              help={L.errPassword}
+              help={errs.password ? undefined : L.errPassword}
               error={errs.password}
               onChange={(value) => {
                 setPassword(value);
@@ -725,7 +728,13 @@ function SignupForm({ L }: { L: L }) {
         )}
       </form>
 
-      <p className="mt-4 text-[12px] leading-relaxed text-muted">{step === 1 ? L.authSkipHint : `${L.authNoCard} ${L.authData}`}</p>
+      <p className="mt-4 text-[12px] leading-relaxed text-muted">
+        {A.lAgreeBefore}
+        <Link href="/terms" target="_blank" className="underline">{A.lAgreeTerms}</Link>
+        {A.lAgreeBetween}
+        <Link href="/privacy" target="_blank" className="underline">{A.lAgreePrivacy}</Link>.
+      </p>
+      <p className="mt-2 text-[12px] leading-relaxed text-muted">{step === 1 ? L.authSkipHint : `${L.authNoCard} ${L.authData}`}</p>
       <FooterLinks>
         {L.haveAccount} <Link href="/login">{L.loginBtn}</Link>
       </FooterLinks>

@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { usePathname } from 'next/navigation';
 import NewFormulaForm, { type IdeaDraft } from '@/components/formulas/NewFormulaForm';
-import { Dialog } from '@/components/ui';
+import { Dialog, cx } from '@/components/ui';
 
 const EVENT = 'scent:new-idea';
 
@@ -29,7 +29,7 @@ export function NewIdeaLink({ className, children, onOpen }: { className?: strin
         onOpen?.();
         openNewIdea();
       }}
-      className={className}
+      className={cx('hover:no-underline', className)}
     >
       {children}
     </a>

@@ -175,7 +175,7 @@ export default function PerfumeForm({
             onBlur={(event) => check('name', event.target.value)}
           />
         </Field>
-        <Field label={L.fHouse} htmlFor="f-house" help={L.fHouseHelp} error={allErrors.house}>
+        <Field label={L.fHouse} htmlFor="f-house" help={allErrors.house ? undefined : L.fHouseHelp} error={allErrors.house}>
           <Input
             id="f-house"
             name="house"
@@ -183,7 +183,7 @@ export default function PerfumeForm({
             value={house}
             autoComplete="off"
             aria-invalid={Boolean(allErrors.house)}
-            aria-describedby={describedBy('f-house', L.fHouseHelp, allErrors.house)}
+            aria-describedby={describedBy('f-house', !allErrors.house && L.fHouseHelp, allErrors.house)}
             onChange={(event) => {
               touch(setHouse)(event.target.value);
               if (errors.house && event.target.value.trim()) setErrors((current) => ({ ...current, house: undefined }));

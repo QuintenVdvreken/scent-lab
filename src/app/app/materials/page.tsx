@@ -1,3 +1,4 @@
+import { titled } from '@/lib/site/meta';
 import { getT } from '@/lib/i18n';
 import { dict } from '@/lib/i18n/dict';
 import { createClient } from '@/lib/db/server';
@@ -8,14 +9,21 @@ import { findDuplicateGroups } from '@/lib/materials/duplicates';
 import { ifraCoverage, withEffectiveIfra } from '@/lib/ifra/effective';
 import { ifraStrings } from '@/lib/ifra/effectiveTypes';
 import { makeFormat } from '@/lib/utils/format';
+import { STARTER } from '@/lib/materials/starter';
+import { fill } from '@/lib/i18n/wp/k';
+import { lText } from '@/lib/i18n/wp/l';
+import StarterLoad from '@/components/materials/StarterLoad';
 import Link from 'next/link';
 import { cookies } from 'next/headers';
 import MaterialsTable from '@/components/materials/MaterialsTable';
 import DuplicatesPanel from '@/components/materials/DuplicatesPanel';
 import CsvImport from '@/components/materials/CsvImport';
 import RouteTabs from '@/components/ui/RouteTabs';
+import HashScroll from '@/components/ui/HashScroll';
 import SavedToast from '@/components/ui/SavedToast';
 import { ButtonLink, PageHeader } from '@/components/ui';
+
+export const generateMetadata = titled('matTitle');
 
 export default async function MaterialsPage({
   searchParams,
@@ -34,6 +42,7 @@ export default async function MaterialsPage({
 }) {
   const { t, l } = await getT();
   const nl = l === 'nl';
+  const T = lText(nl);
   const sp = await searchParams;
   const supabase = await createClient();
 
@@ -85,7 +94,7 @@ export default async function MaterialsPage({
           actions={
             <>
               {rows.length > 0 && <ButtonLink href="/api/materials/export">{t('csvExport')}</ButtonLink>}
-              <ButtonLink href="/app/materials/edit/new" variant="primary">
+              <ButtonLink href="/app/materials/edit/new" variant={rows.length || error ? 'primary' : 'secondary'}>
                 {t('matNew')}
               </ButtonLink>
             </>
@@ -112,10 +121,24 @@ export default async function MaterialsPage({
         />
       }
     >
+      <HashScroll />
       <SavedToast message={sp.saved ? t('perfumeSaved').replace('{name}', sp.saved) : null} />
 
       {!error && !rows.length ? (
-        <CsvImport L={dict[l]} locale={l} kind="materials" help={t('csvFlexHelp')} prominent />
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-5">
+          <section className="card rounded-shell p-6" aria-labelledby="starter-h">
+            <h2 id="starter-h" className="m-0 text-md font-semibold text-ink">
+              {T.lLibTitle}
+            </h2>
+            <p className="m-0 mt-1 mb-4 max-w-[62ch] text-base text-muted">{fill(T.lLibHelp, { n: STARTER.length })}</p>
+            <div className="flex flex-wrap gap-2">
+              <StarterLoad L={dict[l]} nl={nl} count={STARTER.length} />
+            </div>
+          </section>
+          <div id="own-list" className="scroll-mt-16">
+            <CsvImport L={dict[l]} locale={l} kind="materials" help={t('csvFlexHelp')} prominent />
+          </div>
+        </div>
       ) : (
         <>
           <DuplicatesPanel groups={dupGroups} nl={nl} category={category} />

@@ -79,6 +79,7 @@ export default function IdeaCanvas({
   freshKeys,
   questions = { hidden: [], custom: [] },
   onRemember,
+  aiEnabled = true,
   seedUrls,
 }: {
   board: IdeaBoardData;
@@ -90,6 +91,8 @@ export default function IdeaCanvas({
   questions?: BoardQuestionPrefs;
   /** Bewaart een eigen vraag voor al je ideeën; geeft de nieuwe sleutel terug. */
   onRemember?: (note: IdeaNote) => Promise<string | null>;
+  /** Zonder Lumen beloven we ook niet dat ze reageert. */
+  aiEnabled?: boolean;
   /** Al ondertekende links naar foto's op het bord, zodat ze meteen verschijnen. */
   seedUrls?: Record<string, string>;
 }) {
@@ -379,7 +382,8 @@ export default function IdeaCanvas({
               <span className="pushpin" style={{ '--pin': '#c8564f' } as CSSProperties} aria-hidden="true" />
               <p className="m-0 text-md font-semibold">{nl ? 'Het bord is nog leeg' : 'The board is still empty'}</p>
               <p className="mt-1 mb-0 text-sm leading-relaxed text-[#2b2620]/65 dark:text-[#f2eee6]/75">
-                {nl ? 'Schrijf een herinnering, een plek of een geur op. Lumen reageert pas als er iets van jou op staat.' : 'Write down a memory, a place or a scent. Lumen responds once something of yours is on it.'}
+                {nl ? 'Schrijf een herinnering, een plek of een geur op.' : 'Write down a memory, a place or a scent.'}
+                {aiEnabled && (nl ? ' Lumen reageert pas als er iets van jou op staat.' : ' Lumen responds once something of yours is on it.')}
               </p>
               {/* Eén hoofdactie; de speelse starters staan er stil onder. De werkbalk verschijnt na het eerste kaartje. */}
               <button type="button" onClick={addFree} className={buttonClass('primary', 'md', 'mt-5')}>

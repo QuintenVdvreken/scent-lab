@@ -1,3 +1,4 @@
+import type { Metadata } from 'next';
 import Link from 'next/link';
 import { countEvaluationsAfterSmell, currentStepIndex, ideaSteps, openingTab, openingVersion, smellDateReached, type IdeaStep } from '@/lib/formulas/ideaProgress';
 import { makeFormat } from '@/lib/utils/format';
@@ -7,6 +8,7 @@ import { parseAccountPrefs, withAccountDefaults } from '@/lib/prefs';
 import { parseBoardQuestions } from '@/lib/formulas/ideaBoard';
 import { cookies } from 'next/headers';
 import { notFound } from 'next/navigation';
+import { lumenReady } from '@/lib/ai/providers';
 import { getT } from '@/lib/i18n';
 import { dict } from '@/lib/i18n/dict';
 import { scentChoices } from '@/lib/materials/families';
@@ -43,6 +45,12 @@ interface Version {
 }
 
 type Tab = 'inspiration' | 'lab' | 'iterations' | 'settings';
+
+/** De naam van het idee in het tabblad, zodat je twee open ideeën uit elkaar houdt. */
+export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
+  const { data } = await (await createClient()).from('formulas').select('name').eq('id', (await params).id).maybeSingle();
+  return data ? { title: data.name as string } : {};
+}
 
 export default async function IdeaPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ v?: string; tab?: string; saved?: string }> }) {
   const { id } = await params;
@@ -161,7 +169,7 @@ export default async function IdeaPage({ params, searchParams }: { params: Promi
 
   const initialTree = (formula.scent_ideas as ScentIdeaData | null) ?? { items: [] };
   const initialBoard = (formula.board as IdeaBoardData | null) ?? { notes: [] };
-  const aiEnabled = profile?.ai_enabled ?? true;
+  const aiEnabled = (profile?.ai_enabled ?? true) && lumenReady();
   const scentMaterials = (materials ?? []).map((material) => ({
     id: String(material.id),
     name: String(material.name),
@@ -243,7 +251,7 @@ export default async function IdeaPage({ params, searchParams }: { params: Promi
       defaults={withAccountDefaults(ideaConfig.prefs, accountPrefs)}
       decimals={profile?.weigh_mode === 'g2' ? 2 : 3}
       dropsPerMl={profile?.drops_per_ml != null && Number(profile.drops_per_ml) > 0 ? Number(profile.drops_per_ml) : 20}
-      aiEnabled={profile?.ai_enabled ?? true}
+      aiEnabled={(profile?.ai_enabled ?? true) && lumenReady()}
       lumenInitiative={accountPrefs.lumen.initiative}
       concentrations={accountPrefs.concentrations}
       savedAccords={parseSavedAccords(layout)}

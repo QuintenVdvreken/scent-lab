@@ -35,6 +35,7 @@ import { AiNoticeHost } from '@/components/ai/AiNotice';
 import CreateDrawers from '@/components/common/CreateDrawers';
 
 beforeEach(() => {
+  vi.stubEnv('GEMINI_API_KEY', 'k');
   h.jar = cookieJar();
   h.db = createDb();
   h.user = { id: 'u1', email: 'me@example.com', user_metadata: {} };
