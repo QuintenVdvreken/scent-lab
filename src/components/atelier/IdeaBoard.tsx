@@ -178,9 +178,8 @@ export default function IdeaBoard({
         </span>
       }
       description={
-        nl
-          ? 'Losse gedachten, vragen en kaartjes over deze geur. Lumen stelt vragen bij wat je opschrijft.'
-          : 'Loose thoughts, questions and cards about this scent. Lumen asks about what you write down.'
+        (nl ? 'Losse gedachten, vragen en kaartjes over deze geur.' : 'Loose thoughts, questions and cards about this scent.') +
+        (effectiveAi ? (nl ? ' Lumen stelt vragen bij wat je opschrijft.' : ' Lumen asks about what you write down.') : '')
       }
       actions={
         <>
@@ -232,6 +231,7 @@ export default function IdeaBoard({
         freshKeys={filled}
         questions={questions}
         onRemember={rememberQuestion}
+        aiEnabled={effectiveAi}
       />
 
     </Panel>
