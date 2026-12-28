@@ -11,7 +11,7 @@ const EDGE = 70;
 
 interface Drag {
   id: string;
-  photo: string | null;
+  label: string;
   x: number;
   y: number;
   startX: number;
@@ -46,7 +46,7 @@ export function useScentDrag(root: RefObject<HTMLElement | null>, onDrop: (id: s
     };
 
     const follow = (x: number, y: number) => {
-      drag!.ghost!.style.transform = `translate(${x - 44}px, ${y - 56}px) rotate(-3deg)`;
+      drag!.ghost!.style.transform = `translate(${x}px, ${y}px) translate(-50%, -130%)`;
       const zones = [...host.querySelectorAll<HTMLElement>('[data-zone]')]
         .map((zone) => ({ zone, far: distance(zone.getBoundingClientRect(), x, y) }))
         .filter((entry) => entry.far < NEAR)
@@ -61,7 +61,7 @@ export function useScentDrag(root: RefObject<HTMLElement | null>, onDrop: (id: s
       const ghost = document.createElement('div');
       ghost.className = 'scent-ghost';
       ghost.setAttribute('aria-hidden', 'true');
-      if (drag!.photo) ghost.style.backgroundImage = `url("${drag!.photo}")`;
+      ghost.textContent = drag!.label;
       document.body.append(ghost);
       drag!.ghost = ghost;
       document.documentElement.setAttribute('data-scent-drag', '');
@@ -77,7 +77,7 @@ export function useScentDrag(root: RefObject<HTMLElement | null>, onDrop: (id: s
       if (!ghost) return;
       ghost.remove();
       document.documentElement.removeAttribute('data-scent-drag');
-      /* Na het loslaten komt er nog een klik: die hoort bij het slepen, niet bij de foto. */
+      /* Na het loslaten komt er nog een klik: die hoort bij het slepen, niet bij de geur. */
       const swallow = (event: MouseEvent) => {
         event.stopPropagation();
         event.preventDefault();
@@ -95,7 +95,7 @@ export function useScentDrag(root: RefObject<HTMLElement | null>, onDrop: (id: s
       if (!source) return;
       drag = {
         id: source.dataset.drag!,
-        photo: source.dataset.photo || null,
+        label: source.dataset.label ?? '',
         x: event.clientX,
         y: event.clientY,
         startX: event.clientX,

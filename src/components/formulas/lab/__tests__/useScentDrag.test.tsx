@@ -12,7 +12,7 @@ function Board({ enabled, scrollPage, bare }: { enabled?: boolean; scrollPage?: 
   if (bare) return null;
   return (
     <div ref={root}>
-      <button data-drag="a" data-photo="/a.webp" onClick={onClick}>A</button>
+      <button data-drag="a" data-label="Rose" onClick={onClick}>A</button>
       <button data-drag="b">B</button>
       <span>plain</span>
       <div data-zone="top" data-testid="top" />
@@ -35,14 +35,14 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 describe('useScentDrag', () => {
-  test('a mouse drags a photo to the nearest layer; the click afterwards is swallowed once', () => {
+  test('a mouse drags a scent to the nearest layer; the click afterwards is swallowed once', () => {
     render(<Board />);
     boxes();
     down();
     move(12, 101);
     expect(ghost()).toBeNull();
     move(50, 180);
-    expect(ghost()!.style.backgroundImage).toContain('/a.webp');
+    expect(ghost()).toHaveTextContent('Rose');
     expect(document.documentElement).toHaveAttribute('data-scent-drag');
     expect(screen.getByTestId('top')).toHaveAttribute('data-over');
     /* Tussen twee lagen telt de dichtste. */
@@ -71,7 +71,7 @@ describe('useScentDrag', () => {
     down('B');
     down('A');
     move(400, 600);
-    expect(ghost()!.style.backgroundImage).toBe('');
+    expect(ghost()).toHaveTextContent('');
     fireEvent.pointerUp(window);
     expect(onDrop).not.toHaveBeenCalled();
   });

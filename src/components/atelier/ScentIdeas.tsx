@@ -3,20 +3,18 @@
 import { useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { Plus } from 'lucide-react';
-import { ScentMenu } from '@/components/formulas/lab/ScentMenu';
-import { TIER_OVER_CLS, TIER_SOFT_CLS, TIER_TEXT_CLS, tierNames, tierWhen } from '@/components/formulas/lab/tiers';
+import { ScentChip } from '@/components/formulas/lab/ScentChip';
+import { TIER_BG_CLS, TIER_OVER_CLS, tierNames, tierWhen } from '@/components/formulas/lab/tiers';
 import { useScentDrag } from '@/components/formulas/lab/useScentDrag';
-import { ScentThumb } from '@/components/materials/ScentPhoto';
 import { Button, Notice, cx } from '@/components/ui';
 import { TIERS, type ChosenScent } from '@/lib/formulas/scentChoice';
 import { fill, lText } from '@/lib/i18n/wp/m';
-import { photoSrc } from '@/lib/materials/photos';
 import type { Tier } from '@/lib/types/materials';
 import type { Locale } from '@/lib/utils/i18n/dict';
 import { useInspirationContext } from './InspirationContext';
 import { useScentChoice } from './ScentChoice';
 
-/** De geuren van je idee, op foto. Kiezen gebeurt in "Kies geuren"; hier zie je wat je hebt en versleep je tussen lagen. */
+/** De geuren van je idee, per laag. Kiezen gebeurt in "Kies geuren"; hier zie je wat je hebt en versleep je tussen lagen. */
 export default function ScentIdeas({ L, locale }: { L: Record<string, string>; locale: Locale }) {
   const l = lText(locale === 'nl');
   const { chosen, locked, failed, actions } = useScentChoice()!;
@@ -33,48 +31,23 @@ export default function ScentIdeas({ L, locale }: { L: Record<string, string>; l
 
   const rest = chosen.filter((scent) => !scent.tier);
 
-  const tile = (scent: ChosenScent) => {
-    const face = (
-      <>
-        <ScentThumb photo={scent.photo} className={cx('aspect-[5/4] h-auto! w-full! rounded-card!', !scent.owned && 'opacity-60 grayscale-[40%]')} />
-        <span className="mt-1 block w-full truncate text-xs font-medium text-ink">{scent.name}</span>
-        {!scent.owned && <span className="block w-full truncate text-2xs text-muted">{l.lNotYoursShort}</span>}
-      </>
-    );
-    return (
-      <li key={scent.key} className="min-w-0">
-        {locked ? (
-          face
-        ) : (
-          <ScentMenu
-            scent={scent}
-            onMove={(tier) => actions.move(scent.key, tier)}
-            onRemove={() => actions.remove(scent.key)}
-            l={l}
-            L={L}
-            trigger={
-              <button
-                type="button"
-                aria-label={fill(l.lMoveOr, { name: scent.name })}
-                data-drag={scent.solvent ? undefined : scent.key}
-                data-photo={scent.photo ? photoSrc(scent.photo) : undefined}
-                className="press block w-full touch-manipulation text-left select-none"
-              />
-            }
-          >
-            {face}
-          </ScentMenu>
-        )}
-      </li>
-    );
-  };
+  const chips = (scents: ChosenScent[]) => (
+    <ul className="m-0 flex list-none flex-wrap gap-1.5 p-0">
+      {scents.map((scent) => (
+        <li key={scent.key} className="max-w-full min-w-0">
+          <ScentChip scent={scent} drag={scent.key} locked={Boolean(locked)} onMove={(tier) => actions.move(scent.key, tier)} onRemove={() => actions.remove(scent.key)} l={l} L={L} />
+        </li>
+      ))}
+    </ul>
+  );
 
   const zone = (tier: Tier) => {
     const scents = chosen.filter((scent) => scent.tier === tier);
     return (
-      <section key={tier} data-zone={tier} aria-label={names[tier]} className={cx('min-w-0 rounded-card p-3 transition-colors', TIER_SOFT_CLS[tier], TIER_OVER_CLS[tier])}>
-        <div className="mb-2 flex min-h-8 items-center gap-2">
-          <h3 className={cx('m-0 text-sm font-semibold', TIER_TEXT_CLS[tier])}>{names[tier]}</h3>
+      <section key={tier} data-zone={tier} aria-label={names[tier]} className={cx('-mx-2 min-w-0 rounded-card px-2 py-2 transition-colors', TIER_OVER_CLS[tier])}>
+        <div className="mb-1.5 flex min-h-8 items-center gap-2">
+          <span className={cx('size-2 rounded-full', TIER_BG_CLS[tier])} aria-hidden="true" />
+          <h3 className="m-0 text-sm font-semibold text-ink">{names[tier]}</h3>
           <span className="min-w-0 flex-1 truncate text-xs text-muted">{when[tier]}</span>
           {!locked && (
             <button type="button" onClick={() => actions.open(tier)} aria-label={fill(l.lAddTo, { layer: names[tier] })} title={fill(l.lAddTo, { layer: names[tier] })} className="grid size-8 place-items-center rounded-control text-muted transition-colors hover:bg-fill hover:text-ink pointer-coarse:size-11">
@@ -82,7 +55,7 @@ export default function ScentIdeas({ L, locale }: { L: Record<string, string>; l
             </button>
           )}
         </div>
-        {scents.length ? <ul className="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(5.5rem,1fr))] gap-2.5 p-0">{scents.map(tile)}</ul> : <p className="m-0 pb-2 text-sm text-muted">{l.lNothing}</p>}
+        {scents.length ? chips(scents) : <p className="m-0 pb-2 text-sm text-muted">{l.lNothing}</p>}
       </section>
     );
   };
@@ -120,13 +93,13 @@ export default function ScentIdeas({ L, locale }: { L: Record<string, string>; l
           </span>
         </Notice>
       )}
-      <div ref={root} className="grid gap-2.5">
+      <div ref={root} className="grid gap-1">
         {TIERS.map(zone)}
       </div>
       {rest.length > 0 && (
-        <section aria-label={l.lOther} className="mt-2.5 rounded-card bg-fill p-3">
+        <section aria-label={l.lOther} className="border-t border-line pt-3">
           <h3 className="m-0 mb-2 text-sm font-semibold text-muted">{l.lOther}</h3>
-          <ul className="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(5.5rem,1fr))] gap-2.5 p-0">{rest.map(tile)}</ul>
+          {chips(rest)}
         </section>
       )}
       <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2">

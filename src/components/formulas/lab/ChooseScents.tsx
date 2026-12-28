@@ -7,16 +7,16 @@ import { ScentThumb } from '@/components/materials/ScentPhoto';
 import { Button, Drawer, Input, Notice, chipClass, cx } from '@/components/ui';
 import { Spinner } from '@/components/ui/Spinner';
 import type { SavedAccord } from '@/lib/formulas/accords';
-import { TIERS, filterWall, type ChosenScent, type WallScent } from '@/lib/formulas/scentChoice';
+import { TIERS, filterWall, shortScent, type ChosenScent, type WallScent } from '@/lib/formulas/scentChoice';
 import { fill, lText, type LText } from '@/lib/i18n/wp/m';
 import { num } from '@/lib/materials';
 import { scentLabel } from '@/lib/materials/families';
 import { SCENT_GROUPS } from '@/lib/materials/gallery';
-import { photoLabel, photoSrc } from '@/lib/materials/photos';
+import { photoLabel } from '@/lib/materials/photos';
 import type { Tier } from '@/lib/types/materials';
 import { makeFormat } from '@/lib/utils/format';
-import { ScentMenu } from './ScentMenu';
-import { StrengthBars, TIER_BG_CLS, TIER_OVER_CLS, TIER_RING_CLS, TIER_SOFT_CLS, TIER_TEXT_CLS, TierChips, tierNames, tierWhen } from './tiers';
+import { ScentChip } from './ScentChip';
+import { StrengthBars, TIER_BG_CLS, TIER_OVER_CLS, TIER_RING_CLS, TierChips, tierNames, tierWhen } from './tiers';
 import { useScentDrag } from './useScentDrag';
 
 export interface LumenPick {
@@ -163,7 +163,7 @@ function Inner({ onClose, tier, swap, wall, chosen, goesWith, onPut, onPutAll, o
         <button
           type="button"
           data-drag={swap || scent.solvent ? undefined : `s:${scent.key}`}
-          data-photo={scent.photo ? photoSrc(scent.photo) : undefined}
+          data-label={shortScent(scent.name)}
           aria-pressed={swap ? undefined : Boolean(there)}
           aria-disabled={taken || undefined}
           aria-keyshortcuts={swap || scent.solvent ? undefined : '1 2 3'}
@@ -179,30 +179,28 @@ function Inner({ onClose, tier, swap, wall, chosen, goesWith, onPut, onPutAll, o
             if (there) onMove(there.key, TIERS[at]);
             else onPut(scent, TIERS[at]);
           }}
-          className={cx('press block w-full touch-manipulation rounded-card text-left select-none', taken && 'cursor-not-allowed opacity-40')}
+          className={cx('press flex h-full w-full touch-manipulation items-center gap-2.5 rounded-card bg-fill p-1.5 text-left transition-colors select-none hover:bg-line sm:gap-3', there && !swap && cx('ring-2', there.tier ? TIER_RING_CLS[there.tier] : 'ring-ink/60'), taken && 'cursor-not-allowed opacity-40')}
         >
-          <span className={cx('relative grid aspect-[5/4] w-full place-items-center overflow-hidden rounded-card bg-fill sm:aspect-square', there && !swap && cx('ring-3', there.tier ? TIER_RING_CLS[there.tier] : 'ring-ink/60'))}>
-            {scent.photo ? (
-              /* eslint-disable-next-line @next/next/no-img-element -- al op maat gemaakt (640 px webp) */
-              <img src={photoSrc(scent.photo)} alt="" width={640} height={480} loading="lazy" decoding="async" draggable={false} className={cx('absolute inset-0 size-full object-cover', (!scent.id || out) && !there && 'opacity-60 grayscale-[40%]')} />
-            ) : (
-              <ScentThumb photo={null} className="size-full! rounded-card!" />
-            )}
-            {there && !swap && (
-              <span className={cx('absolute bottom-1.5 left-1.5 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold text-solid', there.tier ? TIER_BG_CLS[there.tier] : 'bg-ink')}>
-                <Check className="size-3" aria-hidden="true" />
+          <ScentThumb large photo={scent.photo} className={cx('size-14! rounded-control! sm:size-16!', (!scent.id || out) && !there && 'opacity-60 grayscale-[40%]')} />
+          <span className="min-w-0 flex-1 pr-1">
+            <span className="line-clamp-2 text-sm leading-tight font-semibold break-words text-ink" title={scent.name}>
+              {shortScent(scent.name)}
+            </span>
+            {there && !swap ? (
+              <span className="mt-0.5 flex items-center gap-1 text-xs font-medium text-ink">
+                <Check className="size-3.5" aria-hidden="true" />
                 {there.tier ? names[there.tier] : there.solvent ? l.lSolvent : l.lNoLayer}
               </span>
+            ) : (
+              <span className={cx('mt-0.5 text-xs text-muted', reason ? 'line-clamp-3 leading-snug sm:line-clamp-2' : 'block truncate')} title={reason}>{reason ?? (scent.odor ?? (scent.photo ? photoLabel(scent.photo, nl) : ''))}</span>
             )}
+            {scent.id && !reason && (facts || scent.strength) ? (
+              <span className={cx('mt-0.5 flex items-center gap-1.5 text-xs tabular-nums', out ? 'text-warn-ink' : 'text-muted')}>
+                <span className="truncate">{facts}</span>
+                {scent.strength ? <StrengthBars level={scent.strength} /> : null}
+              </span>
+            ) : null}
           </span>
-          <span className="mt-1.5 block truncate text-sm leading-tight font-semibold text-ink">{scent.name}</span>
-          <span className={cx('block text-xs text-muted', reason ? 'my-0.5 leading-snug break-words' : 'truncate')}>{reason ?? scent.odor ?? (scent.photo ? photoLabel(scent.photo, nl) : ' ')}</span>
-          {scent.id && (facts || scent.strength) ? (
-            <span className={cx('flex items-center gap-1.5 text-xs tabular-nums', out ? 'text-warn-ink' : 'text-muted')}>
-              <span className="truncate">{facts}</span>
-              {scent.strength ? <StrengthBars level={scent.strength} /> : null}
-            </span>
-          ) : null}
         </button>
       </li>
     );
@@ -215,7 +213,7 @@ function Inner({ onClose, tier, swap, wall, chosen, goesWith, onPut, onPutAll, o
           <h3 className="m-0 text-sm font-semibold text-muted">{title}</h3>
           {extra}
         </div>
-        <ul className={cx('m-0 grid list-none grid-cols-3 gap-x-2.5 gap-y-3.5 p-0 sm:grid-cols-[repeat(auto-fill,minmax(7.25rem,1fr))] sm:gap-x-3', className)}>{scents}</ul>
+        <ul className={cx('m-0 grid list-none grid-cols-2 gap-2 p-0 sm:grid-cols-[repeat(auto-fill,minmax(14rem,1fr))]', className)}>{scents}</ul>
       </section>
     );
 
@@ -327,7 +325,7 @@ function Inner({ onClose, tier, swap, wall, chosen, goesWith, onPut, onPutAll, o
                 )}
               </div>
             )}
-            {section(l.lGoes, fits.map((scent) => tile(scent, reasons.get(scent.key))), undefined, /* op een telefoon één rij, zodat je collectie in beeld blijft */ 'max-sm:[&>:nth-child(n+4)]:hidden')}
+            {section(l.lGoes, fits.map((scent) => tile(scent, reasons.get(scent.key))), undefined, /* op een telefoon één rij, zodat je collectie in beeld blijft */ 'max-sm:[&>:nth-child(n+3)]:hidden')}
             {section(tier ? fill(l.lYourLayer, { layer: names[tier] }) : l.lYours, usual.map((scent) => tile(scent)))}
             {section(l.lYourRest, rest.map((scent) => tile(scent)))}
             {section(l.lNotYours, others.map((scent) => tile(scent)))}
@@ -361,34 +359,18 @@ function Inner({ onClose, tier, swap, wall, chosen, goesWith, onPut, onPutAll, o
 /** Een bakje met wat je koos. Met `zone` kun je er geuren in laten vallen. */
 function Tray({ title, sub, zone, scents, onMove, onRemove, l, L }: { title: string; sub?: string; zone?: Tier; scents: ChosenScent[]; onMove: (key: string, tier: Tier) => void; onRemove: (key: string) => void; l: LText; L: Record<string, string> }) {
   return (
-    <section data-zone={zone} aria-label={title} className={cx('min-w-0 rounded-card p-2 transition-colors sm:px-3', zone ? cx('min-h-28 sm:min-h-30 [@media(max-height:800px)]:sm:min-h-24', TIER_SOFT_CLS[zone], TIER_OVER_CLS[zone]) : 'flex items-center gap-3 bg-fill py-1.5')}>
-      <h3 className={cx('m-0 flex shrink-0 items-baseline gap-1.5 text-sm font-semibold', zone ? TIER_TEXT_CLS[zone] : 'text-muted')}>
+    <section data-zone={zone} aria-label={title} className={cx('min-w-0 rounded-card bg-fill p-2 transition-colors sm:p-3', zone ? cx('min-h-28 sm:min-h-26', TIER_OVER_CLS[zone]) : 'flex items-center gap-3')}>
+      <h3 className="m-0 flex shrink-0 items-center gap-2 text-sm font-semibold text-ink">
+        {zone && <span className={cx('size-2 rounded-full', TIER_BG_CLS[zone])} aria-hidden="true" />}
         {title}
+        {zone && scents.length > 0 && <span className="font-normal text-muted tabular-nums">{scents.length}</span>}
         {sub && <span className="truncate text-xs font-normal text-muted max-sm:hidden">{sub}</span>}
       </h3>
       {scents.length ? (
-        <ul className={cx('m-0 flex min-w-0 list-none gap-1 overflow-auto p-0 sm:gap-2', zone && 'mt-1 max-sm:max-h-22 max-sm:flex-col')}>
+        <ul className={cx('m-0 flex min-w-0 list-none flex-wrap gap-1.5 overflow-y-auto p-0', zone && 'mt-2 max-h-28 sm:max-h-21')}>
           {scents.map((scent) => (
-            <li key={scent.key} className="shrink-0 animate-pop-in">
-              <ScentMenu
-                scent={scent}
-                onMove={(tier) => onMove(scent.key, tier)}
-                onRemove={() => onRemove(scent.key)}
-                l={l}
-                L={L}
-                trigger={
-                  <button
-                    type="button"
-                    aria-label={fill(l.lMoveOr, { name: scent.name })}
-                    data-drag={scent.solvent ? undefined : `c:${scent.key}`}
-                    data-photo={scent.photo ? photoSrc(scent.photo) : undefined}
-                    className={cx('press flex min-w-0 touch-manipulation items-center gap-1.5 rounded-control text-left select-none', zone ? 'w-full sm:w-16 sm:flex-col sm:gap-1 sm:text-center' : 'min-h-9 pr-2')}
-                  />
-                }
-              >
-                <ScentThumb photo={scent.photo} className={cx(zone ? 'size-7! sm:size-14! sm:rounded-control! [@media(max-height:800px)]:sm:size-10!' : 'size-8!', !scent.owned && 'opacity-60')} />
-                <span className={cx('min-w-0 flex-1 text-2xs leading-tight text-ink', zone && 'line-clamp-2 sm:line-clamp-1 sm:w-full')}>{scent.name}</span>
-              </ScentMenu>
+            <li key={scent.key} className={cx('max-w-full min-w-0 animate-pop-in', zone && 'max-sm:w-full')}>
+              <ScentChip small={Boolean(zone)} scent={scent} drag={`c:${scent.key}`} onMove={(tier) => onMove(scent.key, tier)} onRemove={() => onRemove(scent.key)} l={l} L={L} />
             </li>
           ))}
         </ul>
@@ -432,12 +414,7 @@ function Accords({ accords, busy, wall, onInsert, onDelete, nl, l }: { accords: 
                   <Trash2 className="size-4 text-muted" aria-hidden="true" />
                 </Button>
               </div>
-              <div className="my-3 flex gap-1.5 overflow-hidden" aria-hidden="true">
-                {lines.slice(0, 5).map((line) => (
-                  <ScentThumb key={line.scent.key} photo={line.scent.photo} className="size-11! rounded-control!" />
-                ))}
-              </div>
-              <div className="mt-auto flex items-center gap-2">
+              <div className="mt-auto flex items-center gap-2 pt-3">
                 <span className="relative w-20">
                   <Input type="text" inputMode="decimal" value={text} aria-label={fill(l.lAccGrams, { name: accord.name })} onChange={(event) => setGrams({ ...grams, [accord.id]: event.target.value })} className="pr-6! text-right tabular-nums pointer-coarse:h-11!" />
                   <span className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-sm text-muted" aria-hidden="true">g</span>

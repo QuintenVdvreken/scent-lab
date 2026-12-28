@@ -447,8 +447,8 @@ export function suggestPairings(
 
     let reason = '';
     if (directMatches.length > 0) {
-      /* De naam tussen haakjes maakt de reden onleesbaar lang op een tegel. */
-      const names = directMatches.slice(0, 2).map((name) => name.replace(/\s*\([^)]*\)/g, '')).join(' & ');
+      /* De naam tussen haakjes en het oplosmiddel van een verdunning maken de reden onleesbaar lang. */
+      const names = directMatches.slice(0, 2).map((name) => name.replace(/\s*\([^)]*\)/g, '').replace(/(\d\s?%) in .+$/i, '$1')).join(' & ');
       reason = nl ? `Past bij ${names}` : `Pairs with ${names}`;
       if (fills) {
         reason += nl ? `, vult ${tierWord(fills)}` : `, adds ${tierWord(fills)}`;

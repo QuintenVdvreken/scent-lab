@@ -3,12 +3,10 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { AlertTriangle, ChevronDown, X } from 'lucide-react';
-import { ScentThumb } from '@/components/materials/ScentPhoto';
 import { Button, Input, chipClass, cx } from '@/components/ui';
-import type { ChosenScent } from '@/lib/formulas/scentChoice';
+import { shortScent, type ChosenScent } from '@/lib/formulas/scentChoice';
 import { fill, type LText } from '@/lib/i18n/wp/m';
 import type { IfraStatus } from '@/lib/ifra/check';
-import { photoSrc, type MotifKey } from '@/lib/materials/photos';
 import type { Tier } from '@/lib/types/materials';
 import type { Fmt } from '@/lib/utils/format';
 import { StrengthBars, TIER_BG_CLS, TierChips, tierNames } from './tiers';
@@ -17,7 +15,6 @@ import { StrengthBars, TIER_BG_CLS, TierChips, tierNames } from './tiers';
 export interface RowView {
   key: string;
   name: string;
-  photo: MotifKey | null;
   odor: string | null;
   tier: Tier | null;
   /** De laag van de grondstof zelf; zo snel vervliegt hij, waar je hem ook zet. */
@@ -74,14 +71,16 @@ export interface RowActions {
 
 /* De breedte van het blad telt, niet die van het scherm: naast de zijbalk is er op een laptop minder plaats dan je denkt. */
 const GRID =
-  'grid items-center gap-x-2.5 grid-cols-[2.75rem_minmax(0,1fr)_5.25rem_2rem] grid-rows-[1.25rem_1.5rem] gap-y-1 @lg:gap-x-3 @lg:gap-y-0 @lg:grid-rows-none @lg:grid-cols-[2.75rem_9rem_minmax(0,1fr)_5.5rem_2rem] @2xl:grid-cols-[2.75rem_12.5rem_minmax(0,1fr)_5.75rem_3.25rem_2rem]';
+  'grid items-center gap-x-2.5 grid-cols-[minmax(0,1fr)_5.25rem_2rem] grid-rows-[1.25rem_1.5rem] gap-y-1 @lg:gap-y-0 @lg:grid-rows-none @lg:gap-x-4 @lg:grid-cols-[12rem_minmax(0,1fr)_5.5rem_2rem] @2xl:grid-cols-[15rem_minmax(0,1fr)_5.75rem_3.25rem_2rem]';
 
 /** De lengte van een balk: twee keer zoveel gram is twee keer zo lang, en alles boven nul blijft zichtbaar. */
-export const barWidth = (grams: number, scale: number) => (grams > 0 ? `max(4px, calc((100% - 14px) * ${Math.min(1, grams / scale)}))` : '0px');
+export const barWidth = (grams: number, scale: number) => (grams > 0 ? `max(4px, calc((100% - 12px) * ${Math.min(1, grams / scale)}))` : '0px');
 
 function AmountBar({ row, scale, locked, act, l, F, step }: { row: RowView; scale: number; locked: boolean; act: RowActions; l: LText; F: Fmt; step: number }) {
   const grip = useRef<{ x: number; grams: number; width: number; moved: boolean } | null>(null);
   const width = barWidth(row.grams, scale);
+  /* In een formule van een paar tienden gram is 0,05 g al een sprong. */
+  const unit = scale < 1 ? step : 0.05;
   const snap = (grams: number) => Math.max(0, Math.round(grams / step) * step);
   const slide = (grams: number) => act.onSlide(row.key, Number(snap(grams).toFixed(3)));
   const stop = () => {
@@ -90,12 +89,9 @@ function AmountBar({ row, scale, locked, act, l, F, step }: { row: RowView; scal
     act.onSlideEnd();
   };
   return (
-    <div className="relative h-6 rounded-sm bg-fill @max-lg:col-start-2 @max-lg:row-start-2 @lg:h-9 @lg:rounded-control">
-      <div className={cx('absolute inset-y-0 left-0 overflow-hidden rounded-[inherit]', row.tier ? TIER_BG_CLS[row.tier] : 'bg-muted/50')} style={{ width }}>
-        {row.photo && <span className="absolute inset-0 bg-[length:max(100%,11rem)_auto] bg-center" style={{ backgroundImage: `url("${photoSrc(row.photo)}")` }} />}
-      </div>
-      {row.maxGrams !== null && row.grams > 0 && row.maxGrams < scale && <span className="pointer-events-none absolute -inset-y-0.5 w-0.5 bg-danger" style={{ left: barWidth(row.maxGrams, scale) }} aria-hidden="true" />}
-      {!row.grams && !locked && <span className="pointer-events-none absolute inset-y-0 left-6 hidden items-center truncate text-xs text-muted @lg:flex">{l.lDragHint}</span>}
+    <div className="relative h-1.5 rounded-full bg-fill @max-lg:col-start-1 @max-lg:row-start-2">
+      <div className={cx('absolute inset-y-0 left-0 rounded-full', row.tier ? TIER_BG_CLS[row.tier] : 'bg-muted/50')} style={{ width }} />
+      {row.maxGrams !== null && row.grams > 0 && row.maxGrams < scale && <span className="pointer-events-none absolute -inset-y-2 w-0.5 rounded-full bg-danger" style={{ left: barWidth(row.maxGrams, scale) }} aria-hidden="true" />}
       {!locked && (
         <span
           role="slider"
@@ -105,14 +101,14 @@ function AmountBar({ row, scale, locked, act, l, F, step }: { row: RowView; scal
           aria-valuemax={Number(scale.toFixed(2))}
           aria-valuenow={Math.min(row.grams, Number(scale.toFixed(2)))}
           aria-valuetext={fill(l.lGrams, { g: F.num(row.grams, 3) })}
-          className="absolute -inset-y-2.5 -ml-4.5 grid w-9 cursor-ew-resize touch-none place-items-center rounded-control outline-none focus-visible:ring-3 focus-visible:ring-accent/40 @lg:inset-y-0"
-          style={{ left: width }}
+          className="group/grip absolute -inset-y-4 -ml-4.5 grid w-9 cursor-ew-resize touch-none place-items-center outline-none"
+          style={{ left: `max(8px, ${width})` }}
           onPointerDown={(event) => {
             if (event.button) return;
             event.preventDefault();
             event.currentTarget.focus({ preventScroll: true });
             event.currentTarget.setPointerCapture(event.pointerId);
-            grip.current = { x: event.clientX, grams: row.grams, width: Math.max(1, event.currentTarget.parentElement!.clientWidth - 14), moved: false };
+            grip.current = { x: event.clientX, grams: row.grams, width: Math.max(1, event.currentTarget.parentElement!.clientWidth - 12), moved: false };
           }}
           onPointerMove={(event) => {
             const from = grip.current;
@@ -131,17 +127,17 @@ function AmountBar({ row, scale, locked, act, l, F, step }: { row: RowView; scal
             if (!way && event.key !== 'Home') return;
             event.preventDefault();
             act.onStart(row.key, true);
-            slide(way ? row.grams + way * (event.shiftKey ? 0.5 : 0.05) : 0);
+            slide(way ? row.grams + way * unit * (event.shiftKey ? 10 : 1) : 0);
           }}
         >
-          <span className={cx('h-4 w-1 rounded-full @lg:h-6', row.grams ? 'bg-white shadow-[0_0_0_1px_rgba(0,0,0,0.35),0_1px_4px_rgba(0,0,0,0.4)]' : 'bg-muted')} />
+          <span className={cx('size-4 rounded-full border border-black/15 shadow-s transition-transform group-hover/grip:scale-115 group-focus-visible/grip:ring-3 group-focus-visible/grip:ring-accent/50', row.grams ? 'bg-white' : 'bg-muted')} />
         </span>
       )}
     </div>
   );
 }
 
-/** Een geur in je formule: foto, balk vanaf nul, grammen en aandeel. De rest zit achter het pijltje. */
+/** Een geur in je formule: naam, balk vanaf nul in de kleur van de laag, grammen en aandeel. Zonder foto: hier telt de hoeveelheid. De rest zit achter het pijltje. */
 export function LabRow({ row, scale, open, locked, lit, act, l, L, F, decimals }: { row: RowView; scale: number; open: boolean; locked: boolean; /** Net toegevoegd: licht even op. */ lit: boolean; act: RowActions; l: LText; L: Record<string, string>; F: Fmt; decimals: number }) {
   const names = tierNames(L);
   const status = row.off ? undefined : row.ifra?.status;
@@ -156,24 +152,25 @@ export function LabRow({ row, scale, open, locked, lit, act, l, L, F, decimals }
   return (
     <li data-row={row.key} className={cx('rounded-control transition-colors', lit && 'bg-tint/60')}>
       <div className={cx(GRID, 'py-1 @lg:py-1.5', row.off && 'opacity-50')}>
-        <span
+        <button
+          type="button"
+          tabIndex={-1}
+          aria-hidden="true"
           data-drag={locked || row.solvent ? undefined : row.key}
-          data-photo={row.photo ? photoSrc(row.photo) : undefined}
-          title={locked || row.solvent ? undefined : l.lMoveUp}
-          className={cx('row-span-2 touch-manipulation select-none @lg:row-span-1', !locked && !row.solvent && 'cursor-grab')}
+          data-label={shortScent(row.name)}
+          title={row.name}
+          onClick={() => act.onOpen(row.key)}
+          className={cx('min-w-0 touch-manipulation text-left select-none', !locked && !row.solvent && 'cursor-grab')}
         >
-          <ScentThumb photo={row.photo} className="size-11! rounded-control!" />
-        </span>
-        <button type="button" tabIndex={-1} aria-hidden="true" onClick={() => act.onOpen(row.key)} className="min-w-0 text-left">
           <span className="flex min-w-0 items-center gap-1.5">
-            <span className="truncate text-sm leading-tight font-semibold text-ink">{row.name}</span>
+            <span className="truncate text-sm leading-tight font-semibold text-ink">{row.dilution < 100 ? shortScent(row.name).replace(/\s*[\d.,]+\s?%$/, '') : row.name}</span>
             {row.dilution < 100 && <span className="shrink-0 text-xs text-muted tabular-nums">{F.pct(row.dilution)}</span>}
             {row.flag && <span className="shrink-0 rounded-full bg-warn/15 px-1.5 text-2xs font-semibold text-warn-ink">{row.flag === 'strong' ? l.lTooStrong : l.lTooWeak}</span>}
           </span>
           <span className={cx('hidden truncate text-xs @lg:block', short ? 'text-warn-ink' : 'text-muted')}>{short ? fill(l.lShort, { g: F.num(row.stock!, 2) }) : sub}</span>
         </button>
         <AmountBar row={row} scale={scale} locked={locked} act={act} l={l} F={F} step={decimals === 2 ? 0.01 : 0.005} />
-        <span className="relative @max-lg:col-start-3 @max-lg:row-span-2 @max-lg:row-start-1">
+        <span className="relative @max-lg:col-start-2 @max-lg:row-span-2 @max-lg:row-start-1">
           <Input
             ref={input}
             id={`lab-g-${row.key}`}
@@ -217,14 +214,14 @@ export function LabRow({ row, scale, open, locked, lit, act, l, L, F, decimals }
           onClick={() => act.onOpen(row.key)}
           aria-expanded={open}
           aria-label={fill(l.lAbout, { name: row.name })}
-          className="grid h-8 place-items-center rounded-control text-muted transition-colors hover:bg-fill hover:text-ink pointer-coarse:h-11 @max-lg:col-start-4 @max-lg:row-span-2 @max-lg:row-start-1"
+          className="grid h-8 place-items-center rounded-control text-muted transition-colors hover:bg-fill hover:text-ink pointer-coarse:h-11 @max-lg:col-start-3 @max-lg:row-span-2 @max-lg:row-start-1"
         >
           <ChevronDown className={cx('size-4 transition-transform', open && 'rotate-180')} aria-hidden="true" />
         </button>
       </div>
 
       {(row.error || status === 'over' || status === 'warn') && (
-        <div className={cx('flex flex-wrap items-center gap-x-3 gap-y-1 pb-2 text-xs font-medium @lg:pl-14', row.error || bad ? 'text-danger' : 'text-warn-ink')}>
+        <div className={cx('flex flex-wrap items-center gap-x-3 gap-y-1 pb-2 text-xs font-medium', row.error || bad ? 'text-danger' : 'text-warn-ink')}>
           <span id={note} className="inline-flex items-start gap-1.5">
             <AlertTriangle className="mt-px size-3.5 shrink-0" aria-hidden="true" />
             {row.error ??
@@ -243,7 +240,7 @@ export function LabRow({ row, scale, open, locked, lit, act, l, L, F, decimals }
       )}
 
       {!row.tier && !row.solvent && !locked && (
-        <div className="flex flex-wrap items-center gap-2 pb-2 text-sm text-muted @lg:pl-14">
+        <div className="flex flex-wrap items-center gap-2 pb-2 text-sm text-muted">
           {l.lWhichLayer}
           <TierChips names={names} label={`${l.lWhichLayer} ${row.name}`} onPick={(tier) => act.onLayer(row.key, tier)} />
         </div>
@@ -371,11 +368,8 @@ function Details({ row, locked, animate, short, act, l, L, F, decimals }: { row:
 export function MissingRow({ scent, locked, onRemove, l }: { scent: ChosenScent; locked: boolean; onRemove: () => void; l: LText }) {
   return (
     <li className="flex items-center gap-3 py-1 @lg:py-1.5">
-      <span data-drag={locked ? undefined : scent.key} data-photo={scent.photo ? photoSrc(scent.photo) : undefined} className={cx('shrink-0 touch-manipulation select-none', !locked && 'cursor-grab')}>
-        <ScentThumb photo={scent.photo} className="size-11! rounded-control! opacity-60 grayscale-[40%]" />
-      </span>
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-sm font-semibold text-ink">{scent.name}</span>
+        <span data-drag={locked ? undefined : scent.key} data-label={shortScent(scent.name)} className={cx('block touch-manipulation truncate text-sm font-semibold text-muted select-none', !locked && 'cursor-grab')}>{scent.name}</span>
         <span className={cx('truncate text-xs text-muted', locked ? 'block' : 'hidden @lg:block')}>{l.lMissing}</span>
         {!locked && (
           <Link href={scent.href!} className="block truncate text-xs @lg:hidden pointer-coarse:pb-2">

@@ -12,6 +12,7 @@ import { AiNote, type AiNoteData } from '@/components/ai/AiNote';
 import { AutoTextarea, Button, Panel, SaveIndicator, cx, type SaveState } from '@/components/ui';
 import { usePresence } from '@/lib/utils/presence';
 import { QUESTION_KEYS, hasOwnWords, whyKey, type BoardQuestionPrefs, type IdeaBoardData, type IdeaNote } from '@/lib/formulas/ideaBoard';
+import { shortScent } from '@/lib/formulas/scentChoice';
 import { saveBoardQuestions } from '@/app/actions/prefs';
 import { saveVersionNotes } from '@/app/actions/formulas';
 import { requestAiNotice } from '@/components/ai/AiNotice'; // WP-E
@@ -439,7 +440,7 @@ function WhyRows({
           >
             <div className="flex flex-wrap items-baseline gap-x-2">
             <span className={cx('size-1.5 shrink-0 translate-y-[-2px] rounded-full', TIER_BG[tier])} aria-hidden="true" />
-            <span className="shrink-0 font-medium text-ink">{item.name}</span>
+            <span className="shrink-0 font-medium text-ink" title={item.name}>{shortScent(item.name)}</span>
             <span className="shrink-0 text-muted">{nl ? 'voor' : 'for'}</span>
             <AutoTextarea
               key={key}

@@ -118,7 +118,7 @@ describe('ChooseScents: the photo wall', () => {
   test('on a phone the title gets the focus, so the keyboard stays away', async () => {
     window.matchMedia = ((query: string) => ({ matches: true, media: query, addEventListener() {}, removeEventListener() {} })) as never;
     ui({ nl: true });
-    expect(screen.getByRole('status')).toHaveTextContent(/Tik op een foto/);
+    expect(screen.getByRole('status')).toHaveTextContent(/Tik op een geur/);
     await waitFor(() => expect(screen.getAllByRole('heading', { name: 'Kies geuren' }).at(-1)).toHaveFocus());
   });
 });

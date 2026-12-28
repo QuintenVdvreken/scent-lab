@@ -10,7 +10,7 @@ export const l = lText(false);
 export const F = makeFormat('en');
 
 export const view = (over: Partial<RowView> = {}): RowView => ({
-  key: 'r1', name: 'Bergamot', photo: 'bergamot', odor: 'fresh', tier: 'top', ownTier: 'top', solvent: false, dilution: 100, text: '2', grams: 2, share: 40, shareText: '40', pure: 2,
+  key: 'r1', name: 'Bergamot', odor: 'fresh', tier: 'top', ownTier: 'top', solvent: false, dilution: 100, text: '2', grams: 2, share: 40, shareText: '40', pure: 2,
   off: false, flag: null, stock: 10, ifra: null, maxGrams: null, typical: null, strength: null, dropG: 0.04, href: '/m/berg', limitHref: '/m/berg#limit', canDilute: true, error: null, pctError: null, ...over,
 });
 
